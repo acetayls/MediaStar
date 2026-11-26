@@ -54,7 +54,7 @@ jobs:
     if: inputs.cible == 'tout' || inputs.cible == 'windows'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Tests
@@ -119,7 +119,7 @@ jobs:
           test -f dist/stage-windows/MediaInfo.dll
           test -f dist/stage-windows/licences/TIERS.txt
           test -f dist/stage-windows/licences/LICENCES.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mediastar-windows
           path: |
@@ -127,7 +127,7 @@ jobs:
             dist/*.zip
       - name: Publier dans la release
         if: inputs.release != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release }}
           name: MediaStar ${{ inputs.release }}
@@ -167,7 +167,7 @@ jobs:
       - name: Architecture non demandée
         if: env.ACTIVE != 'true'
         run: echo "${{ matrix.arch }} non demandé (cible ${{ inputs.cible }}), rien à faire"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: env.ACTIVE == 'true'
       - uses: dtolnay/rust-toolchain@stable
         if: env.ACTIVE == 'true'
@@ -223,14 +223,14 @@ jobs:
             test -f "$MNT/LISEZ-MOI - Ouvrir MediaStar.txt"
           fi
           hdiutil detach "$MNT"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: env.ACTIVE == 'true'
         with:
           name: mediastar-macos-${{ matrix.arch }}
           path: dist/*.dmg
       - name: Publier dans la release
         if: env.ACTIVE == 'true' && inputs.release != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release }}
           name: MediaStar ${{ inputs.release }}
@@ -242,7 +242,7 @@ jobs:
     # Ubuntu 22.04 : glibc assez ancienne pour que l'AppImage tourne sur la plupart des distributions.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -260,7 +260,7 @@ jobs:
       # de CueStar ; même clé de cache que le workflow de CueStar, donc reprise de son cache.
       - name: Cache de libmpv
         id: libmpv
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: dist/libmpv
           key: libmpv-linux-${{ hashFiles('apps/cuestar/packaging/linux/build-libmpv.sh') }}-${{ inputs.mpv_linux }}
@@ -288,13 +288,13 @@ jobs:
           test -f dist/MediaStar.AppDir/usr/share/doc/mediastar/licences/TIERS.txt
           test -f dist/MediaStar.AppDir/usr/share/doc/mediastar/licences/LICENCES.txt
           ls dist/*.AppImage
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mediastar-linux
           path: dist/*.AppImage
       - name: Publier dans la release
         if: inputs.release != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release }}
           name: MediaStar ${{ inputs.release }}
@@ -310,8 +310,8 @@ jobs:
       run:
         working-directory: companion/mediastar
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -327,13 +327,13 @@ jobs:
           mkdir -p ../../dist
           mv "mediastar-$VERSION.tgz" "../../dist/MediaStar-Companion-$VERSION.tgz"
           ls -l ../../dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: mediastar-companion
           path: dist/*.tgz
       - name: Publier dans la release
         if: inputs.release != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release }}
           name: MediaStar ${{ inputs.release }}

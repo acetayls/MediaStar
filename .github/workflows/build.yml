@@ -37,7 +37,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Dépendances Linux
@@ -47,7 +47,7 @@ jobs:
         run: cargo test -p jinglestar -p star-core -p star-ui -p star-remote -p star-build
       - name: Build release
         run: cargo build --release -p jinglestar
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.bin }}
@@ -60,7 +60,7 @@ jobs:
           cp target/release/jinglestar.exe "dist/JingleStar-$VERSION-windows-x64.exe"
       - name: Publier dans la release (Windows)
         if: runner.os == 'Windows' && inputs.release != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release }}
           name: JingleStar ${{ inputs.release }}
@@ -77,7 +77,7 @@ jobs:
           tar -czf "dist/$NOM.tar.gz" -C dist "$NOM"
       - name: Publier dans la release (Linux)
         if: runner.os == 'Linux' && inputs.release != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release }}
           name: JingleStar ${{ inputs.release }}
@@ -96,7 +96,7 @@ jobs:
     env:
       MACOSX_DEPLOYMENT_TARGET: "10.13"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -112,13 +112,13 @@ jobs:
         run: lipo -info target/${{ matrix.target }}/release/jinglestar
       - name: Bundle .app et .dmg
         run: apps/jinglestar/packaging/macos/bundle.sh ${{ matrix.target }} dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: jinglestar-macos-${{ matrix.arch }}
           path: dist/*.dmg
       - name: Publier dans la release
         if: inputs.release != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release }}
           name: JingleStar ${{ inputs.release }}

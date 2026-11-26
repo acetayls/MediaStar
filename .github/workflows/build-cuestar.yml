@@ -46,7 +46,7 @@ jobs:
     if: inputs.cible == 'tout' || inputs.cible == 'windows'
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Tests
@@ -109,7 +109,7 @@ jobs:
           test -f dist/stage-windows/libmpv-2.dll
           test -f dist/stage-windows/MediaInfo.dll
           test -f dist/stage-windows/licences/TIERS.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cuestar-windows
           path: |
@@ -117,7 +117,7 @@ jobs:
             dist/*.zip
       - name: Publier dans la release
         if: inputs.release != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release }}
           name: CueStar ${{ inputs.release }}
@@ -149,7 +149,7 @@ jobs:
       APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -183,13 +183,13 @@ jobs:
           lipo -info "$APP/Contents/MacOS/cuestar"
           # Plus aucune référence à Homebrew dans les bibliothèques embarquées.
           ! otool -L "$APP"/Contents/Frameworks/*.dylib | grep -E '/opt/homebrew|/usr/local/(opt|Cellar)'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cuestar-macos-${{ matrix.arch }}
           path: dist/*.dmg
       - name: Publier dans la release
         if: inputs.release != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release }}
           name: CueStar ${{ inputs.release }}
@@ -201,7 +201,7 @@ jobs:
     # Ubuntu 22.04 : glibc assez ancienne pour que l'AppImage tourne sur la plupart des distributions.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Dépendances Linux
@@ -217,7 +217,7 @@ jobs:
       # vingtaine de minutes la première fois, puis reprise du cache tant que le script ne change pas.
       - name: Cache de libmpv
         id: libmpv
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: dist/libmpv
           key: libmpv-linux-${{ hashFiles('apps/cuestar/packaging/linux/build-libmpv.sh') }}-${{ inputs.mpv_linux }}
@@ -243,13 +243,13 @@ jobs:
           test -f dist/CueStar.AppDir/usr/share/doc/cuestar/licences/mpv-build.txt
           ls dist/CueStar.AppDir/usr/lib/ | grep -E '^libmediainfo\.so'
           test -f dist/CueStar.AppDir/usr/share/doc/cuestar/licences/TIERS.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: cuestar-linux
           path: dist/*.AppImage
       - name: Publier dans la release
         if: inputs.release != ''
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ inputs.release }}
           name: CueStar ${{ inputs.release }}
