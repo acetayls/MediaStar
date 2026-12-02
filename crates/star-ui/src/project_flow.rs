@@ -119,10 +119,6 @@ pub fn start_screen(ui: &mut Ui, info: &StartInfo) -> Option<StartChoice> {
                     choice = Some(StartChoice::Resume);
                 }
             }
-            ui.add_space(14.0);
-            ui.with_layout(Layout::top_down(Align::Center), |ui| {
-                ui.label(RichText::new(tr("Entrée : premier choix", "Enter: first choice")).small().color(TEXT_DIM));
-            });
         });
     });
     if choice.is_none() && !info.busy && ui.input(|i| i.key_pressed(egui::Key::Enter)) {

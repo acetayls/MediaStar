@@ -41,7 +41,6 @@ GIF, TIFF, WebP) et sons (MP3, WAV, FLAC, AAC/M4A, OGG). Le décodage passe par 
 | Nom du projet | Menu : Nouveau, Ouvrir, Enregistrer sous, Renommer |
 | **Enregistrer** | Enregistre le projet (**Ctrl+S**) |
 | **Cuelist**, **Diaporama**, **Présentation** | Change de module ; celui qui ne s'affiche plus continue de jouer |
-| **Texte** | Affiche ou masque le panneau Texte |
 | **? Aide** | Ouvre cette aide (**F1**) |
 | **Préférences** | Fenêtre en onglets : écran et moteur de sortie, audio, mires de test, mapping 4 coins |
 | **Monitoring** | Fenêtre flottante qui montre l'image envoyée sur la sortie |
@@ -117,15 +116,20 @@ Les transitions qui mélangent deux images (toutes sauf Coupe et Fondu au noir) 
 l'affichage normal de la sortie ; avec l'affichage de secours (un seul lecteur), elles passent
 par le noir. Le son suit en fondu enchaîné.
 
-### Aperçu du cue en attente
+### Aperçu : CURRENT et NEXT
 
-À droite, l'aperçu montre le cue qui partira au prochain GO, tourné comme sur la sortie. On s'y
+La colonne de droite montre en haut **CURRENT** (cadre rouge) : l'image qui part réellement sur
+la sortie, avec le nom du média et son temps restant. Elle reste affichée dans la Cuelist, le
+Diaporama et la Présentation. Dans la Cuelist, **NEXT** (cadre vert) montre en dessous le cue
+qui partira au prochain GO, tourné comme sur la sortie. On s'y
 promène sans toucher à la sortie : cliquez ou glissez sur la barre sous l'image, **▶** lit
 l'aperçu (sans le son), **⏮ / ⏭** avancent ou reculent d'une image (les appuis rapides ne se
 perdent pas). Le temps s'affiche à l'image près, en timecode (heures:minutes:secondes:image). Une fois la bonne
 image trouvée, **[ Entrée ici** ou **Sortie ici ]** y cale le point d'entrée ou de sortie du
 cue. Les repères d'entrée et de sortie sont dessinés sur la barre. **Aperçu** (en haut de la
-conduite) l'affiche ou le masque ; la poignée entre les deux règle sa largeur.
+conduite) ou sa croix le masquent, la languette « APERÇU » à droite le rouvre depuis n'importe
+quel module ; son bord gauche se tire pour régler sa largeur. Le panneau **Texte** se place à
+sa droite, au bord de la fenêtre.
 
 Sous l'aperçu, **REMARQUES** : un commentaire libre pour le cue en attente (top, consigne,
 réglage…), jamais à l'antenne. Il s'affiche aussi en gris après le nom du cue dans la conduite,
@@ -249,7 +253,7 @@ onglets dès qu'une présentation est à l'écran, et aussi quand la fenêtre de
 
 ## Le panneau Texte
 
-La conduite écrite, à côté du module en cours : gras, italique, souligné, barré, couleurs,
+La conduite écrite, tout à droite de la fenêtre (après l'aperçu). Sa croix le ferme ; la languette « ◀ TEXTE » au bord droit le rouvre : gras, italique, souligné, barré, couleurs,
 taille. **Importer…** reprend un texte existant. Il est enregistré avec le projet.
 
 ## Sortie vidéo et son

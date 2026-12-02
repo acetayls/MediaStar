@@ -2,6 +2,41 @@
 
 ## 0.0.4 (non publiée)
 
+### Aperçu
+
+- **CURRENT et NEXT** : la colonne d'aperçu montre en haut **CURRENT**, cadre rouge, l'image qui
+  part vraiment sur la sortie (avec le nom du média et son temps restant), et en dessous
+  **NEXT**, cadre vert, le cue en attente (il remplace le titre « EN ATTENTE »). Plus besoin
+  d'ouvrir la fenêtre Monitoring pour voir ce qui sort.
+- **Aperçu dans tous les modules** : l'aperçu reste tout à droite dans la Cuelist, le Diaporama
+  et la Présentation, avec les vignettes sur toute sa largeur (la colonne défile si la hauteur
+  manque). CURRENT est visible partout ; NEXT ne s'affiche que dans la Cuelist. On le masque
+  par sa croix ou le bouton **Aperçu** de la conduite.
+- **Barre latérale** : l'Aperçu puis le Texte tout à droite, côte à côte, chacun avec sa
+  largeur. Un panneau fermé par sa croix laisse une languette au bord droit (« ◀ APERÇU » en
+  haut, « ◀ TEXTE » en dessous) qui le rouvre. Le bouton Texte de la barre du haut est retiré.
+
+### Sortie
+
+- **Pas d'écran noir à l'accueil** : la sortie ne s'ouvre plus au lancement, seulement une fois
+  le projet choisi (dernier projet, Ouvrir…, ou reprise des modifications).
+- **Nouveau projet** : la sortie reste fermée jusqu'au clic sur **Plein écran** (pastille
+  « Sortie fermée »), qui l'ouvre directement en plein écran. Rien de noir n'apparaît sur
+  l'écran de sortie avant.
+
+### Accueil
+
+- La mention « Entrée : premier choix » n'est plus affichée sous les boutons (Entrée ouvre
+  toujours le premier choix). Même chose dans JingleStar.
+
+### Glisser-déposer
+
+- **Seuls les fichiers lisibles sont acceptés** : les fichiers cachés (nom commençant par un
+  point, comme les `._photo.jpg` et `.DS_Store` laissés par macOS sur une clé ou un disque),
+  les fichiers vides ou illisibles et les fichiers de métadonnées macOS sont écartés, dans la
+  Cuelist, le Diaporama (dossiers cachés compris) et la Présentation. Le Diaporama les compte
+  dans « fichier ignoré ».
+
 ## 0.0.3 — 2 décembre 2026
 
 ### Ouverture et fermeture

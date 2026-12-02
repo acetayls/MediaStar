@@ -46,8 +46,9 @@ fn is_video(p: &Path) -> bool {
     !super::media_editor::is_image(p) && is_media(p) && !p.extension().is_some_and(|e| e.eq_ignore_ascii_case("heic"))
 }
 
+/// Média qu'on sait lire, d'après l'extension ; les fichiers cachés (`._…` de macOS) sont écartés.
 fn is_media(p: &Path) -> bool {
-    p.extension().map(|e| MEDIA_EXT.contains(&e.to_string_lossy().to_lowercase().as_str())).unwrap_or(false)
+    !super::media_editor::is_hidden(p) && p.extension().map(|e| MEDIA_EXT.contains(&e.to_string_lossy().to_lowercase().as_str())).unwrap_or(false)
 }
 
 /// « 1 média ajouté », « 3 médias ajoutés ».
@@ -62,7 +63,7 @@ fn scan(dir: &Path, recursive: bool, out: &mut Vec<PathBuf>) {
     entries.sort_by_key(|p| p.to_string_lossy().to_lowercase());
     for p in entries {
         if p.is_dir() {
-            if recursive {
+            if recursive && !super::media_editor::is_hidden(&p) {
                 scan(&p, true, out);
             }
         } else if is_media(&p) {
@@ -186,14 +187,14 @@ impl Diaporama {
         }
         let (mut kept, mut decks, mut ignored) = (0, 0, 0);
         for p in dropped {
-            if p.is_dir() || is_media(&p) {
+            if (p.is_dir() && !super::media_editor::is_hidden(&p)) || (is_media(&p) && super::media_editor::is_readable(&p)) {
                 kept += 1;
                 if p.is_dir() && self.s.folder.is_none() {
                     self.s.folder = Some(p);
                 } else if self.s.folder.as_ref() != Some(&p) && !self.s.extra.contains(&p) {
                     self.s.extra.push(p);
                 }
-            } else if p.extension().map(|e| matches!(e.to_string_lossy().to_lowercase().as_str(), "pptx" | "ppsx" | "pdf")).unwrap_or(false) {
+            } else if !super::media_editor::is_hidden(&p) && p.extension().map(|e| matches!(e.to_string_lossy().to_lowercase().as_str(), "pptx" | "ppsx" | "pdf")).unwrap_or(false) {
                 decks += 1;
             } else {
                 ignored += 1;
@@ -209,7 +210,7 @@ impl Diaporama {
             parts.push("PDF : à déposer dans l'onglet Présentation (PowerPoint : exporté en PDF)".into());
         }
         if ignored > 0 {
-            parts.push(format!("{} (format non pris en charge)", plural(ignored, "fichier", "ignoré")));
+            parts.push(format!("{} (format non pris en charge, fichier caché ou illisible)", plural(ignored, "fichier", "ignoré")));
         }
         self.drop_note = (!parts.is_empty()).then(|| parts.join(" · "));
     }

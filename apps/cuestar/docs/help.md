@@ -39,7 +39,6 @@ TIFF, WebP) and sounds (MP3, WAV, FLAC, AAC/M4A, OGG). Decoding goes through lib
 | Project name | Menu: New, Open, Save as, Rename |
 | **Enregistrer** | Saves the project (**Ctrl+S**) |
 | **Cuelist**, **Diaporama**, **Présentation** | Switches module; a hidden module keeps playing |
-| **Texte** | Shows or hides the Text panel |
 | **? Help** | Opens this help (**F1**) |
 | **Préférences** | Tabbed window: output screen and engine, audio, test patterns, 4-corner mapping |
 | **Monitoring** | Floating window showing the picture sent to the output |
@@ -116,15 +115,19 @@ Transitions that mix two pictures (all but cut and fade to black) need the norma
 display; with the fallback display (a single player) they go through black. The sound follows
 as a crossfade.
 
-### Standby preview
+### Preview: CURRENT and NEXT
 
-On the right, the preview shows the cue the next GO will play, rotated as on the output. You can
+The right-hand column shows **CURRENT** at the top (red frame): the picture actually going to the
+output, with the media name and its time left. It stays visible in the Cuelist, the Diaporama and
+the Présentation. In the Cuelist, **NEXT** (green frame) shows below it the cue the next GO will
+play, rotated as on the output. You can
 move around in it without touching the output: click or drag on the bar under the picture,
 **▶** plays the preview (silently), **⏮ / ⏭** step one frame back or forward (quick presses
 are not lost). The time shows to the frame, as timecode (hours:minutes:seconds:frame). Once on the right frame,
 **[ In here** or **Out here ]** sets the cue's in or out point there. The in and out marks are
-drawn on the bar. **Aperçu** (above the running order) shows or hides it; the handle between
-the two sets its width.
+drawn on the bar. **Aperçu** (above the running order) or its cross hides it, the « APERÇU » tab
+on the right brings it back from any module; drag its left edge to set its width. The **Texte**
+panel sits to its right, at the window edge.
 
 Under the preview, **REMARQUES** (notes): a free comment for the standby cue (cue, instruction,
 setting…), never on air. It also shows in grey after the cue's name in the running order, in
@@ -241,7 +244,7 @@ the output window has focus.
 
 ## The Text panel
 
-The written running order, next to the current module: bold, italic, underline, strikethrough,
+The written running order, at the far right of the window (after the preview). Its cross closes it; the « ◀ TEXTE » tab on the right edge brings it back: bold, italic, underline, strikethrough,
 colours, size. **Importer…** brings in an existing text. It is saved with the project.
 
 ## Video and sound output

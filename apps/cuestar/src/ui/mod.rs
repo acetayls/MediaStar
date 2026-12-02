@@ -95,6 +95,9 @@ pub struct CueStarApp {
     /// Écran d'accueil (dernier projet / nouveau / ouvrir), tant qu'aucun choix n'est fait :
     /// nom du dernier projet et session non enregistrée à reprendre.
     start: Option<(Option<String>, bool)>,
+    /// Sortie lancée : pas pendant l'accueil (pas d'écran noir avant d'avoir choisi un projet),
+    /// ni pour un nouveau projet tant que « Plein écran » n'a pas été cliqué.
+    output_started: bool,
     /// Dernier projet ouvert ou enregistré (accueil), gardé après « Nouveau ».
     recent: Option<PathBuf>,
     /// Question « Enregistrer les modifications ? » à la fermeture.
@@ -156,6 +159,7 @@ impl CueStarApp {
             renaming: None,
             confirm_new: false,
             start: None,
+            output_started: false,
             recent: recent_project_path().or_else(project::last_project_path),
             close: CloseGuard::default(),
             confirm_windowed: false,
@@ -206,7 +210,7 @@ impl CueStarApp {
         } else {
             app.start = Some((None, false));
         }
-        app.restart_output();
+        // La sortie s'ouvre une fois le projet choisi (voir `ensure_output`).
         app
     }
 
@@ -312,6 +316,7 @@ impl CueStarApp {
             Pick::OpenProject => {
                 self.open_project(first);
                 self.start = None;
+                self.ensure_output();
             }
             Pick::NotesImport => match self.notes.import(&first) {
                 Ok(m) | Err(m) => self.status = Some(m),
@@ -360,13 +365,18 @@ impl CueStarApp {
                     self.open_project(p);
                 }
                 self.start = None;
+                self.ensure_output();
             }
+            // Nouveau projet : la sortie attend le clic sur « Plein écran ».
             Some(StartChoice::New) => {
                 self.new_project();
                 self.start = None;
             }
             Some(StartChoice::Open) => self.dialogs.show(ui.ctx(), Pick::OpenProject, Kind::OpenProject),
-            Some(StartChoice::Resume) => self.start = None,
+            Some(StartChoice::Resume) => {
+                self.start = None;
+                self.ensure_output();
+            }
             None => {}
         }
     }
@@ -687,11 +697,64 @@ impl CueStarApp {
         }
     }
 
+    /// Ouvre la sortie si elle ne l'est pas encore (projet ouvert depuis l'accueil).
+    fn ensure_output(&mut self) {
+        if !self.output_started {
+            self.restart_output();
+        }
+    }
+
     fn restart_output(&mut self) {
+        self.output_started = true;
         let ctx = self.ctx.clone();
         self.pattern = None;
         self.out.start(&self.prefs, std::sync::Arc::new(move || ctx.request_repaint()));
         self.monitor.sync(&mut self.out);
+    }
+
+    /// Colonne d'aperçu, tout à droite : CURRENT (cadre rouge), et NEXT dans la Cuelist (cadre vert).
+    fn side_column(&mut self, ui: &mut egui::Ui) {
+        let w = ui.available_width();
+        {
+            self.monitor.inline_frame = true;
+            let ratio = monitor_view::MonitorView::screen_ratio(&self.out);
+            let cuelist = self.tab == Tab::Cuelist;
+            // Vignettes sur toute la largeur de la colonne, comme dans le Diaporama ; si la
+            // hauteur manque, la colonne défile.
+            let img = egui::vec2(w, w * ratio);
+
+            // CURRENT : ce qui part à l'écran.
+            let mut hide = false;
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("CURRENT").strong().color(STOP));
+                let s = &self.out.state;
+                let name = s
+                    .current
+                    .as_ref()
+                    .filter(|p| !p.starts_with("av://"))
+                    .and_then(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()))
+                    .unwrap_or_default();
+                let left = (s.duration > 0.0).then(|| star_ui::widgets::fmt_time((s.duration - s.time).max(0.0)));
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    hide = ui.small_button("✕").on_hover_text("Masquer l'aperçu (languette « APERÇU » à droite pour le réafficher)").clicked();
+                    if let Some(t) = left {
+                        ui.label(RichText::new(t).monospace().small().color(TEXT_DIM)).on_hover_text("Temps restant");
+                    }
+                    ui.add(egui::Label::new(RichText::new(name).small().color(TEXT_DIM)).truncate());
+                });
+            });
+            let (outer, _) = ui.allocate_exact_size(egui::vec2(w, img.y), egui::Sense::hover());
+            let cur = egui::Rect::from_center_size(outer.center(), img);
+            self.monitor.paint(ui, cur, &self.out);
+            ui.painter().rect_stroke(cur.expand(1.0), 3, egui::Stroke::new(2.0, STOP), egui::StrokeKind::Outside);
+            if cuelist {
+                ui.add_space(8.0);
+                self.cuelist.next_preview(ui, img);
+            }
+            if hide {
+                self.cuelist.hide_preview = true;
+            }
+        }
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
@@ -813,10 +876,8 @@ impl CueStarApp {
                         }
                     }
                     // Onglets centrés dans la barre quand la place le permet, sinon juste après le projet.
-                    app_bar::space_to_center(ui, center_x, app_bar::tabs_width(3, tab_w) + 8.0 + 90.0, 0.0);
+                    app_bar::space_to_center(ui, center_x, app_bar::tabs_width(3, tab_w), 0.0);
                     app_bar::tabs(ui, &mut self.tab, &[(Tab::Cuelist, "Cuelist"), (Tab::Diaporama, "Diaporama"), (Tab::Presentation, "Présentation")], tab_w);
-                    // Texte : panneau latéral, affiché en plus de l'onglet en cours.
-                    app_bar::toggle_tab(ui, &mut self.show_notes, "☰  Texte", 90.0).on_hover_text("Module Texte : la conduite écrite, sur le côté (clic : afficher / masquer)");
                 });
             });
         });
@@ -832,6 +893,7 @@ impl CueStarApp {
             (Color32::from_rgb(0x2a, 0x16, 0x16), Color32::from_rgb(0x6b, 0x2f, 0x2f), STOP, Color32::from_rgb(0xf0, 0xcf, 0xcf))
         };
         let label = match (&s.monitor, s.ready) {
+            (_, false) if !self.output_started => "Sortie fermée".to_string(),
             (_, false) => "Sortie arrêtée".to_string(),
             (_, true) if compact => "Sortie".to_string(),
             (Some(m), true) => format!("Sortie : {}", m.name),
@@ -863,7 +925,10 @@ impl CueStarApp {
     fn fullscreen_button(&mut self, ui: &mut egui::Ui, line: Color32) {
         let s = &self.out.state;
         let on = s.ready && s.fullscreen;
-        let tip = if !s.ready {
+        let waiting = !self.output_started;
+        let tip = if waiting {
+            "Sortie pas encore ouverte. Clic : l'ouvrir en plein écran sur son écran"
+        } else if !s.ready {
             "Sortie pas encore ouverte"
         } else if on {
             "Sortie en plein écran sur son écran. Clic : la passer dans une fenêtre (confirmation demandée)"
@@ -876,9 +941,16 @@ impl CueStarApp {
             .stroke(egui::Stroke::new(1.0, line))
             .corner_radius(6.0)
             .min_size(egui::vec2(0.0, 28.0));
-        let resp = ui.add_enabled(s.ready, button).on_hover_text(tip).on_disabled_hover_text(tip);
+        let resp = ui.add_enabled(s.ready || waiting, button).on_hover_text(tip).on_disabled_hover_text(tip);
         if resp.clicked() {
-            if on {
+            if waiting {
+                // Première ouverture (nouveau projet) : directement en plein écran.
+                if self.prefs.windowed_if_single {
+                    self.prefs.windowed_if_single = false;
+                    self.prefs.save();
+                }
+                self.restart_output();
+            } else if on {
                 self.confirm_windowed = true;
             } else {
                 self.set_output_fullscreen(true);
@@ -936,7 +1008,9 @@ impl CueStarApp {
 
     fn output_badge(&mut self, ui: &mut egui::Ui) {
         let s = &self.out.state;
-        if !s.running {
+        if !self.output_started {
+            widgets::status_dot(ui, TEXT_DIM, "Sortie pas encore ouverte (Plein écran pour l'ouvrir)");
+        } else if !s.running {
             if ui.button("Relancer la sortie").clicked() {
                 self.restart_output();
             }
@@ -1139,6 +1213,23 @@ impl eframe::App for CueStarApp {
         if self.alert.is_some() || self.missing > 0 {
             egui::Panel::top("alerts").frame(egui::Frame::new()).show_separator_line(false).show(ui, |ui| self.alerts(ui));
         }
+        // Barre latérale à droite : Aperçu (CURRENT, NEXT) puis Texte tout à droite. Un panneau
+        // fermé laisse une languette dans une bande au bord droit, qui le rouvre.
+        if self.cuelist.hide_preview || !self.show_notes {
+            egui::Panel::right("languettes").resizable(false).exact_size(30.0).frame(egui::Frame::new().fill(BG).inner_margin(2)).show(ui, |ui| {
+                let tab = |ui: &mut egui::Ui, text: &str, tip: &str| -> bool {
+                    let label: String = text.chars().filter(|c| *c != ' ').flat_map(|c| [c, '\n']).collect();
+                    let b = egui::Button::new(RichText::new(label.trim_end()).small().color(TEXT_DIM)).fill(PANEL).corner_radius(6).min_size(egui::vec2(26.0, 100.0));
+                    ui.add(b).on_hover_text(tip).clicked()
+                };
+                if self.cuelist.hide_preview && tab(ui, "◀ APERÇU", "Afficher l'aperçu (CURRENT, NEXT)") {
+                    self.cuelist.hide_preview = false;
+                }
+                if !self.show_notes && tab(ui, "◀ TEXTE", "Afficher le Texte : la conduite écrite") {
+                    self.show_notes = true;
+                }
+            });
+        }
         if self.show_notes {
             egui::Panel::right("texte")
                 .resizable(true)
@@ -1149,7 +1240,7 @@ impl eframe::App for CueStarApp {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("TEXTE").strong().color(ACCENT));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.small_button("✕").on_hover_text("Masquer le texte (bouton « Texte » en haut pour le réafficher)").clicked() {
+                            if ui.small_button("✕").on_hover_text("Masquer le texte (languette « TEXTE » à droite pour le réafficher)").clicked() {
                                 self.show_notes = false;
                             }
                         });
@@ -1161,6 +1252,14 @@ impl eframe::App for CueStarApp {
                 self.dialogs.show(&ctx, Pick::NotesImport, Kind::Text);
             }
         }
+        if !self.cuelist.hide_preview {
+            egui::Panel::right("apercu")
+                .resizable(true)
+                .default_size(380.0)
+                .min_size(160.0)
+                .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
+                .show(ui, |ui| egui::ScrollArea::vertical().id_salt("apercu-defile").auto_shrink([false, false]).show(ui, |ui| self.side_column(ui)));
+        }
         egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(10)).show(ui, |ui| match self.tab {
             Tab::Diaporama => self.diaporama.ui(ui, &mut self.out, typing),
             Tab::Presentation => self.presentation.ui(ui, &mut self.out, typing),
@@ -1168,6 +1267,7 @@ impl eframe::App for CueStarApp {
         });
 
         self.confirm_windowed_dialog(&ctx);
+        self.monitor.end_frame(&mut self.out);
         self.monitor.show(&ctx, &mut self.out);
         self.help.show(&ctx);
         self.osc_window(&ctx);

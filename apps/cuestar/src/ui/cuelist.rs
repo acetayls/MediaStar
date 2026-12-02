@@ -47,9 +47,8 @@ pub struct Cuelist {
     loop_all: bool,
     /// Le cue en cours est arrivé au bout (sa dernière image reste) : le GO lance le suivant.
     at_end: bool,
-    /// Aperçu du cue en attente masqué, et sa largeur en points (0 : par défaut).
-    hide_preview: bool,
-    preview_w: f32,
+    /// Colonne d'aperçu (CURRENT, NEXT) masquée : commune aux trois onglets, lue par la fenêtre.
+    pub hide_preview: bool,
     thumbs: crate::thumb::Thumbs,
     /// Cue en cours de renommage : index, nom saisi, premier affichage (pour le focus).
     renaming: Option<(usize, String, bool)>,
@@ -194,8 +193,8 @@ impl Cuelist {
                 let Ok(rd) = std::fs::read_dir(&f) else { continue };
                 let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
                 v.sort_by_key(|p| p.to_string_lossy().to_lowercase());
-                new.extend(v.into_iter().filter(|p| is_media(p)).map(CueData::new));
-            } else if is_media(&f) {
+                new.extend(v.into_iter().filter(|p| is_media(p) && super::media_editor::is_readable(p)).map(CueData::new));
+            } else if is_media(&f) && super::media_editor::is_readable(&f) {
                 new.push(CueData::new(f));
             }
         }
@@ -420,44 +419,9 @@ impl Cuelist {
     }
 
     fn layout(&mut self, ui: &mut egui::Ui, out: &mut OutputLink) {
+        // L'aperçu (CURRENT, NEXT) est dans la colonne de droite de la fenêtre, commune aux onglets.
         let full = ui.available_rect_before_wrap();
-        if full.width() < 560.0 {
-            ui.scope_builder(egui::UiBuilder::new().max_rect(full), |ui| self.main(ui, out, full));
-        } else if self.hide_preview {
-            // Aperçu masqué : une languette reste à droite pour le rouvrir, même si le bouton
-            // « Aperçu » de la barre de la liste sort de la fenêtre.
-            let strip = 26.0;
-            let left = Rect::from_min_max(full.min, pos2(full.right() - strip - 6.0, full.bottom()));
-            let tab = Rect::from_min_size(pos2(full.right() - strip, full.top()), vec2(strip, 110.0));
-            ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| self.main(ui, out, left));
-            let label: String = "◀ APERÇU".chars().filter(|c| *c != ' ').flat_map(|c| [c, '\n']).collect();
-            let open = ui.put(tab, egui::Button::new(RichText::new(label.trim_end()).small().color(TEXT_DIM)).fill(PANEL).corner_radius(6));
-            if open.on_hover_text("Afficher l'aperçu du cue en attente").clicked() {
-                self.hide_preview = false;
-            }
-        } else {
-            // Aperçu du cue en attente à droite, largeur réglable avec la poignée entre les deux.
-            let gap = 12.0;
-            if self.preview_w <= 0.0 {
-                self.preview_w = 380.0;
-            }
-            let max_w = (full.width() - 380.0 - gap).max(160.0);
-            self.preview_w = self.preview_w.clamp(160.0, max_w);
-            let right = Rect::from_min_max(pos2(full.right() - self.preview_w, full.top()), full.max);
-            let left = Rect::from_min_max(full.min, pos2(right.left() - gap, full.bottom()));
-            let handle = Rect::from_min_max(pos2(left.right(), full.top()), pos2(right.left(), full.bottom()));
-            let h = ui.interact(handle, ui.make_persistent_id("cl-split"), Sense::drag());
-            if h.dragged() {
-                self.preview_w -= h.drag_delta().x;
-            }
-            if h.hovered() || h.dragged() {
-                ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-            }
-            let grip = if h.hovered() || h.dragged() { ACCENT } else { BORDER };
-            ui.painter().rect_filled(Rect::from_center_size(handle.center(), vec2(3.0, 40.0)), 2, grip);
-            ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| self.main(ui, out, left));
-            ui.scope_builder(egui::UiBuilder::new().max_rect(right), |ui| self.standby_preview(ui, right));
-        }
+        ui.scope_builder(egui::UiBuilder::new().max_rect(full), |ui| self.main(ui, out, full));
         ui.allocate_rect(full, Sense::hover());
         self.editor_window(ui.ctx(), out);
     }
@@ -495,7 +459,7 @@ impl Cuelist {
                     }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.selectable_label(!self.hide_preview, "Aperçu").on_hover_text("Afficher ou masquer l'aperçu du cue en attente").clicked() {
+                    if ui.selectable_label(!self.hide_preview, "Aperçu").on_hover_text("Afficher ou masquer l'aperçu (CURRENT, NEXT)").clicked() {
                         self.hide_preview = !self.hide_preview;
                     }
                     let count = if len == 1 { "1 cue".to_string() } else { format!("{len} cues") };
@@ -711,23 +675,17 @@ impl Cuelist {
         });
     }
 
-    /// Aperçu du cue que le prochain GO (ou le prochain enchaînement) va lancer.
-    fn standby_preview(&mut self, ui: &mut egui::Ui, area: Rect) {
+    /// NEXT, dans la colonne d'aperçu : le cue que le prochain GO (ou le prochain enchaînement)
+    /// va lancer, cadre vert, avec son nom et ses remarques.
+    pub fn next_preview(&mut self, ui: &mut egui::Ui, img: egui::Vec2) {
         let next = self.cues.get(self.standby).map(|c| (c.path.clone(), c.name.clone(), c.clip.clone()));
-        egui::Frame::new().fill(PANEL).corner_radius(6).inner_margin(10).show(ui, |ui| {
-            let w = (area.width() - 20.0).max(80.0);
-            ui.set_width(w);
-            ui.set_min_height(area.height() - 20.0);
-            ui.horizontal(|ui| {
-                ui.label(RichText::new("EN ATTENTE").strong().color(ACCENT));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.small_button("✕").on_hover_text("Masquer l'aperçu (bouton « Aperçu » pour le réafficher)").clicked() {
-                        self.hide_preview = true;
-                    }
-                });
-            });
-            let (rect, _) = ui.allocate_exact_size(vec2(w, w * 9.0 / 16.0), Sense::hover());
+        let w = ui.available_width();
+        {
+            ui.label(RichText::new("NEXT").strong().color(GO));
+            let (outer, _) = ui.allocate_exact_size(vec2(w, img.y), Sense::hover());
+            let rect = Rect::from_center_size(outer.center(), img);
             ui.painter().rect_filled(rect, 3, Color32::BLACK);
+            ui.painter().rect_stroke(rect.expand(1.0), 3, Stroke::new(2.0, GO), StrokeKind::Outside);
             match &next {
                 Some((Some(p), name, clip)) => {
                     let ctx = ui.ctx().clone();
@@ -777,7 +735,7 @@ impl Cuelist {
                         .desired_width(f32::INFINITY),
                 );
             }
-        });
+        }
     }
 
     /// La conduite : clic = mettre en attente, double-clic = GO sur ce cue, glisser = changer l'ordre.
@@ -1159,8 +1117,9 @@ fn cue_span(c: &CueData, duration: f64) -> (f64, f64) {
     (a, b)
 }
 
+/// Média qu'on sait lire, d'après l'extension ; les fichiers cachés (`._…` de macOS) sont écartés.
 fn is_media(p: &Path) -> bool {
-    p.extension().map(|e| EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str())).unwrap_or(false)
+    !super::media_editor::is_hidden(p) && p.extension().map(|e| EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str())).unwrap_or(false)
 }
 
 impl CueData {

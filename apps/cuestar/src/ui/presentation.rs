@@ -647,6 +647,8 @@ impl Presentation {
         }
         // Un PDF glissé sur l'onglet est ouvert ; un PowerPoint est refusé avec un message.
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        // Les fichiers cachés (`._…` de macOS) et illisibles sont écartés.
+        let dropped: Vec<PathBuf> = dropped.into_iter().filter(|p| !super::media_editor::is_hidden(p) && super::media_editor::is_readable(p)).collect();
         if let Some(p) = dropped.iter().find(|p| is_deck_file(p)) {
             self.open(&ctx, p.clone());
         } else if dropped.iter().any(|p| is_powerpoint(p)) {

@@ -15,6 +15,21 @@ use std::path::Path;
 /// Vignettes de la frise.
 const STRIP_COUNT: usize = 24;
 
+/// Fichier ou dossier caché (nom commençant par « . ») : `._photo.jpg` et `.DS_Store` laissés
+/// par macOS sur une clé ou un disque partagé, par exemple.
+pub fn is_hidden(p: &Path) -> bool {
+    p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))
+}
+
+/// Fichier qu'on peut vraiment lire : il s'ouvre, n'est pas vide et n'est pas un fichier
+/// AppleDouble de macOS (métadonnées sous un nom de média).
+pub fn is_readable(p: &Path) -> bool {
+    use std::io::Read;
+    let Ok(mut f) = std::fs::File::open(p) else { return false };
+    let mut head = [0u8; 4];
+    f.read_exact(&mut head).is_ok() && head != [0x00, 0x05, 0x16, 0x07]
+}
+
 pub fn is_image(p: &Path) -> bool {
     p.extension().map(|e| ["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp"].contains(&e.to_string_lossy().to_lowercase().as_str())).unwrap_or(false)
 }
