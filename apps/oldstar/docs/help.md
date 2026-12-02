@@ -15,7 +15,7 @@ tabs.
 3. On the tablet, open the browser and type the address shown in large type in the
    **Connection** tab (for example `http://192.168.1.20:8080/`), or scan the **QR code**.
 4. At the top right of the page, **Online** (green) means the tablet is talking to the PC.
-5. In **Settings**, choose the language, the console (or **None**) and its IP address, then
+5. In **Settings** (gear), choose the language, the console (or **None**) and its IP address, then
    **Save**.
 
 Tip: in Safari, **Share → Add to Home Screen** adds OldStar like an app; it then opens full
@@ -32,7 +32,7 @@ Android 4.4 and later (stock browser or Chrome).
 |---|---|
 | **Connection** | Address to type on the tablet, QR code, console and device status |
 | **Log** | Every OldStar message, time-stamped |
-| **Settings** | Language, page port, console and its address, free choice of windows |
+| Gear | **Settings**, in a separate window: language, page port, console, wireless mics, Wi-Fi hotspot |
 | Book | Opens this help (**F1** key) |
 | **Quit** | Stops OldStar |
 
@@ -45,6 +45,17 @@ Closing the window stops OldStar: tablets then show **Offline**.
 - **Network adapter**: if the PC has several (Wi-Fi, cable, virtual adapter…), pick the one on
   the tablet's network. **Refresh addresses** after plugging in a cable.
 - Console status (connected or offline, model) and the number of connected devices.
+- **Wi-Fi hotspot from this PC**: with no router, the PC creates a Wi-Fi network for the
+  tablets. **Start hotspot**, then scan the **Join this Wi-Fi** QR code with the tablet (iOS 11
+  and Android 10 or later; otherwise type the name and password shown). The page address
+  switches to this network by itself.
+  - **Windows**: uses Windows **Mobile hotspot**. It needs a connection to share (Ethernet or
+    Wi-Fi), even without Internet; with no connection at all, Windows refuses. The PC usually
+    gets 192.168.137.1.
+  - **Linux**: NetworkManager creates the network (no other connection needed). The Wi-Fi card
+    usually leaves the network it was on. PC address: 10.42.0.1.
+  - **macOS**: Apple does not let an app create a hotspot. The button opens **Settings >
+    Sharing > Internet Sharing**, to set up by hand (it also needs another connection to share).
 
 ### Log
 
@@ -54,19 +65,26 @@ written to `oldstar.log`, in the settings folder. Log messages are in French.
 
 ### Settings
 
+The gear in the top bar opens the settings in a separate window.
+
 | Setting | Purpose |
 |---|---|
 | Language | English or French, for this window and for the tablet page |
 | Page port | HTTP port of the page (8080 by default) |
-| Console | **None**, Yamaha CL/QL or Midas M32 / X32 |
+| Console | **None**, Yamaha CL/QL/DM3 or Midas M32 / X32 |
 | IP address and port | Where to reach the console |
+| Model (Yamaha) | **Detected**: channels and mixes taken from the model the console reports; or a preset (QL1, QL5, CL1, CL3, CL5, **DM3**: 16 channels and 6 mixes); or **Custom** |
 | PC windows | The page may show any open window, or only the shortcuts |
 | Wireless mics | Receivers shown in the Mics tab: brand, IP address, port (0 = default), box to enable it |
+| Wi-Fi hotspot | Network name, password (at least 8 characters), 2.4 GHz (old tablets), start at launch, stop on close, Wi-Fi card (Linux) |
 
 The language applies as soon as you **Save**: open tablet pages reload in the new language. The
 port and the console choice take effect at the next launch; a new console address is used right
 away. Everything is saved in `oldstar.json`, in OldStar's settings folder (its path is shown at
-the bottom of the tab).
+the bottom of the window).
+
+DM3: on the console, **SETUP > NETWORK**, choose **For Mixer Control** and a fixed IP address.
+Its 2 stereo inputs are not shown. EQ, HPF and meters have not been tried on a real DM3 yet.
 
 ## On the tablet
 
@@ -171,6 +189,7 @@ This help, readable on the tablet.
 | Console **offline** | IP address and port in **Settings**; is the console on the same network? |
 | No Mics tab | No receiver ticked in **Settings → Wireless mics** |
 | Receiver offline | Right IP address? Same network? On Sennheiser, network enabled in the menu and firmware 1.7.0 or later |
+| Hotspot refused (Windows) | No connection to share: plug in Ethernet or connect the Wi-Fi to a network. Is Wi-Fi off? |
 | No Console tab | The console is set to **None** in **Settings** |
 | A window stays black | It is minimised to the taskbar (or the Dock): restore it on the PC. On a Mac: Screen Recording permission |
 | Touches do nothing | Try **Click: foreground**. On a Mac: Accessibility permission |

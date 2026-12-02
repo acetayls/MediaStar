@@ -314,6 +314,30 @@ fn norm(cfg: &YamahaConfig, raw: f64) -> u8 {
     (((raw - lo) / (hi - lo)).clamp(0.0, 1.0) * 100.0).round() as u8
 }
 
+/// Modèle « auto » : voies et mix pris du modèle annoncé (DM3 : 16 voies, 6 mix). Seuls ces
+/// deux nombres sont réécrits dans le fichier de réglages ; la connexion repart avec eux.
+fn auto_size(hub: &Hub, cfg: &YamahaConfig, model: &str) {
+    if cfg.model != "auto" {
+        return;
+    }
+    let Some((channels, mixes)) = crate::config::yamaha_model_size(model) else { return };
+    if (cfg.channels, cfg.mixes) == (channels, mixes) {
+        return;
+    }
+    crate::journal::info(&format!("Console {model} : {channels} voies et {mixes} mix affichés"));
+    if let Ok(mut file) = crate::config::Config::load_or_create(&hub.config_path) {
+        file.yamaha.channels = channels;
+        file.yamaha.mixes = mixes;
+        if let Err(e) = file.save(&hub.config_path) {
+            crate::journal::warn(&format!("Réglages non enregistrés : {e}"));
+        }
+    }
+    let mut c = hub.cfg();
+    c.yamaha.channels = channels;
+    c.yamaha.mixes = mixes;
+    hub.replace_config(c);
+}
+
 fn handle_line(hub: &Hub, cfg: &YamahaConfig, line: &str) {
     match parse_line(line) {
         Some(Line::Param { addr, x, y, value, text }) => {
@@ -330,7 +354,10 @@ fn handle_line(hub: &Hub, cfg: &YamahaConfig, line: &str) {
                 hub.set_param(&addr, x, y, value, text);
             }
         }
-        Some(Line::Model(name)) => hub.set_yamaha_status(|s| s.model = name),
+        Some(Line::Model(name)) => {
+            auto_size(hub, cfg, &name);
+            hub.set_yamaha_status(|s| s.model = name);
+        }
         Some(Line::Meter { addr, start, values }) => {
             let v: Vec<u8> = values.iter().map(|r| norm(cfg, *r)).collect();
             if addr.contains("Mix") {

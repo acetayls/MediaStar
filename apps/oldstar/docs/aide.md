@@ -15,7 +15,7 @@ OldStar ne propose que les onglets Applis et Fenêtres.
 3. Sur la tablette, ouvrez le navigateur et tapez l'adresse affichée en grand dans l'onglet
    **Connexion** (par exemple `http://192.168.1.20:8080/`), ou scannez le **QR code**.
 4. En haut à droite de la page, **En ligne** (vert) indique que la tablette parle au PC.
-5. Dans **Paramètres**, choisissez la langue, la console (ou **Aucune**) et son adresse IP,
+5. Dans **Paramètres** (engrenage), choisissez la langue, la console (ou **Aucune**) et son adresse IP,
    puis **Enregistrer**.
 
 Astuce : dans Safari, **Partager → Sur l'écran d'accueil** ajoute OldStar comme une appli ; elle
@@ -32,7 +32,7 @@ et Android 4.4 et plus (navigateur d'origine ou Chrome).
 |---|---|
 | **Connexion** | Adresse à taper sur la tablette, QR code, état de la console et des appareils |
 | **Journal** | Tous les messages d'OldStar, horodatés |
-| **Paramètres** | Langue, port de la page, console et son adresse, choix libre des fenêtres |
+| Engrenage | **Paramètres**, dans une fenêtre à part : langue, port de la page, console, micros HF, point d'accès Wi-Fi |
 | Livre | Ouvre cette aide (touche **F1**) |
 | **Quitter** | Arrête OldStar |
 
@@ -45,6 +45,18 @@ Fermer la fenêtre arrête OldStar : les tablettes passent alors **Hors ligne**.
 - **Carte réseau** : si le PC en a plusieurs (Wi-Fi, câble, carte virtuelle…), choisissez celle
   du réseau de la tablette. **Actualiser les adresses** après avoir branché un câble.
 - L'état de la console (connectée ou hors ligne, modèle) et le nombre d'appareils connectés.
+- **Point d'accès Wi-Fi de ce PC** : sans routeur, le PC crée lui-même un réseau Wi-Fi pour
+  les tablettes. **Démarrer le point d'accès**, puis scannez le QR code **Rejoindre ce Wi-Fi**
+  avec la tablette (iOS 11 et Android 10 et plus ; sinon tapez le nom et le mot de passe
+  affichés). L'adresse de la page passe sur ce réseau toute seule.
+  - **Windows** : utilise le **Point d'accès mobile** de Windows. Il faut une connexion à
+    partager (câble Ethernet ou Wi-Fi), même sans Internet ; sans aucune connexion, Windows
+    refuse. Le PC prend en général l'adresse 192.168.137.1.
+  - **Linux** : NetworkManager crée le réseau (pas besoin d'autre connexion). La carte Wi-Fi
+    quitte en général le réseau auquel elle était connectée. Adresse du PC : 10.42.0.1.
+  - **macOS** : Apple ne laisse pas une appli créer un point d'accès. Le bouton ouvre
+    **Réglages > Partage > Partage Internet**, à régler à la main (il faut aussi une autre
+    connexion à partager).
 
 ### Journal
 
@@ -54,19 +66,27 @@ vide. Il est aussi écrit dans `oldstar.log`, dans le dossier de réglages.
 
 ### Paramètres
 
+L'engrenage de la barre du haut ouvre les paramètres dans une fenêtre à part.
+
 | Réglage | Rôle |
 |---|---|
 | Langue | Anglais ou français, pour cette fenêtre et pour la page de la tablette |
 | Port de la page | Port HTTP de la page (8080 par défaut) |
-| Console | **Aucune**, Yamaha CL/QL ou Midas M32 / X32 |
+| Console | **Aucune**, Yamaha CL/QL/DM3 ou Midas M32 / X32 |
 | Adresse IP et port | Où joindre la console |
+| Modèle (Yamaha) | **Détecté** : voies et mix pris du modèle annoncé par la console ; ou un préréglage (QL1, QL5, CL1, CL3, CL5, **DM3** : 16 voies et 6 mix) ; ou **Personnalisé** |
 | Fenêtres du PC | La page peut afficher n'importe quelle fenêtre ouverte, ou seulement les raccourcis |
 | Micros HF | Récepteurs suivis dans l'onglet Micros : marque, adresse IP, port (0 = habituel), case pour l'activer |
+| Point d'accès Wi-Fi | Nom du réseau, mot de passe (8 caractères au moins), 2,4 GHz (vieilles tablettes), démarrage au lancement, arrêt à la fermeture, carte Wi-Fi (Linux) |
 
 La langue s'applique dès qu'on **Enregistre** : les pages ouvertes sur les tablettes se
 rechargent dans la nouvelle langue. Le port et le choix de la console prennent effet au
 lancement suivant ; une nouvelle adresse de console est prise aussitôt. Tout est enregistré dans `oldstar.json`, dans le dossier de
-réglages d'OldStar (le chemin est rappelé en bas de l'onglet).
+réglages d'OldStar (le chemin est rappelé en bas de la fenêtre).
+
+DM3 : sur la console, **SETUP > NETWORK**, choisissez **For Mixer Control** et une adresse IP
+fixe. Ses 2 entrées stéréo ne sont pas affichées. L'EQ, le HPF et les vu-mètres n'ont pas encore
+été essayés sur une vraie DM3.
 
 ## Sur la tablette
 
@@ -176,6 +196,7 @@ Cette aide, lisible sur la tablette.
 | Console **hors ligne** | Adresse IP et port dans **Paramètres** ; la console est-elle sur le même réseau ? |
 | Pas d'onglet Micros | Aucun récepteur coché dans **Paramètres → Micros HF** |
 | Récepteur hors ligne | Bonne adresse IP ? Même réseau ? Sur Sennheiser, réseau activé dans le menu et micrologiciel 1.7.0 ou plus |
+| Point d'accès refusé (Windows) | Aucune connexion à partager : branchez un câble Ethernet ou connectez le Wi-Fi à un réseau. Wi-Fi coupé ? |
 | Pas d'onglet Console | La console est sur **Aucune** dans **Paramètres** |
 | Une fenêtre reste noire | Elle est réduite dans la barre des tâches (ou le Dock) : rouvrez-la sur le PC. Sur Mac : autorisation Enregistrement de l'écran |
 | Les touchers ne font rien | Essayez **Clic : premier plan**. Sur Mac : autorisation Accessibilité |

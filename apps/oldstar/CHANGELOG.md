@@ -2,6 +2,27 @@
 
 ## 0.0.4 (non publiée)
 
+### Point d'accès Wi-Fi
+
+- **Le PC peut créer son propre réseau Wi-Fi pour les tablettes**, sans routeur : bouton
+  **Démarrer le point d'accès** dans Connexion, QR code **Rejoindre ce Wi-Fi** à scanner avec la
+  tablette, adresse de la page mise à jour toute seule. Nom, mot de passe, 2,4 GHz pour les
+  vieilles tablettes, démarrage au lancement et arrêt à la fermeture dans les Paramètres.
+- Windows : Point d'accès mobile de Windows (il faut une connexion à partager, même sans
+  Internet). Linux : NetworkManager. macOS : Apple ne le permet pas à une appli, le bouton ouvre
+  Réglages > Partage.
+
+### Consoles
+
+- **Yamaha DM3** : préréglage DM3 (16 voies, 6 mix) et préréglages QL1, QL5, CL1, CL3, CL5.
+  En mode **Détecté** (par défaut), le nombre de voies et de mix suit le modèle annoncé par la
+  console. EQ, HPF et vu-mètres pas encore essayés sur une vraie DM3.
+
+### Interface
+
+- **Paramètres derrière un engrenage**, comme dans CueStar : ils s'ouvrent dans une fenêtre à
+  part. La barre du haut garde les onglets Connexion et Journal.
+
 ## 0.0.3 — 2 décembre 2026
 
 ### Interface

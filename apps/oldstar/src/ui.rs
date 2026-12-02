@@ -7,7 +7,8 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::config::{Config, ConsoleKind, WirelessKind, WirelessRx};
+use crate::config::{Config, ConsoleKind, WirelessKind, WirelessRx, YAMAHA_MODELS};
+use crate::hotspot;
 use crate::hub::Hub;
 use crate::journal::{self, Level};
 use star_core::i18n::{set_lang, tr, Lang};
@@ -21,7 +22,6 @@ const HELP_EN: &str = include_str!("../docs/help.md");
 enum Tab {
     Connexion,
     Journal,
-    Parametres,
 }
 
 pub struct OldStarUi {
@@ -31,8 +31,11 @@ pub struct OldStarUi {
     server_error: Option<String>,
     addrs: Vec<(String, std::net::Ipv4Addr)>,
     selected: usize,
-    qr: Option<(String, egui::TextureHandle)>,
+    /// QR codes déjà dessinés (adresse de la page, Wi-Fi du point d'accès), par texte.
+    qr: Vec<(String, egui::TextureHandle)>,
     tab: Tab,
+    /// Fenêtre flottante des paramètres (bouton engrenage, comme dans CueStar).
+    settings_open: bool,
     /// Réglages en cours de modification (onglet Paramètres).
     edit: Config,
     saved_note: String,
@@ -50,8 +53,9 @@ impl OldStarUi {
             server_error,
             addrs: crate::server::addresses(),
             selected: 0,
-            qr: None,
+            qr: Vec::new(),
             tab: Tab::Connexion,
+            settings_open: false,
             edit,
             saved_note: String::new(),
             help: star_ui::help::HelpWindow::new(AIDE_FR, HELP_EN).app("OldStar").version(crate::VERSION),
@@ -65,15 +69,12 @@ impl OldStarUi {
         }
     }
 
-    /// QR code de l'adresse, en texture (recalculé si l'adresse change).
-    fn qr_texture(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
-        let url = self.url();
-        if let Some((u, t)) = &self.qr {
-            if *u == url {
-                return Some(t.clone());
-            }
+    /// QR code d'un texte, en texture (gardée tant que le texte ne change pas).
+    fn qr_texture(&mut self, ctx: &egui::Context, text: &str) -> Option<egui::TextureHandle> {
+        if let Some((_, t)) = self.qr.iter().find(|(u, _)| u == text) {
+            return Some(t.clone());
         }
-        let code = qrcode::QrCode::new(url.as_bytes()).ok()?;
+        let code = qrcode::QrCode::new(text.as_bytes()).ok()?;
         let n = code.width();
         let colors = code.to_colors();
         let quiet = 4;
@@ -92,7 +93,11 @@ impl OldStarUi {
             }
         }
         let tex = ctx.load_texture("qr", img, egui::TextureOptions::NEAREST);
-        self.qr = Some((url, tex.clone()));
+        // Quelques QR gardés au plus (adresse de la page, Wi-Fi).
+        if self.qr.len() >= 4 {
+            let _ = self.qr.remove(0);
+        }
+        self.qr.push((text.to_string(), tex.clone()));
         Some(tex)
     }
 
@@ -103,7 +108,7 @@ impl OldStarUi {
             ui.separator();
         }
         let url = self.url();
-        let tex = self.qr_texture(ui.ctx());
+        let tex = self.qr_texture(ui.ctx(), &url);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.label(RichText::new(tr("Sur la tablette, ouvrez :", "On the tablet, open:")).color(theme::TEXT_DIM));
@@ -140,6 +145,91 @@ impl OldStarUi {
                 ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2(240.0, 240.0)).corner_radius(6.0));
             }
         });
+        ui.add_space(12.0);
+        ui.separator();
+        self.hotspot(ui);
+    }
+
+    /// Point d'accès Wi-Fi du PC : état, Démarrer / Arrêter, QR code pour rejoindre le réseau.
+    fn hotspot(&mut self, ui: &mut egui::Ui) {
+        let cfg = self.hub.cfg().hotspot;
+        ui.label(RichText::new(tr("Point d'accès Wi-Fi de ce PC", "Wi-Fi hotspot from this PC")).strong());
+        if hotspot::support() == hotspot::Support::Settings {
+            ui.label(RichText::new(tr(
+                "macOS ne laisse pas une appli créer un point d'accès. Réglages > Partage > Partage Internet le fait (il faut une autre connexion à partager, Ethernet par exemple).",
+                "macOS does not let an app create a hotspot. Settings > Sharing > Internet Sharing does it (it needs another connection to share, Ethernet for example).",
+            )).color(theme::TEXT_DIM));
+            if ui.button(tr("Ouvrir les réglages de partage", "Open Sharing settings")).clicked() {
+                hotspot::open_settings();
+            }
+            return;
+        }
+        // État relu toutes les 10 s quand l'onglet est affiché.
+        hotspot::refresh(10);
+        let st = hotspot::status();
+        let busy = hotspot::busy();
+        let mut addrs_changed = false;
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                let (dot, text) = match st.state {
+                    hotspot::State::On => (theme::GO, format!("{} « {} »", tr("Actif :", "On:"), cfg.ssid)),
+                    hotspot::State::Starting => (theme::ACCENT, tr("Démarrage…", "Starting…").to_string()),
+                    hotspot::State::Stopping => (theme::ACCENT, tr("Arrêt…", "Stopping…").to_string()),
+                    hotspot::State::Off => (theme::TEXT_DIM, tr("Arrêté", "Off").to_string()),
+                    hotspot::State::Unknown => (theme::TEXT_DIM, tr("État inconnu", "Unknown state").to_string()),
+                };
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("●").color(dot));
+                    ui.label(text);
+                    if let Some(n) = st.clients.filter(|_| st.state == hotspot::State::On) {
+                        ui.label(RichText::new(format!("· {n} {}", tr("appareil(s)", "device(s)"))).color(theme::TEXT_DIM));
+                    }
+                });
+                if !st.ip.is_empty() {
+                    ui.label(RichText::new(format!("{} {}", tr("Adresse du PC sur ce réseau :", "PC address on this network:"), st.ip)).color(theme::TEXT_DIM));
+                }
+                if !st.error.is_empty() {
+                    ui.label(RichText::new(&st.error).color(theme::STOP));
+                }
+                ui.horizontal(|ui| {
+                    let on = matches!(st.state, hotspot::State::On | hotspot::State::Starting);
+                    if !on && ui.add_enabled(!busy, egui::Button::new(tr("Démarrer le point d'accès", "Start hotspot"))).clicked() {
+                        hotspot::start(cfg.clone());
+                    }
+                    if on && ui.add_enabled(!busy, egui::Button::new(tr("Arrêter", "Stop"))).clicked() {
+                        hotspot::stop();
+                    }
+                    if ui.small_button(tr("Réglages du système", "System settings")).clicked() {
+                        hotspot::open_settings();
+                    }
+                });
+                ui.label(RichText::new(format!("{} {}   {} {}", tr("Réseau :", "Network:"), cfg.ssid, tr("Mot de passe :", "Password:"), cfg.password)).color(theme::TEXT_DIM));
+                ui.label(RichText::new(if cfg!(windows) {
+                    tr("Windows partage une connexion existante (Ethernet ou Wi-Fi), même sans Internet. Nom et mot de passe dans Paramètres (engrenage).", "Windows shares an existing connection (Ethernet or Wi-Fi), even without Internet. Name and password in Settings (gear).")
+                } else {
+                    tr("NetworkManager crée le réseau ; la carte Wi-Fi quitte en général son réseau actuel. Nom et mot de passe dans Paramètres (engrenage).", "NetworkManager creates the network; the Wi-Fi card usually leaves its current network. Name and password in Settings (gear).")
+                }).color(theme::TEXT_DIM).small());
+                // Nouvelle adresse du PC sur le point d'accès : choisie pour l'URL et le QR.
+                if st.state == hotspot::State::On && !st.ip.is_empty() && !self.addrs.iter().any(|(_, ip)| ip.to_string() == st.ip) {
+                    addrs_changed = true;
+                }
+            });
+            if st.state == hotspot::State::On {
+                if let Some(tex) = self.qr_texture(ui.ctx(), &hotspot::wifi_qr_text(&cfg.ssid, &cfg.password)) {
+                    ui.add_space(16.0);
+                    ui.vertical(|ui| {
+                        ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2(140.0, 140.0)).corner_radius(6.0));
+                        ui.label(RichText::new(tr("Rejoindre ce Wi-Fi", "Join this Wi-Fi")).color(theme::TEXT_DIM).small());
+                    });
+                }
+            }
+        });
+        if addrs_changed {
+            self.addrs = crate::server::addresses();
+            if let Some(i) = self.addrs.iter().position(|(_, ip)| ip.to_string() == st.ip) {
+                self.selected = i;
+            }
+        }
     }
 
     fn status(&self, ui: &mut egui::Ui) {
@@ -244,6 +334,36 @@ impl OldStarUi {
                     ui.label("Port");
                     ui.add(egui::DragValue::new(&mut e.yamaha.port).range(1..=65535));
                     ui.end_row();
+                    ui.label(tr("Modèle", "Model"));
+                    let shown = match e.yamaha.model.as_str() {
+                        "auto" => tr("Détecté", "Detected").to_string(),
+                        "custom" => tr("Personnalisé", "Custom").to_string(),
+                        m => m.to_string(),
+                    };
+                    egui::ComboBox::from_id_salt("ymodel").selected_text(shown).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut e.yamaha.model, "auto".to_string(), tr("Détecté", "Detected"));
+                        for &(name, ch, mx) in YAMAHA_MODELS {
+                            if ui.selectable_label(e.yamaha.model == name, format!("{name}  ({ch} {}, {mx} mix)", tr("voies", "channels"))).clicked() {
+                                e.yamaha.model = name.to_string();
+                                e.yamaha.channels = ch;
+                                e.yamaha.mixes = mx;
+                            }
+                        }
+                        ui.selectable_value(&mut e.yamaha.model, "custom".to_string(), tr("Personnalisé", "Custom"));
+                    });
+                    ui.end_row();
+                    ui.label(tr("Voies et mix", "Channels and mixes"));
+                    ui.horizontal(|ui| {
+                        let custom = e.yamaha.model == "custom";
+                        ui.add_enabled(custom, egui::DragValue::new(&mut e.yamaha.channels).range(1..=288));
+                        ui.label(tr("voies", "channels"));
+                        ui.add_enabled(custom, egui::DragValue::new(&mut e.yamaha.mixes).range(0..=72));
+                        ui.label("mix");
+                        if e.yamaha.model == "auto" {
+                            ui.label(RichText::new(tr("(pris du modèle annoncé par la console)", "(taken from the model the console reports)")).color(theme::TEXT_DIM).small());
+                        }
+                    });
+                    ui.end_row();
                 }
                 ConsoleKind::M32 => {
                     ui.label(tr("Adresse IP de la console", "Console IP address"));
@@ -292,6 +412,39 @@ impl OldStarUi {
             .color(theme::TEXT_DIM)
             .small(),
         );
+        ui.add_space(12.0);
+        // Point d'accès Wi-Fi du PC.
+        ui.label(RichText::new(tr("Point d'accès Wi-Fi", "Wi-Fi hotspot")).strong());
+        egui::Grid::new("hotspot").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+            let h = &mut e.hotspot;
+            ui.label(tr("Nom du réseau", "Network name"));
+            ui.add(egui::TextEdit::singleline(&mut h.ssid).char_limit(32).desired_width(200.0));
+            ui.end_row();
+            ui.label(tr("Mot de passe", "Password"));
+            ui.horizontal(|ui| {
+                ui.add(egui::TextEdit::singleline(&mut h.password).char_limit(63).desired_width(200.0));
+                if hotspot::validate(&h.ssid, &h.password) == Err("password") {
+                    ui.label(RichText::new(tr("8 caractères au moins", "at least 8 characters")).color(theme::STOP).small());
+                }
+            });
+            ui.end_row();
+            if hotspot::support() == hotspot::Support::Native {
+                ui.label("");
+                ui.checkbox(&mut h.band_24, tr("2,4 GHz (vieilles tablettes)", "2.4 GHz (old tablets)"));
+                ui.end_row();
+                ui.label("");
+                ui.checkbox(&mut h.auto_start, tr("Démarrer au lancement d'OldStar", "Start when OldStar starts"));
+                ui.end_row();
+                ui.label("");
+                ui.checkbox(&mut h.stop_on_exit, tr("Arrêter à la fermeture d'OldStar", "Stop when OldStar closes"));
+                ui.end_row();
+                if cfg!(all(unix, not(target_os = "macos"))) {
+                    ui.label(tr("Carte Wi-Fi", "Wi-Fi card"));
+                    ui.add(egui::TextEdit::singleline(&mut h.interface).hint_text(tr("automatique (ex. wlan0)", "automatic (e.g. wlan0)")).desired_width(200.0));
+                    ui.end_row();
+                }
+            }
+        });
         ui.add_space(10.0);
         if ui.button(tr("Enregistrer", "Save")).clicked() {
             let cfg = self.edit.clone();
@@ -335,8 +488,8 @@ impl eframe::App for OldStarUi {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 app_bar::identity(ui, app_bar::Logo::Tablet, "OldStar", false);
-                app_bar::space_to_center(ui, center_x, app_bar::tabs_width(3, app_bar::TAB_WIDTH), 160.0);
-                app_bar::tabs(ui, &mut self.tab, &[(Tab::Connexion, tr("Connexion", "Connection")), (Tab::Journal, tr("Journal", "Log")), (Tab::Parametres, tr("Paramètres", "Settings"))], app_bar::TAB_WIDTH);
+                app_bar::space_to_center(ui, center_x, app_bar::tabs_width(2, app_bar::TAB_WIDTH), 160.0);
+                app_bar::tabs(ui, &mut self.tab, &[(Tab::Connexion, tr("Connexion", "Connection")), (Tab::Journal, tr("Journal", "Log"))], app_bar::TAB_WIDTH);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(app_bar::text_button(tr("Quitter", "Quit"), false)).clicked() {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -344,18 +497,51 @@ impl eframe::App for OldStarUi {
                     if app_bar::icon_button(ui, Icon::Book, self.help.open, tr("Aide (F1)", "Help (F1)")).clicked() {
                         self.help.open_or_raise(ui.ctx());
                     }
+                    // Paramètres en fenêtre flottante, comme les Préférences de CueStar.
+                    if app_bar::icon_button(ui, Icon::Gear, self.settings_open, tr("Paramètres : langue, port, console, micros HF, point d'accès Wi-Fi", "Settings: language, port, console, wireless mics, Wi-Fi hotspot")).clicked()
+                        && star_ui::floating::open_or_raise(ui.ctx(), &mut self.settings_open, settings_viewport())
+                    {
+                        // Ouverture : on part des réglages enregistrés.
+                        self.edit = self.hub.cfg();
+                        self.saved_note.clear();
+                    }
                 });
             });
         });
         egui::CentralPanel::default().show(ui, |ui| match self.tab {
             Tab::Connexion => self.connexion(ui),
             Tab::Journal => self.journal(ui),
-            Tab::Parametres => {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.parametres(ui));
-            }
         });
         let ctx = ui.ctx().clone();
+        self.settings_window(&ctx);
         self.help.show(&ctx);
+    }
+}
+
+/// Fenêtre système des paramètres.
+fn settings_viewport() -> egui::ViewportId {
+    egui::ViewportId::from_hash_of("oldstar-parametres")
+}
+
+impl OldStarUi {
+    /// Fenêtre flottante des paramètres (peut passer sur un autre écran).
+    fn settings_window(&mut self, ctx: &egui::Context) {
+        if !self.settings_open {
+            return;
+        }
+        let vp = egui::ViewportBuilder::default().with_title(tr("OldStar — Paramètres", "OldStar — Settings")).with_inner_size([640.0, 600.0]).with_min_inner_size([460.0, 360.0]);
+        let vp = star_ui::floating::placed(ctx, "parametres", vp);
+        let mut close = false;
+        ctx.show_viewport_immediate(settings_viewport(), vp, |ui, _| {
+            star_ui::floating::track(ui.ctx(), "parametres");
+            close = ui.ctx().input(|i| i.viewport().close_requested());
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::BG).inner_margin(12)).show(ui, |ui| {
+                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| self.parametres(ui));
+            });
+        });
+        if close {
+            self.settings_open = false;
+        }
     }
 }
 

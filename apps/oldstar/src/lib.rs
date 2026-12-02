@@ -19,6 +19,7 @@ mod aide_web;
 mod capture;
 mod config;
 mod frames;
+mod hotspot;
 mod hub;
 mod journal;
 mod midas;
@@ -169,6 +170,9 @@ pub fn run(args: &[String]) {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
 
+    if cfg.hotspot.auto_start {
+        hotspot::start(cfg.hotspot.clone());
+    }
     let port = cfg.http_port;
     let hub = Arc::new(hub::Hub::new(cfg, path));
     match hub.cfg().console {
@@ -197,6 +201,7 @@ pub fn run(args: &[String]) {
     };
 
     if args.no_window {
+        // Sans fenêtre, OldStar tourne jusqu'à ce qu'on le tue : le point d'accès reste.
         loop {
             std::thread::park();
         }
@@ -215,7 +220,8 @@ pub fn run(args: &[String]) {
         journal::error(&format!("Fenêtre impossible ({e}) : relancez avec --sans-fenetre"));
         std::process::exit(1);
     }
-    // Fenêtre fermée : on arrête tout (serveur, console, simulateur).
+    // Fenêtre fermée : on arrête tout (serveur, console, simulateur, point d'accès démarré ici).
+    hotspot::stop_if_ours();
     journal::info("OldStar arrêté");
     std::process::exit(0);
 }

@@ -24,6 +24,34 @@ pub struct Config {
     pub drag: DragConfig,
     /// Récepteurs de micros HF suivis dans l'onglet Micros.
     pub wireless: Vec<WirelessRx>,
+    /// Point d'accès Wi-Fi créé par ce PC pour les tablettes.
+    pub hotspot: HotspotConfig,
+}
+
+/// Point d'accès Wi-Fi (Windows : Point d'accès mobile ; Linux : NetworkManager ; macOS : à la main).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct HotspotConfig {
+    /// Nom du réseau (SSID), 32 caractères au plus.
+    pub ssid: String,
+    /// Mot de passe WPA2, 8 à 63 caractères.
+    pub password: String,
+    /// Démarré au lancement d'OldStar.
+    pub auto_start: bool,
+    /// Arrêté à la fermeture d'OldStar (s'il a été démarré par OldStar).
+    pub stop_on_exit: bool,
+    /// Bande 2,4 GHz : les vieilles tablettes ne voient pas toujours le 5 GHz.
+    pub band_24: bool,
+    /// Linux : carte Wi-Fi à utiliser (vide : celle que choisit NetworkManager).
+    pub interface: String,
+}
+
+impl Default for HotspotConfig {
+    fn default() -> Self {
+        // Mot de passe différent d'un PC à l'autre, tiré de l'heure de création des réglages.
+        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() ^ d.as_secs() as u32).unwrap_or(0);
+        Self { ssid: "OldStar".into(), password: format!("oldstar{:04}", n % 10000), auto_start: false, stop_on_exit: true, band_24: true, interface: String::new() }
+    }
 }
 
 /// Marque (et protocole) d'un récepteur HF.
@@ -132,6 +160,7 @@ impl Default for Config {
             free_windows: true,
             drag: DragConfig::default(),
             wireless: vec![],
+            hotspot: HotspotConfig::default(),
         }
     }
 }
@@ -207,6 +236,9 @@ pub struct YamahaConfig {
     /// Adresse IP de la console.
     pub host: String,
     pub port: u16,
+    /// Modèle : « auto » (voies et mix pris du modèle annoncé par la console), un nom de
+    /// `YAMAHA_MODELS` (préréglage) ou « custom » (nombres choisis à la main).
+    pub model: String,
     /// Nombre de voies d'entrée affichées (QL1 : 40, CL5 : 80, voies stéréo comprises).
     pub channels: u32,
     /// Nombre de mix (bus Aux / Mix).
@@ -224,6 +256,7 @@ impl Default for YamahaConfig {
             enabled: true,
             host: "127.0.0.1".into(),
             port: 49280,
+            model: "auto".into(),
             channels: 40,
             mixes: 16,
             freq_scale: 10.0,
@@ -231,6 +264,17 @@ impl Default for YamahaConfig {
             meters: MeterConfig::default(),
         }
     }
+}
+
+/// Préréglages Yamaha : (nom, voies d'entrée, mix). CL/QL : voies stéréo comprises, comme
+/// avant. DM3 / DM3 Standard : 16 voies mono (ses 2 entrées stéréo ont leurs propres adresses,
+/// que la page n'affiche pas) et 6 mix.
+pub const YAMAHA_MODELS: &[(&str, u32, u32)] = &[("QL1", 40, 16), ("QL5", 72, 16), ("CL1", 56, 24), ("CL3", 72, 24), ("CL5", 80, 24), ("DM3", 16, 6)];
+
+/// Voies et mix d'un modèle annoncé par la console (« DM3 Standard » → DM3).
+pub fn yamaha_model_size(name: &str) -> Option<(u32, u32)> {
+    let up = name.trim().trim_matches('"').to_uppercase();
+    YAMAHA_MODELS.iter().find(|(n, _, _)| up.starts_with(n)).map(|&(_, c, m)| (c, m))
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -511,5 +555,19 @@ mod tests {
         t.buttons[3].address = "module/3/cue/next".into();
         upgrade_jinglestar(&mut t);
         assert_eq!(t.buttons[3].address, "module/3/cue/next");
+    }
+}
+
+#[cfg(test)]
+mod tests_model {
+    use super::*;
+
+    #[test]
+    fn taille_des_modeles() {
+        assert_eq!(yamaha_model_size("DM3 Standard"), Some((16, 6)));
+        assert_eq!(yamaha_model_size("DM3"), Some((16, 6)));
+        assert_eq!(yamaha_model_size("QL1"), Some((40, 16)));
+        assert_eq!(yamaha_model_size("CL5"), Some((80, 24)));
+        assert_eq!(yamaha_model_size("TF5"), None);
     }
 }
