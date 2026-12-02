@@ -1069,3 +1069,32 @@ fn surround_files_keep_centre_and_rear_channels() {
     assert!(buf.samples[200] > 0.05 && buf.samples[201] == 0.0);
     // Une stéréo reste au bit près (voir wav_16_bit_decodes_bit_exact) : pas d'atténuation.
 }
+
+/// Glisser-déposer : seuls les sons lisibles sont gardés (fichiers cachés de macOS écartés).
+#[test]
+fn only_playable_sounds_are_accepted() {
+    use super::decode::{is_audio_file, is_playable_audio};
+    let dir = temp_dir().join("lisibles");
+    std::fs::create_dir_all(&dir).unwrap();
+    let ok = dir.join("son.wav");
+    write_wav(&ok, 48_000, 1, &[0, 1000, -1000, 0].repeat(1000));
+    // Fichier AppleDouble de macOS : même extension, contenu illisible.
+    let apple = dir.join("._son.wav");
+    std::fs::write(&apple, [0u8, 5, 22, 7, 0, 2, 0, 0, 77, 97, 99, 32]).unwrap();
+    let ds = dir.join(".DS_Store");
+    std::fs::write(&ds, b"\0\0\0\x01Bud1").unwrap();
+    let fake = dir.join("texte.mp3");
+    std::fs::write(&fake, b"ceci n'est pas un son").unwrap();
+    let empty = dir.join("vide.flac");
+    std::fs::write(&empty, b"").unwrap();
+    let doc = dir.join("notes.txt");
+    std::fs::write(&doc, b"notes").unwrap();
+
+    assert!(is_playable_audio(&ok));
+    assert!(!is_audio_file(&apple) && !is_playable_audio(&apple));
+    assert!(!is_playable_audio(&ds));
+    assert!(!is_playable_audio(&fake), "faux mp3");
+    assert!(!is_playable_audio(&empty));
+    assert!(!is_playable_audio(&doc));
+    assert!(!is_playable_audio(&dir.join("absent.wav")));
+}

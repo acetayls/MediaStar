@@ -1696,13 +1696,28 @@ impl JingleStarApp {
         if files.is_empty() {
             return;
         }
+        // Seuls les sons lisibles sont gardés : fichiers cachés de macOS (`._son.wav`,
+        // `.DS_Store`), autres types ou fichiers abîmés sont écartés. Les dossiers sont triés plus loin.
+        let (files, refused): (Vec<PathBuf>, Vec<PathBuf>) =
+            files.into_iter().partition(|p| p.is_dir() || crate::audio::decode::is_playable_audio(p));
+        let refused = refused.iter().filter(|p| !crate::audio::decode::is_hidden(p)).count();
+        if refused > 0 {
+            self.ctrl.status = Some(if refused == 1 {
+                tr("1 fichier ignoré : ce n'est pas un son lisible", "1 file ignored: not a playable sound").to_string()
+            } else {
+                format!("{refused} {}", tr("fichiers ignorés : ce ne sont pas des sons lisibles", "files ignored: not playable sounds"))
+            });
+        }
+        if files.is_empty() {
+            return;
+        }
         let target = pos
             .and_then(|p| self.drop_targets.iter().find(|(r, _)| r.contains(p)).map(|(_, t)| *t))
             .or_else(|| self.selected.map(|(m, s)| DropTarget::Jingle(m, s)));
         match target {
             Some(DropTarget::Jingle(m, s)) => {
                 // Plusieurs fichiers : on remplit les emplacements suivants.
-                let audio: Vec<_> = files.into_iter().filter(|p| crate::audio::decode::is_audio_file(p)).collect();
+                let audio: Vec<_> = files.into_iter().filter(|p| !p.is_dir()).collect();
                 for (k, p) in audio.into_iter().enumerate() {
                     if s + k < JINGLE_SLOTS {
                         self.ctrl.assign_jingle(m, s + k, p);

@@ -1144,7 +1144,7 @@ impl Controller {
         for p in paths {
             if p.is_dir() {
                 collect_audio(&p, &mut added);
-            } else if crate::audio::decode::is_audio_file(&p) {
+            } else if crate::audio::decode::is_playable_audio(&p) {
                 added.push(p);
             }
         }
@@ -2206,9 +2206,12 @@ fn collect_audio(dir: &Path, out: &mut Vec<PathBuf>) {
     let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
     entries.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()));
     for p in entries {
+        if crate::audio::decode::is_hidden(&p) {
+            continue;
+        }
         if p.is_dir() {
             collect_audio(&p, out);
-        } else if crate::audio::decode::is_audio_file(&p) {
+        } else if crate::audio::decode::is_playable_audio(&p) {
             out.push(p);
         }
     }

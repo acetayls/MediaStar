@@ -2,6 +2,14 @@
 
 ## 0.0.4 (non publiée)
 
+### Glisser-déposer
+
+- **Seuls les sons lisibles sont acceptés** quand on glisse des fichiers ou des dossiers sur
+  un jingle, une conduite GO ou la playlist. Les fichiers cachés laissés par macOS sur les clés
+  et disques (`._son.wav`, `.DS_Store`) et les dossiers cachés sont ignorés, ainsi que les
+  fichiers vides, abîmés ou d'un autre type, même avec une extension audio. Un message indique
+  combien de fichiers ont été écartés. Un dossier de playlist ne liste plus les fichiers cachés.
+
 ## 0.0.3 — 2 décembre 2026
 
 ### Interface

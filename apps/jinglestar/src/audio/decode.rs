@@ -17,11 +17,37 @@ pub const AUDIO_EXTENSIONS: &[&str] = &[
     "wav", "wave", "aif", "aiff", "mp3", "flac", "ogg", "oga", "m4a", "aac", "mp4", "caf",
 ];
 
+/// Nom caché (commence par « . ») : fichiers `._son.wav` (AppleDouble) et `.DS_Store` que macOS
+/// laisse sur les clés et disques, dossiers `.Trashes`, `.Spotlight-V100`…
+pub fn is_hidden(path: &Path) -> bool {
+    path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'))
+}
+
+/// Extension audio connue et nom non caché (aucun accès au disque).
 pub fn is_audio_file(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .map(|e| AUDIO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-        .unwrap_or(false)
+    !is_hidden(path)
+        && path
+            .extension()
+            .and_then(|e| e.to_str())
+            .map(|e| AUDIO_EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
+            .unwrap_or(false)
+}
+
+/// Fichier audio réellement lisible : extension connue, nom non caché, fichier non vide, et
+/// format reconnu par le décodeur avec une piste audio (seul l'en-tête est lu).
+pub fn is_playable_audio(path: &Path) -> bool {
+    if !is_audio_file(path) || !path.metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
+        return false;
+    }
+    let Ok(file) = std::fs::File::open(path) else { return false };
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+    symphonia::default::get_probe()
+        .format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default())
+        .is_ok_and(|p| p.format.tracks().iter().any(|t| t.codec_params.codec != CODEC_TYPE_NULL))
 }
 
 /// Son décodé, avec sa mesure de niveau éventuelle et un avertissement si le fichier est abîmé.

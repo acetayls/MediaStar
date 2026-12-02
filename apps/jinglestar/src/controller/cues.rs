@@ -368,7 +368,7 @@ impl Controller {
         for p in paths {
             if p.is_dir() {
                 collect_audio(&p, &mut added);
-            } else if crate::audio::decode::is_audio_file(&p) {
+            } else if crate::audio::decode::is_playable_audio(&p) {
                 added.push(p);
             }
         }
