@@ -10,6 +10,11 @@
   fichiers vides, abîmés ou d'un autre type, même avec une extension audio. Un message indique
   combien de fichiers ont été écartés. Un dossier de playlist ne liste plus les fichiers cachés.
 
+### Écran d'accueil
+
+- L'indication « Entrée : premier choix » n'est plus affichée sous les boutons. La touche Entrée
+  ouvre toujours le premier choix.
+
 ## 0.0.3 — 2 décembre 2026
 
 ### Interface
