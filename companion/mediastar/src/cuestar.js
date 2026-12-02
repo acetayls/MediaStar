@@ -113,6 +113,33 @@ export function actions(self) {
 			],
 			callback: ({ options }) => send(`/diaporama/${options.action}`),
 		},
+		presentation: {
+			name: 'Presentation: transport',
+			options: [
+				{
+					type: 'dropdown',
+					id: 'action',
+					label: 'Action',
+					default: 'next',
+					choices: [
+						{ id: 'start', label: 'Start from the first page' },
+						{ id: 'start_here', label: 'Start from the selected page' },
+						{ id: 'next', label: 'Next page' },
+						{ id: 'prev', label: 'Previous page' },
+						{ id: 'first', label: 'First page' },
+						{ id: 'last', label: 'Last page' },
+						{ id: 'black', label: 'Black screen / back to the page' },
+						{ id: 'stop', label: 'Stop' },
+					],
+				},
+			],
+			callback: ({ options }) => send(`/presentation/${options.action}`),
+		},
+		presentation_goto: {
+			name: 'Presentation: go to page number',
+			options: [{ type: 'number', id: 'n', label: 'Page', default: 1, min: 1, max: 9999 }],
+			callback: ({ options }) => send('/presentation/goto', i(options.n)),
+		},
 		slideshow_goto: {
 			name: 'Slideshow: go to media number',
 			options: [{ type: 'number', id: 'n', label: 'Media', default: 1, min: 1, max: 99999 }],
@@ -131,6 +158,7 @@ export function actions(self) {
 						{ id: 'loop', label: 'Loop' },
 						{ id: 'recursive', label: 'Include sub-folders' },
 						{ id: 'video_sound', label: 'Video sound' },
+						{ id: 'manual', label: 'Manual advance' },
 					],
 				},
 				{
@@ -191,6 +219,9 @@ const VARS = [
 	['cue_count', 'Cue count'],
 	['slide_index', 'Slideshow: media number'],
 	['slide_count', 'Slideshow: media count'],
+	['pres_index', 'Presentation: page on screen'],
+	['pres_count', 'Presentation: page count'],
+	['owner', 'Module on the output (cuelist, diaporama, presentation)'],
 ]
 
 export function variableDefinitions() {
@@ -211,6 +242,9 @@ export function variableValues(state) {
 		cue_count: str(g('/cuelist/cues')),
 		slide_index: pos(g('/diaporama/index')),
 		slide_count: str(g('/diaporama/count')),
+		pres_index: pos(g('/presentation/index')),
+		pres_count: str(g('/presentation/count')),
+		owner: str(g('/owner')),
 	}
 }
 
@@ -221,10 +255,39 @@ export function feedbacks(self) {
 	return {
 		paused: {
 			type: 'boolean',
-			name: 'Media is paused',
+			name: 'Cue list is paused',
 			defaultStyle: { bgcolor: ORANGE, color: BLACK },
 			options: [],
-			callback: () => truthy(g('/paused')) && String(g('/media') ?? '') !== '',
+			// CueStar 0.0.3+ publishes the pause of each module; before, only the output pause
+			// (which the slideshow shares): a running slideshow is then left out.
+			callback: () =>
+				self.state.has('/cuelist/paused')
+					? truthy(g('/cuelist/paused'))
+					: truthy(g('/paused')) && String(g('/media') ?? '') !== '' && !(Number(g('/diaporama/index')) > 0),
+		},
+		slideshow_paused: {
+			type: 'boolean',
+			name: 'Slideshow is paused',
+			defaultStyle: { bgcolor: ORANGE, color: BLACK },
+			options: [],
+			callback: () =>
+				self.state.has('/diaporama/paused')
+					? truthy(g('/diaporama/paused'))
+					: truthy(g('/paused')) && Number(g('/diaporama/index')) > 0,
+		},
+		slideshow_running: {
+			type: 'boolean',
+			name: 'Slideshow is running',
+			defaultStyle: { bgcolor: GREEN, color: WHITE },
+			options: [],
+			callback: () => Number(g('/diaporama/index')) > 0,
+		},
+		presentation_on_air: {
+			type: 'boolean',
+			name: 'Presentation page on screen',
+			defaultStyle: { bgcolor: GREEN, color: WHITE },
+			options: [],
+			callback: () => Number(g('/presentation/index')) > 0,
 		},
 		on_screen: {
 			type: 'boolean',
@@ -317,9 +380,29 @@ export function presets(self) {
 	])
 
 	const d = 'CueStar: slideshow'
-	button('sl_toggle', d, 'Play / pause', `PLAY\\nPAUSE\\n${v('slide_index')}/${v('slide_count')}`, press('slideshow', { action: 'toggle' }))
+	button(
+		'sl_toggle',
+		d,
+		'Play / pause',
+		`PLAY\\nPAUSE\\n${v('slide_index')}/${v('slide_count')}`,
+		press('slideshow', { action: 'toggle' }),
+		[{ feedbackId: 'slideshow_running', options: {} }, { feedbackId: 'slideshow_paused', options: {} }],
+	)
 	button('sl_prev', d, 'Previous media', 'PREV', press('slideshow', { action: 'prev' }))
 	button('sl_next', d, 'Next media', 'NEXT', press('slideshow', { action: 'next' }))
 	button('sl_stop', d, 'Stop', 'STOP', press('slideshow', { action: 'stop' }))
+
+	const p = 'CueStar: presentation'
+	const onAir = [{ feedbackId: 'presentation_on_air', options: {} }]
+	button('pr_start', p, 'Start from the first page', 'START', press('presentation', { action: 'start' }), onAir, {
+		bgcolor: combineRgb(0, 90, 0),
+	})
+	button('pr_here', p, 'Start from the selected page', 'START\\nHERE', press('presentation', { action: 'start_here' }))
+	button('pr_prev', p, 'Previous page', 'PREV\\nPAGE', press('presentation', { action: 'prev' }))
+	button('pr_next', p, 'Next page', `NEXT\\nPAGE\\n${v('pres_index')}/${v('pres_count')}`, press('presentation', { action: 'next' }), onAir)
+	button('pr_first', p, 'First page', 'FIRST\\nPAGE', press('presentation', { action: 'first' }))
+	button('pr_last', p, 'Last page', 'LAST\\nPAGE', press('presentation', { action: 'last' }))
+	button('pr_black', p, 'Black screen / back to the page', 'BLACK\\nSCREEN', press('presentation', { action: 'black' }))
+	button('pr_stop', p, 'Stop', 'STOP', press('presentation', { action: 'stop' }))
 	return out
 }

@@ -114,6 +114,17 @@ export function cueTree(prefix, s) {
 	add('diaporama/settings/photo_duration', leaf('f', 2))
 	add('diaporama/settings/fit', leaf('s', 2))
 	add('diaporama/settings/folder', leaf('s', 2))
+	add('diaporama/settings/manual', leaf('T', 2))
+	for (const t of ['start', 'start_here', 'next', 'prev', 'first', 'last', 'black', 'stop']) add(`presentation/${t}`, trig())
+	add('presentation/goto', leaf('i', 2))
+	if (s.owner !== undefined) {
+		// CueStar 0.0.3+: module on the output, pause of each module, presentation state.
+		add('owner', leaf('s', 1, s.owner))
+		add('cuelist/paused', leaf(b(s.cuelist_paused), 1, !!s.cuelist_paused))
+		add('diaporama/paused', leaf(b(s.slide_paused), 1, !!s.slide_paused))
+		add('presentation/index', leaf('i', 1, s.presentation[0]))
+		add('presentation/count', leaf('i', 1, s.presentation[1]))
+	}
 	return root
 }
 

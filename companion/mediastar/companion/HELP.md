@@ -27,9 +27,12 @@ The jingle, playlist and cue list values only exist while the module is in that 
 
 ### CueStar
 
-- Actions: black, cue list transport (GO, play, pause, stop, next, previous), cue in standby, go to cue, loop, transition; slideshow transport, media number and settings.
-- Variables: `media`, `time`, `remaining`, `cue_standby`, `cue_name`, `cue_running`, `cue_count`, `slide_index`, `slide_count`.
-- Feedbacks: progress bar (position in the media), paused, media on screen, black, loop, cue in standby is number.
+- Actions: black, cue list transport (GO, play, pause, stop, next, previous), cue in standby, go to cue, loop, transition; slideshow transport, media number and settings; presentation transport (start, start here, next, previous, first, last, black screen, stop) and page number.
+- Variables: `media`, `time`, `remaining`, `cue_standby`, `cue_name`, `cue_running`, `cue_count`, `slide_index`, `slide_count`, `pres_index`, `pres_count`, `owner`.
+- Feedbacks: progress bar (position in the media), cue list paused, slideshow running / paused, presentation page on screen, media on screen, black, loop, cue in standby is number.
+- Presets: cue list, slideshow and presentation transport.
+
+The presentation commands and the separate pause of the cue list and of the slideshow need CueStar newer than 0.0.2.
 
 ### Stream Deck
 

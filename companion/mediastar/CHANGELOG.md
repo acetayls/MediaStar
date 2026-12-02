@@ -1,5 +1,23 @@
 # Module Companion MediaStar : journal des modifications
 
+## 0.0.3 (non publiée)
+
+- **CueStar : boutons de la Présentation** : nouvelle catégorie de boutons tout prêts (LANCER
+  depuis la première page, depuis la page sélectionnée, page suivante avec « page / total »,
+  précédente, première, dernière, écran noir, arrêt) et actions correspondantes, dont « aller à
+  la page n° ». Le bouton de lancement et la page suivante passent au vert quand une page est à
+  l'écran.
+- **CueStar : le bouton lecture/pause du diaporama a sa propre couleur** : vert quand le
+  diaporama tourne, orange en pause. Il ne change plus la couleur du bouton lecture/pause de la
+  Cuelist, qui ne suit plus que la pause de la Cuelist.
+- **CueStar : la pause du diaporama lancé depuis Companion répond** (correction faite dans
+  CueStar : le diaporama se figeait quand un cue de la Cuelist était prêt à partir).
+- CueStar : réglage « passage manuel » du diaporama ajouté à l'action des réglages.
+- Variables CueStar : page à l'écran et nombre de pages de la Présentation, module qui tient la
+  sortie.
+- Les boutons de la Présentation et la pause séparée demandent un CueStar plus récent que la
+  0.0.2 ; avec la 0.0.2, le bouton de la Cuelist ignore déjà la pause d'un diaporama en cours.
+
 ## 0.0.2 (26 novembre 2026)
 
 - Premier module Bitfocus Companion pour piloter JingleStar et CueStar depuis Companion ou un Stream Deck.

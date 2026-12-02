@@ -201,10 +201,16 @@ test('CueStar: state, variables, feedbacks, actions, presets', async () => {
 				cue_count: '5',
 				slide_index: '2',
 				slide_count: '10',
+				pres_index: '',
+				pres_count: '',
+				owner: '',
 			},
 		)
 		const fb = (id, options = {}) => inst.feedbacks[id].callback({ options: { ...defaults(inst.feedbacks[id]), ...options } })
-		assert.equal(fb('paused'), true)
+		// Older CueStar: one output pause; a running slideshow owns it, not the cue list.
+		assert.equal(fb('paused'), false)
+		assert.equal(fb('slideshow_paused'), true)
+		assert.equal(fb('slideshow_running'), true)
 		assert.equal(fb('on_screen'), true)
 		assert.equal(fb('black'), false)
 		assert.equal(fb('cuelist_loop'), true)
@@ -234,6 +240,23 @@ test('CueStar: state, variables, feedbacks, actions, presets', async () => {
 			{ type: 'f', value: 2 },
 		])
 		checkPresets(inst)
+
+		// CueStar 0.0.3+: pause of each module, presentation page.
+		Object.assign(snap, { slide: [0, 0], owner: 'cuelist', cuelist_paused: true, slide_paused: false, presentation: [0, 12] })
+		await sleep(300)
+		assert.equal(fb('paused'), true)
+		assert.equal(fb('slideshow_paused'), false)
+		assert.equal(fb('presentation_on_air'), false)
+		Object.assign(snap, { paused: false, slide: [4, 10], owner: 'diaporama', cuelist_paused: false, slide_paused: true })
+		await sleep(300)
+		assert.equal(fb('paused'), false)
+		assert.equal(fb('slideshow_paused'), true)
+		Object.assign(snap, { slide: [0, 0], owner: 'presentation', slide_paused: false, presentation: [3, 12] })
+		await sleep(300)
+		assert.equal(fb('presentation_on_air'), true)
+		assert.equal(inst.vars.pres_index, '3')
+		assert.equal(inst.vars.pres_count, '12')
+		assert.equal(inst.vars.owner, 'presentation')
 	} finally {
 		inst.stopPolling()
 		server.close()
