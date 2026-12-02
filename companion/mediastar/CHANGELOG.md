@@ -1,5 +1,7 @@
 # Module Companion MediaStar : journal des modifications
 
+## 0.0.4 (non publiée)
+
 ## 0.0.3 (2 décembre 2026)
 
 - **CueStar : boutons de la Présentation** : nouvelle catégorie de boutons tout prêts (LANCER

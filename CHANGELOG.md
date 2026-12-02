@@ -2,6 +2,8 @@
 
 Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar, apps/oldstar, apps/sweepstar, apps/mediastar).
 
+## 0.0.4 (non publiée)
+
 ## 0.0.3 — 2 décembre 2026
 
 - **Toutes les applis en 0.0.3** dans la même release : MediaStar, JingleStar, CueStar, OldStar,
