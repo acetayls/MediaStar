@@ -139,6 +139,10 @@ pub struct Snapshot {
     pub cuelist: CuelistState,
     /// Diaporama : média n° (à partir de 1) sur le total, 0 sans diaporama.
     pub slide: (usize, usize),
+    /// Module qui tient la sortie : « cuelist », « diaporama », « presentation », « autre » ou vide.
+    pub owner: String,
+    /// Présentation : page à l'écran (à partir de 1, 0 : aucune) sur le nombre de pages.
+    pub presentation: (usize, usize),
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -167,6 +171,16 @@ pub struct CuelistState {
 }
 
 impl Snapshot {
+    /// Pause de la Cuelist : la sortie est en pause et c'est la Cuelist qui la tient.
+    pub fn cuelist_paused(&self) -> bool {
+        self.paused && self.owner == "cuelist" && self.slide.0 == 0
+    }
+
+    /// Pause du Diaporama en cours.
+    pub fn slide_paused(&self) -> bool {
+        self.paused && self.slide.0 > 0
+    }
+
     /// Temps restant en secondes, au dixième ; -1 sans média minuté.
     pub fn remaining(&self) -> f64 {
         if self.duration > 0.0 {
@@ -185,7 +199,7 @@ pub fn tree(prefix: &str, snap: &Snapshot) -> Value {
     let idx = |d: &str, n: usize| leaf("i", ACCESS_WRITE, d, None, Some(json!({ "MIN": 1, "MAX": n.max(1) })));
     let flag = |d: &str, b: bool| leaf(bool_type(b), ACCESS_RW, d, Some(json!(b)), None);
     let read = |ty: &str, d: &str, v: Value| leaf(ty, ACCESS_READ, d, Some(v), None);
-    add("noir", trigger_leaf("Écran de sortie au noir"));
+    add("noir", trigger_leaf("Calque noir : bascule ; 1 le met, 0 fait revenir l'image"));
     add("output/drops/reset", trigger_leaf("Remet à zéro le compteur d'images perdues et retardées"));
     add("subscribe", leaf("i", ACCESS_WRITE, "Abonnement au retour d'état (5 s, à renouveler) ; argument : port de réponse", None, None));
     add("media", read("s", "Média à l'écran", json!(snap.media)));
@@ -212,6 +226,8 @@ pub fn tree(prefix: &str, snap: &Snapshot) -> Value {
     add("cuelist/cues", read("i", "Nombre de cues", json!(c.cues)));
     add("cuelist/goto", idx("Lance tout de suite le cue n° i", c.cues));
     add("cuelist/loop", flag("Boucler la conduite", c.looping));
+    add("cuelist/paused", read(bool_type(snap.cuelist_paused()), "Cuelist en pause", json!(snap.cuelist_paused())));
+    add("owner", read("s", "Module qui tient la sortie (cuelist, diaporama, presentation, autre ; vide : rien)", json!(snap.owner)));
     add("cuelist/transition", leaf("sf", ACCESS_WRITE, "Transition du cue en attente (cut, black, fade, dip, push, cover, uncover, wipe, iris, zoom) et durée", None, None));
     for t in ["play", "pause", "toggle", "stop", "next", "prev"] {
         add(&format!("diaporama/{t}"), trigger_leaf(&format!("Diaporama : {t}")));
@@ -219,15 +235,34 @@ pub fn tree(prefix: &str, snap: &Snapshot) -> Value {
     add("diaporama/goto", idx("Média n° i", snap.slide.1));
     add("diaporama/index", read("i", "Média en cours (0 : aucun)", json!(snap.slide.0)));
     add("diaporama/count", read("i", "Nombre de médias", json!(snap.slide.1)));
-    for s in ["shuffle", "loop", "recursive", "video_sound"] {
+    add("diaporama/paused", read(bool_type(snap.slide_paused()), "Diaporama en pause", json!(snap.slide_paused())));
+    for s in ["shuffle", "loop", "recursive", "video_sound", "manual"] {
         add(&format!("diaporama/settings/{s}"), leaf("T", ACCESS_WRITE, "Réglage du Diaporama (0 ou 1)", None, None));
     }
     add("diaporama/settings/photo_duration", leaf("f", ACCESS_WRITE, "Durée des photos (s)", None, Some(json!({ "MIN": 1, "MAX": 60 }))));
     add("diaporama/settings/fit", leaf("s", ACCESS_WRITE, "Ajustement (contain, cover, auto)", None, None));
     add("diaporama/settings/transition", leaf("sf", ACCESS_WRITE, "Transition entre photos (cut, black, fade, dip, push, cover, uncover, wipe, iris, zoom) et durée", None, None));
     add("diaporama/settings/folder", leaf("s", ACCESS_WRITE, "Dossier à lire", None, None));
+    for (t, d) in PRESENTATION_TRIGGERS {
+        add(&format!("presentation/{t}"), trigger_leaf(&format!("Présentation : {d}")));
+    }
+    add("presentation/goto", idx("Page n° i", snap.presentation.1));
+    add("presentation/index", read("i", "Page à l'écran (0 : aucune)", json!(snap.presentation.0)));
+    add("presentation/count", read("i", "Nombre de pages", json!(snap.presentation.1)));
     root
 }
+
+/// Commandes de la Présentation (adresse, description).
+pub const PRESENTATION_TRIGGERS: &[(&str, &str)] = &[
+    ("start", "lancer depuis la première page"),
+    ("start_here", "lancer depuis la page sélectionnée"),
+    ("next", "page suivante"),
+    ("prev", "page précédente"),
+    ("first", "première page"),
+    ("last", "dernière page"),
+    ("black", "écran noir, ou retour à la page"),
+    ("stop", "arrêter (noir)"),
+];
 
 /// Retour d'état envoyé aux abonnés.
 pub fn feedback(prefix: &str, snap: &Snapshot) -> Vec<OscMessage> {
@@ -244,6 +279,10 @@ pub fn feedback(prefix: &str, snap: &Snapshot) -> Vec<OscMessage> {
         m("cuelist/standby_comment", OscType::String(snap.cuelist.standby_comment.clone())),
         m("cuelist/running", OscType::Int(snap.cuelist.running as i32)),
         m("diaporama/index", OscType::Int(snap.slide.0 as i32)),
+        m("diaporama/paused", OscType::Bool(snap.slide_paused())),
+        m("cuelist/paused", OscType::Bool(snap.cuelist_paused())),
+        m("owner", OscType::String(snap.owner.clone())),
+        m("presentation/index", OscType::Int(snap.presentation.0 as i32)),
     ]
 }
 
@@ -289,7 +328,7 @@ impl OscServer {
 /// Liste de référence des adresses (plus affichée dans la fenêtre, comme dans JingleStar).
 #[allow(dead_code)]
 pub const HELP: &[(&str, &str)] = &[
-    ("noir", "écran de sortie au noir"),
+    ("noir [0|1]", "calque noir : sans valeur il bascule, 1 le met, 0 fait revenir l'image"),
     ("output/drops/reset", "remet à zéro le compteur d'images perdues et retardées"),
     ("lecteur/go", "lance l'élément sélectionné (ou reprend)"),
     ("lecteur/pause | play | toggle | stop", "ancien Lecteur : transport de la Cuelist"),
@@ -308,11 +347,15 @@ pub const HELP: &[(&str, &str)] = &[
     ("diaporama/play | pause | toggle | stop", "transport du Diaporama"),
     ("diaporama/next | prev", "média suivant / précédent"),
     ("diaporama/goto <i>", "média n° i (1 = premier)"),
-    ("diaporama/settings/shuffle | loop | recursive | video_sound <0|1>", "réglages"),
+    ("diaporama/settings/shuffle | loop | recursive | video_sound | manual <0|1>", "réglages (manual : passage manuel)"),
     ("diaporama/settings/photo_duration <s>", "durée des photos (1 à 60)"),
     ("diaporama/settings/fit <contain|cover|auto>", "ajustement"),
     ("diaporama/settings/transition <cut|fade|push|…> [s]", "transition entre photos et durée"),
     ("diaporama/settings/folder <chemin>", "dossier à lire"),
+    ("presentation/start | start_here", "lancer la présentation (première page, ou page sélectionnée)"),
+    ("presentation/next | prev | first | last", "page suivante, précédente, première, dernière"),
+    ("presentation/goto <i>", "page n° i (1 = première)"),
+    ("presentation/black | stop", "écran noir (bascule) ; arrêter"),
 ];
 
 #[cfg(test)]
@@ -344,6 +387,17 @@ mod tests {
         let back: OscSettings = serde_json::from_value(serde_json::to_value(&old).unwrap()).unwrap();
         let mut back = back;
         assert!(!back.upgrade() && !back.network);
+    }
+
+    #[test]
+    fn pause_of_cuelist_and_slideshow_are_separate() {
+        let slideshow = Snapshot { paused: true, slide: (2, 10), owner: "diaporama".into(), ..Default::default() };
+        assert!(slideshow.slide_paused() && !slideshow.cuelist_paused());
+        let cue = Snapshot { paused: true, owner: "cuelist".into(), ..Default::default() };
+        assert!(cue.cuelist_paused() && !cue.slide_paused());
+        let root = tree("/cuestar", &slideshow);
+        assert_eq!(root["CONTENTS"]["cuestar"]["CONTENTS"]["diaporama"]["CONTENTS"]["paused"]["VALUE"][0], true);
+        assert_eq!(root["CONTENTS"]["cuestar"]["CONTENTS"]["cuelist"]["CONTENTS"]["paused"]["VALUE"][0], false);
     }
 
     #[test]

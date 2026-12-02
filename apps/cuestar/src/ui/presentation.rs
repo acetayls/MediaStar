@@ -12,7 +12,7 @@
 //! noir, F5) sont reconnues dans la fenêtre de CueStar quel que soit l'onglet, et dans la
 //! fenêtre de sortie quand elle a le focus.
 
-use crate::link::OutputLink;
+use crate::link::{OutputLink, Owner};
 use crate::project::PresentationData;
 use crate::protocol::{Clip, Command, RemoteKey};
 use egui::{vec2, Color32, Key, Rect, RichText, Sense, Stroke, StrokeKind};
@@ -407,6 +407,7 @@ impl Presentation {
         self.want = None;
         let p = path.to_string_lossy().into_owned();
         out.send(Command::Load { path: p, paused: false, looping: false, hold: true, transition: self.s.transition, clip: Clip::default(), signal_end: false });
+        out.claim(Owner::Presentation);
         self.shown = Some((index, path));
     }
 
@@ -581,6 +582,41 @@ impl Presentation {
         }
     }
 
+    /// Commande OSC « presentation/… » : comme les touches d'une télécommande de présentation
+    /// (lancer reprend toujours la sortie ; les autres n'agissent que si la Présentation la tient).
+    pub fn handle_osc(&mut self, cmd: &str, m: &crate::osc::Msg, out: &mut OutputLink) {
+        let action = match cmd {
+            "start" => Some(Action::StartFirst),
+            "start_here" => Some(Action::StartHere),
+            "next" => Some(Action::Next),
+            "prev" => Some(Action::Prev),
+            "first" => Some(Action::First),
+            "last" => Some(Action::Last),
+            "black" => Some(Action::Black),
+            "stop" => {
+                out.stop_if(Owner::Presentation);
+                None
+            }
+            "goto" => {
+                if let Some(i) = m.f64().filter(|v| *v >= 1.0).map(|v| v as usize - 1) {
+                    self.go(i, out);
+                }
+                None
+            }
+            _ => None,
+        };
+        if let Some(a) = action {
+            if matches!(a, Action::StartFirst | Action::StartHere) || self.holds_output(out) {
+                self.act(a, out);
+            }
+        }
+    }
+
+    /// État publié par OSC : page à l'écran (à partir de 1, 0 : aucune) et nombre de pages.
+    pub fn osc_state(&self, out: &OutputLink) -> (usize, usize) {
+        (self.on_air(out).filter(|i| *i < self.slides.len()).map_or(0, |i| i + 1), self.slides.len())
+    }
+
     /// Boîte de choix du PDF, ouverte sans bloquer la régie : sous Wayland, la boîte bloquante
     /// figeait la fenêtre, et un second clic sur « Choisir… » la plantait.
     fn pick_file(&mut self, ctx: &egui::Context) {
@@ -704,7 +740,7 @@ impl Presentation {
         }
         let stop = transport_button(ui, stop_r, "pptx-stop", TransportIcon::Stop, None, STOP.gamma_multiply(0.75), Color32::WHITE).on_hover_text("Noir (Échap, B ou point) : B ou point réaffiche la diapositive");
         if pressed(ui, &stop) {
-            out.send(Command::Stop);
+            out.stop_if(Owner::Presentation);
         }
         if transport_button(ui, next_r, "pptx-next", TransportIcon::Next, None, PANEL_HI, fg).on_hover_text("Diapositive suivante (→)").clicked() && ready {
             self.next(out);

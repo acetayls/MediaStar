@@ -1,5 +1,12 @@
 # Journal des modifications
 
+## 0.0.3 — 2 décembre 2026
+
+### Interface
+
+- **Barre du haut** : la même que dans les autres applis de la suite (56 px, commandes de 40 px
+  cadrées).
+
 ## 0.0.2 — 26 novembre 2026
 
 ### Nouvelle numérotation

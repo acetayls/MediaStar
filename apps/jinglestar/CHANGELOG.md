@@ -1,5 +1,32 @@
 # Journal des modifications
 
+## 0.0.3 — 2 décembre 2026
+
+### Interface
+
+- **Barre du haut plus lisible** (la même dans toutes les applis de la suite) : 56 px de haut,
+  toutes les commandes en 40 px avec un cadre visible. Onglet actif en jaune plein, texte noir,
+  les autres en texte clair. Préférences, Télécommandes et Aide en icônes cadrées (nom en
+  infobulle), Enregistrer en jaune quand il y a des modifications.
+
+### Ouverture et fermeture
+
+- **Écran d'accueil au lancement** : « Ouvrir le dernier projet » (avec son nom), « Nouveau
+  projet » ou « Ouvrir un projet… ». Entrée choisit le premier. Si la dernière séance n'avait pas
+  été enregistrée (fermeture sans enregistrer, arrêt brutal), un lien « Reprendre les
+  modifications non enregistrées » la retrouve telle qu'elle était.
+- **Question à la fermeture** : si le projet a des modifications non enregistrées, JingleStar
+  demande « Enregistrer les modifications ? » avec Enregistrer, Ne pas enregistrer ou Annuler.
+  Enregistrer un projet sans titre ouvre d'abord « Enregistrer sous » ; l'annuler laisse
+  JingleStar ouvert.
+- Même écran et même question dans CueStar.
+
+### macOS
+
+- **Glisser-déposer depuis le Finder** : le son arrive sur l'emplacement, la Cuelist ou la
+  playlist qui est sous le curseur. Avant, macOS ne donnait pas la position du curseur pendant
+  le glisser et le fichier pouvait tomber à côté ou nulle part (même correction que sous Windows).
+
 ## 0.0.2 — 26 novembre 2026
 
 ### Nouvelle numérotation

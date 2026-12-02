@@ -37,7 +37,9 @@ use winit::application::ApplicationHandler;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::monitor::MonitorHandle;
-use winit::window::{Fullscreen, Window, WindowId};
+#[cfg(not(target_os = "macos"))]
+use winit::window::Fullscreen;
+use winit::window::{Window, WindowId};
 
 enum UserEv {
     Cmd(Command),
@@ -305,6 +307,8 @@ struct OutputApp {
     before: Option<Before>,
     volume: f64,
     fade_level: f64,
+    /// Calque noir de la régie (bouton NOIR), au-dessus de tout le reste.
+    blackout: bool,
     anim: Option<FadeAnim>,
     /// Média à charger une fois le fondu sortant terminé.
     pending: Option<PendingLoad>,
@@ -396,11 +400,23 @@ impl OutputApp {
             attrs = on_top::attributes(attrs);
         }
         if fullscreen {
-            attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(chosen.clone())));
+            // macOS : plein écran fait à la main après la création (voir `on_top::mac_cover`).
+            #[cfg(target_os = "macos")]
+            {
+                attrs = attrs.with_decorations(false);
+            }
+            #[cfg(not(target_os = "macos"))]
+            {
+                attrs = attrs.with_fullscreen(Some(Fullscreen::Borderless(chosen.clone())));
+            }
         } else {
             attrs = attrs.with_inner_size(winit::dpi::LogicalSize::new(960.0, 540.0));
         }
         let window = Arc::new(el.create_window(attrs).map_err(|e| format!("fenêtre de sortie : {e}"))?);
+        #[cfg(target_os = "macos")]
+        if fullscreen {
+            on_top::mac_cover(&window, chosen.as_ref(), true);
+        }
         if on_top {
             on_top::install(&window);
         } else if fullscreen {
@@ -441,6 +457,9 @@ impl OutputApp {
         }
         self.fullscreen = on;
         if on {
+            #[cfg(target_os = "macos")]
+            on_top::mac_cover(&window, self.screen.as_ref(), true);
+            #[cfg(not(target_os = "macos"))]
             window.set_fullscreen(Some(Fullscreen::Borderless(self.screen.clone())));
             if self.single {
                 window.set_cursor_visible(false);
@@ -455,6 +474,9 @@ impl OutputApp {
             if self.on_top_installed {
                 on_top::set_enabled(&window, false);
             }
+            #[cfg(target_os = "macos")]
+            on_top::mac_cover(&window, None, false);
+            #[cfg(not(target_os = "macos"))]
             window.set_fullscreen(None);
             window.set_cursor_visible(true);
             let _ = window.request_inner_size(winit::dpi::LogicalSize::new(960.0, 540.0));
@@ -762,6 +784,12 @@ impl OutputApp {
             self.set_fullscreen(on.unwrap_or(!self.fullscreen));
             return;
         }
+        if let Command::Blackout { on } = cmd {
+            self.blackout = on;
+            let v = self.fade_level;
+            self.set_fade(v);
+            return;
+        }
         if let Command::Warp { geom, guides } = cmd {
             self.warp = geom;
             self.warp_guides = guides;
@@ -952,6 +980,16 @@ impl OutputApp {
                 } else {
                     self.cancel_transitions();
                     self.set_fade(1.0);
+                    // Le lecteur en attente peut tenir un cue préparé par la Cuelist (en pause sur
+                    // sa première image) : le diaporama s'en sert pour ses transitions, il est
+                    // libéré. Sinon la 2e photo arrivait sur un lecteur en pause : le diaporama
+                    // se figeait et la pause ne répondait plus.
+                    self.prepare_after = None;
+                    for d in 0..self.out().decks() {
+                        if d != self.active {
+                            self.park(d);
+                        }
+                    }
                     let _ = self.m().set_property("pause", "no");
                     self.show = Some(Show::new(items, photo_seconds, looping, shuffle, fit, video_sound, transition));
                     self.show_current();
@@ -1006,7 +1044,7 @@ impl OutputApp {
                 }
                 Ok(())
             }
-            Command::Pattern { .. } | Command::Warp { .. } | Command::Monitor { .. } | Command::Fullscreen { .. } | Command::Quit => Ok(()),
+            Command::Pattern { .. } | Command::Warp { .. } | Command::Monitor { .. } | Command::Fullscreen { .. } | Command::Blackout { .. } | Command::Quit => Ok(()),
         };
         if let Err(e) = res {
             emit(&Event::Error { message: e });
@@ -1221,7 +1259,8 @@ impl OutputApp {
     /// Niveau de l'image (1 = normal, 0 = noir).
     fn set_fade(&mut self, v: f64) {
         self.fade_level = v.clamp(0.0, 1.0);
-        let v = self.fade_level;
+        // Le calque noir passe par-dessus les fondus, sans changer leur niveau.
+        let v = if self.blackout { 0.0 } else { self.fade_level };
         if let Some(out) = &mut self.out {
             out.set_level(v);
         }
@@ -1292,9 +1331,10 @@ impl OutputApp {
         }
         match &self.out {
             Some(Out::Composite(s)) => {
-                // Le compositeur fabrique les vignettes lui-même (60 par seconde au plus).
+                // Le compositeur fabrique les vignettes lui-même (30 par seconde au plus : au-delà, la
+                // copie, l'envoi et le dessin dans la régie coûtent sans se voir).
                 let feed = if on { self.feed.take() } else { None };
-                s.monitor(feed.map(|f| (f, Duration::from_secs_f64(1.0 / 60.0))));
+                s.monitor(feed.map(|f| (f, Duration::from_secs_f64(1.0 / 30.0))));
                 if !on {
                     self.feed = None;
                 }
@@ -1403,6 +1443,8 @@ impl OutputApp {
             t = Transition { kind: TransitionKind::Dip, color: [0, 0, 0], ..t };
         }
         let photo_out = self.current.as_deref().is_some_and(|c| !slideshow::is_video(c));
+        // Le média suivant garde l'état de pause du diaporama, même s'il passe sur l'autre lecteur.
+        let paused = self.m().get_property("pause").as_deref() == Some("yes");
         if t.is_composite() && photo_out && self.out().decks() > 1 && self.fade_level > 0.0 {
             self.finish_xfade();
             let from = self.active;
@@ -1421,6 +1463,7 @@ impl OutputApp {
         // Diaporama : une vidéo finie passe la main au média suivant.
         let _ = m.set_property("keep-open", "no");
         let _ = m.set_property("loop-file", "no");
+        let _ = m.set_property("pause", if paused { "yes" } else { "no" });
         let _ = m.set_property("mute", if video && !sound { "yes" } else { "no" });
         apply_clip(m, None, false);
         let r = self.load_on(a, &[&path, "replace"]);
@@ -1949,7 +1992,15 @@ fn remote_key(key: &winit::keyboard::Key, shift: bool) -> Option<RemoteKey> {
 }
 
 pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
-    let event_loop = match EventLoop::<UserEv>::with_user_event().build() {
+    let mut builder = EventLoop::<UserEv>::with_user_event();
+    // macOS : la sortie n'a pas sa propre icône dans le Dock ni de barre des menus (seule la
+    // régie en a une) ; elle garde sa fenêtre et le clavier.
+    #[cfg(target_os = "macos")]
+    {
+        use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+        builder.with_activation_policy(ActivationPolicy::Accessory).with_default_menu(false);
+    }
+    let event_loop = match builder.build() {
         Ok(e) => e,
         Err(e) => {
             emit(&Event::Error { message: format!("boucle d'événements : {e}") });
@@ -2002,6 +2053,7 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
         before: None,
         volume,
         fade_level: 1.0,
+        blackout: false,
         anim: None,
         pending: None,
         fade_in_after: None,

@@ -21,7 +21,8 @@ use winit::window::Window;
 struct GlParts {
     display: Display,
     context: NotCurrentContext,
-    surface: Surface<WindowSurface>,
+    /// Surface de la fenêtre. Absente sur macOS : elle reste sur le fil principal (voir `open`).
+    surface: Option<Surface<WindowSurface>>,
     /// Display X11 ou Wayland (décodage VAAPI sous Linux).
     native: Option<(c_int, isize)>,
 }
@@ -50,16 +51,95 @@ pub fn open(window: &Window, size: (u32, u32), refresh_hz: f64, decks: Vec<Mpv>)
     let (w, h) = (NonZeroU32::new(size.0.max(1)).unwrap(), NonZeroU32::new(size.1.max(1)).unwrap());
     let sattrs = SurfaceAttributesBuilder::<WindowSurface>::new().build(raw_window, w, h);
     let surface = unsafe { display.create_window_surface(&config, &sattrs) }.map_err(|e| format!("OpenGL : {e}"))?;
+    // macOS : glutin confie au fil principal, en attendant sa réponse, tout ce qui touche à la
+    // vue (attache du contexte, mise à jour, destruction de la surface). Fait depuis le fil
+    // d'affichage pendant que le fil principal attend la fin de son démarrage ou de son arrêt,
+    // tout se bloquait : écrans noirs, CueStar figé, arrêt forcé obligatoire. Le contexte est
+    // donc attaché à la vue ici, sur le fil principal ; la surface y reste et n'est détruite
+    // qu'après l'arrêt du fil d'affichage. Ce fil ne fait plus qu'activer le contexte, afficher
+    // et demander les mises à jour sans attendre (`mac`).
+    #[cfg(target_os = "macos")]
+    let (context, keep) = {
+        use glutin::context::PossiblyCurrentGlContext;
+        let cur = context.make_current(&surface).map_err(|e| format!("OpenGL : {e}"))?;
+        let _ = surface.set_swap_interval(&cur, SwapInterval::Wait(NonZeroU32::new(1).unwrap()));
+        (cur.make_not_current().map_err(|e| format!("OpenGL : {e}"))?, surface)
+    };
+    #[cfg(target_os = "macos")]
+    let surface = None;
+    #[cfg(not(target_os = "macos"))]
+    let surface = Some(surface);
     let native = match raw_display {
         RawDisplayHandle::Xlib(x) => x.display.map(|d| (mpv::RENDER_PARAM_X11_DISPLAY, d.as_ptr() as isize)),
         RawDisplayHandle::Wayland(wl) => Some((mpv::RENDER_PARAM_WL_DISPLAY, wl.display.as_ptr() as isize)),
         _ => None,
     };
     let parts = GlParts { display, context, surface, native };
-    Screen::start(size, refresh_hz, decks, move |shared, links| {
+    #[allow(unused_mut)]
+    let mut screen = Screen::start(size, refresh_hz, decks, move |shared, links| {
         let parts = parts;
         unsafe { setup(shared, parts, links) }
-    })
+    })?;
+    #[cfg(target_os = "macos")]
+    {
+        screen.keep = Some(Box::new(keep));
+    }
+    Ok(screen)
+}
+
+/// macOS : le contexte OpenGL (NSOpenGLContext) piloté sans passer par le fil principal.
+#[cfg(target_os = "macos")]
+mod mac {
+    use glutin::context::{AsRawContext, RawContext};
+    use std::ffi::{c_char, c_void, CStr};
+
+    #[link(name = "objc")]
+    extern "C" {
+        fn sel_registerName(name: *const c_char) -> *const c_void;
+        fn objc_msgSend();
+    }
+    extern "C" {
+        static _dispatch_main_q: u8;
+        fn dispatch_async_f(queue: *const c_void, context: *mut c_void, work: extern "C" fn(*mut c_void));
+    }
+
+    /// Message Objective-C sans argument.
+    unsafe fn send(obj: *const c_void, sel: &CStr) -> *mut c_void {
+        let f: unsafe extern "C" fn(*const c_void, *const c_void) -> *mut c_void = unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+        unsafe { f(obj, sel_registerName(sel.as_ptr())) }
+    }
+
+    /// NSOpenGLContext du contexte glutin.
+    pub fn ns(ctx: &impl AsRawContext) -> Result<*const c_void, String> {
+        match ctx.raw_context() {
+            RawContext::Cgl(p) if !p.is_null() => Ok(p),
+            _ => Err("OpenGL : contexte CGL introuvable".into()),
+        }
+    }
+
+    /// Active le contexte sur le fil appelant (sa vue est déjà attachée par le fil principal).
+    pub unsafe fn make_current(ns: *const c_void) {
+        unsafe { send(ns, c"makeCurrentContext") };
+    }
+
+    /// Affiche l'image dessinée.
+    pub unsafe fn flush(ns: *const c_void) {
+        unsafe { send(ns, c"flushBuffer") };
+    }
+
+    /// Le contexte suit la nouvelle taille de la vue : demandé au fil principal, sans l'attendre.
+    pub unsafe fn update_later(ns: *const c_void) {
+        extern "C" fn work(p: *mut c_void) {
+            unsafe {
+                send(p, c"update");
+                send(p, c"release");
+            }
+        }
+        unsafe {
+            send(ns, c"retain");
+            dispatch_async_f(&_dispatch_main_q as *const u8 as *const c_void, ns as *mut c_void, work);
+        }
+    }
 }
 
 unsafe extern "C" fn get_proc_address(ctx: *mut c_void, name: *const c_char) -> *mut c_void {
@@ -179,7 +259,7 @@ struct Gl {
     /// Gardé en boîte : mpv s'en sert pour trouver les fonctions OpenGL.
     _display: Box<Display>,
     context: PossiblyCurrentContext,
-    surface: Surface<WindowSurface>,
+    surface: Option<Surface<WindowSurface>>,
     size: (u32, u32),
     targets: Vec<Fb>,
     program: u32,
@@ -194,9 +274,20 @@ struct Gl {
 unsafe fn setup(shared: &Arc<Shared>, parts: GlParts, links: &[(Handle, RenderApi)]) -> Result<(Gl, Vec<DeckRc>), String> {
     unsafe {
         let GlParts { display, context, surface, native } = parts;
-        let context = context.make_current(&surface).map_err(|e| format!("OpenGL : {e}"))?;
-        // Synchro de l'écran : une image par rafraîchissement au plus.
-        let _ = surface.set_swap_interval(&context, SwapInterval::Wait(NonZeroU32::new(1).unwrap()));
+        // macOS : contexte déjà attaché et synchro réglée par le fil principal (voir `open`).
+        #[cfg(target_os = "macos")]
+        let context = {
+            mac::make_current(mac::ns(&context)?);
+            context.treat_as_possibly_current()
+        };
+        #[cfg(not(target_os = "macos"))]
+        let context = {
+            let surface = surface.as_ref().ok_or("OpenGL : surface absente")?;
+            let context = context.make_current(surface).map_err(|e| format!("OpenGL : {e}"))?;
+            // Synchro de l'écran : une image par rafraîchissement au plus.
+            let _ = surface.set_swap_interval(&context, SwapInterval::Wait(NonZeroU32::new(1).unwrap()));
+            context
+        };
         let display = Box::new(display);
         gl::load_with(|s| {
             let c = CString::new(s).unwrap();
@@ -342,7 +433,17 @@ impl Backend for Gl {
 
     fn resize(&mut self, size: (u32, u32)) -> Result<(), String> {
         let (Some(w), Some(h)) = (NonZeroU32::new(size.0), NonZeroU32::new(size.1)) else { return Ok(()) };
-        self.surface.resize(&self.context, w, h);
+        match &self.surface {
+            Some(s) => s.resize(&self.context, w, h),
+            #[cfg(target_os = "macos")]
+            None => {
+                if let Ok(ns) = mac::ns(&self.context) {
+                    unsafe { mac::update_later(ns) };
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            None => {}
+        }
         self.size = size;
         let n = self.targets.len();
         unsafe { self.make_targets(n) };
@@ -366,15 +467,15 @@ impl Backend for Gl {
         unsafe { self.draw(0, self.size.0, self.size.1, p) };
     }
 
-    fn compose_thumb(&mut self, p: &Params) {
+    fn compose_thumb(&mut self, p: &Params) -> bool {
         unsafe {
-            let (fbo, w, h) = (self.thumb.0.fbo, self.thumb.1, self.thumb.2);
-            self.draw(fbo, w, h, p);
             let slot = self.slot;
             if self.pbos[slot].1.is_some() {
                 // Lecture précédente pas encore terminée : on saute cette vignette.
-                return;
+                return false;
             }
+            let (fbo, w, h) = (self.thumb.0.fbo, self.thumb.1, self.thumb.2);
+            self.draw(fbo, w, h, p);
             gl::BindFramebuffer(gl::READ_FRAMEBUFFER, fbo);
             gl::BindBuffer(gl::PIXEL_PACK_BUFFER, self.pbos[slot].0);
             gl::ReadPixels(0, 0, w as i32, h as i32, gl::RGBA, gl::UNSIGNED_BYTE, std::ptr::null_mut());
@@ -382,11 +483,24 @@ impl Backend for Gl {
             gl::BindFramebuffer(gl::READ_FRAMEBUFFER, 0);
             self.pbos[slot].1 = Some(gl::FenceSync(gl::SYNC_GPU_COMMANDS_COMPLETE, 0));
             self.slot = (slot + 1) % self.pbos.len();
+            true
         }
     }
 
     fn present(&mut self) {
-        let _ = self.surface.swap_buffers(&self.context);
+        match &self.surface {
+            Some(s) => {
+                let _ = s.swap_buffers(&self.context);
+            }
+            #[cfg(target_os = "macos")]
+            None => {
+                if let Ok(ns) = mac::ns(&self.context) {
+                    unsafe { mac::flush(ns) };
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            None => {}
+        }
     }
 
     fn thumbs_pending(&self) -> bool {

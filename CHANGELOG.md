@@ -2,6 +2,20 @@
 
 Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar, apps/oldstar, apps/sweepstar, apps/mediastar).
 
+## 0.0.3 — 2 décembre 2026
+
+- **Toutes les applis en 0.0.3** dans la même release : MediaStar, JingleStar, CueStar, OldStar,
+  SweepStar et le module Companion.
+- **Barre du haut commune plus lisible** dans toutes les applis (56 px, commandes de 40 px
+  cadrées, onglet actif en jaune).
+- **JingleStar et CueStar : écran d'accueil et question à la fermeture** (ouvrir le dernier
+  projet, reprendre les modifications non enregistrées, enregistrer avant de quitter).
+- **CueStar** : NOIR réversible, arrêt par module, passage manuel du diaporama, pause du
+  diaporama corrigée, Présentation pilotable en OSC, corrections macOS (blocage au lancement
+  d'une vidéo, écran étendu, une seule icône dans le Dock). Voir apps/cuestar/CHANGELOG.md.
+- **Module Companion 0.0.3** : boutons de la Présentation de CueStar, couleur propre au
+  lecture/pause du diaporama.
+
 ## 0.0.2 — 26 novembre 2026
 
 ### Nouvelle numérotation

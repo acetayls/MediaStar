@@ -5,7 +5,7 @@
 //! Le minutage et l'enchaînement tournent dans le moteur de sortie.
 //! Transitions entre photos : voir `ui::transition`. À venir : Ken Burns, fond flou, musique de fond, commandes OSC.
 
-use crate::link::OutputLink;
+use crate::link::{OutputLink, Owner};
 use crate::protocol::{Command, Fit, TransitionKind};
 use egui::{vec2, Color32, Key, Rect, RichText, Sense};
 use star_ui::theme::*;
@@ -101,7 +101,7 @@ impl Diaporama {
                     out.send(if out.state.paused { Command::Play } else { Command::Pause })
                 }
             }
-            "stop" => out.send(Command::Stop),
+            "stop" => out.stop_if(Owner::Diaporama),
             "next" => out.send(Command::Next),
             "prev" => out.send(Command::Prev),
             "goto" => {
@@ -116,6 +116,7 @@ impl Diaporama {
                 self.rescan();
             }
             "settings/video_sound" => self.s.video_sound = m.flag(),
+            "settings/manual" => self.s.manual = m.flag(),
             "settings/photo_duration" => {
                 if let Some(v) = m.f64() {
                     self.s.photo_seconds = v.clamp(1.0, 60.0);
@@ -214,9 +215,10 @@ impl Diaporama {
     }
 
     fn start(&self, out: &mut OutputLink) {
+        out.claim(Owner::Diaporama);
         out.send(Command::Slideshow {
             items: self.files.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
-            photo_seconds: self.s.photo_seconds,
+            photo_seconds: self.photo_seconds(),
             looping: self.s.looping,
             shuffle: self.s.shuffle,
             fit: self.s.fit,
@@ -225,10 +227,19 @@ impl Diaporama {
         });
     }
 
+    /// Durée des photos envoyée à la sortie (0 : passage manuel).
+    fn photo_seconds(&self) -> f64 {
+        if self.s.manual {
+            0.0
+        } else {
+            self.s.photo_seconds
+        }
+    }
+
     /// Réglages à appliquer au diaporama en cours.
     fn settings_cmd(&self) -> Command {
         Command::SlideshowSettings {
-            photo_seconds: self.s.photo_seconds,
+            photo_seconds: self.photo_seconds(),
             looping: self.s.looping,
             shuffle: self.s.shuffle,
             video_sound: self.s.video_sound,
@@ -319,9 +330,9 @@ impl Diaporama {
         if pressed(ui, &pause) && running {
             out.send(if paused { Command::Play } else { Command::Pause });
         }
-        let stop = transport_button(ui, stop_r, "dia-stop", TransportIcon::Stop, None, STOP.gamma_multiply(0.75), Color32::WHITE).on_hover_text("Arrêter : écran noir (Échap)");
+        let stop = transport_button(ui, stop_r, "dia-stop", TransportIcon::Stop, None, STOP.gamma_multiply(0.75), Color32::WHITE).on_hover_text("Arrêter le diaporama : écran noir (Échap)");
         if pressed(ui, &stop) {
-            out.send(Command::Stop);
+            out.stop_if(Owner::Diaporama);
         }
         if transport_button(ui, next_r, "dia-next", TransportIcon::Next, None, PANEL_HI, TEXT).on_hover_text("Média suivant (→)").clicked() && running {
             out.send(Command::Next);
@@ -394,7 +405,10 @@ impl Diaporama {
                 ui.end_row();
 
                 ui.label("Durée des photos");
-                ui.add(egui::Slider::new(&mut self.s.photo_seconds, 1.0..=60.0).suffix(" s").step_by(0.5));
+                ui.horizontal(|ui| {
+                    ui.add_enabled(!self.s.manual, egui::Slider::new(&mut self.s.photo_seconds, 1.0..=60.0).suffix(" s").step_by(0.5));
+                    ui.checkbox(&mut self.s.manual, "Passage manuel").on_hover_text("Chaque photo reste affichée jusqu'à « suivant » (bouton, →, télécommande ou OSC). Les vidéos vont toujours jusqu'au bout.");
+                });
                 ui.end_row();
 
                 ui.label("Transition").on_hover_text("Passage d'une photo au média suivant (après une vidéo : coupe)");
@@ -422,7 +436,7 @@ impl Diaporama {
             out.send(Command::SetFit { fit: self.s.fit });
         }
         let b = &before.0;
-        let live = (self.s.photo_seconds, self.s.looping, self.s.shuffle, self.s.video_sound, self.s.transition) != (b.photo_seconds, b.looping, b.shuffle, b.video_sound, b.transition);
+        let live = (self.s.photo_seconds, self.s.manual, self.s.looping, self.s.shuffle, self.s.video_sound, self.s.transition) != (b.photo_seconds, b.manual, b.looping, b.shuffle, b.video_sound, b.transition);
         if live && running {
             out.send(self.settings_cmd());
         }

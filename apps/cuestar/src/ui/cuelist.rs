@@ -3,7 +3,7 @@
 //! sortie, avec sa transition, sa boucle et la suite à donner (attendre le GO ou enchaîner).
 //! La conduite peut boucler en entier ; à droite, l'aperçu du cue en attente.
 
-use crate::link::OutputLink;
+use crate::link::{OutputLink, Owner};
 use crate::project::{CueData, CueFollow, CuelistData};
 use crate::protocol::{Command, TransitionKind};
 use star_core::i18n::tr;
@@ -77,7 +77,7 @@ fn stem(p: &Path) -> String {
     p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
-/// Gros bouton GO, éteint quand la conduite est terminée.
+/// Bouton GO, à droite du cue en attente ; éteint quand la conduite est terminée.
 fn go_button(ui: &mut egui::Ui, rect: Rect, id: Id, enabled: bool) -> egui::Response {
     let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
     let p = ui.painter_at(rect.expand(1.0));
@@ -94,9 +94,9 @@ fn go_button(ui: &mut egui::Ui, rect: Rect, id: Id, enabled: bool) -> egui::Resp
     p.rect_filled(rect, r, fill);
     p.rect_stroke(rect, r, Stroke::new(1.0, Color32::from_black_alpha(110)), StrokeKind::Inside);
     let fg = if enabled { Color32::from_rgb(0x0c, 0x1a, 0x0e) } else { TEXT_DIM };
-    let size = (rect.height() * 0.5).clamp(16.0, 34.0);
-    p.text(rect.center(), Align2::CENTER_CENTER, "GO", FontId::proportional(size), fg);
-    p.text(rect.right_bottom() + vec2(-8.0, -5.0), Align2::RIGHT_BOTTOM, "Espace", FontId::proportional(10.5), fg.gamma_multiply(0.7));
+    let size = (rect.height() * 0.36).clamp(16.0, 32.0);
+    p.text(rect.center() - vec2(0.0, 7.0), Align2::CENTER_CENTER, "GO", FontId::proportional(size), fg);
+    p.text(rect.center() + vec2(0.0, size * 0.5 + 4.0), Align2::CENTER_CENTER, "Espace", FontId::proportional(11.0), fg.gamma_multiply(0.7));
     resp
 }
 
@@ -228,6 +228,7 @@ impl Cuelist {
             }),
             None => out.send(Command::Stop),
         }
+        out.claim(Owner::Cuelist);
         self.running = Some(i);
         self.at_end = false;
         self.seen_end = out.state.ended;
@@ -273,8 +274,9 @@ impl Cuelist {
         }
     }
 
+    /// Arrêter : la Cuelist s'arrête ; la sortie ne passe au noir que si elle passait la Cuelist.
     fn stop(&mut self, out: &mut OutputLink) {
-        out.send(Command::Stop);
+        out.stop_if(Owner::Cuelist);
         self.running = None;
         self.at_end = false;
     }
@@ -419,8 +421,20 @@ impl Cuelist {
 
     fn layout(&mut self, ui: &mut egui::Ui, out: &mut OutputLink) {
         let full = ui.available_rect_before_wrap();
-        if self.hide_preview || full.width() < 560.0 {
+        if full.width() < 560.0 {
             ui.scope_builder(egui::UiBuilder::new().max_rect(full), |ui| self.main(ui, out, full));
+        } else if self.hide_preview {
+            // Aperçu masqué : une languette reste à droite pour le rouvrir, même si le bouton
+            // « Aperçu » de la barre de la liste sort de la fenêtre.
+            let strip = 26.0;
+            let left = Rect::from_min_max(full.min, pos2(full.right() - strip - 6.0, full.bottom()));
+            let tab = Rect::from_min_size(pos2(full.right() - strip, full.top()), vec2(strip, 110.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(left), |ui| self.main(ui, out, left));
+            let label: String = "◀ APERÇU".chars().filter(|c| *c != ' ').flat_map(|c| [c, '\n']).collect();
+            let open = ui.put(tab, egui::Button::new(RichText::new(label.trim_end()).small().color(TEXT_DIM)).fill(PANEL).corner_radius(6));
+            if open.on_hover_text("Afficher l'aperçu du cue en attente").clicked() {
+                self.hide_preview = false;
+            }
         } else {
             // Aperçu du cue en attente à droite, largeur réglable avec la poignée entre les deux.
             let gap = 12.0;
@@ -507,7 +521,7 @@ impl Cuelist {
             } else if running.is_some() {
                 "EN COURS"
             } else {
-                "À L'ANTENNE : RIEN"
+                "À L'ANTENNE"
             };
             let cur = running.and_then(|i| self.cues.get(i).map(|c| (i, c.name.clone(), c.clip.sound.looping)));
             // Cue coupé : temps et barre comptés entre ses points d'entrée et de sortie.
@@ -527,14 +541,21 @@ impl Cuelist {
                         let (r, _) = ui.allocate_exact_size(vec2(18.0, 10.0), Sense::hover());
                         loop_icon(ui.painter(), r, run_col);
                     }
+                    // Temps écoulé et restant sur la ligne du titre : la carte tient en deux lignes et la barre.
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if cur.is_some() {
-                            let d = if dur > 0.0 { format!("Durée {}", fmt_time(dur)) } else { "Image fixe".into() };
-                            ui.label(RichText::new(d).small().monospace().color(TEXT_DIM));
-                        }
+                        let rest = if dur > 0.0 {
+                            format!("-{}", fmt_time((dur - t).max(0.0)))
+                        } else if cur.is_some() {
+                            "∞".into()
+                        } else {
+                            "-0:00".into()
+                        };
+                        let tip = if dur > 0.0 { format!("Durée {}", fmt_time(dur)) } else if cur.is_some() { "Image fixe".into() } else { "Rien à l'antenne".into() };
+                        ui.label(RichText::new(rest).monospace().size(15.0).strong().color(if cur.is_some() { Color32::WHITE } else { TEXT_DIM })).on_hover_text(&tip);
+                        ui.label(RichText::new(format!("{} /", fmt_time(t))).monospace().size(15.0).color(TEXT_DIM)).on_hover_text(tip);
                     });
                 });
-                let name = cur.as_ref().map(|(i, n, _)| format!("{}  {}", i + 1, n)).unwrap_or_else(|| "—".into());
+                let name = cur.as_ref().map(|(i, n, _)| format!("{}  {}", i + 1, n)).unwrap_or_else(|| "Rien".into());
                 ui.add(egui::Label::new(RichText::new(name).strong().size(15.0).color(run_col)).truncate());
                 // Barre de lecture : un clic ou un glisser (appliqué au relâché) déplace la lecture.
                 let (hit, bar) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::click_and_drag());
@@ -562,19 +583,6 @@ impl Cuelist {
                         ui.painter().circle_filled(pos2(r.left() + w, r.center().y), 5.0, Color32::WHITE);
                     }
                 }
-                ui.horizontal(|ui| {
-                    ui.label(RichText::new(fmt_time(t)).monospace().size(15.0).color(TEXT));
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let rest = if dur > 0.0 {
-                            format!("-{}", fmt_time((dur - t).max(0.0)))
-                        } else if cur.is_some() {
-                            "∞".into()
-                        } else {
-                            "-0:00".into()
-                        };
-                        ui.label(RichText::new(rest).monospace().size(15.0).strong().color(if cur.is_some() { Color32::WHITE } else { TEXT_DIM }));
-                    });
-                });
             });
             if let Some(sec) = seek {
                 out.send(Command::Seek { seconds: span.0 + sec });
@@ -584,49 +592,55 @@ impl Cuelist {
             // Cue en attente : ce que le prochain GO va lancer.
             let chained_from = self.prev_index(standby).filter(|_| standby < len).filter(|p| self.cues[*p].follow == CueFollow::Continue);
             let next_name = self.next_index(standby).filter(|_| standby < len).and_then(|n| self.cues.get(n).map(|c| (n, c.name.clone())));
-            egui::Frame::new()
-                .fill(idle_fill)
-                .stroke(Stroke::new(1.0, if standby < len { ACCENT.gamma_multiply(0.7) } else { BORDER }))
-                .corner_radius(4)
-                .inner_margin(6)
-                .show(ui, |ui| {
-                    ui.set_width(width - 12.0);
-                    let title = if chained_from.is_some() { "ENCHAÎNÉ" } else { "SUIVANT" };
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(title).small().strong().color(if standby < len { ACCENT } else { TEXT_DIM }));
-                        if let Some(p) = chained_from {
-                            ui.label(RichText::new(format!("part seul à la fin du cue {}", p + 1)).small().color(TEXT_DIM));
-                        }
-                    });
-                    match self.cues.get(standby) {
-                        Some(c) => {
-                            ui.add(egui::Label::new(RichText::new(format!("{}  {}", standby + 1, c.name)).strong().size(18.0).color(ACCENT)).truncate());
-                            let next = match &next_name {
-                                Some((n, name)) if *n == 0 && standby + 1 == len => format!("Ensuite : retour au début, {}  {}", n + 1, name),
-                                Some((n, name)) => format!("Ensuite : {}  {}", n + 1, name),
-                                None => "Dernier cue de la conduite".into(),
-                            };
-                            ui.add(egui::Label::new(RichText::new(next).small().color(TEXT_DIM)).truncate());
-                        }
-                        None => {
-                            let txt = if len == 0 { "Ajoutez des médias à la conduite" } else { "Fin de la conduite" };
-                            ui.label(RichText::new(txt).size(18.0).color(TEXT_DIM));
-                            ui.label(RichText::new("Cliquez sur un cue pour le mettre en attente").small().color(TEXT_DIM));
-                        }
-                    }
-                });
-
-            let go_h = (ui.available_height() * 0.2).clamp(44.0, 84.0);
-            let (go_r, _) = ui.allocate_exact_size(vec2(ui.available_width(), go_h), Sense::hover());
+            // GO à droite du cue en attente : on voit ce qui part et on appuie au même endroit.
+            let go_w = (width * 0.28).clamp(110.0, 170.0);
             let ready = paused || standby < len;
             let go_tip = if paused { "Reprend le cue en pause" } else { "Lance le cue en attente et passe au suivant (barre d'espace)" };
-            if go_button(ui, go_r, ui.make_persistent_id("cl-go"), ready).on_hover_text(go_tip).clicked() {
-                self.go(out);
-            }
+            ui.horizontal(|ui| {
+                let card = egui::Frame::new()
+                    .fill(idle_fill)
+                    .stroke(Stroke::new(1.0, if standby < len { ACCENT.gamma_multiply(0.7) } else { BORDER }))
+                    .corner_radius(4)
+                    .inner_margin(8)
+                    .show(ui, |ui| {
+                        ui.set_width(width - 18.0 - go_w - ui.spacing().item_spacing.x);
+                        ui.set_min_height(96.0 - 18.0);
+                        // La rangée est horizontale : la carte, elle, s'empile de haut en bas.
+                        ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
+                            let title = if chained_from.is_some() { "ENCHAÎNÉ" } else { "SUIVANT" };
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(title).small().strong().color(if standby < len { ACCENT } else { TEXT_DIM }));
+                                if let Some(p) = chained_from {
+                                    ui.label(RichText::new(format!("part seul à la fin du cue {}", p + 1)).small().color(TEXT_DIM));
+                                }
+                            });
+                            match self.cues.get(standby) {
+                                Some(c) => {
+                                    ui.add(egui::Label::new(RichText::new(format!("{}  {}", standby + 1, c.name)).strong().size(18.0).color(ACCENT)).truncate());
+                                    let next = match &next_name {
+                                        Some((n, name)) if *n == 0 && standby + 1 == len => format!("Ensuite : retour au début, {}  {}", n + 1, name),
+                                        Some((n, name)) => format!("Ensuite : {}  {}", n + 1, name),
+                                        None => "Dernier cue de la conduite".into(),
+                                    };
+                                    ui.add(egui::Label::new(RichText::new(next).small().color(TEXT_DIM)).truncate());
+                                }
+                                None => {
+                                    let txt = if len == 0 { "Ajoutez des médias à la conduite" } else { "Fin de la conduite" };
+                                    ui.label(RichText::new(txt).size(18.0).color(TEXT_DIM));
+                                    ui.label(RichText::new("Cliquez sur un cue pour le mettre en attente").small().color(TEXT_DIM));
+                                }
+                            }
+                        });
+                    });
+                let (go_r, _) = ui.allocate_exact_size(vec2(go_w, card.response.rect.height()), Sense::hover());
+                if go_button(ui, go_r, ui.make_persistent_id("cl-go"), ready).on_hover_text(go_tip).clicked() {
+                    self.go(out);
+                }
+            });
 
             // Précédent, pause, arrêter, suivant.
-            let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 30.0), Sense::hover());
-            let gap = 4.0;
+            let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
+            let gap = 6.0;
             let w = (row.width() - 3.0 * gap) / 4.0;
             let labels = w >= 100.0;
             let label = |t: &'static str| labels.then_some(t);
@@ -1241,6 +1255,25 @@ mod tests {
         end(&mut out);
         l.tick(&mut out);
         assert_eq!(loaded(&out).as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn stop_only_cuts_the_output_when_the_cuelist_holds_it() {
+        let mut out = OutputLink::new();
+        let mut l = list(vec![cue("a", CueFollow::Stop, false)], false);
+        l.advance(&mut out);
+        playing(&mut out);
+        // Un diaporama prend la sortie depuis son onglet : l'Arrêter de la Cuelist ne le coupe pas.
+        out.claim(Owner::Diaporama);
+        let n = out.sent.len();
+        l.stop(&mut out);
+        assert!(no_load_or_stop(&out.sent[n..]));
+        assert_eq!(l.running, None);
+        // La Cuelist à l'antenne : Arrêter coupe bien l'image.
+        l.standby = 0;
+        l.advance(&mut out);
+        l.stop(&mut out);
+        assert!(matches!(out.sent.last(), Some(Command::Stop)));
     }
 
     #[test]

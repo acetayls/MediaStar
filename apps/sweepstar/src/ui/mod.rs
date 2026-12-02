@@ -88,22 +88,22 @@ impl SweepStarApp {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
+        let center_x = ui.max_rect().center().x;
         ui.horizontal_centered(|ui| {
-            // Barre commune : logo, nom, version et onglets.
+            ui.spacing_mut().item_spacing.x = 8.0;
+            // Barre commune : logo et nom à gauche, onglets au centre, réglages et ARRÊTER à droite.
             app_bar::identity(ui, app_bar::Logo::Impulse, "SweepStar", false);
-            ui.add_space(16.0);
+            app_bar::space_to_center(ui, center_x, app_bar::tabs_width(3, app_bar::TAB_WIDTH), 380.0);
             app_bar::tabs(ui, &mut self.tab, &[(Tab::Sweep, tr("Sweep et IR", "Sweep & IR")), (Tab::Transfer, tr("Transfert", "Transfer")), (Tab::Rta, "RTA")], app_bar::TAB_WIDTH);
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let stop = egui::Button::new((icons::atom_colored(Icon::Stop, Color32::WHITE), RichText::new(tr("ARRÊTER", "STOP")).strong().color(Color32::WHITE)))
-                    .fill(STOP)
-                    .min_size(vec2(130.0, 32.0));
+                let stop = app_bar::red_button(tr("ARRÊTER", "STOP"), 130.0);
                 let stop = ui.add(stop).on_hover_text(tr("Arrête le signal et la mesure (Échap)", "Stops the signal and the measurement (Esc)"));
                 if star_ui::widgets::pressed(ui, &stop) {
                     self.ctrl.stop_all();
                 }
                 ui.add_space(8.0);
-                // Boutons à icône seule (barre commune) : le nom est dans l'infobulle.
+                // Icônes cadrées (barre commune) : le nom est dans l'infobulle.
                 if app_bar::icon_button(ui, Icon::Book, self.help.open, tr("Aide (F1)", "Help (F1)")).clicked() {
                     self.help.open_or_raise(ui.ctx());
                 }
@@ -111,7 +111,7 @@ impl SweepStarApp {
                     self.open_prefs(ui.ctx());
                 }
                 if ui
-                    .selectable_label(self.show_playlist, (icons::atom(Icon::Note), "Playlist"))
+                    .add(app_bar::text_button("♪  Playlist", self.show_playlist))
                     .on_hover_text(tr("Fichiers de test pour le soundcheck", "Test files for the soundcheck"))
                     .clicked()
                 {

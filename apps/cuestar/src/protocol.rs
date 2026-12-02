@@ -38,6 +38,9 @@ pub enum Command {
     Pause,
     /// Arrête la lecture : écran noir.
     Stop,
+    /// Calque noir au-dessus des médias : l'image disparaît, la lecture continue dessous ;
+    /// `on` faux la fait revenir telle qu'elle est à ce moment-là.
+    Blackout { on: bool },
     Seek { seconds: f64 },
     /// Volume 0 à 100.
     Volume { value: f64 },
@@ -48,6 +51,7 @@ pub enum Command {
     Warp { geom: Option<WarpGeom>, guides: Option<WarpGuides> },
     /// Lance un diaporama : le moteur de sortie tient le minutage et l'enchaînement.
     /// `transition` : passage d'un média au suivant quand celui qui part est une photo.
+    /// `photo_seconds` à 0 : passage manuel (chaque photo reste jusqu'à `Next`).
     Slideshow {
         items: Vec<String>,
         photo_seconds: f64,

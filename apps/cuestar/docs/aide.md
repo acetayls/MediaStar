@@ -13,16 +13,21 @@ panneau **Texte** s'affiche à côté pour garder la conduite écrite sous les y
 
 1. Au lancement, la sortie s'ouvre en plein écran sur le deuxième écran (dans une fenêtre s'il
    n'y en a qu'un). La barre du bas indique **Sortie : 1920×1080 @ 60.00 Hz** quand elle est prête.
-   Le bouton **Plein écran**, en haut juste avant Préférences, met la sortie en plein écran ou
-   dans une fenêtre (une confirmation est demandée pour quitter le plein écran).
+   En haut à droite, la pastille **Sortie** est verte quand la sortie tourne (avec le nom de son
+   écran) et rouge sinon. Son bouton **Plein écran** met la sortie en plein écran ou dans une
+   fenêtre (une confirmation est demandée pour quitter le plein écran).
 2. Dans la **Cuelist**, cliquez sur **Ajouter des médias** ou glissez des fichiers sur la liste.
 3. Double-cliquez sur un cue, ou mettez-le en attente d'un clic et appuyez sur **Espace** (GO).
-4. **Échap** ou le bouton rouge **NOIR** coupe l'image à tout moment.
+4. Le bouton rouge **NOIR** pose un noir par-dessus l'image (la lecture continue dessous) ;
+   un second clic fait revenir l'image. **Échap** arrête la lecture : écran noir.
 5. Clic droit sur un cue → **Réglages…** pour régler sa rotation, son entrée, sa sortie, ses
    fondus au noir, son volume et son égaliseur.
 
-Tout est gardé automatiquement : en relançant CueStar, vous retrouvez la session telle que vous
-l'avez laissée. **Enregistrer** écrit le projet dans un fichier `.cuestar`.
+Au lancement, CueStar propose d'**ouvrir le dernier projet**, de créer un **nouveau projet** ou
+d'**ouvrir un projet…** (Entrée = premier choix). Si la dernière séance n'avait pas été
+enregistrée, **Reprendre les modifications non enregistrées** la retrouve telle que vous l'avez
+laissée. **Enregistrer** écrit le projet dans un fichier `.cuestar` ; à la fermeture, CueStar
+propose d'enregistrer le projet s'il a été modifié.
 
 Formats lus : vidéos (MP4, MOV, MKV, AVI, WebM, MXF, MPEG, TS, WMV…), images (JPEG, PNG, BMP,
 GIF, TIFF, WebP) et sons (MP3, WAV, FLAC, AAC/M4A, OGG). Le décodage passe par libmpv.
@@ -41,7 +46,7 @@ GIF, TIFF, WebP) et sons (MP3, WAV, FLAC, AAC/M4A, OGG). Le décodage passe par 
 | **Préférences** | Fenêtre en onglets : écran et moteur de sortie, audio, mires de test, mapping 4 coins |
 | **Monitoring** | Fenêtre flottante qui montre l'image envoyée sur la sortie |
 | **Télécommandes** | OSC, MIDI, consoles Yamaha et Midas, correspondances, raccourcis |
-| **NOIR** | Coupe l'image : écran de sortie au noir (**Échap**) |
+| **NOIR** | Noir par-dessus l'image, la lecture continue dessous ; recliquer fait revenir l'image (le bouton clignote tant que le noir est posé). **Échap** arrête la lecture |
 
 ### Barre du bas
 
@@ -65,7 +70,9 @@ Lecteur la retrouve à la suite de la conduite, en cues enchaînés, avec sa tra
 - **GO** (ou **Espace**) lance le cue en attente et met le suivant en attente. Si le cue en
   cours est en pause, le GO le reprend.
 - **⏮ / ⏭** (ou **Flèche Haut / Bas**) changent le cue en attente sans le lancer.
-- **Pause** (ou **P**) suspend et reprend le cue qui joue. **■ Arrêter** coupe l'image.
+- **Pause** (ou **P**) suspend et reprend le cue qui joue. **■ Arrêter** arrête la Cuelist et
+  coupe l'image si c'est elle qui passe (un diaporama ou une présentation lancés depuis leur onglet
+  continuent).
 - Clic sur un cue : le met en attente. Double-clic : le lance. Glisser un cue change l'ordre.
 
 ### Le média en cours
@@ -124,7 +131,7 @@ Sous l'aperçu, **REMARQUES** : un commentaire libre pour le cue en attente (top
 réglage…), jamais à l'antenne. Il s'affiche aussi en gris après le nom du cue dans la conduite,
 en entier au survol, et se modifie aussi dans les réglages du cue.
 
-La **transition** réglée sous le GO est celle d'**entrée** du cue en attente : elle joue quand
+La **transition** réglée sous le GO et le cue en attente est celle d'**entrée** du cue en attente : elle joue quand
 ce cue part. Après le GO, ces boutons règlent donc le cue suivant. Un cue qui a son propre
 fondu d'entrée (dans ses réglages) part toujours du noir, quelle que soit la transition ; c'est
 signalé à côté.
@@ -200,7 +207,8 @@ la régie.
 Lit un dossier de photos et de vidéos.
 
 - **Dossier** : le dossier à lire ; **Relire** prend en compte les fichiers ajoutés ou retirés.
-- **Inclure les sous-dossiers**, **Durée des photos**, **Ajustement** (image entière avec bandes
+- **Inclure les sous-dossiers**, **Durée des photos** (ou **Passage manuel** : chaque photo
+  reste jusqu'à « suivant »), **Ajustement** (image entière avec bandes
   noires, remplir l'écran en recadrant, ou automatique) et **Vidéos avec le son** (lues en
   entier).
 - **Transition** : passage d'une photo au média suivant, choisie dans le menu (voir
@@ -250,7 +258,7 @@ taille. **Importer…** reprend un texte existant. Il est enregistré avec le pr
 test, Mapping 4 coins) :
 
 - **Écran de sortie** : automatique (premier écran secondaire) ou un écran précis. Le plein
-  écran se règle avec le bouton **Plein écran** de la barre du haut.
+  écran se règle avec le bouton **Plein écran** de la pastille Sortie, en haut à droite.
 - **FPS de sortie** : l'écran de sortie passe sur cette fréquence à l'ouverture de la sortie
   (Windows, macOS, Linux X11). Sous **Wayland** (KDE, GNOME…), le système ne le permet pas à
   une application : la fréquence se règle dans les paramètres d'affichage du système, ou en
@@ -279,7 +287,11 @@ instant.
 
 ## Projets et sauvegarde
 
-- La session (listes, réglages, texte) est gardée en continu et retrouvée au lancement.
+- **Au lancement** : Ouvrir le dernier projet, Nouveau projet ou Ouvrir un projet… La session
+  (listes, réglages, texte) est aussi gardée en continu : si elle a des modifications non
+  enregistrées, **Reprendre les modifications non enregistrées** la retrouve.
+- **À la fermeture** : si le projet a été modifié, CueStar demande « Enregistrer les
+  modifications ? » (Enregistrer, Ne pas enregistrer, Annuler).
 - **Ctrl+S** enregistre le projet, **Ctrl+Maj+S** l'enregistre ailleurs, **Ctrl+O** en ouvre
   un, **Ctrl+N** repart d'un projet vierge (après confirmation).
 - Si des médias ont été déplacés, un bandeau le signale : **Relocaliser…** les cherche par leur
@@ -319,7 +331,7 @@ du Diaporama d'origine (`/diaporama/…`) sont aussi acceptées, comme celles de
 
 | Adresse | Argument | Effet |
 |---|---|---|
-| `/cuestar/noir` | — | Écran de sortie au noir |
+| `/cuestar/noir` | — ou int (0, 1) | Noir par-dessus l'image : sans valeur il bascule, 1 le pose, 0 fait revenir l'image |
 | `/cuestar/output/drops/reset` | — | Remet à zéro le compteur d'images perdues et retardées |
 | `/cuestar/cuelist/goto` | int | Lance tout de suite le cue n° |
 | `/cuestar/cuelist/loop` | bool | Boucler la conduite |
@@ -331,11 +343,16 @@ du Diaporama d'origine (`/diaporama/…`) sont aussi acceptées, comme celles de
 | `/cuestar/diaporama/play`, `pause`, `toggle`, `stop` | — | Transport du Diaporama |
 | `/cuestar/diaporama/next`, `prev` | — | Média suivant / précédent |
 | `/cuestar/diaporama/goto` | int | Média n° |
-| `/cuestar/diaporama/settings/shuffle`, `loop`, `recursive`, `video_sound` | bool | Réglages du Diaporama |
+| `/cuestar/diaporama/settings/shuffle`, `loop`, `recursive`, `video_sound`, `manual` | bool | Réglages du Diaporama (`manual` : passage manuel) |
 | `/cuestar/diaporama/settings/photo_duration` | float (1 à 60 s) | Durée des photos |
 | `/cuestar/diaporama/settings/fit` | `contain`, `cover` ou `auto` | Ajustement |
 | `/cuestar/diaporama/settings/transition` | mêmes noms que `cuelist/transition`, puis float (s) | Transition entre photos et durée |
 | `/cuestar/diaporama/settings/folder` | string | Dossier à lire |
+| `/cuestar/presentation/start`, `start_here` | — | Lance la Présentation depuis la première page, ou depuis la page sélectionnée |
+| `/cuestar/presentation/next`, `prev`, `first`, `last` | — | Page suivante, précédente, première, dernière |
+| `/cuestar/presentation/goto` | int | Page n° |
+| `/cuestar/presentation/black` | — | Écran noir, ou retour à la page |
+| `/cuestar/presentation/stop` | — | Arrête la Présentation (noir) |
 
 - Les déclencheurs partent sans argument ou avec une valeur non nulle : un bouton qui envoie 1 à
   l'appui puis 0 au relâché ne déclenche qu'une fois.
@@ -346,7 +363,10 @@ du Diaporama d'origine (`/diaporama/…`) sont aussi acceptées, comme celles de
 
 `/cuestar/subscribe` (argument : port de réponse, facultatif) abonne l'expéditeur pendant 5 s :
 à renouveler toutes les 2 à 3 s. CueStar lui renvoie `media`, `paused`, `time`, `remaining`,
-`lecteur/playing`, `cuelist/standby`, `cuelist/standby_name` et `diaporama/index`.
+`lecteur/playing`, `cuelist/standby`, `cuelist/standby_name`, `cuelist/paused` (la Cuelist est en
+pause), `diaporama/index`, `diaporama/paused` (le Diaporama est en pause), `presentation/index`
+(page à l'écran) et `owner` (module qui tient la sortie : `cuelist`, `diaporama`, `presentation`).
+`paused` reste la pause de la sortie, quel que soit le module.
 
 ### OSCQuery
 

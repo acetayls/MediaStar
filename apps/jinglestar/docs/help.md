@@ -17,8 +17,9 @@ equalizer and output pair.
    ready sounds; **⚠** (red) flags a missing or unreadable file (hover for its name). Next to it,
    the memory used by decoded sounds (about 23 MB per minute of sound).
 
-Everything is saved automatically: when you restart JingleStar, the session is restored as you
-left it.
+At startup, JingleStar offers to **open the last project**, create a **new project** or **open a
+project…** (Enter = first choice). If the last session was not saved, **Resume unsaved changes**
+brings it back as you left it. When closing, JingleStar offers to save the project if it changed.
 
 Supported formats: WAV, AIFF, MP3, FLAC, OGG/Vorbis, AAC/M4A.
 
@@ -324,7 +325,8 @@ update is installed; click it to copy it.
 
 ## Projects and saving
 
-- The session is **saved automatically** and restored on next launch (modules, jingles, playlists, preferences).
+- **At startup**: Open last project, New project or Open a project… The session is also **saved automatically**: if it has unsaved changes (closed without saving, crash), **Resume unsaved changes** brings it back (modules, jingles, playlists).
+- **When closing**: if the project changed, JingleStar asks "Save changes?" (Save, Don't save, Cancel).
 - **Save** (Ctrl+S) saves into the open project; a dot (●) flags unsaved changes. With no open project, it asks where to save.
 - **Save as…** creates a `.jinglestar` file (a project), to keep several setups.
 - **Open…** loads a project: every sound stops, then the project replaces the current session. The audio device, preferences and remote mappings stay those of this computer (kept separately, in `machine.json`).

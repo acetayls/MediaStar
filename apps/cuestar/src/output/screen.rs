@@ -116,8 +116,9 @@ pub(super) trait Backend {
     /// Le lecteur `i` dessine son image courante dans sa texture.
     fn draw_deck(&mut self, i: usize, d: &DeckRc);
     fn compose(&mut self, p: &Params);
-    /// Même composition, en petit, mise de côté pour être lue plus tard.
-    fn compose_thumb(&mut self, p: &Params);
+    /// Même composition, en petit, mise de côté pour être lue plus tard. Faux si elle n'a pas
+    /// pu l'être (lectures précédentes encore en cours) : il faudra la refaire.
+    fn compose_thumb(&mut self, p: &Params) -> bool;
     fn present(&mut self);
     /// Envoie les vignettes prêtes, sans jamais attendre la carte graphique.
     fn read_thumbs(&mut self, feed: &mut MonitorFeed);
@@ -137,6 +138,9 @@ pub struct Screen {
     decks: Vec<Mpv>,
     /// Nom de la carte graphique utilisée.
     pub gpu: String,
+    /// Objets à détruire sur le fil principal, après l'arrêt du fil d'affichage (surface macOS).
+    #[allow(dead_code)]
+    pub(super) keep: Option<Box<dyn std::any::Any>>,
 }
 
 impl Screen {
@@ -188,7 +192,7 @@ impl Screen {
                 }
             })
             .map_err(|e| e.to_string())?;
-        let mut screen = Self { shared, thread: Some(thread), decks, gpu: String::new() };
+        let mut screen = Self { shared, thread: Some(thread), decks, gpu: String::new(), keep: None };
         match rx.recv() {
             Ok(Ok(gpu)) => {
                 screen.gpu = gpu;
@@ -373,9 +377,13 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                     if t >= next_thumb {
                         let mut p = params;
                         p.wx[11][2] = 0.0;
-                        g.compose_thumb(&p);
-                        next_thumb = t + *every;
-                        thumb_late = false;
+                        if g.compose_thumb(&p) {
+                            next_thumb = t + *every;
+                            thumb_late = false;
+                        } else {
+                            // Pas de place : on réessaie dès qu'une lecture se libère.
+                            wait = wait.min(Duration::from_millis(4));
+                        }
                     } else {
                         wait = wait.min(next_thumb - t);
                     }
@@ -423,9 +431,10 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 // Les repères du réglage ne vont pas dans le retour image.
                 let mut p = params;
                 p.wx[11][2] = 0.0;
-                g.compose_thumb(&p);
+                // Vignette sautée (lectures encore en cours) : refaite dès que possible, sinon
+                // le monitoring pourrait rester sur une image dépassée.
+                thumb_late = !g.compose_thumb(&p);
                 next_thumb = Instant::now() + *every;
-                thumb_late = false;
             } else {
                 thumb_late = true;
             }

@@ -20,6 +20,7 @@ use star_core::i18n::tr;
 use crate::project::{self, Project};
 use crate::protocol::{Command, PatternKind};
 use dialogs::{Dialogs, Kind, Pick};
+use star_ui::project_flow::{start_screen, CloseAction, CloseGuard, StartChoice, StartInfo};
 use std::path::PathBuf;
 use std::time::Instant;
 use egui::{Align, Color32, Key, Layout, RichText};
@@ -91,6 +92,13 @@ pub struct CueStarApp {
     dialogs: Dialogs,
     renaming: Option<String>,
     confirm_new: bool,
+    /// Écran d'accueil (dernier projet / nouveau / ouvrir), tant qu'aucun choix n'est fait :
+    /// nom du dernier projet et session non enregistrée à reprendre.
+    start: Option<(Option<String>, bool)>,
+    /// Dernier projet ouvert ou enregistré (accueil), gardé après « Nouveau ».
+    recent: Option<PathBuf>,
+    /// Question « Enregistrer les modifications ? » à la fermeture.
+    close: CloseGuard,
     /// Confirmation demandée avant de sortir la sortie du plein écran (bouton « Plein écran »).
     confirm_windowed: bool,
     /// Message bien en vue (session réparée, médias introuvables…).
@@ -147,6 +155,9 @@ impl CueStarApp {
             dialogs: Dialogs::default(),
             renaming: None,
             confirm_new: false,
+            start: None,
+            recent: recent_project_path().or_else(project::last_project_path),
+            close: CloseGuard::default(),
             confirm_windowed: false,
             alert: None,
             missing: 0,
@@ -182,7 +193,18 @@ impl CueStarApp {
             app.apply_project(&s.project);
             app.session_saved = s.project.clone();
             // Modifié tant que la session diffère du projet enregistré.
-            app.saved = app.project_path.as_deref().and_then(|p| Project::load(p).ok()).unwrap_or_else(|| s.project.clone());
+            let file = app.project_path.as_deref().and_then(|p| Project::load(p).ok());
+            // Accueil : reprendre la session si elle a des modifications non enregistrées.
+            let resume = match (&app.project_path, &file) {
+                (Some(_), Some(f)) => app.snapshot() != *f,
+                (Some(_), None) => true,
+                (None, _) => s.project != Project::default(),
+            };
+            app.saved = file.unwrap_or_else(|| s.project.clone());
+            let name = app.recent.as_deref().and_then(|p| Project::load(p).ok()).map(|p| p.name.trim().to_string()).filter(|n| !n.is_empty());
+            app.start = Some((name, resume));
+        } else {
+            app.start = Some((None, false));
         }
         app.restart_output();
         app
@@ -221,6 +243,9 @@ impl CueStarApp {
                 self.out.send(Command::Stop);
                 self.apply_project(&p);
                 self.saved = p;
+                self.modified = false;
+                remember_recent(&path);
+                self.recent = Some(path.clone());
                 self.project_path = Some(path);
                 project::remember_project_path(self.project_path.as_deref());
                 let mut msg = "Projet ouvert".to_string();
@@ -260,18 +285,34 @@ impl CueStarApp {
             Ok(()) => {
                 self.status = Some(format!("Projet enregistré : {}", path.display()));
                 self.saved = p;
+                self.modified = false;
+                remember_recent(&path);
+                self.recent = Some(path.clone());
                 self.project_path = Some(path);
                 project::remember_project_path(self.project_path.as_deref());
             }
-            Err(e) => self.status = Some(format!("Enregistrement impossible : {e}")),
+            Err(e) => {
+                self.status = Some(format!("Enregistrement impossible : {e}"));
+                // Fermeture en attente de cet enregistrement : la fenêtre reste ouverte.
+                self.close.abort();
+            }
         }
     }
 
     fn on_picked(&mut self, pick: Pick, files: Vec<PathBuf>) {
-        let Some(first) = files.first().cloned() else { return };
+        let Some(first) = files.first().cloned() else {
+            // « Enregistrer sous » annulé : la fenêtre ne se ferme pas.
+            if matches!(pick, Pick::SaveProject) {
+                self.close.abort();
+            }
+            return;
+        };
         match pick {
             Pick::SaveProject => self.save_as(first),
-            Pick::OpenProject => self.open_project(first),
+            Pick::OpenProject => {
+                self.open_project(first);
+                self.start = None;
+            }
             Pick::NotesImport => match self.notes.import(&first) {
                 Ok(m) | Err(m) => self.status = Some(m),
             },
@@ -297,6 +338,36 @@ impl CueStarApp {
                 let _ = now.save_with_backup(p);
             }
             self.session_saved = now;
+        }
+    }
+
+    /// Écran d'accueil : dernier projet, nouveau, ouvrir (ou reprendre la session non enregistrée).
+    fn start_screen(&mut self, ui: &mut egui::Ui) {
+        let Some((last_name, resume)) = self.start.clone() else { return };
+        let last = self.recent.clone();
+        let info = StartInfo {
+            logo: app_bar::Logo::Cue,
+            app: "CueStar",
+            version: crate::VERSION,
+            last: last.as_deref(),
+            last_name: last_name.as_deref(),
+            resume,
+            busy: self.dialogs.open.is_some(),
+        };
+        match start_screen(ui, &info) {
+            Some(StartChoice::OpenLast) => {
+                if let Some(p) = last {
+                    self.open_project(p);
+                }
+                self.start = None;
+            }
+            Some(StartChoice::New) => {
+                self.new_project();
+                self.start = None;
+            }
+            Some(StartChoice::Open) => self.dialogs.show(ui.ctx(), Pick::OpenProject, Kind::OpenProject),
+            Some(StartChoice::Resume) => self.start = None,
+            None => {}
         }
     }
 
@@ -432,7 +503,9 @@ impl CueStarApp {
         for m in msgs {
             let path = m.path.clone();
             if path == "noir" || path == "black" {
-                self.out.send(Command::Stop);
+                // Calque noir : 1 le met, 0 le retire, sans valeur il bascule.
+                let on = m.f64().map(|v| v >= 0.5).unwrap_or(!self.out.state.blackout);
+                self.out.set_blackout(on);
             } else if path == "output/drops/reset" {
                 self.out.reset_drops();
             } else if let Some(cmd) = path.strip_prefix("cuelist/").or_else(|| path.strip_prefix("lecteur/")) {
@@ -440,6 +513,8 @@ impl CueStarApp {
                 self.cuelist.handle_osc(cmd, &m, &mut self.out);
             } else if let Some(cmd) = path.strip_prefix("diaporama/") {
                 self.diaporama.handle_osc(cmd, &m, &mut self.out);
+            } else if let Some(cmd) = path.strip_prefix("presentation/") {
+                self.presentation.handle_osc(cmd, &m, &mut self.out);
             }
         }
         // État pour OSCQuery et les abonnés (Companion…), environ 10 fois par seconde.
@@ -455,6 +530,15 @@ impl CueStarApp {
                 lecteur: crate::osc::LecteurState { items: self.cuelist.osc_state().cues, playing: 0, shuffle: false, looping: self.cuelist.looping() },
                 cuelist: self.cuelist.osc_state(),
                 slide: st.slide.as_ref().map_or((0, 0), |s| (s.0 + 1, s.1)),
+                owner: match st.owner {
+                    Some(crate::link::Owner::Cuelist) => "cuelist",
+                    Some(crate::link::Owner::Diaporama) => "diaporama",
+                    Some(crate::link::Owner::Presentation) => "presentation",
+                    Some(crate::link::Owner::Other) => "autre",
+                    None => "",
+                }
+                .into(),
+                presentation: self.presentation.osc_state(&self.out),
             };
             self.osc.publish(snap);
         }
@@ -611,88 +695,112 @@ impl CueStarApp {
     }
 
     fn toolbar(&mut self, ui: &mut egui::Ui) {
+        // Barre en trois zones : le projet à gauche, les onglets au centre, la sortie et les
+        // réglages à droite. Tout fait 40 px de haut, avec un cadre visible, pour se lire de loin.
         // Fenêtre étroite : onglets plus courts, puis Préférences, Monitoring, Télécommandes et
         // Aide regroupés dans un menu. Le bouton NOIR reste toujours visible à droite.
         let w = ui.available_width();
-        let tab_w = if w >= 1400.0 { app_bar::TAB_WIDTH } else { app_bar::TAB_WIDTH_COMPACT };
-        let grouped = w < 1160.0;
+        // Trois largeurs : tout en clair ; puis Enregistrer en icône, la pastille sans le nom de
+        // l'écran et des onglets plus courts ; enfin les quatre fenêtres regroupées dans un menu.
+        let compact = w < 1500.0;
+        let grouped = w < 1300.0;
+        let tab_w = if compact { app_bar::TAB_WIDTH_COMPACT } else { app_bar::TAB_WIDTH };
+        let center_x = ui.max_rect().center().x;
         ui.horizontal_centered(|ui| {
+            ui.spacing_mut().item_spacing.x = 8.0;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let stop = egui::Button::new(RichText::new("■  NOIR").strong().color(Color32::WHITE)).fill(STOP).min_size(egui::vec2(110.0, 32.0));
-                if ui.add(stop).on_hover_text(if self.prefs.escape_black { "Coupe l'image : écran de sortie au noir (Échap)" } else { "Coupe l'image : écran de sortie au noir" }).clicked() {
-                    self.out.send(Command::Stop);
+                // Calque noir au-dessus des médias : un clic le met, un autre fait revenir l'image
+                // (la lecture continue dessous). Allumé, le bouton clignote.
+                let black = self.out.state.blackout;
+                let (text, fill) = if black {
+                    let t = ui.input(|i| i.time);
+                    ui.ctx().request_repaint_after(Duration::from_millis(100));
+                    ("■  NOIR ACTIF", if (t * 2.0).fract() < 0.5 { Color32::from_rgb(230, 30, 30) } else { STOP })
+                } else {
+                    ("■  NOIR", STOP)
+                };
+                let mut stop = egui::Button::new(RichText::new(text).strong().size(15.0).color(Color32::WHITE))
+                    .fill(fill)
+                    .corner_radius(8.0)
+                    .min_size(egui::vec2(120.0, app_bar::BAR_H));
+                if black {
+                    stop = stop.stroke(egui::Stroke::new(2.0, Color32::WHITE));
                 }
-                ui.add_space(8.0);
+                let tip = if black {
+                    "Noir en place : cliquer fait revenir l'image (la lecture a continué dessous)"
+                } else {
+                    "Noir par-dessus l'image : la lecture continue dessous, recliquer fait revenir l'image. (Échap, lui, arrête la lecture.)"
+                };
+                if ui.add(stop).on_hover_text(tip).clicked() {
+                    self.out.set_blackout(!black);
+                }
+                ui.add_space(4.0);
                 if grouped {
-                    ui.menu_button(RichText::new("Menu ▾").size(15.0), |ui| {
-                        // Fenêtres flottantes : un clic les ouvre, ou les ramène devant si elles sont
-                        // déjà ouvertes (passées derrière la régie). On les ferme par leur croix.
-                        if ui.selectable_label(self.output_view.open, "Préférences").clicked() {
-                            star_ui::floating::open_or_raise(ui.ctx(), &mut self.output_view.open, output_view::viewport_id());
-                            ui.close();
-                        }
-                        if ui.selectable_label(self.monitor.open, "Monitoring").clicked() {
-                            self.monitor.open_or_raise(ui.ctx(), &mut self.out);
-                            ui.close();
-                        }
-                        if ui.selectable_label(self.osc_open, "Télécommandes").clicked() {
-                            star_ui::floating::open_or_raise(ui.ctx(), &mut self.osc_open, osc_viewport());
-                            ui.close();
-                        }
-                        if ui.selectable_label(self.help.open, tr("Aide (F1)", "Help (F1)")).clicked() {
-                            self.help.open_or_raise(ui.ctx());
-                            ui.close();
-                        }
-                    })
-                    .response
-                    .on_hover_text("Préférences, Monitoring, Télécommandes, Aide");
-                    ui.add_space(6.0);
-                    self.fullscreen_button(ui);
+                    let menu = app_bar::text_button("Menu ▾", false);
+                    egui::containers::menu::MenuButton::from_button(menu)
+                        .ui(ui, |ui| {
+                            // Fenêtres flottantes : un clic les ouvre, ou les ramène devant si elles sont
+                            // déjà ouvertes (passées derrière la régie). On les ferme par leur croix.
+                            if ui.selectable_label(self.output_view.open, "Préférences").clicked() {
+                                star_ui::floating::open_or_raise(ui.ctx(), &mut self.output_view.open, output_view::viewport_id());
+                                ui.close();
+                            }
+                            if ui.selectable_label(self.monitor.open, "Monitoring").clicked() {
+                                self.monitor.open_or_raise(ui.ctx(), &mut self.out);
+                                ui.close();
+                            }
+                            if ui.selectable_label(self.osc_open, "Télécommandes").clicked() {
+                                star_ui::floating::open_or_raise(ui.ctx(), &mut self.osc_open, osc_viewport());
+                                ui.close();
+                            }
+                            if ui.selectable_label(self.help.open, tr("Aide (F1)", "Help (F1)")).clicked() {
+                                self.help.open_or_raise(ui.ctx());
+                                ui.close();
+                            }
+                        })
+                        .0
+                        .on_hover_text("Préférences, Monitoring, Télécommandes, Aide");
                 } else {
                     // Fenêtres flottantes : un clic les ouvre, ou les ramène devant si elles sont
                     // déjà ouvertes (passées derrière la régie). On les ferme par leur croix.
-                    // Boutons à icône seule (barre commune) : le nom est dans l'infobulle.
+                    // Icônes cadrées : le nom est dans l'infobulle.
                     if app_bar::icon_button(ui, Icon::Book, self.help.open, tr("Aide (F1)", "Help (F1)")).clicked() {
                         self.help.open_or_raise(ui.ctx());
+                    }
+                    if app_bar::icon_button(ui, Icon::Gear, self.output_view.open, "Préférences : écran et moteur de sortie, audio, mires de test, mapping 4 coins, système").clicked() {
+                        star_ui::floating::open_or_raise(ui.ctx(), &mut self.output_view.open, output_view::viewport_id());
                     }
                     if app_bar::icon_button(ui, Icon::Remote, self.osc_open, "Télécommandes : OSC, MIDI, consoles Yamaha et Midas, correspondances, raccourcis").clicked() {
                         star_ui::floating::open_or_raise(ui.ctx(), &mut self.osc_open, osc_viewport());
                     }
                     if ui
-                        .selectable_label(self.monitor.open, "Monitoring")
+                        .add(app_bar::text_button("Monitoring", self.monitor.open))
                         .on_hover_text("Fenêtre flottante : retour de l'image envoyée sur la sortie")
                         .clicked()
                     {
                         self.monitor.open_or_raise(ui.ctx(), &mut self.out);
                     }
-                    if app_bar::icon_button(ui, Icon::Gear, self.output_view.open, "Préférences : écran et moteur de sortie, audio, mires de test, mapping 4 coins, système").clicked() {
-                        star_ui::floating::open_or_raise(ui.ctx(), &mut self.output_view.open, output_view::viewport_id());
-                    }
-                    self.fullscreen_button(ui);
                 }
-                ui.add_space(12.0);
-                // Partie gauche dans la place restante, coupée plutôt que de passer sous la droite.
+                self.output_pill(ui, compact);
+                ui.add_space(8.0);
+                // Partie gauche et onglets dans la place restante, coupés plutôt que de passer sous la droite.
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                     ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
                     // Barre commune : logo, nom et version (le logo seul en fenêtre étroite), puis le projet.
                     app_bar::identity(ui, app_bar::Logo::Cue, "CueStar", grouped);
-                    ui.add_space(12.0);
+                    ui.add_space(4.0);
                     ui.scope(|ui| {
-                        ui.set_max_width(if grouped { 150.0 } else { 240.0 });
+                        ui.set_max_width(if grouped { 150.0 } else { 220.0 });
                         self.project_title(ui);
                     });
-                    ui.add_space(6.0);
                     let file = self.project_path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().into_owned());
                     let tip = match &file {
                         Some(n) if self.modified => format!("Enregistrer le projet « {n} » (Ctrl+S) : modifications non enregistrées"),
                         Some(n) => format!("Enregistrer le projet « {n} » (Ctrl+S)"),
                         None => "Enregistrer : aucun projet ouvert, choisir où l'enregistrer (Ctrl+S)".to_string(),
                     };
-                    // Bouton compact : l'icône seule, en couleur quand il y a des modifications.
-                    let save = egui::Button::new(RichText::new("💾").size(16.0).color(if self.modified { PLAYING_INK } else { TEXT }))
-                        .fill(if self.modified { ACCENT } else { PANEL_HI })
-                        .min_size(egui::vec2(32.0, 30.0));
-                    if ui.add(save).on_hover_text(tip).clicked() {
+                    // Icône et nom, en couleur quand il y a des modifications.
+                    if app_bar::save_button(ui, "Enregistrer", self.modified, compact, &tip).clicked() {
                         self.save(ui.ctx());
                     }
                     if self.confirm_new {
@@ -704,19 +812,55 @@ impl CueStarApp {
                             self.confirm_new = false;
                         }
                     }
-                    ui.add_space(12.0);
+                    // Onglets centrés dans la barre quand la place le permet, sinon juste après le projet.
+                    app_bar::space_to_center(ui, center_x, app_bar::tabs_width(3, tab_w) + 8.0 + 90.0, 0.0);
                     app_bar::tabs(ui, &mut self.tab, &[(Tab::Cuelist, "Cuelist"), (Tab::Diaporama, "Diaporama"), (Tab::Presentation, "Présentation")], tab_w);
                     // Texte : panneau latéral, affiché en plus de l'onglet en cours.
-                    ui.add_space(6.0);
-                    app_bar::toggle_tab(ui, &mut self.show_notes, "Texte", tab_w).on_hover_text("Module Texte : la conduite écrite, sur le côté (clic : afficher / masquer)");
+                    app_bar::toggle_tab(ui, &mut self.show_notes, "☰  Texte", 90.0).on_hover_text("Module Texte : la conduite écrite, sur le côté (clic : afficher / masquer)");
                 });
             });
         });
     }
 
-    /// Interrupteur « Plein écran » de la sortie, juste avant Préférences. L'activer est immédiat ;
+    /// Pastille « Sortie » : verte quand la sortie tourne (avec le nom de son écran), rouge sinon,
+    /// et l'interrupteur Plein écran dedans.
+    fn output_pill(&mut self, ui: &mut egui::Ui, compact: bool) {
+        let s = &self.out.state;
+        let (bg, line, dot, ink) = if s.ready {
+            (Color32::from_rgb(0x16, 0x26, 0x1a), Color32::from_rgb(0x2f, 0x6b, 0x3c), Color32::from_rgb(0x46, 0xd4, 0x65), Color32::from_rgb(0xcf, 0xee, 0xd6))
+        } else {
+            (Color32::from_rgb(0x2a, 0x16, 0x16), Color32::from_rgb(0x6b, 0x2f, 0x2f), STOP, Color32::from_rgb(0xf0, 0xcf, 0xcf))
+        };
+        let label = match (&s.monitor, s.ready) {
+            (_, false) => "Sortie arrêtée".to_string(),
+            (_, true) if compact => "Sortie".to_string(),
+            (Some(m), true) => format!("Sortie : {}", m.name),
+            (None, true) => "Sortie".to_string(),
+        };
+        let tip = match &s.monitor {
+            Some(m) if s.ready => format!("Sortie ouverte sur {} ({} × {}, {:.0} Hz)", m.name, m.width, m.height, m.refresh_hz),
+            _ if s.ready => "Sortie ouverte".to_string(),
+            _ => "Sortie pas encore ouverte, ou arrêtée".to_string(),
+        };
+        egui::Frame::new()
+            .fill(bg)
+            .stroke(egui::Stroke::new(1.0, line))
+            .corner_radius(8.0)
+            .inner_margin(egui::Margin::symmetric(8, 5))
+            .show(ui, |ui| {
+                // Mise en page de droite à gauche (celle de la barre) : le bouton d'abord.
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.set_height(app_bar::BAR_H - 10.0);
+                self.fullscreen_button(ui, line);
+                ui.add(egui::Label::new(RichText::new(label).size(13.0).color(ink)).truncate()).on_hover_text(tip);
+                let (r, _) = ui.allocate_exact_size(egui::vec2(9.0, 9.0), egui::Sense::hover());
+                ui.painter().circle_filled(r.center(), 4.5, dot);
+            });
+    }
+
+    /// Interrupteur « Plein écran » de la sortie, dans la pastille Sortie. L'activer est immédiat ;
     /// le désactiver demande une confirmation (pas de clic malheureux en plein spectacle).
-    fn fullscreen_button(&mut self, ui: &mut egui::Ui) {
+    fn fullscreen_button(&mut self, ui: &mut egui::Ui, line: Color32) {
         let s = &self.out.state;
         let on = s.ready && s.fullscreen;
         let tip = if !s.ready {
@@ -726,7 +870,13 @@ impl CueStarApp {
         } else {
             "Sortie dans une fenêtre. Clic : la passer en plein écran sur son écran"
         };
-        let resp = ui.add_enabled(s.ready, egui::Button::selectable(on, "Plein écran")).on_hover_text(tip).on_disabled_hover_text(tip);
+        // Plein quand la sortie est en plein écran, seulement cadré quand elle est dans une fenêtre.
+        let button = egui::Button::new(RichText::new("Plein écran").size(12.0).color(Color32::from_rgb(0xea, 0xfb, 0xee)))
+            .fill(if on { line } else { Color32::TRANSPARENT })
+            .stroke(egui::Stroke::new(1.0, line))
+            .corner_radius(6.0)
+            .min_size(egui::vec2(0.0, 28.0));
+        let resp = ui.add_enabled(s.ready, button).on_hover_text(tip).on_disabled_hover_text(tip);
         if resp.clicked() {
             if on {
                 self.confirm_windowed = true;
@@ -916,6 +1066,19 @@ impl eframe::App for CueStarApp {
         if let Some((pick, files)) = self.dialogs.take() {
             self.on_picked(pick, files);
         }
+        if self.start.is_some() {
+            self.start_screen(ui);
+            self.update_title(&ctx);
+            return;
+        }
+        // Fermeture : modifications relevées tout de suite (sinon toutes les 500 ms).
+        if ctx.input(|i| i.viewport().close_requested()) {
+            self.modified = self.snapshot() != self.saved;
+        }
+        let name = self.display_name().unwrap_or_default();
+        if let Some(CloseAction::Save) = self.close.update(&ctx, self.modified, &name) {
+            self.save(&ctx);
+        }
         let typing = ctx.egui_wants_keyboard_input();
         // Présentation : rendus et télécommande, quel que soit l'onglet affiché.
         self.presentation.tick(&ctx, &mut self.out, typing, self.tab == Tab::Presentation);
@@ -1024,6 +1187,7 @@ impl eframe::App for CueStarApp {
     }
 
     fn on_exit(&mut self) {
+        // Fermé depuis l'accueil : la session restaurée reste telle quelle.
         self.flush_session();
         star_ui::floating::save_places();
         self.out.stop();
@@ -1041,3 +1205,18 @@ mod manual_tests {
         }
     }
 }
+
+/// Dernier projet ouvert ou enregistré, proposé à l'accueil (« dernier-projet.txt » suit le
+/// projet de la session et se vide après « Nouveau »).
+fn recent_project_path() -> Option<PathBuf> {
+    let s = std::fs::read_to_string(project::APP.config_file("projet-recent.txt")?).ok()?;
+    let p = PathBuf::from(s.trim());
+    (!p.as_os_str().is_empty()).then_some(p)
+}
+
+fn remember_recent(p: &std::path::Path) {
+    if let Some(f) = project::APP.config_file("projet-recent.txt") {
+        let _ = std::fs::write(f, p.to_string_lossy().as_bytes());
+    }
+}
+

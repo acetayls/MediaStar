@@ -4,7 +4,7 @@
 //! premier clic (curl, présent sur Windows 10+, macOS et la plupart des Linux), rangé dans le
 //! dossier de cache de CueStar, puis joué en boucle sur la sortie, avec son son.
 
-use crate::link::OutputLink;
+use crate::link::{OutputLink, Owner};
 use crate::protocol::{Clip, Command, Transition};
 use egui::{vec2, RichText};
 use star_ui::theme::*;
@@ -142,6 +142,7 @@ impl Six25 {
             clip: Clip::default(),
             signal_end: false,
         });
+        out.claim(Owner::Other);
     }
 
     pub fn stop(&mut self, out: &mut OutputLink) {

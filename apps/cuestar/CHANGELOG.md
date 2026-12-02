@@ -1,5 +1,82 @@
 # Journal des modifications
 
+## 0.0.3 — 2 décembre 2026
+
+### Ouverture et fermeture
+
+- **Écran d'accueil au lancement** : « Ouvrir le dernier projet » (avec son nom), « Nouveau
+  projet » ou « Ouvrir un projet… ». Entrée choisit le premier. Si la dernière séance n'avait pas
+  été enregistrée (fermeture sans enregistrer, arrêt brutal), un lien « Reprendre les
+  modifications non enregistrées » la retrouve telle qu'elle était.
+- **Question à la fermeture** : si le projet a des modifications non enregistrées, CueStar
+  demande « Enregistrer les modifications ? » avec Enregistrer, Ne pas enregistrer ou Annuler.
+  Enregistrer un projet sans titre ouvre d'abord « Enregistrer sous » ; l'annuler laisse
+  CueStar ouvert.
+- Même écran et même question dans JingleStar.
+
+### macOS
+
+- **Plus de blocage au lancement d'une vidéo** : la sortie restait noire, CueStar se figeait et
+  il fallait le forcer à quitter. C'est corrigé (l'affichage attendait une réponse qui ne
+  pouvait pas venir).
+- **Écran étendu** : la sortie couvre l'écran choisi sans passer par le plein écran de macOS.
+  Les autres écrans restent visibles (plus de noir partout), pas d'animation ni de bureau à part,
+  et la sortie passe devant la barre des menus et le Dock de son écran.
+- **Une seule icône CueStar dans le Dock** : la sortie, l'aperçu, la lecture des infos et les
+  vignettes n'y ajoutent plus chacun leur icône.
+
+### Régie
+
+- **NOIR réversible** : le bouton NOIR pose un noir par-dessus l'image, comme un calque au-dessus
+  des médias ; la lecture continue dessous. Un second clic fait revenir l'image telle qu'elle est
+  à ce moment-là. Tant que le noir est posé, le bouton clignote (« NOIR ACTIF ») et ce qu'on lance
+  reste dessous. **Échap** arrête toujours la lecture. En OSC, `/cuestar/noir` bascule le noir,
+  `1` le pose et `0` le retire.
+- **Arrêter n'arrête que son onglet** : le bouton Arrêter de la Cuelist, du Diaporama ou de la
+  Présentation ne coupe l'image que si c'est ce module qui passe à l'écran. Arrêter la Cuelist ne
+  coupe plus un diaporama lancé depuis son onglet, et inversement.
+- **Cuelist** : l'aperçu du cue en attente masqué laisse une languette « APERÇU » à droite pour
+  le rouvrir.
+- **Barre du haut plus lisible** (la même dans toutes les applis de la suite) : trois zones (le projet à gauche, les onglets au centre, la
+  sortie et les réglages à droite), toutes les commandes en 40 px avec un cadre visible. Onglet
+  actif en jaune plein, les autres en texte clair. La pastille **Sortie** est verte quand la
+  sortie tourne, avec le nom de son écran, rouge sinon, et contient le bouton Plein écran.
+  Monitoring garde son nom ; Télécommandes, Préférences et Aide passent en icônes cadrées, avec
+  leur nom en infobulle. En fenêtre étroite, ces quatre fenêtres se regroupent dans « Menu ».
+- **GO plus compact** : il passe à droite du cue en attente (170 × 96 px au lieu de toute la
+  largeur), on voit ce qui part et on appuie au même endroit. La carte « À l'antenne » tient en
+  deux lignes, temps écoulé et restant sur la ligne du titre. Les boutons Précédent, Pause,
+  Arrêter et Suivant sont un peu plus hauts.
+
+### Diaporama
+
+- **Passage manuel** : case à côté de la durée des photos. Chaque photo reste affichée jusqu'à
+  « suivant » (bouton, flèche, télécommande ou OSC `diaporama/settings/manual`). Les vidéos vont
+  toujours jusqu'au bout. Enregistré avec le projet.
+- **La pause du diaporama répond toujours** : quand un cue de la Cuelist était prêt à partir et
+  que le diaporama avait une transition (fondu enchaîné, pousser…), le diaporama se figeait sur
+  la 2e photo et la pause ne répondait plus, ni depuis Companion ni depuis la régie. C'est
+  corrigé.
+
+### Pilotage à distance (OSC, Companion)
+
+- **Présentation pilotable en OSC** : `presentation/start` (depuis la première page),
+  `start_here` (depuis la page sélectionnée), `next`, `prev`, `first`, `last`, `goto <n>`,
+  `black` (écran noir ou retour à la page) et `stop`. L'état publie la page à l'écran
+  (`presentation/index`) et le nombre de pages (`presentation/count`).
+- **Pause de chaque module** : l'état publie `cuelist/paused` et `diaporama/paused` à part, et
+  `owner` (le module qui tient la sortie). Un bouton Companion de la Cuelist ne change plus de
+  couleur quand on met le diaporama en pause.
+
+### Sortie
+
+- **Le monitoring suit la sortie jusqu'au bout** : la dernière image (le noir après un arrêt,
+  l'image mise en pause) n'est plus perdue quand la régie ou la carte graphique étaient occupées ;
+  la fenêtre Monitoring ne reste plus sur une image dépassée.
+- **Monitoring moins gourmand** : le retour image de la régie est limité à 30 images par
+  seconde (au lieu de 60), ce qui allège la carte graphique et le processeur sans différence
+  visible dans cette petite fenêtre.
+
 ## 0.0.2 — 26 novembre 2026
 
 ### Nouvelle numérotation

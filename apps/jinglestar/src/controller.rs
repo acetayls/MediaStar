@@ -189,6 +189,8 @@ pub struct Controller {
     dirty: bool,
     last_change: Instant,
     pub project_path: Option<PathBuf>,
+    /// Dernier projet ouvert ou enregistré (écran d'accueil), même après « Nouveau ».
+    pub recent_project: Option<PathBuf>,
     /// Modifications du projet pas encore enregistrées dans `project_path`.
     pub modified: bool,
     keep_awake: Option<keepawake::KeepAwake>,
@@ -233,13 +235,16 @@ impl Controller {
         // Préférences de la machine (carte son, télécommandes…) et dernier projet enregistré.
         let machine = autosave.as_deref().and_then(|p| MachinePrefs::load(&machine_path(p)));
         let mut last_project = None;
+        let mut recent = None;
         if let Some(m) = machine {
             project.audio = m.audio;
             project.preferences = m.preferences;
+            recent = m.recent_project.or_else(|| m.project_path.clone());
             last_project = m.project_path;
         }
         let mut c = Self::with_project(project, autosave, repaint);
         c.project_path = last_project;
+        c.recent_project = recent;
         c.alert = alert;
         c.open_device();
         c.restart_osc();
@@ -285,6 +290,7 @@ impl Controller {
             dirty: false,
             last_change: Instant::now(),
             project_path: None,
+            recent_project: None,
             modified: false,
             keep_awake: None,
             keep_awake_failed: None,
@@ -2023,6 +2029,7 @@ impl Controller {
                 // Carte son et télécommandes restent celles de cette machine.
                 p.audio = self.project.audio.clone();
                 p.preferences = self.project.preferences.clone();
+                self.recent_project = Some(path.clone());
                 self.replace_project(p, Some(path));
                 self.modified = false;
                 let mut msg = tr("Projet ouvert", "Project opened").to_string();
@@ -2044,13 +2051,43 @@ impl Controller {
     /// Nouveau projet : un module Jingles et un module Playlist, vides. Les préférences
     /// (audio, télécommandes, langue…) sont celles de la machine et restent les mêmes.
     pub fn new_project(&mut self) {
+        let p = self.blank_project();
+        self.replace_project(p, None);
+        self.modified = false;
+        self.status = Some(tr("Nouveau projet", "New project").into());
+    }
+
+    fn blank_project(&self) -> Project {
         let mut p = Project { audio: self.project.audio.clone(), preferences: self.project.preferences.clone(), ..Project::default() };
         p.module_count = 2;
         p.modules[0].mode = ModuleMode::Jingle;
         p.modules[1].mode = ModuleMode::Playlist;
-        self.replace_project(p, None);
-        self.modified = false;
-        self.status = Some(tr("Nouveau projet", "New project").into());
+        p
+    }
+
+    /// Écran d'accueil : nom du dernier projet ouvert ou enregistré, et si la session restaurée a
+    /// des modifications non enregistrées (fermeture sans enregistrer, arrêt brutal).
+    pub fn startup_state(&self) -> (Option<String>, bool) {
+        let load = |path: &Path| {
+            Project::load_checked(path).ok().map(|(mut p, _)| {
+                p.resolve_moved(path);
+                p
+            })
+        };
+        let same = |mut other: Project| {
+            other.audio = self.project.audio.clone();
+            other.preferences = self.project.preferences.clone();
+            serde_json::to_value(&other).ok() == serde_json::to_value(&self.project).ok()
+        };
+        let name = self.recent_project.as_deref().and_then(load).map(|p| p.name.trim().to_string()).filter(|n| !n.is_empty());
+        let unsaved = match self.project_path.as_deref().map(|p| (p, load(p))) {
+            Some((_, Some(p))) => !same(p),
+            // Fichier du projet disparu : la session est la seule copie.
+            Some((_, None)) => true,
+            // Projet sans titre : seulement s'il n'est pas vierge.
+            None => !same(self.blank_project()) && !same(Project::default()),
+        };
+        (name, unsaved)
     }
 
     /// Remplace le projet en cours : tout s'arrête, puis le moteur et les télécommandes suivent.
@@ -2113,6 +2150,7 @@ impl Controller {
         match self.project.save(&path) {
             Ok(()) => {
                 self.status = Some(format!("{} : {}", tr("Projet enregistré", "Project saved"), path.display()));
+                self.recent_project = Some(path.clone());
                 self.project_path = Some(path);
                 self.modified = false;
                 // Le chemin du projet est retenu pour « Enregistrer » au prochain lancement.
@@ -2130,6 +2168,7 @@ impl Controller {
             audio: self.project.audio.clone(),
             preferences: self.project.preferences.clone(),
             project_path: self.project_path.clone(),
+            recent_project: self.recent_project.clone(),
         }
         .save(&machine_path(p))
     }
@@ -2183,6 +2222,10 @@ struct MachinePrefs {
     preferences: crate::project::Preferences,
     #[serde(default)]
     project_path: Option<PathBuf>,
+    /// Dernier projet ouvert ou enregistré, proposé à l'accueil (gardé après « Nouveau »).
+    /// Absent du fichier tant qu'il est vide : format de machine.json inchangé.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recent_project: Option<PathBuf>,
 }
 
 impl MachinePrefs {
@@ -2310,7 +2353,7 @@ mod tests {
     #[test]
     fn machine_prefs_format_is_stable() {
         let p = crate::project::golden::sample_project();
-        let m = MachinePrefs { audio: p.audio, preferences: p.preferences, project_path: Some("/spectacles/gala.jinglestar".into()) };
+        let m = MachinePrefs { audio: p.audio, preferences: p.preferences, project_path: Some("/spectacles/gala.jinglestar".into()), recent_project: None };
         crate::project::golden::check("machine-0.1.4.json", serde_json::to_value(&m).unwrap());
         let dir = std::env::temp_dir().join(format!("jinglestar-machine-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

@@ -1,5 +1,14 @@
 # Journal des modifications
 
+## 0.0.3 — 2 décembre 2026
+
+### Interface
+
+- **Barre du haut plus lisible** (la même dans toutes les applis de la suite) : 56 px de haut,
+  toutes les commandes en 40 px avec un cadre visible. Onglet actif en jaune plein, texte noir,
+  les autres en texte clair. Onglets au centre de la barre ; Préférences et Aide en icônes cadrées
+  (nom en infobulle).
+
 ## 0.0.2 — 26 novembre 2026
 
 Première version de SweepStar, l'appli de mesure acoustique de la suite, à l'allure de

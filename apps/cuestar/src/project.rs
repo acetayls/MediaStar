@@ -100,6 +100,10 @@ pub struct DiaporamaData {
     pub shuffle: bool,
     pub looping: bool,
     pub photo_seconds: f64,
+    /// Passage manuel : chaque photo reste affichée jusqu'à « suivant » (la durée est gardée
+    /// pour le jour où on repasse en automatique).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub manual: bool,
     pub fit: Fit,
     pub video_sound: bool,
     /// Passage d'un média au suivant.
@@ -146,7 +150,7 @@ pub const TRANSITION_MAX_SECS: f64 = 10.0;
 
 impl Default for DiaporamaData {
     fn default() -> Self {
-        Self { folder: None, extra: Vec::new(), recursive: true, shuffle: false, looping: true, photo_seconds: 5.0, fit: Fit::Auto, video_sound: false, transition: Transition::default(), fade: 0.0, thumbnails: false }
+        Self { folder: None, extra: Vec::new(), recursive: true, shuffle: false, looping: true, photo_seconds: 5.0, manual: false, fit: Fit::Auto, video_sound: false, transition: Transition::default(), fade: 0.0, thumbnails: false }
     }
 }
 
@@ -291,7 +295,7 @@ mod golden {
                 shuffle: true,
                 transition: fade,
             },
-            diaporama: DiaporamaData { folder: Some("/photos".into()), extra: Vec::new(), recursive: false, shuffle: true, looping: false, photo_seconds: 7.5, fit: Fit::Cover, video_sound: true, transition: Transition::default(), fade: 0.0, thumbnails: false },
+            diaporama: DiaporamaData { folder: Some("/photos".into()), extra: Vec::new(), recursive: false, shuffle: true, looping: false, photo_seconds: 7.5, manual: false, fit: Fit::Cover, video_sound: true, transition: Transition::default(), fade: 0.0, thumbnails: false },
             cuelist: CuelistData {
                 cues: vec![
                     CueData { name: "Ouverture".into(), path: Some("/v/ouverture.mov".into()), clip: looped(false), transition: fade, follow: CueFollow::Continue, end_black: false, comment: String::new() },
@@ -302,6 +306,15 @@ mod golden {
             presentation: PresentationData::default(),
             notes: "**Acte 1**\nTop vidéo".into(),
         }
+    }
+
+    #[test]
+    fn manual_slideshow_round_trip() {
+        let mut d = DiaporamaData::default();
+        assert!(!serde_json::to_string(&d).unwrap().contains("manual"));
+        d.manual = true;
+        let back: DiaporamaData = serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
+        assert!(back.manual);
     }
 
     #[test]

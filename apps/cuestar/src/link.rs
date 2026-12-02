@@ -18,6 +18,16 @@ pub struct MonitorFrame {
     pub serial: u64,
 }
 
+/// Module de la régie qui a lancé ce qui passe sur la sortie.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Owner {
+    Cuelist,
+    Diaporama,
+    Presentation,
+    /// Mires et autres essais.
+    Other,
+}
+
 /// État de la sortie tel que la régie le connaît.
 #[derive(Default, Clone)]
 pub struct OutputState {
@@ -52,6 +62,10 @@ pub struct OutputState {
     pub keys: Vec<crate::protocol::RemoteKey>,
     /// Temps entre le dernier chargement envoyé et sa première image à l'écran (ms).
     pub go_latency_ms: Option<f64>,
+    /// Module qui tient la sortie (None : rien lancé, ou arrêtée).
+    pub owner: Option<Owner>,
+    /// Calque noir (bouton NOIR) en place : la lecture continue dessous.
+    pub blackout: bool,
 }
 
 pub struct OutputLink {
@@ -142,6 +156,24 @@ impl OutputLink {
         self.state = OutputState { running: true, ..Default::default() };
     }
 
+    /// Le module `o` vient de lancer quelque chose sur la sortie.
+    pub fn claim(&mut self, o: Owner) {
+        self.state.owner = Some(o);
+    }
+
+    /// Bouton Arrêter d'un module : la sortie n'est arrêtée que si c'est lui qui la tient
+    /// (l'Arrêter de la Cuelist ne coupe pas un diaporama lancé depuis son onglet).
+    pub fn stop_if(&mut self, o: Owner) {
+        if self.state.owner == Some(o) {
+            self.send(Command::Stop);
+        }
+    }
+
+    /// Calque noir mis ou retiré.
+    pub fn set_blackout(&mut self, on: bool) {
+        self.send(Command::Blackout { on });
+    }
+
     pub fn stop(&mut self) {
         self.send(Command::Quit);
         self.stdin = None;
@@ -177,6 +209,11 @@ impl OutputLink {
     pub fn send(&mut self, cmd: Command) {
         #[cfg(test)]
         self.sent.push(cmd.clone());
+        match &cmd {
+            Command::Stop => self.state.owner = None,
+            Command::Blackout { on } => self.state.blackout = *on,
+            _ => {}
+        }
         let Some(stdin) = self.stdin.as_mut() else { return };
         if matches!(cmd, Command::Load { .. }) {
             self.load_sent = Some(Instant::now());

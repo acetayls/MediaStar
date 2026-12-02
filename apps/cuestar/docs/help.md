@@ -12,16 +12,20 @@ can chain on their own), the **Slideshow** (Diaporama, a folder of photos and vi
 
 1. At startup the output opens full screen on the second display (in a window if there is only
    one). The bottom bar reads **Sortie : 1920×1080 @ 60.00 Hz** once it is ready.
-   The **Plein écran** (full screen) button, at the top just before Préférences, puts the output
+   At the top right, the **Sortie** (output) pill is green while the output runs (with its
+   screen's name) and red otherwise. Its **Plein écran** (full screen) button puts the output
    full screen or in a window (leaving full screen asks for confirmation).
 2. In the **Cuelist**, click **Ajouter des médias** (Add media) or drop files on the list.
 3. Double-click a cue, or click it to put it on standby and press **Space** (GO).
-4. **Esc** or the red **NOIR** button cuts the picture at any time.
+4. The red **NOIR** button puts black over the picture (playback goes on underneath); a
+   second click brings the picture back. **Esc** stops playback: output to black.
 5. Right-click a cue → **Réglages…** (settings) to set its rotation, in and out points, fades
    to black, volume and equalizer.
 
-Everything is kept automatically: when CueStar starts again, the session is as you left it.
-**Enregistrer** (Save) writes the project to a `.cuestar` file.
+At startup, CueStar offers to **open the last project**, create a **new project** or **open a
+project…** (Enter = first choice). If the last session was not saved, **Resume unsaved changes**
+brings it back as you left it. **Enregistrer** (Save) writes the project to a `.cuestar` file;
+when closing, CueStar offers to save the project if it changed.
 
 Formats: videos (MP4, MOV, MKV, AVI, WebM, MXF, MPEG, TS, WMV…), images (JPEG, PNG, BMP, GIF,
 TIFF, WebP) and sounds (MP3, WAV, FLAC, AAC/M4A, OGG). Decoding goes through libmpv.
@@ -40,7 +44,7 @@ TIFF, WebP) and sounds (MP3, WAV, FLAC, AAC/M4A, OGG). Decoding goes through lib
 | **Préférences** | Tabbed window: output screen and engine, audio, test patterns, 4-corner mapping |
 | **Monitoring** | Floating window showing the picture sent to the output |
 | **Télécommandes** | OSC, MIDI, Yamaha and Midas consoles, mappings, shortcuts |
-| **NOIR** | Cuts the picture: output to black (**Esc**) |
+| **NOIR** | Black over the picture, playback goes on underneath; click again to bring the picture back (the button blinks while black is on). **Esc** stops playback |
 
 ### Bottom bar
 
@@ -65,7 +69,9 @@ transition.
 - **GO** (or **Space**) plays the standby cue and puts the next one on standby. If the current
   cue is paused, GO resumes it.
 - **⏮ / ⏭** (or **Up / Down arrow**) change the standby cue without playing it.
-- **Pause** (or **P**) pauses and resumes the playing cue. **■ Arrêter** cuts the picture.
+- **Pause** (or **P**) pauses and resumes the playing cue. **■ Arrêter** stops the Cuelist and
+  cuts the picture if the Cuelist is on air (a slideshow or presentation started from its own tab
+  keeps going).
 - Click a cue: puts it on standby. Double-click: plays it. Drag a cue to reorder.
 
 ### The media on air
@@ -195,7 +201,8 @@ is read in a separate program: a damaged file cannot crash the control screen.
 Plays a folder of photos and videos.
 
 - **Dossier** (folder): the folder to play; **Relire** picks up added or removed files.
-- **Include subfolders**, **photo duration**, **fit** (whole picture with black bars, fill the
+- **Include subfolders**, **photo duration** (or **Passage manuel**, manual advance: each photo
+  stays until "next"), **fit** (whole picture with black bars, fill the
   screen by cropping, or automatic) and **videos with sound** (played in full).
 - **Transition**: how a photo makes way for the next media, picked from the menu (see
   [Transitions](#transitions)), up to half the photo duration. After a video, the change stays
@@ -271,7 +278,11 @@ Changes that need the output to restart say so: the screen goes black for a mome
 
 ## Projects and saving
 
-- The session (lists, settings, text) is kept continuously and restored at startup.
+- **At startup**: Open last project, New project or Open a project… The session (lists,
+  settings, text) is also kept continuously: if it has unsaved changes, **Resume unsaved
+  changes** brings it back.
+- **When closing**: if the project changed, CueStar asks "Save changes?" (Save, Don't save,
+  Cancel).
 - **Ctrl+S** saves the project, **Ctrl+Shift+S** saves it elsewhere, **Ctrl+O** opens one,
   **Ctrl+N** starts a blank project (after confirmation).
 - If media were moved, a banner says so: **Relocaliser…** looks for them by name in a folder.
@@ -309,7 +320,7 @@ addresses (`/diaporama/…`) are accepted too, and so are the former Player's
 
 | Address | Argument | Effect |
 |---|---|---|
-| `/cuestar/noir` | — | Output to black |
+| `/cuestar/noir` | — or int (0, 1) | Black over the picture: no value toggles, 1 puts it on, 0 brings the picture back |
 | `/cuestar/output/drops/reset` | — | Resets the dropped and delayed frame counter |
 | `/cuestar/cuelist/goto` | int | Plays cue number n at once |
 | `/cuestar/cuelist/loop` | bool | Loop the running order |
@@ -321,11 +332,16 @@ addresses (`/diaporama/…`) are accepted too, and so are the former Player's
 | `/cuestar/diaporama/play`, `pause`, `toggle`, `stop` | — | Slideshow transport |
 | `/cuestar/diaporama/next`, `prev` | — | Next / previous media |
 | `/cuestar/diaporama/goto` | int | Media number n |
-| `/cuestar/diaporama/settings/shuffle`, `loop`, `recursive`, `video_sound` | bool | Slideshow settings |
+| `/cuestar/diaporama/settings/shuffle`, `loop`, `recursive`, `video_sound`, `manual` | bool | Slideshow settings (`manual`: manual advance) |
 | `/cuestar/diaporama/settings/photo_duration` | float (1 to 60 s) | Photo duration |
 | `/cuestar/diaporama/settings/fit` | `contain`, `cover` or `auto` | Fit |
 | `/cuestar/diaporama/settings/transition` | same names as `cuelist/transition`, then float (s) | Transition between photos and duration |
 | `/cuestar/diaporama/settings/folder` | string | Folder to play |
+| `/cuestar/presentation/start`, `start_here` | — | Start the Presentation from the first page, or from the selected page |
+| `/cuestar/presentation/next`, `prev`, `first`, `last` | — | Next, previous, first, last page |
+| `/cuestar/presentation/goto` | int | Page number n |
+| `/cuestar/presentation/black` | — | Black screen, or back to the page |
+| `/cuestar/presentation/stop` | — | Stop the Presentation (black) |
 
 - Triggers fire with no argument or a non-zero value: a button sending 1 on press and 0 on
   release fires only once.
@@ -336,7 +352,10 @@ addresses (`/diaporama/…`) are accepted too, and so are the former Player's
 
 `/cuestar/subscribe` (argument: reply port, optional) subscribes the sender for 5 s: renew it
 every 2 to 3 s. CueStar sends it `media`, `paused`, `time`, `remaining`, `lecteur/playing`,
-`cuelist/standby`, `cuelist/standby_name` and `diaporama/index`.
+`cuelist/standby`, `cuelist/standby_name`, `cuelist/paused` (the Cue list is paused),
+`diaporama/index`, `diaporama/paused` (the Slideshow is paused), `presentation/index` (page on
+screen) and `owner` (module holding the output: `cuelist`, `diaporama`, `presentation`). `paused`
+stays the output pause, whatever the module.
 
 ### OSCQuery
 

@@ -418,17 +418,19 @@ impl Backend for D3d {
         }
     }
 
-    fn compose_thumb(&mut self, p: &Params) {
+    fn compose_thumb(&mut self, p: &Params) -> bool {
         unsafe {
-            let (t, v, w, h) = (self.thumb.0.clone(), self.thumb.1.clone(), self.thumb.2, self.thumb.3);
-            self.draw(&v, w, h, p);
             let slot = self.slot;
             // Si la copie précédente de cet emplacement n'est pas encore lue, on saute cette vignette.
-            if !self.staging[slot].1 {
-                self.ctx.CopyResource(&self.staging[slot].0, &t);
-                self.staging[slot].1 = true;
-                self.slot = (slot + 1) % self.staging.len();
+            if self.staging[slot].1 {
+                return false;
             }
+            let (t, v, w, h) = (self.thumb.0.clone(), self.thumb.1.clone(), self.thumb.2, self.thumb.3);
+            self.draw(&v, w, h, p);
+            self.ctx.CopyResource(&self.staging[slot].0, &t);
+            self.staging[slot].1 = true;
+            self.slot = (slot + 1) % self.staging.len();
+            true
         }
     }
 

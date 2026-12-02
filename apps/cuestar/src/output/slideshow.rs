@@ -18,6 +18,16 @@ fn clamped(mut t: Transition) -> Transition {
     t
 }
 
+/// Durée d'une photo ; 0 (ou moins) : passage manuel, la photo reste jusqu'au « suivant »
+/// (une échéance à dix ans, jamais atteinte, garde le reste du minutage inchangé).
+fn photo_duration(secs: f64) -> Duration {
+    if secs > 0.0 {
+        Duration::from_secs_f64(secs.clamp(0.5, 3600.0))
+    } else {
+        Duration::from_secs(10 * 365 * 24 * 3600)
+    }
+}
+
 pub struct Show {
     pub items: Vec<String>,
     order: Vec<usize>,
@@ -47,7 +57,7 @@ impl Show {
             order: (0..items.len()).collect(),
             items,
             pos: 0,
-            photo: Duration::from_secs_f64(photo_seconds.clamp(0.5, 3600.0)),
+            photo: photo_duration(photo_seconds),
             looping,
             shuffle,
             fit,
@@ -137,7 +147,7 @@ impl Show {
     /// Réglages modifiés pendant la lecture : le média affiché reste à l'écran.
     pub fn update(&mut self, photo_seconds: f64, looping: bool, shuffle: bool, video_sound: bool, transition: Transition) {
         self.transition = clamped(transition);
-        let photo = Duration::from_secs_f64(photo_seconds.clamp(0.5, 3600.0));
+        let photo = photo_duration(photo_seconds);
         if photo != self.photo {
             // La photo affichée prend la nouvelle durée, comptée depuis son apparition.
             if let (Some(since), Some(_)) = (self.shown_since, self.deadline) {

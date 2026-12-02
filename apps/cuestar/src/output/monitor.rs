@@ -1,10 +1,11 @@
 //! Retour image vers la régie (fenêtre de monitoring) : vignettes RGBA envoyées sur une
-//! connexion TCP locale. Un fil dédié écrit ; si la régie ne suit pas, l'image est sautée,
-//! jamais la sortie ralentie.
+//! connexion TCP locale. Un fil dédié écrit ; si la régie ne suit pas, les images en trop
+//! sont sautées, jamais la sortie ralentie. La plus récente part toujours : le monitoring
+//! finit sur la dernière image de la sortie (noir après un arrêt, image en pause…).
 
 use std::io::Write;
 use std::net::TcpStream;
-use std::sync::mpsc::{sync_channel, SyncSender, TrySendError};
+use std::sync::{Arc, Condvar, Mutex};
 
 /// Largeur des vignettes envoyées.
 pub const THUMB_W: usize = 640;
@@ -35,32 +36,76 @@ fn encode(w: usize, h: usize, pitch: usize, bgra: bool, flip: bool, data: &[u8])
     buf
 }
 
+/// Boîte à une place : une nouvelle image remplace celle qui n'est pas encore partie.
+struct Mailbox {
+    /// (image en attente, connexion fermée par la sortie, envoi en échec).
+    st: Mutex<(Option<Frame>, bool, bool)>,
+    cv: Condvar,
+}
+
 pub struct MonitorFeed {
-    tx: Option<SyncSender<Frame>>,
+    tx: Option<Arc<Mailbox>>,
+}
+
+impl Drop for MonitorFeed {
+    fn drop(&mut self) {
+        if let Some(b) = &self.tx {
+            if let Ok(mut g) = b.st.lock() {
+                g.1 = true;
+            }
+            b.cv.notify_one();
+        }
+    }
 }
 
 impl MonitorFeed {
     pub fn connect(port: u16) -> Self {
         let tx = TcpStream::connect(("127.0.0.1", port)).ok().map(|mut s| {
             let _ = s.set_nodelay(true);
-            let (tx, rx) = sync_channel::<Frame>(1);
+            let b = Arc::new(Mailbox { st: Mutex::new((None, false, false)), cv: Condvar::new() });
+            let rx = b.clone();
             std::thread::Builder::new()
                 .name("sortie-monitoring".into())
-                .spawn(move || {
-                    for frame in rx {
-                        let bytes = match frame {
-                            Frame::Ready(b) => b,
-                            Frame::Raw { w, h, pitch, bgra, flip, data } => encode(w, h, pitch, bgra, flip, &data),
-                        };
-                        if s.write_all(&bytes).is_err() {
-                            break;
+                .spawn(move || loop {
+                    let frame = {
+                        let Ok(g) = rx.st.lock() else { return };
+                        let Ok(mut g) = rx.cv.wait_while(g, |g| g.0.is_none() && !g.1) else { return };
+                        match g.0.take() {
+                            Some(f) => f,
+                            None => return,
                         }
+                    };
+                    let bytes = match frame {
+                        Frame::Ready(b) => b,
+                        Frame::Raw { w, h, pitch, bgra, flip, data } => encode(w, h, pitch, bgra, flip, &data),
+                    };
+                    if s.write_all(&bytes).is_err() {
+                        if let Ok(mut g) = rx.st.lock() {
+                            g.2 = true;
+                        }
+                        return;
                     }
                 })
                 .ok();
-            tx
+            b
         });
         Self { tx }
+    }
+
+    /// Confie l'image au fil d'envoi (elle remplace celle qui attendait encore).
+    fn post(&mut self, f: Frame) {
+        let Some(b) = &self.tx else { return };
+        let failed = match b.st.lock() {
+            Ok(mut g) => {
+                g.0 = Some(f);
+                g.2
+            }
+            Err(_) => true,
+        };
+        b.cv.notify_one();
+        if failed {
+            self.tx = None;
+        }
     }
 
     pub fn alive(&self) -> bool {
@@ -69,7 +114,9 @@ impl MonitorFeed {
 
     /// Réduit l'image et l'envoie (en-tête : largeur, hauteur en u32 petit-boutiste).
     pub fn send(&mut self, w: usize, h: usize, stride: usize, rgba: &[u8]) {
-        let Some(tx) = &self.tx else { return };
+        if self.tx.is_none() {
+            return;
+        }
         let tw = THUMB_W.min(w).max(1);
         let th = (h * tw / w.max(1)).max(1);
         let mut buf = Vec::with_capacity(8 + tw * th * 4);
@@ -84,20 +131,13 @@ impl MonitorFeed {
                 buf.extend_from_slice(&[p[0], p[1], p[2], 255]);
             }
         }
-        match tx.try_send(Frame::Ready(buf)) {
-            Ok(()) | Err(TrySendError::Full(_)) => {}
-            Err(TrySendError::Disconnected(_)) => self.tx = None,
-        }
+        self.post(Frame::Ready(buf));
     }
 
     /// Vignette déjà à la bonne taille, lue sur la carte graphique : la conversion des pixels
     /// (ordre BGRA, image retournée) se fait dans le fil d'envoi.
     pub fn send_raw(&mut self, w: usize, h: usize, pitch: usize, bgra: bool, flip: bool, data: Vec<u8>) {
-        let Some(tx) = &self.tx else { return };
-        match tx.try_send(Frame::Raw { w, h, pitch, bgra, flip, data }) {
-            Ok(()) | Err(TrySendError::Full(_)) => {}
-            Err(TrySendError::Disconnected(_)) => self.tx = None,
-        }
+        self.post(Frame::Raw { w, h, pitch, bgra, flip, data });
     }
 
     /// Image noire (rien à l'antenne).

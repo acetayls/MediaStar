@@ -23,7 +23,7 @@ Options de `recette.py` :
 
 - `--seulement fondus,boucle` : seulement les essais dont le nom contient un de ces mots
   (`lecture`, `derniere_image`, `points`, `fondus`, `transitions`, `transitions_formes` (pousser, volet, fondu par le blanc ; affichage composé seulement), `preparation`, `boucle`,
-  `rotation`, `pause`, `image_son`, `illisibles`, `navigation`, `rafales`, `mires`, `fermeture`) ;
+  `rotation`, `pause`, `image_son`, `illisibles`, `navigation`, `rafales`, `mires`, `noir` (calque noir du bouton NOIR), `fermeture`) ;
 - `--secours` : essaie l'affichage de secours (mpv seul dans la fenêtre) au lieu de l'affichage
   composé, grâce à la variable `CUESTAR_SECOURS=1` que le moteur reconnaît ;
 - `--prefs '{"decode":"Cpu"}'` : préférences machine passées au moteur (voir `prefs.rs`) ;

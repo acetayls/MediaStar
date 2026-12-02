@@ -28,6 +28,12 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub fn run(args: &[String]) {
     // Journal commun à la régie et à la sortie (cuestar.log, à côté de la session).
     star_core::log::init(project::APP);
+    // macOS : les processus sans fenêtre (aperçu, infos, vignettes) n'apparaissent pas dans le
+    // Dock (libmpv peut y faire apparaître chacun d'eux comme une appli de plus).
+    #[cfg(target_os = "macos")]
+    if matches!(args.get(1).map(String::as_str), Some("--preview" | "--info" | "--thumb")) {
+        hide_from_dock();
+    }
     if args.get(1).map(String::as_str) == Some("--output") {
         star_core::log::install_panic_hook(&format!("Démarrage de la sortie de CueStar {}", env!("CARGO_PKG_VERSION")));
         let cfg = args.get(2).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
@@ -75,5 +81,32 @@ pub fn run(args: &[String]) {
     };
     if let Err(e) = eframe::run_native("CueStar", options, Box::new(|cc| Ok(Box::new(ui::CueStarApp::new(cc))))) {
         star_core::log::critical(&format!("Arrêt sur erreur : {e}"));
+    }
+}
+
+/// macOS : processus d'arrière-plan, jamais dans le Dock (NSApplicationActivationPolicyProhibited).
+#[cfg(target_os = "macos")]
+fn hide_from_dock() {
+    use std::ffi::{c_char, c_void};
+    #[link(name = "AppKit", kind = "framework")]
+    extern "C" {}
+    #[link(name = "objc")]
+    extern "C" {
+        fn objc_getClass(name: *const c_char) -> *const c_void;
+        fn sel_registerName(name: *const c_char) -> *const c_void;
+        fn objc_msgSend();
+    }
+    unsafe {
+        let class = objc_getClass(c"NSApplication".as_ptr());
+        if class.is_null() {
+            return;
+        }
+        let get: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let app = get(class, sel_registerName(c"sharedApplication".as_ptr()));
+        if app.is_null() {
+            return;
+        }
+        let set: unsafe extern "C" fn(*const c_void, *const c_void, isize) -> i8 = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        set(app, sel_registerName(c"setActivationPolicy:".as_ptr()), 2);
     }
 }

@@ -331,12 +331,14 @@ impl eframe::App for OldStarUi {
         }
         // Barre commune : logo, nom, version et onglets.
         app_bar::show(ui, |ui| {
+            let center_x = ui.max_rect().center().x;
             ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
                 app_bar::identity(ui, app_bar::Logo::Tablet, "OldStar", false);
-                ui.add_space(16.0);
+                app_bar::space_to_center(ui, center_x, app_bar::tabs_width(3, app_bar::TAB_WIDTH), 160.0);
                 app_bar::tabs(ui, &mut self.tab, &[(Tab::Connexion, tr("Connexion", "Connection")), (Tab::Journal, tr("Journal", "Log")), (Tab::Parametres, tr("Paramètres", "Settings"))], app_bar::TAB_WIDTH);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(tr("Quitter", "Quit")).clicked() {
+                    if ui.add(app_bar::text_button(tr("Quitter", "Quit"), false)).clicked() {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                     if app_bar::icon_button(ui, Icon::Book, self.help.open, tr("Aide (F1)", "Help (F1)")).clicked() {

@@ -1,5 +1,8 @@
 //! Barre du haut commune aux applis Star : même hauteur, même logo, même nom, mêmes onglets
-//! segmentés et mêmes boutons à icône partout (la version est dans l'aide). Chaque appli y ajoute ses propres boutons.
+//! et mêmes boutons partout (la version est dans l'aide). Chaque appli y ajoute ses propres boutons.
+//! Style choisi le 30/11/2026 : barre de 56 px en trois zones (l'appli et le projet à gauche, les
+//! onglets au centre, les réglages et le gros bouton rouge à droite), commandes de 40 px cadrées,
+//! onglet actif en jaune plein, texte noir.
 //!
 //! ```ignore
 //! app_bar::show(ui, |ui| {
@@ -11,24 +14,33 @@
 //! ```
 
 use egui::text::{LayoutJob, TextFormat};
-use egui::{vec2, Align, Button, FontId, Response, Sense, Ui};
+use egui::{vec2, Align, Button, Color32, FontId, Margin, Response, RichText, Stroke, Ui};
 
 use crate::theme::*;
 use crate::icons::{self, Icon};
 use crate::widgets;
 
+/// Cadre des commandes de la barre, plus visible que la bordure des panneaux.
+pub const BAR_BORDER: Color32 = Color32::from_rgb(0x4a, 0x4a, 0x54);
+/// Fond du bloc d'onglets.
+const TABS_BG: Color32 = Color32::from_rgb(0x14, 0x14, 0x16);
+/// Texte des onglets non choisis : clair, lisible de loin.
+const TAB_INK: Color32 = Color32::from_rgb(0xd0, 0xd0, 0xd8);
+
 /// Hauteur de la barre.
-pub const HEIGHT: f32 = 48.0;
+pub const HEIGHT: f32 = 56.0;
+/// Hauteur commune des commandes de la barre (boutons, icônes, bloc d'onglets).
+pub const BAR_H: f32 = 40.0;
 /// Côté du logo.
 pub const LOGO_SIZE: f32 = 26.0;
 /// Taille du nom de l'appli (police du logo).
 pub const NAME_SIZE: f32 = 22.0;
-/// Hauteur des onglets.
-pub const TAB_HEIGHT: f32 = 28.0;
+/// Hauteur d'un onglet dans son bloc (le bloc fait [`BAR_H`]).
+pub const TAB_HEIGHT: f32 = 32.0;
 /// Largeur d'un onglet.
-pub const TAB_WIDTH: f32 = 110.0;
+pub const TAB_WIDTH: f32 = 120.0;
 /// Largeur d'un onglet quand la fenêtre est étroite.
-pub const TAB_WIDTH_COMPACT: f32 = 85.0;
+pub const TAB_WIDTH_COMPACT: f32 = 96.0;
 
 /// Logo de l'appli : la petite variante de son icône.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,11 +57,11 @@ pub enum Logo {
     Media,
 }
 
-/// Le panneau du haut, fond `PANEL`, marges 12 × 6. `add` y place le contenu.
+/// Le panneau du haut, fond `PANEL`, marges 14 × 8, filet en bas. `add` y place le contenu.
 pub fn show<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Panel::top("toolbar")
         .exact_size(HEIGHT)
-        .frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 6)))
+        .frame(egui::Frame::new().fill(PANEL).inner_margin(Margin::symmetric(14, 8)).stroke(Stroke::new(1.0, BORDER)))
         .show(ui, add)
         .inner
 }
@@ -85,30 +97,102 @@ pub fn identity(ui: &mut Ui, which: Logo, name: &str, compact: bool) -> Response
     resp
 }
 
-/// Une rangée d'onglets segmentés (`width` par onglet) ; vrai si l'onglet choisi a changé.
-pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, current: &mut T, items: &[(T, &str)], width: f32) -> bool {
-    let labels: Vec<&str> = items.iter().map(|(_, l)| *l).collect();
-    let selected = items.iter().position(|(v, _)| v == current).unwrap_or(usize::MAX);
-    let (rect, _) = ui.allocate_exact_size(vec2(width * items.len() as f32, TAB_HEIGHT), Sense::hover());
-    match widgets::segmented(ui, rect, ("app-bar-tabs", labels.first().copied().unwrap_or("")), &labels, selected) {
-        Some(i) if items[i].0 != *current => {
-            *current = items[i].0;
-            true
-        }
-        _ => false,
-    }
+/// Largeur du bloc d'onglets dessiné par [`tabs`] pour `n` onglets.
+pub fn tabs_width(n: usize, width: f32) -> f32 {
+    n as f32 * width + n.saturating_sub(1) as f32 * 3.0 + 8.0
 }
 
-/// Un onglet seul, à bascule (même allure que [`tabs`]) ; renvoie sa réponse pour l'infobulle.
+/// Les onglets : un bloc sombre cadré, l'onglet choisi en jaune plein, texte noir ; `width` par
+/// onglet. Vrai si l'onglet choisi a changé.
+pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, current: &mut T, items: &[(T, &str)], width: f32) -> bool {
+    let mut changed = false;
+    egui::Frame::new()
+        .fill(TABS_BG)
+        .stroke(Stroke::new(1.0, BAR_BORDER))
+        .corner_radius(8.0)
+        .inner_margin(Margin::same(3))
+        .show(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = 3.0;
+            for (tab, label) in items {
+                let on = *current == *tab;
+                let text = RichText::new(*label).size(14.0).color(if on { PLAYING_INK } else { TAB_INK });
+                let button = Button::new(if on { text.strong() } else { text })
+                    .fill(if on { ACCENT } else { Color32::TRANSPARENT })
+                    .stroke(Stroke::NONE)
+                    .corner_radius(6.0)
+                    .min_size(vec2(width, TAB_HEIGHT));
+                if ui.add(button).clicked() && !on {
+                    *current = *tab;
+                    changed = true;
+                }
+            }
+        });
+    changed
+}
+
+/// Un module à bascule à côté des onglets (Texte de CueStar) : cadré de jaune quand il est
+/// affiché ; renvoie sa réponse pour l'infobulle.
 pub fn toggle_tab(ui: &mut Ui, on: &mut bool, label: &str, width: f32) -> Response {
-    let (rect, resp) = ui.allocate_exact_size(vec2(width, TAB_HEIGHT), Sense::hover());
-    if widgets::segmented(ui, rect, ("app-bar-toggle", label), &[label], if *on { 0 } else { 1 }).is_some() {
+    let ink = if *on { Color32::from_rgb(0xf0, 0xc8, 0x60) } else { TEXT };
+    let button = Button::new(RichText::new(label).size(14.0).color(ink))
+        .fill(if *on { Color32::from_rgba_unmultiplied(0xf0, 0xb0, 0x30, 36) } else { PANEL_HI })
+        .stroke(Stroke::new(1.0, if *on { ACCENT } else { BAR_BORDER }))
+        .corner_radius(8.0)
+        .min_size(vec2(width, BAR_H));
+    let resp = ui.add(button);
+    if resp.clicked() {
         *on = !*on;
     }
     resp
 }
 
-/// Bouton à icône seule (Préférences, Télécommandes, Aide…), allumé quand sa fenêtre est ouverte.
+/// Bouton à icône seule (Préférences, Télécommandes, Aide…), 40 × 40 cadré, en jaune quand sa
+/// fenêtre est ouverte ; le nom est dans l'infobulle.
 pub fn icon_button(ui: &mut Ui, icon: Icon, open: bool, tip: &str) -> Response {
-    ui.add(Button::selectable(open, icons::atom(icon)).min_size(vec2(32.0, TAB_HEIGHT))).on_hover_text(tip)
+    let ink = if open { PLAYING_INK } else { TEXT };
+    let button = Button::new(icons::atom_with(icon, 18.0, Some(ink)))
+        .fill(if open { ACCENT } else { PANEL_HI })
+        .stroke(Stroke::new(1.0, BAR_BORDER))
+        .corner_radius(8.0)
+        .min_size(vec2(BAR_H, BAR_H));
+    ui.add(button).on_hover_text(tip)
+}
+
+/// Bouton texte de la barre (Monitoring, Playlist, Quitter…), 40 px cadré, en jaune quand il est
+/// allumé.
+pub fn text_button<'a>(text: &str, on: bool) -> Button<'a> {
+    Button::new(RichText::new(text).size(13.0).color(if on { PLAYING_INK } else { TEXT }))
+        .fill(if on { ACCENT } else { PANEL_HI })
+        .stroke(Stroke::new(1.0, BAR_BORDER))
+        .corner_radius(8.0)
+        .min_size(vec2(0.0, BAR_H))
+}
+
+/// Bouton « Enregistrer » : icône et nom (l'icône seule si `compact`), en jaune quand il y a des
+/// modifications non enregistrées.
+pub fn save_button(ui: &mut Ui, label: &str, modified: bool, compact: bool, tip: &str) -> Response {
+    let ink = if modified { PLAYING_INK } else { TEXT };
+    let text = if compact { RichText::new("💾").size(15.0) } else { RichText::new(format!("💾  {label}")).size(13.0) };
+    let button = Button::new(text.color(ink))
+        .fill(if modified { ACCENT } else { PANEL_HI })
+        .stroke(Stroke::new(1.0, BAR_BORDER))
+        .corner_radius(6.0)
+        .min_size(vec2(0.0, 32.0));
+    ui.add(button).on_hover_text(tip)
+}
+
+/// Gros bouton rouge à droite de la barre (TOUT ARRÊTER, ARRÊTER…), 40 px de haut.
+pub fn red_button<'a>(text: &str, width: f32) -> Button<'a> {
+    Button::new((icons::atom_colored(Icon::Stop, Color32::WHITE), RichText::new(text).strong().size(15.0).color(Color32::WHITE)))
+        .fill(STOP)
+        .corner_radius(8.0)
+        .min_size(vec2(width, BAR_H))
+}
+
+/// Espace à laisser pour que le bloc qui suit (`block_w` de large) soit centré sur `center_x`
+/// (le milieu de la barre), sans empiéter sur les `keep_right` pixels gardés pour la droite.
+pub fn space_to_center(ui: &mut Ui, center_x: f32, block_w: f32, keep_right: f32) {
+    let want = center_x - block_w / 2.0 - ui.cursor().min.x;
+    let room = ui.available_width() - block_w - keep_right;
+    ui.add_space(want.min(room).max(12.0));
 }

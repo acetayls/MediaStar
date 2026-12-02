@@ -47,6 +47,8 @@ pub fn set_enabled(window: &Window, on: bool) {
         win::ENABLED.store(on, std::sync::atomic::Ordering::SeqCst);
         window.set_skip_taskbar(on);
     }
+    // macOS : le niveau est réglé par `mac_cover` (au-dessus de la barre des menus).
+    #[cfg(not(target_os = "macos"))]
     window.set_window_level(if on { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal });
     window.set_cursor_visible(!on);
 }
@@ -111,5 +113,71 @@ mod win {
         }
         let prev: WNDPROC = unsafe { std::mem::transmute(PREVIOUS.load(Ordering::SeqCst)) };
         unsafe { CallWindowProcW(prev, hw, msg, wparam, lparam) }
+    }
+}
+
+/// macOS : plein écran sans passer par le plein écran du système. Celui-ci ouvre un « Space »
+/// à part (animation, et noir sur les autres écrans quand ils partagent les mêmes Spaces) ; ici,
+/// une fenêtre sans bord couvre exactement l'écran choisi, au-dessus de la barre des menus et
+/// du Dock, présente dans tous les Spaces. `on` faux : fenêtre normale.
+#[cfg(target_os = "macos")]
+pub fn mac_cover(window: &Window, monitor: Option<&winit::monitor::MonitorHandle>, on: bool) {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    use std::ffi::{c_char, c_void, CStr};
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CgRect {
+        x: f64,
+        y: f64,
+        w: f64,
+        h: f64,
+    }
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGDisplayBounds(display: u32) -> CgRect;
+    }
+    #[link(name = "objc")]
+    extern "C" {
+        fn sel_registerName(name: *const c_char) -> *const c_void;
+        fn objc_msgSend();
+    }
+    unsafe fn sel(name: &CStr) -> *const c_void {
+        unsafe { sel_registerName(name.as_ptr()) }
+    }
+    let ns_window = || -> Option<*const c_void> {
+        let RawWindowHandle::AppKit(h) = window.window_handle().ok()?.as_raw() else { return None };
+        let get: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void = unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+        let w = unsafe { get(h.ns_view.as_ptr(), sel(c"window")) };
+        (!w.is_null()).then_some(w)
+    };
+    // Au-dessus de la barre des menus (24) et du Dock (20) : niveau des menus déroulants.
+    const LEVEL_COVER: isize = 101;
+    // Tous les Spaces, immobile, hors du cycle des fenêtres (Cmd + `).
+    const BEHAVIOR_COVER: usize = (1 << 0) | (1 << 4) | (1 << 6);
+    let set_level = |level: isize, behavior: usize| {
+        if let Some(w) = ns_window() {
+            let f: unsafe extern "C" fn(*const c_void, *const c_void, isize) = unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+            let g: unsafe extern "C" fn(*const c_void, *const c_void, usize) = unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+            unsafe {
+                f(w, sel(c"setLevel:"), level);
+                g(w, sel(c"setCollectionBehavior:"), behavior);
+            }
+        }
+    };
+    if on {
+        window.set_decorations(false);
+        if let Some(m) = monitor {
+            use winit::platform::macos::MonitorHandleExtMacOS;
+            // Coordonnées en points, origine en haut à gauche de l'écran principal (comme winit).
+            let b = unsafe { CGDisplayBounds(m.native_id()) };
+            if b.w > 0.0 && b.h > 0.0 {
+                window.set_outer_position(winit::dpi::LogicalPosition::new(b.x, b.y));
+                let _ = window.request_inner_size(winit::dpi::LogicalSize::new(b.w, b.h));
+            }
+        }
+        set_level(LEVEL_COVER, BEHAVIOR_COVER);
+    } else {
+        set_level(0, 0);
+        window.set_decorations(true);
     }
 }

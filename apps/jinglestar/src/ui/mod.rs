@@ -28,6 +28,7 @@ use crate::controller::{Controller, TrackGain};
 use star_core::i18n::{tr, Lang};
 use crate::project::{AudioSettings, ModuleMode, Transition, DEFAULT_COLORS};
 use dialogs::{Dialogs, Kind, Pick};
+use star_ui::project_flow::{start_screen, CloseAction, CloseGuard, StartChoice, StartInfo};
 use theme::*;
 use widgets::*;
 use star_ui::icons::{self, Icon};
@@ -145,14 +146,23 @@ pub struct JingleStarApp {
     confirm_new: bool,
     /// Type de module choisi en mode édition, en attente de validation.
     mode_draft: Option<(usize, ModuleMode)>,
+    /// Écran d'accueil (dernier projet / nouveau / ouvrir), tant qu'aucun choix n'est fait :
+    /// nom du dernier projet et session non enregistrée à reprendre.
+    start: Option<(Option<String>, bool)>,
+    /// Question « Enregistrer les modifications ? » à la fermeture.
+    close: CloseGuard,
 }
 
 impl JingleStarApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::apply(&cc.egui_ctx);
         let ctx = cc.egui_ctx.clone();
+        let ctrl = Controller::new(move || ctx.request_repaint());
+        let start = Some(ctrl.startup_state());
         Self {
-            ctrl: SharedCtrl::new(Controller::new(move || ctx.request_repaint())),
+            start,
+            close: CloseGuard::default(),
+            ctrl: SharedCtrl::new(ctrl),
             dialogs: Dialogs::default(),
             edit_mode: [false; MAX_MODULES],
             selected: None,
@@ -217,17 +227,13 @@ impl JingleStarApp {
             ui.add_space(10.0);
             // « Enregistrer » : dans le projet ouvert ; un point signale des modifications.
             let file = self.ctrl.project_path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().into_owned());
-            let label = if self.ctrl.modified {
-                egui::Button::new((icons::atom_with(Icon::Dot, 8.0, None), tr("Enregistrer", "Save")))
-            } else {
-                egui::Button::new(tr("Enregistrer", "Save"))
-            };
             let tip = match &file {
                 Some(n) if self.ctrl.modified => format!("{} « {n} » (Ctrl+S) : {}", tr("Enregistre le projet", "Saves the project"), tr("modifications non enregistrées", "unsaved changes")),
                 Some(n) => format!("{} « {n} » (Ctrl+S)", tr("Enregistre le projet", "Saves the project")),
                 None => tr("Aucun projet ouvert : choisit où l'enregistrer (Ctrl+S)", "No open project: choose where to save it (Ctrl+S)").to_string(),
             };
-            if ui.add(label).on_hover_text(tip).clicked() {
+            // En jaune quand il y a des modifications non enregistrées (barre commune).
+            if star_ui::app_bar::save_button(ui, tr("Enregistrer", "Save"), self.ctrl.modified, false, &tip).clicked() {
                 self.save(ui.ctx());
             }
             // Nouveau projet, après confirmation : le projet en cours est remplacé.
@@ -245,9 +251,7 @@ impl JingleStarApp {
             }
 
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let panic = egui::Button::new((icons::atom_colored(Icon::Stop, Color32::WHITE), RichText::new(tr("TOUT ARRÊTER", "STOP ALL")).strong().color(Color32::WHITE)))
-                    .fill(STOP)
-                    .min_size(vec2(150.0, 32.0));
+                let panic = star_ui::app_bar::red_button(tr("TOUT ARRÊTER", "STOP ALL"), 160.0);
                 let panic = ui.add(panic).on_hover_text(tr("Arrête jingles et playlists", "Stops jingles and playlists"));
                 if pressed(ui, &panic) {
                     self.ctrl.stop_all();
@@ -255,7 +259,7 @@ impl JingleStarApp {
                 ui.add_space(8.0);
                 // Fenêtres flottantes : un clic les ouvre, ou les ramène devant si elles sont
                 // déjà ouvertes (passées derrière la fenêtre principale). On les ferme par leur croix.
-                // Boutons à icône seule (barre commune) : le nom est dans l'infobulle.
+                // Icônes cadrées (barre commune) : le nom est dans l'infobulle.
                 if star_ui::app_bar::icon_button(ui, Icon::Book, self.help.open, tr("Aide (F1)", "Help (F1)")).clicked() {
                     self.help.open_or_raise(ui.ctx());
                 }
@@ -287,8 +291,8 @@ impl JingleStarApp {
     /// Nom du projet, en grand : double-clic pour le renommer
     /// (sans toucher au fichier), ▾ pour Nouveau / Ouvrir / Enregistrer sous.
     fn project_title(&mut self, ui: &mut egui::Ui) {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
+        // Même mise en page que la barre (centré en hauteur dans ses 56 px).
+        ui.scope(|ui| {
             ui.horizontal(|ui| {
                 if let Some(buf) = self.project_renaming.as_mut() {
                     // Entrée valide, Échap ou un clic ailleurs annule.
@@ -866,6 +870,39 @@ impl JingleStarApp {
         }
     }
 
+    /// Écran d'accueil : dernier projet, nouveau, ouvrir (ou reprendre la session non enregistrée).
+    fn start_screen(&mut self, ui: &mut egui::Ui) {
+        let Some((last_name, resume)) = self.start.clone() else { return };
+        let last = self.ctrl.recent_project.clone();
+        let info = StartInfo {
+            logo: star_ui::app_bar::Logo::Jingle,
+            app: "JingleStar",
+            version: crate::VERSION,
+            last: last.as_deref(),
+            last_name: last_name.as_deref(),
+            resume,
+            busy: self.dialogs.open.is_some(),
+        };
+        match start_screen(ui, &info) {
+            Some(StartChoice::OpenLast) => {
+                if let Some(p) = last {
+                    self.ctrl.open_project(p);
+                }
+                self.start = None;
+            }
+            Some(StartChoice::New) => {
+                self.ctrl.new_project();
+                self.start = None;
+            }
+            Some(StartChoice::Open) => self.dialogs.show(ui.ctx(), Pick::OpenProject, Kind::OpenProject),
+            Some(StartChoice::Resume) => {
+                self.ctrl.modified = true;
+                self.start = None;
+            }
+            None => {}
+        }
+    }
+
     /// Enregistre dans le projet ouvert, sinon demande où.
     fn save(&mut self, ctx: &egui::Context) {
         if !self.ctrl.save_project() {
@@ -879,13 +916,25 @@ impl JingleStarApp {
 
     /// Réponse d'une boîte de dialogue de fichiers.
     fn on_picked(&mut self, pick: Pick, files: Vec<PathBuf>) {
-        let Some(first) = files.first().cloned() else { return };
+        let Some(first) = files.first().cloned() else {
+            // « Enregistrer sous » annulé : la fenêtre ne se ferme pas.
+            if matches!(pick, Pick::SaveProject) {
+                self.close.abort();
+            }
+            return;
+        };
         match pick {
-            Pick::SaveProject => self.ctrl.save_project_as(first),
+            Pick::SaveProject => {
+                self.ctrl.save_project_as(first);
+                if self.ctrl.modified {
+                    self.close.abort();
+                }
+            }
             Pick::OpenProject => {
                 self.selected = None;
                 self.cue_editor = None;
                 self.ctrl.open_project(first);
+                self.start = None;
             }
             Pick::JingleFile(m, s) => self.ctrl.assign_jingle(m, s, first),
             Pick::PlaylistFiles(m) | Pick::PlaylistAddFolder(m) => self.ctrl.add_playlist_files(m, files),
@@ -1707,8 +1756,8 @@ fn gain_label(g: &TrackGain) -> (String, Color32, String, f32) {
 }
 
 /// Position du curseur quand des fichiers sont survolés ou déposés.
-/// Sous Windows, winit ne transmet pas le mouvement de la souris pendant un glisser-déposer :
-/// on lit directement la position du curseur système.
+/// Sous Windows et macOS, winit ne transmet pas le mouvement de la souris pendant un
+/// glisser-déposer : on lit directement la position du curseur système.
 fn file_drag_pos(ctx: &egui::Context, frame: &eframe::Frame) -> Option<egui::Pos2> {
     let dragging = ctx.input(|i| !i.raw.hovered_files.is_empty() || !i.raw.dropped_files.is_empty());
     if !dragging {
@@ -1736,7 +1785,41 @@ fn os_cursor_pos(ctx: &egui::Context, frame: &eframe::Frame) -> Option<egui::Pos
     Some(egui::pos2(pt.x as f32 / ppp, pt.y as f32 / ppp))
 }
 
-#[cfg(not(windows))]
+/// macOS : même manque que sous Windows (pas de mouvement de souris pendant un glisser depuis le
+/// Finder, la position connue est celle d'avant le glisser). Position du curseur lue par
+/// CoreGraphics (points, origine en haut à gauche de l'écran principal, comme egui).
+#[cfg(target_os = "macos")]
+fn os_cursor_pos(ctx: &egui::Context, _frame: &eframe::Frame) -> Option<egui::Pos2> {
+    use std::ffi::c_void;
+    #[repr(C)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+    #[link(name = "CoreGraphics", kind = "framework")]
+    unsafe extern "C" {
+        fn CGEventCreate(source: *const c_void) -> *mut c_void;
+        fn CGEventGetLocation(event: *mut c_void) -> CGPoint;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(cf: *const c_void);
+    }
+    let inner = ctx.input(|i| i.viewport().inner_rect)?;
+    // SAFETY : événement vide créé puis libéré ici, sans autre usage.
+    let p = unsafe {
+        let e = CGEventCreate(std::ptr::null());
+        if e.is_null() {
+            return None;
+        }
+        let p = CGEventGetLocation(e);
+        CFRelease(e);
+        p
+    };
+    Some(egui::pos2(p.x as f32 - inner.min.x, p.y as f32 - inner.min.y))
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn os_cursor_pos(_ctx: &egui::Context, _frame: &eframe::Frame) -> Option<egui::Pos2> {
     None
 }
@@ -1793,6 +1876,18 @@ impl JingleStarApp {
         self.update_meters();
         self.drop_targets.clear();
         self.update_title(&ctx);
+        if self.start.is_some() {
+            self.start_screen(ui);
+            return;
+        }
+        let name = self.project_name().unwrap_or_default();
+        if let Some(CloseAction::Save) = self.close.update(&ctx, self.ctrl.modified, &name) {
+            self.save(&ctx);
+            // Enregistrement impossible : la fenêtre reste ouverte.
+            if self.ctrl.project_path.is_some() && self.ctrl.modified {
+                self.close.abort();
+            }
+        }
 
         // Un champ de saisie a le clavier : espace, P et flèches vont au texte, pas au GO.
         // Dans un module Texte, Échap sort du champ et arrête quand même les jingles.

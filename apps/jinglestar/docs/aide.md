@@ -19,8 +19,10 @@ avec son propre volume, son égaliseur et sa paire de sorties.
    (son nom s'affiche au survol). À côté, la mémoire occupée par les sons décodés (environ 23 Mo
    par minute de son).
 
-Tout est enregistré automatiquement : en relançant JingleStar, vous retrouvez la session telle
-que vous l'avez laissée.
+Au lancement, JingleStar propose d'**ouvrir le dernier projet**, de créer un **nouveau projet**
+ou d'**ouvrir un projet…** (Entrée = premier choix). Si la dernière séance n'avait pas été
+enregistrée, **Reprendre les modifications non enregistrées** la retrouve telle que vous l'avez
+laissée. À la fermeture, JingleStar propose d'enregistrer le projet s'il a été modifié.
 
 Formats lus : WAV, AIFF, MP3, FLAC, OGG/Vorbis, AAC/M4A.
 
@@ -330,7 +332,8 @@ vérifier quelle mise à jour est installée ; un clic la copie.
 
 ## Projets et sauvegarde
 
-- La session est **enregistrée automatiquement** et restaurée au lancement suivant (modules, jingles, playlists, préférences).
+- **Au lancement** : Ouvrir le dernier projet, Nouveau projet ou Ouvrir un projet… La session est aussi **enregistrée automatiquement** : si elle a des modifications non enregistrées (fermeture sans enregistrer, arrêt brutal), **Reprendre les modifications non enregistrées** la retrouve (modules, jingles, playlists).
+- **À la fermeture** : si le projet a été modifié, JingleStar demande « Enregistrer les modifications ? » (Enregistrer, Ne pas enregistrer, Annuler).
 - **Enregistrer** (Ctrl+S) enregistre dans le projet ouvert ; un point (●) signale des modifications pas encore enregistrées. Sans projet ouvert, il demande où l'enregistrer.
 - **Enregistrer sous…** crée un fichier `.jinglestar` (un projet), pour garder plusieurs configurations.
 - **Ouvrir…** charge un projet : tous les sons sont arrêtés, puis le projet remplace la session en cours. La carte son, les préférences et les télécommandes restent celles de cet ordinateur (gardées à part, dans `machine.json`).
