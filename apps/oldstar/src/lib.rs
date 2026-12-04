@@ -23,6 +23,7 @@ mod hotspot;
 mod hub;
 mod journal;
 mod midas;
+mod jingle;
 mod osc;
 mod server;
 mod simulator;
@@ -162,7 +163,7 @@ pub fn run(args: &[String]) {
         std::thread::Builder::new().name("simulateur-sennheiser".into()).spawn(move || simulator_wireless::run_sennheiser(ps)).expect("thread simulateur");
         std::thread::Builder::new().name("simulateur-shure".into()).spawn(move || simulator_wireless::run_shure(pt)).expect("thread simulateur");
         for (kind, port) in [(WirelessKind::Sennheiser, ps), (WirelessKind::Shure, pt)] {
-            let rx = WirelessRx { kind, host: "127.0.0.1".into(), port, enabled: true };
+            let rx = WirelessRx { kind, host: "127.0.0.1".into(), port, enabled: true, colors: vec![] };
             if !cfg.wireless.contains(&rx) {
                 cfg.wireless.push(rx);
             }
@@ -182,6 +183,7 @@ pub fn run(args: &[String]) {
     }
     osc::start(hub.clone());
     wireless::start(hub.clone());
+    jingle::start(hub.clone());
     let frames = Arc::new(frames::Frames::default());
 
     let server_error = match server::bind(port) {

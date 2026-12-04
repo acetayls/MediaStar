@@ -22,6 +22,10 @@ use crate::hub::Hub;
 
 pub const IN: &str = "MIXER:Current/InCh";
 pub const MIX: &str = "MIXER:Current/Mix";
+/// DM3 : fader général (stéréo) et groupes de mute (spécification OSC de la DM3, docs/).
+pub const ST: &str = "MIXER:Current/St";
+pub const MUTE: &str = "MIXER:Current/MuteGrpCtrl";
+pub const MUTE_GROUPS: u32 = 6;
 
 /// Demande venue d'un client.
 pub enum Out {
@@ -135,7 +139,19 @@ fn session(hub: &Hub, cfg: &YamahaConfig, mut stream: TcpStream, rx: &Receiver<O
             q.get(&format!("{MIX}/{a}"), m, 0);
         }
     }
-    if cfg.meters.mode == MeterMode::Subscribe {
+    // DM3 : elle répond UnknownAddress aux commandes de vu-mètres (et d'EQ) : on ne les envoie pas.
+    let dm3 = |hub: &Hub| crate::config::is_dm3(&cfg.model, &hub.yamaha_status().model);
+    if dm3(hub) {
+        // Fader général et groupes de mute : lecture seule à la connexion.
+        for a in ["Label/Name", "Fader/Level", "Fader/On"] {
+            q.get(&format!("{ST}/{a}"), 0, 0);
+        }
+        for g in 0..MUTE_GROUPS {
+            q.get(&format!("{MUTE}/On"), g, 0);
+            q.get(&format!("{MUTE}/Label/Name"), g, 0);
+        }
+    }
+    if cfg.meters.mode == MeterMode::Subscribe && !dm3(hub) {
         for c in &cfg.meters.subscribe {
             q.gets.push_back(c.clone());
         }
@@ -156,13 +172,15 @@ fn session(hub: &Hub, cfg: &YamahaConfig, mut stream: TcpStream, rx: &Receiver<O
                     q.set(addr, x, y, &value);
                 }
                 Ok(Out::LoadChannel(ch)) => {
-                    q.get(&format!("{IN}/PEQ/On"), ch, 0);
-                    // Adresses du HPF et du type de bande : supposées (à vérifier sur une vraie CL/QL).
-                    q.get(&format!("{IN}/HPF/On"), ch, 0);
-                    q.get(&format!("{IN}/HPF/Freq"), ch, 0);
-                    for band in 0..4 {
-                        for p in ["Gain", "Freq", "Q", "Type"] {
-                            q.get(&format!("{IN}/PEQ/Band/{p}"), ch, band);
+                    if !dm3(hub) {
+                        q.get(&format!("{IN}/PEQ/On"), ch, 0);
+                        // Adresses du HPF et du type de bande : supposées (à vérifier sur une vraie CL/QL).
+                        q.get(&format!("{IN}/HPF/On"), ch, 0);
+                        q.get(&format!("{IN}/HPF/Freq"), ch, 0);
+                        for band in 0..4 {
+                            for p in ["Gain", "Freq", "Q", "Type"] {
+                                q.get(&format!("{IN}/PEQ/Band/{p}"), ch, band);
+                            }
                         }
                     }
                     for m in 0..cfg.mixes {
@@ -180,7 +198,7 @@ fn session(hub: &Hub, cfg: &YamahaConfig, mut stream: TcpStream, rx: &Receiver<O
                 Err(TryRecvError::Disconnected) => return "arrêt".into(),
             }
         }
-        if cfg.meters.mode == MeterMode::Poll && last_poll.elapsed() >= Duration::from_millis(cfg.meters.poll_ms.max(20)) && q.gets.len() < 50 {
+        if cfg.meters.mode == MeterMode::Poll && !dm3(hub) && last_poll.elapsed() >= Duration::from_millis(cfg.meters.poll_ms.max(20)) && q.gets.len() < 50 {
             last_poll = Instant::now();
             for ch in 0..cfg.channels {
                 q.get(&cfg.meters.poll_inch, ch, 0);
@@ -374,10 +392,53 @@ fn handle_line(hub: &Hub, cfg: &YamahaConfig, line: &str) {
     }
 }
 
+/// Ce que la page a le droit d'envoyer à une console Yamaha : une liste fermée d'adresses, avec
+/// des numéros et des valeurs dans leurs limites. Tout le reste est refusé, pour ne jamais
+/// envoyer à la console un paramètre inattendu (surtout en show). Les adresses d'EQ et de HPF
+/// ne passent que pour les consoles qui les ont (pas la DM3).
+pub fn set_allowed(channels: u32, mixes: u32, dm3: bool, addr: &str, x: u32, y: u32, v: &serde_json::Value) -> bool {
+    let Some(rest) = addr.strip_prefix("MIXER:Current/") else { return false };
+    let level = || v.as_i64().is_some_and(|n| (-32768..=1000).contains(&n));
+    let onoff = || matches!(v.as_i64(), Some(0 | 1));
+    match rest {
+        "InCh/Fader/Level" => x < channels && y == 0 && level(),
+        "InCh/Fader/On" => x < channels && y == 0 && onoff(),
+        "Mix/Fader/Level" => x < mixes && y == 0 && level(),
+        "Mix/Fader/On" => x < mixes && y == 0 && onoff(),
+        "InCh/ToMix/Level" => x < channels && y < mixes && level(),
+        "InCh/ToMix/On" => x < channels && y < mixes && onoff(),
+        "St/Fader/Level" => dm3 && x == 0 && y == 0 && level(),
+        "St/Fader/On" => dm3 && x == 0 && y == 0 && onoff(),
+        "MuteGrpCtrl/On" => dm3 && x < MUTE_GROUPS && y == 0 && onoff(),
+        r => !dm3 && x < channels && y < 16 && (r.starts_with("InCh/PEQ/") || r.starts_with("InCh/HPF/")) && v.is_number(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn la_page_ne_peut_envoyer_que_des_parametres_connus() {
+        let ok = |dm3, a: &str, x, y, v: serde_json::Value| set_allowed(16, 6, dm3, a, x, y, &v);
+        assert!(ok(true, "MIXER:Current/InCh/Fader/Level", 15, 0, json!(-32768)));
+        assert!(ok(true, "MIXER:Current/InCh/Fader/Level", 0, 0, json!(1000)));
+        assert!(!ok(true, "MIXER:Current/InCh/Fader/Level", 16, 0, json!(0)), "voie hors limites");
+        assert!(!ok(true, "MIXER:Current/InCh/Fader/Level", 0, 0, json!(1001)), "au-dessus de +10 dB");
+        assert!(!ok(true, "MIXER:Current/InCh/Fader/Level", 0, 0, json!("0")), "pas un nombre");
+        assert!(!ok(true, "MIXER:Current/InCh/Fader/On", 0, 0, json!(2)));
+        assert!(ok(true, "MIXER:Current/InCh/ToMix/Level", 3, 5, json!(0)));
+        assert!(!ok(true, "MIXER:Current/InCh/ToMix/Level", 3, 6, json!(0)), "mix hors limites");
+        assert!(ok(true, "MIXER:Current/St/Fader/Level", 0, 0, json!(-500)));
+        assert!(!ok(false, "MIXER:Current/St/Fader/Level", 0, 0, json!(-500)), "St est propre à la DM3");
+        assert!(ok(true, "MIXER:Current/MuteGrpCtrl/On", 5, 0, json!(1)));
+        assert!(!ok(true, "MIXER:Current/MuteGrpCtrl/On", 6, 0, json!(1)));
+        assert!(!ok(true, "MIXER:Current/InCh/PEQ/On", 0, 0, json!(1)), "pas d'EQ sur la DM3");
+        assert!(ok(false, "MIXER:Current/InCh/PEQ/On", 0, 0, json!(1)));
+        assert!(!ok(true, "MIXER:Current/Label/Name", 0, 0, json!(1)));
+        assert!(!ok(true, "IO:Current/InCh/HAGain", 0, 0, json!(10)), "gain de préampli : pas piloté");
+    }
 
     #[test]
     fn parses_lines() {

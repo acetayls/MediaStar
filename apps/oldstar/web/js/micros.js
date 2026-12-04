@@ -15,6 +15,18 @@
     var visible = false;
     var count = 0;      /* récepteurs dans les réglages */
 
+    /* Courbes : l'historique vient du PC (GET /mics/history, un point par seconde, 30 min). */
+    var hist = {};      /* 'rx-ch' → { t: [], b: [], a: [], c: [], f: [] } */
+    var lastT = null;   /* dernier point reçu (secondes), pour ne demander que la suite */
+    var nowS = 0;       /* heure du PC au dernier relevé (secondes) */
+    var nowAt = 0;      /* heure locale (ms) de ce relevé */
+    var span = 900;     /* fenêtre affichée (secondes) */
+    var timer = null;
+    var rangeBtns = [];
+    var SPANS = [[300, '5 min'], [900, '15 min'], [1800, '30 min']];
+    /* Pile, antenne A, antenne B, audio. */
+    var TRACES = [['b', '#46c855', ['Pile', 'Battery']], ['a', '#4aa3ff', ['Antenne A', 'Antenna A']], ['c', '#f0a030', ['Antenne B', 'Antenna B']], ['f', '#e8e8ee', ['Audio', 'Audio']]];
+
     var WARN = {
         low_bat: ['Pile faible', 'Low battery'],
         low_rf: ['HF faible', 'Low RF'],
@@ -27,6 +39,12 @@
     };
     /* Alertes qui passent la carte en rouge. */
     var SERIOUS = { low_bat: 1, low_rf: 1, interference: 1, encryption: 1 };
+
+    /* Fond clair : les textes passent en sombre. */
+    function isLight(hex) {
+        var r = parseInt(hex.substr(1, 2), 16), g = parseInt(hex.substr(3, 2), 16), b = parseInt(hex.substr(5, 2), 16);
+        return (r * 299 + g * 587 + b * 114) / 1000 > 140;
+    }
 
     function freqText(khz) {
         if (!khz) { return ''; }
@@ -103,7 +121,21 @@
         foot.appendChild(mute);
         foot.appendChild(warn);
         c.appendChild(foot);
-        return { root: c, dot: dot, name: name, freq: freq, sub: sub, segs: segs, batTxt: batTxt, a: a, b: b, afFill: afFill, afPeak: afPeak, mute: mute, warn: warn, last: '' };
+
+        /* Courbes des quatre grandeurs sur la fenêtre choisie. */
+        var tl = U.el('div', 'mic-tl');
+        var canvas = document.createElement('canvas');
+        canvas.height = 90;
+        tl.appendChild(canvas);
+        var legend = U.el('div', 'mic-tl-legend');
+        U.each(TRACES, function (tr) {
+            var item = U.el('span', 'mic-tl-item', T(tr[2][0], tr[2][1]));
+            item.style.color = tr[1];
+            legend.appendChild(item);
+        });
+        tl.appendChild(legend);
+        c.appendChild(tl);
+        return { canvas: canvas, root: c, dot: dot, name: name, freq: freq, sub: sub, segs: segs, batTxt: batTxt, a: a, b: b, afFill: afFill, afPeak: afPeak, mute: mute, warn: warn, last: '' };
     }
 
     function update(e, m) {
@@ -144,7 +176,137 @@
         });
         U.text(e.warn, texts.join(' · '));
         e.dot.className = 'dot' + (m.online && m.tx ? ' ok' : (m.online ? ' idle' : ' bad'));
-        e.root.className = 'mic' + (serious ? ' alert' : '') + (m.online && !m.tx ? ' notx' : '');
+        /* Couleur choisie pour la voie ; une alerte grave repasse la carte en rouge. */
+        var bg = !serious && /^#[0-9a-f]{6}$/i.test(m.bg || '') ? m.bg : '';
+        e.root.style.background = bg;
+        e.root.className = 'mic' + (serious ? ' alert' : '') + (m.online && !m.tx ? ' notx' : '') + (bg && isLight(bg) ? ' light' : '');
+    }
+
+
+    function ageOf() { return nowS + (U.now() - nowAt) / 1000; }
+
+    /* Une courbe par grandeur ; la ligne est coupée quand le récepteur a été hors ligne. */
+    function draw(key, canvas) {
+        var w = canvas.clientWidth, h = canvas.height;
+        if (!w) { return; }
+        if (canvas.width !== w) { canvas.width = w; }
+        var g = canvas.getContext('2d');
+        g.fillStyle = '#1a1a1f';
+        g.fillRect(0, 0, w, h);
+        g.strokeStyle = '#33333b';
+        g.lineWidth = 1;
+        var i, y;
+        for (i = 1; i < 4; i++) {
+            y = Math.round(h * i / 4) + 0.5;
+            g.beginPath();
+            g.moveTo(0, y);
+            g.lineTo(w, y);
+            g.stroke();
+        }
+        var d = hist[key];
+        if (!d || !d.t.length) { return; }
+        var now = ageOf(), t0 = now - span, x, j, k, v, pen, prevT;
+        g.lineWidth = 2;
+        for (k = 0; k < TRACES.length; k++) {
+            g.strokeStyle = TRACES[k][1];
+            g.beginPath();
+            pen = false;
+            prevT = -1000;
+            for (j = 0; j < d.t.length; j++) {
+                if (d.t[j] < t0) { continue; }
+                v = d[TRACES[k][0]][j];
+                if (v < 0) { pen = false; continue; }
+                x = (d.t[j] - t0) / span * w;
+                y = h - 2 - U.clamp(v, 0, 100) / 100 * (h - 4);
+                if (!pen || d.t[j] - prevT > 5) { g.moveTo(x, y); } else { g.lineTo(x, y); }
+                pen = true;
+                prevT = d.t[j];
+            }
+            g.stroke();
+        }
+    }
+
+    function drawAll() {
+        var key;
+        for (key in cards) {
+            if (cards.hasOwnProperty(key)) { draw(key, cards[key].canvas); }
+        }
+    }
+
+    function merge(d) {
+        if (d.now < nowS) { hist = {}; lastT = null; }   /* OldStar a redémarré */
+        nowS = d.now;
+        nowAt = U.now();
+        U.each(d.series || [], function (sr) {
+            var h = hist[sr.k], i, cut;
+            if (!h) { h = hist[sr.k] = { t: [], b: [], a: [], c: [], f: [] }; }
+            for (i = 0; i < sr.t.length; i++) {
+                h.t.push(sr.t[i]);
+                h.b.push(sr.b[i]);
+                h.a.push(sr.a[i]);
+                h.c.push(sr.c[i]);
+                h.f.push(sr.f[i]);
+                if (lastT === null || sr.t[i] > lastT) { lastT = sr.t[i]; }
+            }
+            /* On ne garde que 30 minutes. */
+            cut = 0;
+            while (cut < h.t.length && h.t[cut] < d.now - 1800) { cut++; }
+            if (cut > 0) {
+                h.t.splice(0, cut); h.b.splice(0, cut); h.a.splice(0, cut); h.c.splice(0, cut); h.f.splice(0, cut);
+            }
+        });
+    }
+
+    function fetchHistory() {
+        OS.transport.get('/mics/history' + (lastT === null ? '' : '?since=' + lastT), function (d) {
+            if (d && visible) {
+                merge(d);
+                drawAll();
+            }
+        });
+    }
+
+    function setSpan(sec) {
+        span = sec;
+        var i;
+        for (i = 0; i < rangeBtns.length; i++) { U.setClass(rangeBtns[i].el, 'on', rangeBtns[i].sec === sec); }
+        drawAll();
+    }
+
+    var frames = {};    /* rx → { dot, title, host } : l'en-tête du cadre d'un récepteur */
+
+    /* Cadre d'un récepteur : en-tête (marque, modèle, adresse, état), puis ses voies. */
+    function buildFrame() {
+        var root = U.el('div', 'mic-frame');
+        var head = U.el('div', 'mic-frame-head');
+        var dot = U.el('div', 'dot');
+        var title = U.el('div', 'mic-frame-title', '');
+        var host = U.el('div', 'mic-frame-host', '');
+        head.appendChild(dot);
+        head.appendChild(title);
+        head.appendChild(host);
+        root.appendChild(head);
+        var body = U.el('div', 'mic-frame-body');
+        root.appendChild(body);
+        return { root: root, body: body, dot: dot, title: title, host: host };
+    }
+
+    function updateFrames(list) {
+        var by = {}, i, m;
+        for (i = 0; i < list.length; i++) {
+            m = list[i];
+            (by[m.rx] = by[m.rx] || []).push(m);
+        }
+        var rx;
+        for (rx in by) {
+            if (!by.hasOwnProperty(rx) || !frames[rx]) { continue; }
+            var group = by[rx], online = 0;
+            for (i = 0; i < group.length; i++) { if (group[i].online) { online++; } }
+            var f = frames[rx];
+            f.dot.className = 'dot' + (online === group.length ? ' ok' : (online ? ' idle' : ' bad'));
+            U.text(f.title, group[0].brand + (group[0].model ? ' ' + group[0].model : ''));
+            U.text(f.host, group[0].host || '');
+        }
     }
 
     function onMics(list) {
@@ -154,14 +316,22 @@
         if (joined !== keys) {
             keys = joined;
             cards = {};
+            frames = {};
             U.empty(grid);
             for (i = 0; i < list.length; i++) {
+                var rx = list[i].rx;
+                if (!frames[rx]) {
+                    frames[rx] = buildFrame();
+                    grid.appendChild(frames[rx].root);
+                }
                 cards[k[i]] = build(list[i]);
-                grid.appendChild(cards[k[i]].root);
+                frames[rx].body.appendChild(cards[k[i]].root);
             }
         }
         empty.style.display = list.length ? 'none' : 'block';
         for (i = 0; i < list.length; i++) { update(cards[k[i]], list[i]); }
+        updateFrames(list);
+        drawAll();
     }
 
     OS.tabs = OS.tabs || [];
@@ -172,6 +342,16 @@
         init: function (p) {
             pane = p;
             U.setClass(pane, 'micros', true);
+            var bar = U.el('div', 'mic-range');
+            bar.appendChild(U.el('span', 'mic-range-label', T('Courbes :', 'Timeline:')));
+            U.each(SPANS, function (sp) {
+                var b = U.el('button', 'mic-range-btn' + (sp[0] === span ? ' on' : ''), sp[1]);
+                b.type = 'button';
+                U.tap(b, function () { setSpan(sp[0]); });
+                bar.appendChild(b);
+                rangeBtns.push({ el: b, sec: sp[0] });
+            });
+            pane.appendChild(bar);
             grid = U.el('div', 'mic-grid');
             empty = U.el('div', 'empty', T('Recherche des récepteurs…', 'Looking for receivers…'));
             pane.appendChild(empty);
@@ -184,6 +364,11 @@
         show: function (on) {
             visible = on;
             OS.transport.wantMeters(on, 'micros');
+            if (timer) { window.clearInterval(timer); timer = null; }
+            if (on) {
+                fetchHistory();
+                timer = window.setInterval(fetchHistory, 2000);
+            }
         },
         meters: function (d) {
             if (!visible || !d.w) { return; }

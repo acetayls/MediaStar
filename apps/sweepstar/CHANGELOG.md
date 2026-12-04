@@ -2,6 +2,14 @@
 
 ## 0.0.4 (non publiée)
 
+### Audio
+
+- **Fréquence commune entre la sortie et l'entrée.** SweepStar prenait la fréquence de la sortie
+  (48 kHz de préférence) et refusait l'entrée si elle ne tournait pas à la même : une carte
+  Dante, qui n'a que la fréquence réglée dans Dante Virtual Soundcard, était rejetée (« l'entrée
+  ne tourne pas à 48000 Hz »). Il cherche maintenant une fréquence que les deux acceptent (48,
+  44,1, 96 puis 88,2 kHz), et le message d'erreur indique les fréquences que propose l'entrée.
+
 ## 0.0.3 — 2 décembre 2026
 
 ### Interface

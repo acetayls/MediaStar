@@ -4,6 +4,18 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 
 ## 0.0.4 (non publiée)
 
+- **OldStar** : console Yamaha DM3 : plus de vu-mètres ni d'EQ proposés (la DM3 n'en a pas
+  par ce protocole), fader général et groupes de mute ajoutés, et liste fermée d'ordres envoyés
+  à la console.
+- **OldStar** : nouvel onglet JingleStar sur la tablette (pads, playlist, conduite GO), faders
+  plus proches de ceux de la console, point d'accès Wi-Fi du PC, couleur, ordre et cadre par
+  récepteur dans Micros HF.
+- **JingleStar** : une playlist s'enchaîne et s'arrête de nouveau après l'ouverture d'un projet
+  ; glisser-déposer limité aux sons lisibles ; indication « Entrée : premier choix » retirée.
+- **OldStar** : onglet Micros HF dans la fenêtre du PC (état de chaque récepteur et de ses
+  voies) ; liaison Shure plus robuste (récepteur silencieux, plusieurs récepteurs).
+- **SweepStar** : fréquence commune cherchée entre la sortie et l'entrée (cartes Dante).
+
 ## 0.0.3 — 2 décembre 2026
 
 - **Toutes les applis en 0.0.3** dans la même release : MediaStar, JingleStar, CueStar, OldStar,

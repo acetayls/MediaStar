@@ -12,6 +12,77 @@
   Internet). Linux : NetworkManager. macOS : Apple ne le permet pas à une appli, le bouton ouvre
   Réglages > Partage.
 
+### Console : DM3
+
+- **Plus de vu-mètres ni d'EQ proposés sur la DM3**, ni de commandes pour eux : sa spécification
+  OSC/RCP (docs/DM3_osc_specs_v100_en.pdf) n'en contient pas (faders, ON, panoramiques, envois,
+  noms, couleurs, liens, groupes de mute, scènes). OldStar ne leur envoie plus rien (la DM3
+  répondait `UnknownAddress`), le détail d'une voie ne garde que les envois, avec une note.
+- **Fader général (stéréo) et groupes de mute** de la DM3 dans l'onglet Console : le master
+  est au bout de la rangée des voies, les groupes de mute sont une barre de boutons (rouge =
+  groupe actif) avec leur nom de la console. Adresses prises dans la spécification de la DM3.
+- **Liste fermée d'ordres vers la console Yamaha** : le serveur ne transmet plus que les
+  adresses connues, avec numéros de voie et valeurs dans leurs limites (fader de -327,68 à
+  +10 dB, ON 0/1) ; tout le reste est refusé et noté dans le journal.
+
+### Console : faders
+
+- **Faders plus proches de la console** : graduation 10, 5, 0 (repère ambre), 5, 10, 20, 30, 40,
+  50, 60, ∞ dB le long de la rainure (aux positions de la courbe du fader), repères intermédiaires,
+  rainure sombre et bouchon sombre avec son trait blanc central, qui passe sur la graduation.
+  Affichage seulement : rien de plus n'est envoyé à la console.
+
+### JingleStar sur la tablette
+
+- **Nouvel onglet « JingleStar »** (le précédent « Applis » devient « CueStar » : la carte
+  JingleStar n'y est plus). Un bloc par module actif de JingleStar, **avec les mêmes symboles,
+  couleurs et disposition que dans JingleStar** :
+  - **pad de jingles** en grille de **3 colonnes sur 4 lignes** (12 emplacements), couleur sombre au
+    repos et vive en lecture, cadre vert, barre d'avancement avec temps écoulé et restant ; un
+    toucher lance ou arrête le jingle ;
+  - **playlist** : précédent, GO, pause, stop, suivant (symboles dessinés comme ceux de
+    JingleStar), puis les interrupteurs Aléatoire et Tout boucler avec leur voyant ;
+  - **conduite GO** : cue en attente (SUIVANT), grand GO, puis Précédent, Pause (devient
+    Reprendre), Arrêter et Suivant.
+  Chaque module a son bouton Stop, et **Tout arrêter** est en haut.
+- OldStar lit l'état de JingleStar par OSCQuery (port OSC + 1, soit 8001 par défaut) et lui envoie
+  les ordres en OSC, sans rien changer à JingleStar. Il faut y activer OSC et OSCQuery
+  (Télécommandes → OSC). Les adresses envoyées sont fabriquées par OldStar d'après une liste
+  fermée, jamais prises telles quelles dans la page.
+
+### Micros HF : couleurs, ordre et cadres
+
+- **Couleur de fond par micro**, réglée **dans l'onglet Micros HF du PC** (colonne « Couleur » de
+  chaque voie : `+` pour en choisir une, ✕ pour la retirer). Elle colore la carte du micro sur la
+  tablette (textes sombres sur fond clair) et le nom dans l'onglet du PC. Une alerte grave repasse
+  la carte en rouge. Changer une couleur ne coupe aucune liaison.
+- **Ordre des récepteurs** : boutons ▲ ▼ au-dessus de chaque récepteur dans l'onglet Micros HF
+  du PC ; l'ordre est enregistré et c'est aussi celui de la tablette.
+- **Un cadre complet par récepteur sur la tablette** : en-tête (marque, modèle, adresse, voyant
+  vert, orange ou rouge selon les voies en ligne) et, dedans, une carte par voie.
+
+### Micros HF
+
+- **Nouvel onglet « Micros HF » dans la fenêtre du PC** : un bloc par récepteur réglé, même
+  s'il n'a jamais répondu, avec la marque, l'adresse et le port, un voyant, la raison de l'état
+  (« injoignable (…) », « connecté », « liaison perdue (…) », « adresse invalide »…) et depuis
+  combien de temps. Dessous, une ligne par voie : nom, fréquence, pile, RF A/B, audio, mute et
+  alertes.
+- **Shure : la liaison ne tombe plus quand le récepteur se tait.** Un récepteur au repos peut
+  rester silencieux plus de 4 s ; OldStar le déclarait alors perdu et se reconnectait aussitôt,
+  ce que l'AD4D refusait (erreur 10061). Il est maintenant interrogé toutes les 2 s, déclaré
+  perdu après 10 s sans réponse seulement, et OldStar attend 6 s avant de se reconnecter.
+- **Plusieurs récepteurs : plus de faux « hors ligne » après Enregistrer.** Les anciennes
+  liaisons, encore en train de s'arrêter, écrivaient leur état sur la position d'un autre
+  récepteur de la nouvelle liste. Elles n'écrivent plus rien, et un nouvel enregistrement
+  n'est plus affiché comme une perte de liaison.
+- **Courbes sur la tablette** : chaque micro de l'onglet Micros a une timeline avec la pile,
+  l'antenne A, l'antenne B et l'audio, sur 5, 15 ou 30 minutes au choix. Le PC enregistre un
+  point par seconde (30 minutes gardées, même quand la tablette n'est pas sur l'onglet) et la
+  page lit la suite toutes les 2 s (`GET /mics/history`). L'historique repart de zéro quand on
+  enregistre les réglages.
+- Le journal garde les premiers messages envoyés par un récepteur Shure et la raison d'une perte.
+
 ### Consoles
 
 - **Yamaha DM3** : préréglage DM3 (16 voies, 6 mix) et préréglages QL1, QL5, CL1, CL3, CL5.

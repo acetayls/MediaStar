@@ -26,6 +26,7 @@ const FILES: &[(&str, &str, &str)] = &[
     ("/js/eq.js", "application/javascript; charset=utf-8", include_str!("../web/js/eq.js")),
     ("/js/console.js", "application/javascript; charset=utf-8", include_str!("../web/js/console.js")),
     ("/js/micros.js", "application/javascript; charset=utf-8", include_str!("../web/js/micros.js")),
+    ("/js/jingle.js", "application/javascript; charset=utf-8", include_str!("../web/js/jingle.js")),
     ("/js/applis.js", "application/javascript; charset=utf-8", include_str!("../web/js/applis.js")),
     ("/js/fenetres.js", "application/javascript; charset=utf-8", include_str!("../web/js/fenetres.js")),
     ("/js/aide.js", "application/javascript; charset=utf-8", include_str!("../web/js/aide.js")),
@@ -200,6 +201,13 @@ fn connection(hub: &Arc<Hub>, frames: &Arc<Frames>, stream: TcpStream) -> Result
             let body = json!({ "available": crate::capture::AVAILABLE, "free": free, "list": list });
             io(respond(&stream, 200, "application/json", body.to_string().as_bytes()))
         }
+        // État de JingleStar (modules, pads, playlists) pour l'onglet JingleStar.
+        ("GET", "/jingle") => io(respond(&stream, 200, "application/json", hub.jingle().to_string().as_bytes())),
+        // Courbes des micros HF (`?since=` : secondes du dernier point déjà reçu).
+        ("GET", "/mics/history") => {
+            let since = req.query.get("since").and_then(|v| v.parse().ok());
+            io(respond(&stream, 200, "application/json", hub.mic_history(since).to_string().as_bytes()))
+        }
         // Onglet Aide de la page : le manuel du PC, en HTML dans du JSON (`?en` : en anglais).
         ("GET", "/aide") => {
             let body = json!({ "html": crate::aide_web::html(req.query.contains_key("en")) });
@@ -251,6 +259,15 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
             if !a.starts_with("MIXER:Current/") || a.contains(char::is_whitespace) {
                 return;
             }
+            // Console Yamaha : liste fermée d'adresses, numéros et valeurs dans leurs limites.
+            let cfg = hub.cfg();
+            if cfg.console == crate::config::ConsoleKind::Yamaha {
+                let dm3 = crate::config::is_dm3(&cfg.yamaha.model, &hub.yamaha_status().model);
+                if !crate::yamaha::set_allowed(cfg.yamaha.channels, cfg.yamaha.mixes, dm3, a, x as u32, y as u32, val) {
+                    crate::journal::warn(&format!("Ordre refusé (hors des limites autorisées) : {a} {x} {y} {val}"));
+                    return;
+                }
+            }
             if let Ok(tx) = hub.yamaha_tx.lock() {
                 if let Some(tx) = tx.as_ref() {
                     let _ = tx.send(Out::Set { addr: a.to_string(), x: x as u32, y: y as u32, value: val.clone() });
@@ -273,6 +290,7 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
                 }
             }
         }
+        Some("js") => crate::jingle::command(hub, v),
         Some("osc") => {
             let cfg = hub.cfg();
             let (Some(t), Some(b)) = (n("t"), n("b")) else { return };

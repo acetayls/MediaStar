@@ -90,15 +90,36 @@ pub struct WirelessRx {
     /// 0 : port habituel de la marque.
     pub port: u16,
     pub enabled: bool,
+    /// Couleur de fond de chaque voie (« #rrggbb », vide : aucune), dans l'ordre des voies.
+    pub colors: Vec<String>,
 }
 
 impl Default for WirelessRx {
     fn default() -> Self {
-        Self { kind: WirelessKind::Sennheiser, host: String::new(), port: 0, enabled: true }
+        Self { kind: WirelessKind::Sennheiser, host: String::new(), port: 0, enabled: true, colors: vec![] }
     }
 }
 
+/// « #rrggbb » → composantes.
+pub fn parse_hex(s: &str) -> Option<[u8; 3]> {
+    let h = s.trim().strip_prefix('#')?;
+    if h.len() != 6 || !h.is_ascii() {
+        return None;
+    }
+    let v = |i: usize| u8::from_str_radix(&h[i..i + 2], 16).ok();
+    Some([v(0)?, v(2)?, v(4)?])
+}
+
+pub fn to_hex(c: [u8; 3]) -> String {
+    format!("#{:02x}{:02x}{:02x}", c[0], c[1], c[2])
+}
+
 impl WirelessRx {
+    /// Couleur de fond de la voie `ch` (comptée à partir de 1), ou chaîne vide.
+    pub fn bg(&self, ch: u32) -> String {
+        self.colors.get(ch.saturating_sub(1) as usize).filter(|c| parse_hex(c).is_some()).cloned().unwrap_or_default()
+    }
+
     pub fn port(&self) -> u16 {
         if self.port == 0 { self.kind.default_port() } else { self.port }
     }
@@ -271,6 +292,13 @@ impl Default for YamahaConfig {
 /// que la page n'affiche pas) et 6 mix.
 pub const YAMAHA_MODELS: &[(&str, u32, u32)] = &[("QL1", 40, 16), ("QL5", 72, 16), ("CL1", 56, 24), ("CL3", 72, 24), ("CL5", 80, 24), ("DM3", 16, 6)];
 
+/// La DM3 n'expose par le réseau ni vu-mètres, ni EQ, ni HPF : sa spécification OSC/RCP
+/// (docs/DM3_osc_specs_v100_en.pdf) ne contient que faders, ON, panoramiques, envois, noms,
+/// couleurs, liens, groupes de mute et scènes. `detected` : modèle annoncé par la console.
+pub fn is_dm3(configured: &str, detected: &str) -> bool {
+    configured.trim().eq_ignore_ascii_case("DM3") || detected.trim().to_uppercase().starts_with("DM3")
+}
+
 /// Voies et mix d'un modèle annoncé par la console (« DM3 Standard » → DM3).
 pub fn yamaha_model_size(name: &str) -> Option<(u32, u32)> {
     let up = name.trim().trim_matches('"').to_uppercase();
@@ -328,6 +356,8 @@ pub struct OscTarget {
     pub port: u16,
     /// Préfixe des adresses (« /cuestar »).
     pub prefix: String,
+    /// Port HTTP d'OSCQuery (JingleStar : décrit ses modules, pads et playlists) ; 0 : port OSC + 1.
+    pub query_port: u16,
     /// Abonnement au retour d'état (« <préfixe>/subscribe <port> », renouvelé toutes les 3 s).
     pub subscribe: bool,
     /// Valeurs du retour d'état affichées sur l'iPad (adresse sans le préfixe → libellé).
@@ -337,7 +367,7 @@ pub struct OscTarget {
 
 impl Default for OscTarget {
     fn default() -> Self {
-        Self { name: "Appli".into(), host: "127.0.0.1".into(), port: 9000, prefix: String::new(), subscribe: false, feedback: vec![], buttons: vec![] }
+        Self { name: "Appli".into(), host: "127.0.0.1".into(), port: 9000, prefix: String::new(), query_port: 0, subscribe: false, feedback: vec![], buttons: vec![] }
     }
 }
 
@@ -383,6 +413,7 @@ fn default_targets() -> Vec<OscTarget> {
             name: "CueStar".into(),
             host: "127.0.0.1".into(),
             port: 9000,
+            query_port: 0,
             prefix: "/cuestar".into(),
             subscribe: true,
             feedback: vec![f("cuelist/standby_name", "En attente"), f("media", "À l'écran"), f("remaining", "Reste (s)")],
@@ -399,6 +430,7 @@ fn default_targets() -> Vec<OscTarget> {
             name: "JingleStar".into(),
             host: "127.0.0.1".into(),
             port: 8000,
+            query_port: 8001,
             prefix: "/jinglestar".into(),
             subscribe: true,
             feedback: jinglestar_feedback(),
@@ -561,6 +593,14 @@ mod tests {
 #[cfg(test)]
 mod tests_model {
     use super::*;
+
+    #[test]
+    fn la_dm3_est_reconnue() {
+        assert!(is_dm3("DM3", ""));
+        assert!(is_dm3("auto", "DM3 Standard"));
+        assert!(!is_dm3("QL5", "QL5"));
+        assert!(!is_dm3("auto", ""));
+    }
 
     #[test]
     fn taille_des_modeles() {

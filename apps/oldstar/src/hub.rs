@@ -67,7 +67,37 @@ pub struct Mic {
     pub mute: bool,
     /// Alertes : low_bat, low_rf, af_peak, rx_mute, tx_mute, rf_mute, interference, encryption.
     pub warn: Vec<&'static str>,
+    /// Couleur de fond choisie pour cette voie (« #rrggbb », vide : aucune).
+    pub bg: String,
+    /// Adresse du récepteur (pour l'en-tête de son cadre sur la tablette).
+    pub host: String,
 }
+
+/// État de la liaison avec un récepteur HF (onglet « Micros HF » de la fenêtre du PC) : ce
+/// qu'on ne voit pas dans les voies tant que le récepteur n'a jamais répondu.
+#[derive(Clone, Debug)]
+pub struct RxStatus {
+    pub online: bool,
+    /// Pourquoi : « connexion en cours », « injoignable (…) », « en ligne »…
+    pub detail: String,
+    /// Depuis quand l'état est celui-ci.
+    pub since: Instant,
+}
+
+/// Un point de la courbe d'un micro HF (une mesure par seconde).
+#[derive(Clone, Copy, Debug)]
+struct MicPoint {
+    /// Secondes depuis le lancement d'OldStar.
+    t: u64,
+    /// Pile en % (barres × 20 à défaut), −1 si inconnue.
+    bat: i16,
+    rf_a: u8,
+    rf_b: u8,
+    af: u8,
+}
+
+/// Durée gardée pour la courbe des micros : 30 minutes à un point par seconde.
+const MIC_HISTORY: usize = 1800;
 
 #[derive(Default)]
 struct State {
@@ -81,6 +111,10 @@ struct State {
     osc_alive: Vec<bool>,
     meters: Meters,
     mics: Vec<Mic>,
+    rx_status: HashMap<usize, RxStatus>,
+    mic_hist: HashMap<(usize, u32), VecDeque<MicPoint>>,
+    /// État de JingleStar (OSCQuery), tel que la page l'affiche.
+    jingle: Value,
 }
 
 pub struct Hub {
@@ -92,6 +126,7 @@ pub struct Hub {
     pub yamaha_tx: Mutex<Option<Sender<crate::yamaha::Out>>>,
     /// Augmente à chaque rechargement de la config : la console se reconnecte.
     pub generation: AtomicU64,
+    started: Instant,
     pub ws_clients: AtomicUsize,
     poll_clients: Mutex<HashMap<String, Instant>>,
 }
@@ -105,6 +140,7 @@ impl Hub {
             changed: Condvar::new(),
             yamaha_tx: Mutex::new(None),
             generation: AtomicU64::new(0),
+            started: Instant::now(),
             ws_clients: AtomicUsize::new(0),
             poll_clients: Mutex::new(HashMap::new()),
         }
@@ -204,8 +240,9 @@ impl Hub {
 
     /// Relevé des vu-mètres (et des micros HF) s'il est plus récent que `seen`.
     pub fn meters_since(&self, seen: u64) -> Option<(u64, Value)> {
+        let cfg = self.cfg();
         let s = self.state.lock().ok()?;
-        (s.meters.seq > seen).then(|| (s.meters.seq, json!({ "i": s.meters.inch, "m": s.meters.mix, "w": s.mics })))
+        (s.meters.seq > seen).then(|| (s.meters.seq, json!({ "i": s.meters.inch, "m": s.meters.mix, "w": colored(&s.mics, &cfg) })))
     }
 
     /// Change l'état d'une voie de micro (créée au besoin) ; la page le reçoit au relevé suivant.
@@ -238,13 +275,132 @@ impl Hub {
     pub fn clear_mics(&self) {
         if let Ok(mut s) = self.state.lock() {
             s.mics.clear();
+            s.rx_status.clear();
+            s.mic_hist.clear();
             s.meters.seq += 1;
         }
         self.changed.notify_all();
     }
 
+    /// Note l'état de la liaison avec le récepteur `rx` (inchangé si c'est déjà le même).
+    pub fn set_rx_status(&self, rx: usize, online: bool, detail: &str) {
+        if let Ok(mut s) = self.state.lock() {
+            match s.rx_status.get_mut(&rx) {
+                Some(st) if st.online == online && st.detail == detail => {}
+                Some(st) => {
+                    if st.online != online {
+                        st.since = Instant::now();
+                    }
+                    st.online = online;
+                    st.detail = detail.to_string();
+                }
+                None => {
+                    s.rx_status.insert(rx, RxStatus { online, detail: detail.to_string(), since: Instant::now() });
+                }
+            }
+        }
+    }
+
+    /// Ajoute un point à la courbe de chaque micro en ligne (appelé une fois par seconde).
+    pub fn record_mics(&self) {
+        let t = self.started.elapsed().as_secs();
+        let Ok(mut s) = self.state.lock() else { return };
+        let points: Vec<((usize, u32), MicPoint)> = s
+            .mics
+            .iter()
+            .filter(|m| m.online)
+            .map(|m| {
+                let bat = if m.tx { m.bat.map(i16::from).or(m.bars.map(|b| i16::from(b) * 20)).unwrap_or(-1) } else { -1 };
+                let (rf_a, rf_b, af) = if m.tx { (m.rf_a, m.rf_b, m.af) } else { (0, 0, 0) };
+                ((m.rx, m.ch), MicPoint { t, bat, rf_a, rf_b, af })
+            })
+            .collect();
+        for (k, p) in points {
+            let h = s.mic_hist.entry(k).or_default();
+            h.push_back(p);
+            while h.len() > MIC_HISTORY {
+                h.pop_front();
+            }
+        }
+    }
+
+    /// Courbes des micros pour la page : les points plus récents que `since` (secondes), un
+    /// tableau par grandeur (t : temps, b : pile, a et c : antennes A et B, f : audio).
+    pub fn mic_history(&self, since: Option<u64>) -> Value {
+        let now = self.started.elapsed().as_secs();
+        let Ok(s) = self.state.lock() else { return json!({ "now": now, "series": [] }) };
+        let mut keys: Vec<&(usize, u32)> = s.mic_hist.keys().collect();
+        keys.sort();
+        let series: Vec<Value> = keys
+            .into_iter()
+            .map(|k| {
+                let pts: Vec<&MicPoint> = s.mic_hist[k].iter().filter(|p| since.is_none_or(|x| p.t > x)).collect();
+                json!({
+                    "k": format!("{}-{}", k.0, k.1),
+                    "t": pts.iter().map(|p| p.t).collect::<Vec<_>>(),
+                    "b": pts.iter().map(|p| p.bat).collect::<Vec<_>>(),
+                    "a": pts.iter().map(|p| p.rf_a).collect::<Vec<_>>(),
+                    "c": pts.iter().map(|p| p.rf_b).collect::<Vec<_>>(),
+                    "f": pts.iter().map(|p| p.af).collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        json!({ "now": now, "series": series })
+    }
+
+    pub fn set_jingle(&self, v: Value) {
+        if let Ok(mut s) = self.state.lock() {
+            if s.jingle != v {
+                s.jingle = v;
+            }
+        }
+    }
+
+    pub fn jingle(&self) -> Value {
+        self.state.lock().map(|s| s.jingle.clone()).unwrap_or(Value::Null)
+    }
+
+    pub fn rx_status(&self, rx: usize) -> Option<RxStatus> {
+        self.state.lock().ok()?.rx_status.get(&rx).cloned()
+    }
+
     pub fn mics(&self) -> Vec<Mic> {
-        self.state.lock().map(|s| s.mics.clone()).unwrap_or_default()
+        let cfg = self.cfg();
+        self.state.lock().map(|s| colored(&s.mics, &cfg)).unwrap_or_default()
+    }
+
+    /// Monte (`delta` = −1) ou descend (+1) un récepteur dans la liste, et l'enregistre. Les
+    /// liaisons sont relancées : elles sont repérées par leur position.
+    pub fn move_receiver(&self, i: usize, delta: isize) -> Result<(), String> {
+        let mut cfg = self.cfg();
+        let j = i as isize + delta;
+        if i >= cfg.wireless.len() || j < 0 || j as usize >= cfg.wireless.len() {
+            return Ok(());
+        }
+        cfg.wireless.swap(i, j as usize);
+        cfg.save(&self.config_path)?;
+        self.replace_config(cfg);
+        Ok(())
+    }
+
+    /// Change la couleur de fond d'une voie de micro (`hex` vide : aucune) et l'enregistre. Rien
+    /// n'est relancé : les récepteurs restent connectés et la tablette la reçoit au relevé suivant.
+    pub fn set_mic_color(&self, rx: usize, ch: u32, hex: &str) -> Result<(), String> {
+        let cfg = {
+            let mut cur = self.config.write().map_err(|_| "config verrouillée".to_string())?;
+            let r = cur.wireless.get_mut(rx).ok_or("récepteur inconnu")?;
+            let i = ch.saturating_sub(1) as usize;
+            if r.colors.len() <= i {
+                r.colors.resize(i + 1, String::new());
+            }
+            r.colors[i] = hex.to_string();
+            cur.clone()
+        };
+        if let Ok(mut s) = self.state.lock() {
+            s.meters.seq += 1;
+        }
+        self.changed.notify_all();
+        cfg.save(&self.config_path)
     }
 
     /// Événements après `since` ; `None` si une partie a été oubliée (le client doit tout recharger).
@@ -283,6 +439,7 @@ impl Hub {
             .map(|t| {
                 json!({
                     "name": t.name,
+                    "jingle": t.prefix.trim().trim_matches('/').eq_ignore_ascii_case("jinglestar"),
                     "buttons": t.buttons.iter().map(|b| json!({ "label": default_label(&b.label), "style": b.style, "wide": b.wide })).collect::<Vec<_>>(),
                     "feedback": t.feedback.iter().map(|f| json!({ "a": f.address, "label": default_label(&f.label) })).collect::<Vec<_>>(),
                 })
@@ -299,15 +456,23 @@ impl Hub {
             // Bloc « yamaha » : la console choisie, quelle qu'elle soit (la page ne fait pas la
             // différence ; la M32 est traduite en paramètres Yamaha par midas.rs).
             "yamaha": match cfg.console {
-                crate::config::ConsoleKind::Yamaha => json!({
-                    "kind": "yamaha",
-                    "enabled": cfg.yamaha.enabled,
-                    "connected": s.yamaha.connected, "model": s.yamaha.model, "error": s.yamaha.error,
-                    "channels": cfg.yamaha.channels, "mixes": cfg.yamaha.mixes,
-                    "freq_scale": cfg.yamaha.freq_scale, "q_scale": cfg.yamaha.q_scale,
-                    "meters": cfg.meters().0,
-                    "meter_fps": cfg.meters().1,
-                }),
+                crate::config::ConsoleKind::Yamaha => {
+                    // DM3 : ni vu-mètres ni EQ par le réseau, la page ne les propose pas.
+                    let dm3 = crate::config::is_dm3(&cfg.yamaha.model, &s.yamaha.model);
+                    json!({
+                        "kind": "yamaha",
+                        "enabled": cfg.yamaha.enabled,
+                        "connected": s.yamaha.connected, "model": s.yamaha.model, "error": s.yamaha.error,
+                        "channels": cfg.yamaha.channels, "mixes": cfg.yamaha.mixes,
+                        "freq_scale": cfg.yamaha.freq_scale, "q_scale": cfg.yamaha.q_scale,
+                        "meters": cfg.meters().0 && !dm3,
+                        "meter_fps": cfg.meters().1,
+                        "eq": !dm3,
+                        "dm3": dm3,
+                        "master": dm3,
+                        "mute_groups": if dm3 { crate::yamaha::MUTE_GROUPS } else { 0 },
+                    })
+                }
                 crate::config::ConsoleKind::None => json!({ "kind": "none", "enabled": false, "connected": false, "model": "", "error": "", "channels": 0, "mixes": 0, "meters": false, "meter_fps": 1 }),
                 crate::config::ConsoleKind::M32 => json!({
                     "kind": "m32",
@@ -349,6 +514,18 @@ impl Hub {
         self.generation.fetch_add(1, Ordering::Relaxed);
         self.push(json!({ "e": "cfg" }));
     }
+}
+
+/// Les voies de micro avec la couleur de fond que leur donnent les réglages.
+fn colored(mics: &[Mic], cfg: &Config) -> Vec<Mic> {
+    mics.iter()
+        .cloned()
+        .map(|mut m| {
+            m.bg = cfg.wireless.get(m.rx).map(|r| r.bg(m.ch)).unwrap_or_default();
+            m.host = cfg.wireless.get(m.rx).map(|r| r.host.trim().to_string()).unwrap_or_default();
+            m
+        })
+        .collect()
 }
 
 /// Libellés des boutons et retours par défaut (écrits en français dans oldstar.json) : en

@@ -19,12 +19,30 @@ use std::time::{Duration, Instant};
 use crate::config::{WirelessKind, WirelessRx};
 use crate::hub::{Hub, Mic};
 use crate::journal;
+use star_core::i18n::tr;
 
 /// Sans nouvelles depuis ce délai, le récepteur est hors ligne.
 const SILENCE: Duration = Duration::from_secs(4);
+/// Shure : un récepteur qui ne change rien et ne donne pas de niveaux peut se taire longtemps.
+/// On l'interroge alors toutes les 2 s, et on ne le déclare perdu qu'après ce délai sans réponse.
+const SHURE_SILENCE: Duration = Duration::from_secs(10);
+/// Pause avant de se reconnecter : le récepteur met du temps à libérer une session fermée, et
+/// refuse (10061) tant qu'il la croit ouverte.
+const SHURE_RETRY: Duration = Duration::from_secs(6);
 
 /// Lance le suivi des récepteurs des réglages, et le relance à chaque nouvelle config.
 pub fn start(hub: Arc<Hub>) {
+    // Courbes de l'onglet Micros de la tablette : un point par seconde et par voie en ligne.
+    {
+        let hub = hub.clone();
+        std::thread::Builder::new()
+            .name("micros-courbes".into())
+            .spawn(move || loop {
+                std::thread::sleep(Duration::from_secs(1));
+                hub.record_mics();
+            })
+            .expect("thread courbes micros");
+    }
     std::thread::Builder::new()
         .name("micros".into())
         .spawn(move || loop {
@@ -126,13 +144,16 @@ fn sennheiser(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
     hub.update_mic(i, 1, setup);
     let Some(to) = addr(rx) else {
         journal::warn(&format!("Micros : adresse « {host} » invalide"));
+        hub.set_rx_status(i, false, &format!("{} « {host} »", tr("adresse invalide", "invalid address")));
         return;
     };
+    hub.set_rx_status(i, false, tr("aucune réponse pour l'instant", "no answer yet"));
     // Port local quelconque : le récepteur répond à l'adresse qui l'interroge.
     let sock = match UdpSocket::bind(("0.0.0.0", 0)) {
         Ok(s) => s,
         Err(e) => {
             journal::error(&format!("Micros : UDP impossible ({e})"));
+            hub.set_rx_status(i, false, &format!("UDP : {e}"));
             return;
         }
     };
@@ -150,13 +171,14 @@ fn sennheiser(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
             last_push = Instant::now();
         }
         if let Ok((n, from)) = sock.recv_from(&mut buf) {
-            if from.ip() == to.ip() {
+            if from.ip() == to.ip() && alive(hub, gen) {
                 let text = String::from_utf8_lossy(&buf[..n]).into_owned();
                 last_rx = Some(Instant::now());
                 if !online {
                     online = true;
                     journal::info(&format!("Micros : récepteur Sennheiser {to} en ligne"));
                 }
+                hub.set_rx_status(i, true, tr("en ligne", "online"));
                 hub.update_mic(i, 1, |m| {
                     m.online = true;
                     for line in text.split(['\r', '\n', ';']) {
@@ -168,9 +190,10 @@ fn sennheiser(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
                 });
             }
         }
-        if online && last_rx.is_none_or(|t| t.elapsed() > SILENCE) {
+        if online && alive(hub, gen) && last_rx.is_none_or(|t| t.elapsed() > SILENCE) {
             online = false;
             journal::warn(&format!("Micros : récepteur Sennheiser {to} injoignable"));
+            hub.set_rx_status(i, false, tr("ne répond plus", "no longer answering"));
             hub.update_rx(i, offline);
         }
     }
@@ -270,8 +293,10 @@ fn shure(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
     while alive(hub, gen) {
         let Some(to) = addr(rx) else {
             journal::warn(&format!("Micros : adresse « {host} » invalide"));
+            hub.set_rx_status(i, false, &format!("{} « {host} »", tr("adresse invalide", "invalid address")));
             return;
         };
+        hub.set_rx_status(i, false, &format!("{} {to}…", tr("connexion à", "connecting to")));
         let mut stream = match TcpStream::connect_timeout(&to, Duration::from_secs(3)) {
             Ok(s) => s,
             Err(e) => {
@@ -279,6 +304,10 @@ fn shure(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
                     journal::warn(&format!("Micros : récepteur Shure {to} injoignable ({e})"));
                     warned = true;
                 }
+                if !alive(hub, gen) {
+                    return;
+                }
+                hub.set_rx_status(i, false, &format!("{} ({e})", tr("injoignable", "unreachable")));
                 hub.update_mic(i, 1, |m| {
                     m.brand = "Shure";
                     m.model = model.clone();
@@ -298,6 +327,7 @@ fn shure(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
         };
         warned = false;
         journal::info(&format!("Micros : récepteur Shure {to} connecté"));
+        hub.set_rx_status(i, true, tr("connecté", "connected"));
         let _ = stream.set_read_timeout(Some(Duration::from_millis(300)));
         let mut hello = String::from("< GET MODEL >< GET 0 ALL >");
         for ch in 1..=4 {
@@ -309,9 +339,15 @@ fn shure(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
         let mut pending = String::new();
         let mut buf = [0u8; 4096];
         let mut last_rx = Instant::now();
+        let mut last_ping = Instant::now();
+        let mut logged = 0;
+        let mut lost = String::from("liaison perdue");
         while alive(hub, gen) {
             match stream.read(&mut buf) {
-                Ok(0) => break,
+                Ok(0) => {
+                    lost = "le récepteur a fermé la connexion".into();
+                    break;
+                }
                 Ok(n) => {
                     last_rx = Instant::now();
                     pending.push_str(&String::from_utf8_lossy(&buf[..n]));
@@ -322,6 +358,16 @@ fn shure(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
                         }
                         let msg = pending[a + 1..b].to_string();
                         pending.drain(..=b);
+                        // Les premiers messages au journal : de quoi voir ce que répond le récepteur.
+                        if logged < 12 && !msg.trim_start().starts_with("SAMPLE") {
+                            logged += 1;
+                            journal::detail(&format!("Micros : {to} < {} >", msg.trim()));
+                        }
+                        // Réglages changés entre-temps : l'index de ce récepteur n'est peut-être plus le
+                        // même, on n'écrit plus rien (sinon on marquerait le mauvais récepteur).
+                        if !alive(hub, gen) {
+                            return;
+                        }
                         let Some((ch, key, value)) = shure_parse(&msg) else { continue };
                         if key == "MODEL" {
                             model = braced(&value);
@@ -345,15 +391,39 @@ fn shure(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
                     }
                 }
                 Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
-                    if last_rx.elapsed() > SILENCE {
+                    if last_rx.elapsed() > SHURE_SILENCE {
+                        lost = format!("aucune réponse depuis {} s", SHURE_SILENCE.as_secs());
                         break;
                     }
+                    // Silence : on l'interroge pour garder la liaison vivante.
+                    if last_rx.elapsed() > Duration::from_secs(2) && last_ping.elapsed() > Duration::from_secs(2) {
+                        last_ping = Instant::now();
+                        if stream.write_all(b"< GET 0 MODEL >").is_err() {
+                            lost = "envoi impossible".into();
+                            break;
+                        }
+                    }
                 }
-                Err(_) => break,
+                Err(e) => {
+                    lost = format!("{e}");
+                    break;
+                }
             }
         }
-        journal::warn(&format!("Micros : liaison avec le récepteur Shure {to} perdue"));
+        // Réglages enregistrés : ce fil est remplacé par un nouveau, ce n'est pas une perte.
+        if !alive(hub, gen) {
+            return;
+        }
+        journal::warn(&format!("Micros : liaison avec le récepteur Shure {to} perdue ({lost})"));
+        hub.set_rx_status(i, false, &format!("{} ({lost})", tr("liaison perdue", "link lost")));
         hub.update_rx(i, offline);
+        drop(stream);
+        for _ in 0..(SHURE_RETRY.as_millis() / 300) {
+            if !alive(hub, gen) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(300));
+        }
     }
 }
 

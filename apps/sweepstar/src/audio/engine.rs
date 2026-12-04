@@ -210,19 +210,35 @@ fn open(
         None => host.default_output_device(),
     }
     .ok_or_else(|| tr("sortie audio introuvable", "audio output not found").to_string())?;
-    let out_ranges = out_dev.supported_output_configs().map_err(|e| e.to_string())?;
-    let (mut out_cfg, out_fmt) = pick(out_ranges, None).ok_or_else(|| tr("aucune configuration de sortie", "no output configuration").to_string())?;
-    let rate = out_cfg.sample_rate;
+    let out_ranges: Vec<_> = out_dev.supported_output_configs().map_err(|e| e.to_string())?.collect();
 
     let in_dev = match &req.input {
         Some(n) => host.input_devices().ok().and_then(|mut it| it.find(|d| &d.to_string() == n)),
         None => host.default_input_device(),
     };
-    let in_cfg = match &in_dev {
-        Some(d) => {
-            let ranges = d.supported_input_configs().map_err(|e| e.to_string())?;
-            Some(pick(ranges, Some(rate)).ok_or_else(|| format!("{} {rate} Hz", tr("l'entrée ne tourne pas à", "the input does not run at")))?)
-        }
+    let in_ranges: Option<Vec<_>> = match &in_dev {
+        Some(d) => Some(d.supported_input_configs().map_err(|e| e.to_string())?.collect()),
+        None => None,
+    };
+    // Fréquence commune à la sortie et à l'entrée (une carte Dante n'en propose souvent qu'une,
+    // celle réglée dans Dante Virtual Soundcard) : 48 kHz de préférence, puis 44,1, 96, 88,2.
+    let common = in_ranges.as_ref().and_then(|ins| {
+        [48_000u32, 44_100, 96_000, 88_200].into_iter().find(|&sr| {
+            pick(out_ranges.iter().cloned(), Some(sr)).is_some() && pick(ins.iter().cloned(), Some(sr)).is_some()
+        })
+    });
+    let (mut out_cfg, out_fmt) = pick(out_ranges.iter().cloned(), common).or_else(|| pick(out_ranges.iter().cloned(), None)).ok_or_else(|| tr("aucune configuration de sortie", "no output configuration").to_string())?;
+    let rate = out_cfg.sample_rate;
+    let in_cfg = match &in_ranges {
+        Some(ranges) => Some(pick(ranges.iter().cloned(), Some(rate)).ok_or_else(|| {
+            let rates: Vec<String> = ranges.iter().flat_map(|r| [r.min_sample_rate(), r.max_sample_rate()]).collect::<std::collections::BTreeSet<_>>().into_iter().map(|r| r.to_string()).collect();
+            format!(
+                "{} {rate} Hz ({} {} Hz)",
+                tr("l'entrée ne tourne pas à", "the input does not run at"),
+                tr("l'entrée propose", "the input offers"),
+                rates.join(" / ")
+            )
+        })?),
         None => None,
     };
 

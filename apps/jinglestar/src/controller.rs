@@ -2123,6 +2123,11 @@ impl Controller {
         self.inputs.learn = None;
         self.project_path = path;
         self.playlists = Default::default();
+        // Sans cela les playlists joueraient sur l'emplacement 0 (un pad de jingle) : ni
+        // enchaînement, ni arrêt, ni fin de morceau, qui n'existent que pour les emplacements de playlist.
+        for rt in self.playlists.iter_mut() {
+            rt.slot = PLAYLIST_SLOTS[0];
+        }
         self.gos = Default::default();
         self.pending_play.clear();
         self.mark_dirty();
@@ -2366,6 +2371,17 @@ mod tests {
         let back = MachinePrefs::load(&f).unwrap();
         crate::project::golden::check("machine-0.1.4.json", serde_json::to_value(&back).unwrap());
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn opening_a_project_keeps_playlists_on_playlist_slots() {
+        let mut c = headless(Project::default());
+        assert!(c.playlists.iter().all(|rt| is_playlist_slot(rt.slot)));
+        c.replace_project(Project::default(), None);
+        assert!(
+            c.playlists.iter().all(|rt| is_playlist_slot(rt.slot)),
+            "après l'ouverture d'un projet, une playlist ne doit pas jouer sur un pad de jingle"
+        );
     }
 
     #[test]

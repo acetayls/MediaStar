@@ -2,6 +2,14 @@
 
 ## 0.0.4 (non publiée)
 
+### Playlist
+
+- **Une playlist s'enchaîne et s'arrête de nouveau après l'ouverture d'un projet.** En ouvrant
+  un projet, les playlists retombaient sur l'emplacement 0 (un pad de jingles) au lieu de leurs
+  emplacements réservés : le morceau était entendu, mais il n'y avait ni enchaînement à la fin
+  du morceau, ni arrêt par le bouton à côté de GO (celui sous le fader marchait), et un morceau
+  pouvait couper le pad 1 du même module. Les projets enregistrés ne sont pas modifiés.
+
 ### Glisser-déposer
 
 - **Seuls les sons lisibles sont acceptés** quand on glisse des fichiers ou des dossiers sur

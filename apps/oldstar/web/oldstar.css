@@ -1181,13 +1181,15 @@ body.full .shot-img {
 }
 
 .mic {
-    float: left;
-    width: 100%;
+    -webkit-flex: 1 1 260px;
+    flex: 1 1 260px;
+    min-width: 240px;
+    box-sizing: border-box;
     background: #242429;
     border: 2px solid #3a3a43;
     border-radius: 8px;
     padding: 8px 10px;
-    margin-bottom: 8px;
+    margin: 4px;
 }
 
 .mic.alert {
@@ -1197,29 +1199,6 @@ body.full .shot-img {
 
 .mic.notx {
     opacity: 0.6;
-}
-
-@media (min-width: 600px) {
-    .mic {
-        width: 49%;
-        margin-right: 2%;
-    }
-    .mic:nth-child(2n) {
-        margin-right: 0;
-    }
-}
-
-@media (min-width: 900px) {
-    .mic {
-        width: 32%;
-        margin-right: 2%;
-    }
-    .mic:nth-child(2n) {
-        margin-right: 2%;
-    }
-    .mic:nth-child(3n) {
-        margin-right: 0;
-    }
 }
 
 .mic-head {
@@ -1416,4 +1395,585 @@ body.full .shot-img {
     color: #ff8a80;
     font-size: 14px;
     font-weight: bold;
+}
+
+/* Courbes de l'onglet Micros : pile, antennes A et B, audio. */
+.mic-range {
+    padding: 8px 8px 0 8px;
+}
+
+.mic-range-label {
+    color: #858590;
+    font-size: 14px;
+    margin-right: 8px;
+}
+
+.mic-range-btn {
+    background: #2e2e35;
+    color: #e8e8ee;
+    border: 2px solid #3a3a43;
+    border-radius: 6px;
+    font-size: 15px;
+    padding: 6px 14px;
+    margin-right: 6px;
+}
+
+.mic-range-btn.on {
+    background: #f0b030;
+    border-color: #f0b030;
+    color: #111;
+}
+
+.mic-tl {
+    margin-top: 8px;
+}
+
+.mic-tl canvas {
+    display: block;
+    width: 100%;
+    height: 90px;
+    border-radius: 4px;
+}
+
+.mic-tl-legend {
+    font-size: 12px;
+    margin-top: 3px;
+}
+
+.mic-tl-item {
+    margin-right: 12px;
+}
+
+/* ---------- Onglet JingleStar : mêmes couleurs, symboles et disposition que JingleStar ---------- */
+
+.js-root {
+    padding: 8px;
+}
+
+.js-top {
+    margin-bottom: 8px;
+}
+
+.js-module {
+    background: #242429;
+    border: 2px solid #3a3a43;
+    border-radius: 8px;
+    padding: 8px 10px 10px 10px;
+    margin-bottom: 10px;
+    overflow: hidden;
+}
+
+.js-head {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    margin-bottom: 8px;
+}
+
+.js-title {
+    -webkit-flex: 1;
+    flex: 1;
+    font-size: 20px;
+    font-weight: bold;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.js-kind {
+    color: #858590;
+    font-size: 13px;
+    padding: 0 10px;
+}
+
+.jb.js-stopall {
+    height: 52px;
+    font-size: 18px;
+    font-weight: bold;
+}
+
+/* Boutons de transport (symbole dessiné, couleurs de JingleStar). */
+.jb {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    box-sizing: border-box;
+    height: 56px;
+    border-radius: 4px;
+    border: 1px solid rgba(0, 0, 0, 0.43);
+    background: #2e2e35;
+    color: #dddde2;
+    font-size: 17px;
+    cursor: pointer;
+}
+
+.jb.nav.flash, .jb.nav.down { background: #3a3a43; }
+.jb.go { background: #46c855; color: #0c1a0e; font-weight: bold; }
+.jb.go.flash { background: #6fe07c; }
+.jb.stop { background: #a33636; color: #ffffff; }
+.jb.stop.flash { background: #d94848; }
+.jb.amber { background: #f0b030; color: #000000; }
+.jb-label { margin-left: 8px; }
+.js-ic svg { display: block; }
+
+.js-stop {
+    width: 64px;
+    height: 40px;
+    background: #82292a;
+}
+
+/* Playlist : précédent, GO, pause, stop, suivant (largeurs proportionnelles à JingleStar). */
+.js-transport .jb {
+    margin-right: 6px;
+}
+
+.js-transport .jb:last-child {
+    margin-right: 0;
+}
+
+.js-transport .side {
+    -webkit-flex: 0 0 64px;
+    flex: 0 0 64px;
+}
+
+.js-transport .mid {
+    -webkit-flex: 0 0 76px;
+    flex: 0 0 76px;
+}
+
+.js-transport .grow {
+    -webkit-flex: 1;
+    flex: 1;
+    min-width: 90px;
+}
+
+/* Aléatoire / Tout boucler : interrupteurs avec voyant. */
+.js-chips .js-chip {
+    -webkit-flex: 1;
+    flex: 1;
+    box-sizing: border-box;
+    height: 36px;
+    line-height: 34px;
+    text-align: center;
+    margin-right: 6px;
+    border-radius: 4px;
+    border: 1px solid #3a3a43;
+    background: #2e2e35;
+    color: #858590;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.js-chips .js-chip:last-child {
+    margin-right: 0;
+}
+
+.js-led {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: #4a4a54;
+    margin-right: 8px;
+}
+
+.js-chip.on {
+    background: rgba(240, 176, 48, 0.14);
+    border-color: rgba(240, 176, 48, 0.6);
+    color: #dddde2;
+}
+
+.js-chip.on .js-led {
+    background: #f0b030;
+    -webkit-box-shadow: 0 0 6px 2px rgba(240, 176, 48, 0.4);
+    box-shadow: 0 0 6px 2px rgba(240, 176, 48, 0.4);
+}
+
+/* Conduite GO. */
+.js-standby {
+    background: #1c1c20;
+    border: 1px solid rgba(240, 176, 48, 0.7);
+    border-radius: 4px;
+    padding: 6px 10px;
+    margin-bottom: 8px;
+}
+
+.js-standby-title {
+    color: #f0b030;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+.js-amber {
+    color: #f0b030;
+    font-weight: bold;
+}
+
+.js-biggo {
+    height: 78px;
+    line-height: 78px;
+    border-radius: 6px;
+    border: 1px solid rgba(0, 0, 0, 0.43);
+    background: #46c855;
+    color: #0c1a0e;
+    text-align: center;
+    font-size: 34px;
+    margin-bottom: 8px;
+    cursor: pointer;
+}
+
+.js-biggo.flash {
+    background: #6fe07c;
+}
+
+.js-quad .jb {
+    -webkit-flex: 1;
+    flex: 1;
+    margin-right: 6px;
+    height: 44px;
+    font-size: 15px;
+}
+
+.js-quad .jb:last-child {
+    margin-right: 0;
+}
+
+/* Pads : 3 colonnes sur 4 lignes (12 emplacements), comme JingleStar. */
+.js-pads {
+    overflow: hidden;
+    margin-right: -6px;
+}
+
+.js-pad {
+    float: left;
+    box-sizing: border-box;
+    height: 96px;
+    margin: 0 6px 6px 0;
+    padding: 6px 8px;
+    border: 1px solid rgba(0, 0, 0, 0.47);
+    border-radius: 5px;
+    position: relative;
+    overflow: hidden;
+    color: #dddde2;
+    cursor: pointer;
+    width: -webkit-calc(33.333% - 6px);
+    width: calc(33.333% - 6px);
+}
+
+.js-pad.empty {
+    background: #202024;
+    border-color: #3a3a43;
+    cursor: default;
+}
+
+.js-pad.on {
+    color: #101010;
+    border: 3px solid #46c855;
+    padding: 4px 6px;
+}
+
+.js-pad.flash {
+    opacity: 0.7;
+}
+
+.js-pad-num {
+    position: absolute;
+    left: 6px;
+    top: 5px;
+    font-family: Menlo, Consolas, monospace;
+    font-size: 11px;
+    color: #858590;
+}
+
+.js-pad.on .js-pad-num {
+    color: #101010;
+    left: 4px;
+    top: 3px;
+}
+
+.js-pad-name {
+    text-align: center;
+    font-size: 15px;
+    font-weight: normal;
+    line-height: 18px;
+    max-height: 36px;
+    overflow: hidden;
+    margin-top: 12px;
+}
+
+.js-pad.on .js-pad-name {
+    font-size: 16px;
+}
+
+.js-pad-bar {
+    position: absolute;
+    left: 7px;
+    right: 7px;
+    bottom: 21px;
+    height: 4px;
+    border-radius: 2px;
+    background: rgba(0, 0, 0, 0.43);
+}
+
+.js-pad-fill {
+    height: 100%;
+    width: 0;
+    border-radius: 2px;
+    background: #46c855;
+}
+
+.js-pad-elapsed,
+.js-pad-remaining {
+    position: absolute;
+    bottom: 4px;
+    font-family: Menlo, Consolas, monospace;
+    font-size: 12px;
+}
+
+.js-pad-elapsed {
+    left: 7px;
+}
+
+.js-pad-remaining {
+    right: 7px;
+}
+
+.js-bar {
+    height: 8px;
+    background: #1a1a1f;
+    border-radius: 4px;
+    overflow: hidden;
+    margin: 6px 0;
+}
+
+.js-bar-fill {
+    height: 100%;
+    width: 0;
+    background: #46c855;
+}
+
+.js-now {
+    font-size: 20px;
+    min-height: 26px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.js-time {
+    color: #858590;
+    font-size: 14px;
+    min-height: 18px;
+    margin-bottom: 8px;
+}
+
+.js-row {
+    display: -webkit-flex;
+    display: flex;
+    margin-bottom: 8px;
+}
+
+/* Carte de micro sur fond clair (couleur choisie dans OldStar) : textes sombres. */
+.mic.light {
+    color: #111111;
+    border-color: rgba(0, 0, 0, 0.35);
+}
+
+.mic.light .mic-freq,
+.mic.light .mic-sub,
+.mic.light .mic-warn,
+.mic.light .mic-rf-label,
+.mic.light .mic-af-label,
+.mic.light .mic-bat-text {
+    color: #222222;
+}
+
+/* Un cadre par récepteur : son en-tête, puis une carte par voie. */
+.mic-frame {
+    background: #1d1d22;
+    border: 2px solid #4a4a56;
+    border-radius: 10px;
+    padding: 8px 8px 4px 8px;
+    margin-bottom: 12px;
+    overflow: hidden;
+}
+
+.mic-frame-head {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    padding: 0 4px 6px 4px;
+}
+
+.mic-frame-title {
+    -webkit-flex: 1;
+    flex: 1;
+    font-size: 18px;
+    font-weight: bold;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.mic-frame-host {
+    color: #858590;
+    font-size: 13px;
+    padding-left: 8px;
+    white-space: nowrap;
+}
+
+.mic-frame-body {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+    margin: 0 -4px;
+}
+
+/* ---------- Faders de la console : graduation et bouchon comme sur la DM3 ---------- */
+
+.strip .sl-v {
+    left: 14px;
+}
+
+.strip .sl-v .sl-track {
+    left: auto;
+    right: 8px;
+    margin-left: 0;
+    width: 8px;
+    background: #0c0c0e;
+    border-color: #555560;
+}
+
+.strip .sl-v .sl-fill {
+    opacity: 0.35;
+}
+
+/* Bouchon sombre avec son trait blanc central, qui recouvre la graduation en passant. */
+.strip .sl-v .sl-knob {
+    left: auto;
+    right: -4px;
+    margin-left: 0;
+    width: 34px;
+    height: 38px;
+    background: #34343c;
+    border: 1px solid #8a8a94;
+    margin-bottom: -19px;
+}
+
+.strip .sl-v .sl-knob:after {
+    content: "";
+    position: absolute;
+    left: 4px;
+    right: 4px;
+    top: 50%;
+    height: 3px;
+    margin-top: -1px;
+    background: #ffffff;
+}
+
+.strip .sl-v.active .sl-knob {
+    background: #5a4a22;
+    border-color: #f0b030;
+}
+
+.strip .sl-v.active .sl-knob:after {
+    background: #f0b030;
+}
+
+/* Graduation : même hauteur que la rainure du fader. */
+.sl-scale {
+    position: absolute;
+    top: 16px;
+    bottom: 16px;
+    left: 0;
+    width: 34px;
+}
+
+.sl-mark {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 0;
+}
+
+.sl-mark-n {
+    position: absolute;
+    right: 9px;
+    bottom: -6px;
+    font-size: 10px;
+    line-height: 12px;
+    color: #9a9aa6;
+}
+
+.sl-mark-t {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 7px;
+    height: 1px;
+    background: #858590;
+}
+
+.sl-mark.minor .sl-mark-t {
+    width: 4px;
+    background: #5a5a64;
+}
+
+.sl-mark.zero .sl-mark-n {
+    color: #f0b030;
+    font-weight: bold;
+}
+
+.sl-mark.zero .sl-mark-t {
+    width: 11px;
+    height: 2px;
+    bottom: -1px;
+    background: #f0b030;
+}
+
+.detail-body .note {
+    color: #858590;
+    font-size: 14px;
+    padding: 10px 12px;
+}
+
+/* ---------- Master et groupes de mute (DM3) ---------- */
+
+.mute-bar {
+    padding: 4px 8px 6px 8px;
+    background: #1c1c20;
+    border-bottom: 1px solid #3a3a43;
+}
+
+.mute-title {
+    color: #858590;
+    font-size: 13px;
+    font-weight: bold;
+    margin-right: 8px;
+}
+
+.mute-bar .btn.mute-btn {
+    display: inline-block;
+    min-height: 36px;
+    line-height: 34px;
+    padding: 0 14px;
+    margin-right: 6px;
+    width: auto;
+}
+
+.mute-bar .btn.mute-btn.lit {
+    background: #d03030;
+    border-color: #d03030;
+    color: #fff;
+}
+
+.strip.master {
+    margin-left: 14px;
+    border-left: 2px solid #5a5a66;
 }

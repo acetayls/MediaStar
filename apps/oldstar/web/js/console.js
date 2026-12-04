@@ -7,6 +7,8 @@
     var U = OS.u;
     var IN = 'MIXER:Current/InCh';
     var MIX = 'MIXER:Current/Mix';
+    var ST = 'MIXER:Current/St';
+    var MUTE = 'MIXER:Current/MuteGrpCtrl';
 
     var pane = null, head = null, info = null, strips = null, detail = null;
     var cfg = null;          /* snap.yamaha */
@@ -16,7 +18,7 @@
     var visible = false;
     var viewButtons = {};
     var sof = -1;            /* Sends on Fader : mix choisi, -1 : arrêt */
-    var sofBtn = null, sofBar = null, sofPick = null;
+    var sofBtn = null, sofBar = null, sofPick = null, muteBar = null;
 
     function statusText() {
         if (!cfg) { return ''; }
@@ -42,6 +44,27 @@
         return b;
     }
 
+    /* Graduation d'un fader de console : 10, 5, 0 (repère), 5, 10, 20, 30, 40, 50, 60 et ∞ (dB,
+     * les négatifs sans signe). Les repères suivent la courbe du fader : ils sont aux positions où
+     * le curseur donne ces niveaux. */
+    var MARKS = [[10, '10'], [5, '5'], [0, '0'], [-5, '5'], [-10, '10'], [-20, '20'], [-30, '30'], [-40, '40'], [-50, '50'], [-60, '60'], [null, '∞']];
+    var MINORS = [7.5, 2.5, -2.5, -7.5, -15, -25, -35, -45, -55];
+
+    function scale() {
+        var box = U.el('div', 'sl-scale');
+        function mark(db, label) {
+            var pos = db === null ? 0 : U.rawToPos(Math.round(db * 100));
+            var m = U.el('div', 'sl-mark' + (db === 0 ? ' zero' : '') + (label ? '' : ' minor'));
+            m.style.bottom = (pos * 100).toFixed(2) + '%';
+            if (label) { m.appendChild(U.el('span', 'sl-mark-n', label)); }
+            m.appendChild(U.el('span', 'sl-mark-t'));
+            box.appendChild(m);
+        }
+        U.each(MINORS, function (db) { mark(db, ''); });
+        U.each(MARKS, function (mk) { mark(mk[0], mk[1]); });
+        return box;
+    }
+
     /* Fader lié à un niveau (centièmes de dB). */
     function fader(addr, x, y, vertical, group) {
         var val = U.el('div', 'db', '–');
@@ -54,6 +77,7 @@
                 send(raw);
             }
         });
+        if (vertical) { s.el.appendChild(scale()); }
         OS.watch(addr, x, y, function (v) {
             if (s.dragging()) { return; }
             s.set(U.rawToPos(v));
@@ -63,19 +87,21 @@
     }
 
     function strip(base, ch, isInput) {
-        var st = U.el('div', 'strip');
-        var name = U.el('div', 'name', (isInput ? 'CH ' : 'MIX ') + (ch + 1));
+        var master = base === ST;
+        var st = U.el('div', 'strip' + (master ? ' master' : ''));
+        var dflt = master ? 'ST' : (isInput ? 'CH ' : 'MIX ') + (ch + 1);
+        var name = U.el('div', 'name', dflt);
         OS.watch(base + '/Label/Name', ch, 0, function (v) {
-            U.text(name, v || ((isInput ? 'CH ' : 'MIX ') + (ch + 1)));
+            U.text(name, v || dflt);
         }, 'strips');
-        st.appendChild(U.el('div', 'num', String(ch + 1)));
+        st.appendChild(U.el('div', 'num', master ? 'ST' : String(ch + 1)));
         st.appendChild(name);
 
         var body = U.el('div', 'strip-body');
         var meter = U.el('div', 'meter');
         var fill = U.el('div', 'meter-fill');
         meter.appendChild(fill);
-        if (cfg.meters) { body.appendChild(meter); }
+        if (cfg.meters && !master) { body.appendChild(meter); }
         /* Sends on Fader : le fader et le ON pilotent l'envoi de la voie vers le mix choisi. */
         var useSend = isInput && sof >= 0;
         var f = useSend ? fader(IN + '/ToMix/Level', ch, sof, true, 'strips') : fader(base + '/Fader/Level', ch, 0, true, 'strips');
@@ -85,11 +111,11 @@
         st.appendChild(useSend ? onButton(IN + '/ToMix/On', ch, sof, 'ON', 'strips') : onButton(base + '/Fader/On', ch, 0, 'ON', 'strips'));
         if (useSend) { U.setClass(st, 'sof', true); }
         if (isInput) {
-            var sel = U.el('div', 'btn sel-btn', OS.t('EQ / Envois', 'EQ / Sends'));
+            var sel = U.el('div', 'btn sel-btn', cfg.eq === false ? OS.t('Envois', 'Sends') : OS.t('EQ / Envois', 'EQ / Sends'));
             U.tap(sel, function () { openDetail(ch); });
             st.appendChild(sel);
         }
-        (isInput ? meterEls.i : meterEls.m)[ch] = fill;
+        if (!master) { (isInput ? meterEls.i : meterEls.m)[ch] = fill; }
         return st;
     }
 
@@ -104,10 +130,32 @@
         for (i = 0; i < n; i++) {
             row.appendChild(strip(view === 'in' ? IN : MIX, i, view === 'in'));
         }
+        /* DM3 : fader général (stéréo) au bout de la rangée, hors Sends on Fader. */
+        if (cfg.master && sof < 0) { row.appendChild(strip(ST, 0, false)); }
         strips.appendChild(row);
+        buildMute();
         U.setClass(viewButtons['in'], 'on', view === 'in');
         U.setClass(viewButtons.mix, 'on', view === 'mix');
         drawSof();
+    }
+
+    /* Groupes de mute (DM3) : un bouton par groupe, allumé quand le groupe est actif. */
+    function buildMute() {
+        if (!muteBar) { return; }
+        U.empty(muteBar);
+        var n = cfg && cfg.mute_groups ? cfg.mute_groups : 0, i;
+        muteBar.style.display = n > 0 ? 'block' : 'none';
+        if (n > 0) { muteBar.appendChild(U.el('span', 'mute-title', 'MUTE')); }
+        for (i = 0; i < n; i++) {
+            (function (g) {
+                var def = 'GRP ' + (g + 1);
+                var b = onButton(MUTE + '/On', g, 0, def, 'strips');
+                U.setClass(b, 'mute-btn', true);
+                OS.watch(MUTE + '/Label/Name', g, 0, function (v) { U.text(b, v ? v : def); }, 'strips');
+                muteBar.appendChild(b);
+            }(i));
+        }
+        layoutStrips();
     }
 
     /* ---------- Sends on Fader ---------- */
@@ -160,8 +208,11 @@
     /* Les tranches commencent sous la barre (et le bandeau Sends on Fader s'il est affiché). */
     function layoutStrips() {
         if (!strips || !head) { return; }
-        var top = head.offsetHeight + (sofBar.style.display === 'none' ? 0 : sofBar.offsetHeight) +
+        var top = head.offsetHeight + (muteBar && muteBar.style.display !== 'none' ? muteBar.offsetHeight : 0) + (sofBar.style.display === 'none' ? 0 : sofBar.offsetHeight) +
             (sofPick.style.display === 'none' ? 0 : sofPick.offsetHeight);
+        var mh = head.offsetHeight + (muteBar && muteBar.style.display !== 'none' ? muteBar.offsetHeight : 0);
+        sofBar.style.top = mh + 'px';
+        sofPick.style.top = mh + 'px';
         strips.style.top = top + 'px';
     }
 
@@ -185,10 +236,17 @@
 
         var body = U.el('div', 'detail-body scroll');
 
-        /* EQ façon CL/QL (eq.js) */
-        var eq = U.el('div', 'section');
-        body.appendChild(eq);
-        OS.eq.build(eq, ch, cfg, g);
+        /* EQ façon CL/QL (eq.js). Absent sur la DM3 : elle ne l'expose pas par le réseau. */
+        if (cfg.eq !== false) {
+            var eq = U.el('div', 'section');
+            body.appendChild(eq);
+            OS.eq.build(eq, ch, cfg, g);
+        } else {
+            body.appendChild(U.el('div', 'note', OS.t(
+                'EQ et vu-mètres : la DM3 ne les donne pas par le réseau (réglez-les sur la console).',
+                'EQ and meters: the DM3 does not provide them over the network (set them on the console).'
+            )));
+        }
 
         /* Envois */
         var sends = U.el('div', 'section');
@@ -255,6 +313,9 @@
             head.appendChild(info);
             head.appendChild(seg);
             pane.appendChild(head);
+            muteBar = U.el('div', 'mute-bar');
+            muteBar.style.display = 'none';
+            pane.appendChild(muteBar);
             sofBar = U.el('div', 'sof-bar');
             sofBar.appendChild(U.el('div', 'sof-text', ''));
             var back = U.el('div', 'btn sof-back', OS.t('◀ Retour aux faders', '◀ Back to faders'));

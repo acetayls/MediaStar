@@ -21,6 +21,7 @@ const HELP_EN: &str = include_str!("../docs/help.md");
 #[derive(PartialEq, Clone, Copy)]
 enum Tab {
     Connexion,
+    Micros,
     Journal,
 }
 
@@ -277,6 +278,132 @@ impl OldStarUi {
         }
     }
 
+    /// Onglet « Micros HF » : un bloc par récepteur réglé (même s'il n'a jamais répondu), avec
+    /// l'état de la liaison, puis une ligne par voie reçue.
+    fn micros(&mut self, ui: &mut egui::Ui) {
+        let cfg = self.hub.cfg();
+        let mics = self.hub.mics();
+        if cfg.wireless.is_empty() {
+            ui.add_space(8.0);
+            ui.label(tr(
+                "Aucun récepteur : ajoutez-en dans Paramètres (engrenage) > Micros HF, avec la marque et l'adresse IP.",
+                "No receiver: add one in Settings (gear) > Wireless mics, with the brand and IP address.",
+            ));
+            return;
+        }
+        let mut color_change: Option<(usize, u32, String)> = None;
+        let mut move_req: Option<(usize, isize)> = None;
+        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+            for (i, rx) in cfg.wireless.iter().enumerate() {
+                let st = self.hub.rx_status(i);
+                let (dot, text) = if !rx.enabled || rx.host.trim().is_empty() {
+                    (theme::TEXT_DIM, tr("désactivé", "disabled").to_string())
+                } else {
+                    match &st {
+                        Some(s) => {
+                            let age = s.since.elapsed().as_secs();
+                            let ago = if age < 60 { format!("{age} s") } else { format!("{} min", age / 60) };
+                            (if s.online { theme::GO } else { theme::STOP }, format!("{} · {} {ago}", s.detail, tr("depuis", "for")))
+                        }
+                        None => (theme::TEXT_DIM, tr("démarrage…", "starting…").to_string()),
+                    }
+                };
+                ui.group(|ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("●").color(dot));
+                        ui.label(RichText::new(format!("{}  {}:{}", rx.kind.label(), rx.host.trim(), rx.port())).strong());
+                        // Ordre des récepteurs (celui de la tablette aussi).
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.add_enabled(i + 1 < cfg.wireless.len(), egui::Button::new("▼").small()).on_hover_text(tr("Descendre ce récepteur", "Move this receiver down")).clicked() {
+                                move_req = Some((i, 1));
+                            }
+                            if ui.add_enabled(i > 0, egui::Button::new("▲").small()).on_hover_text(tr("Monter ce récepteur", "Move this receiver up")).clicked() {
+                                move_req = Some((i, -1));
+                            }
+                        });
+                    });
+                    ui.label(RichText::new(text).color(dot));
+                    let mine: Vec<_> = mics.iter().filter(|m| m.rx == i).collect();
+                    if mine.is_empty() {
+                        if rx.enabled && !rx.host.trim().is_empty() {
+                            ui.label(RichText::new(tr("Aucune voie reçue pour l'instant.", "No channel received yet.")).color(theme::TEXT_DIM).small());
+                        }
+                        return;
+                    }
+                    egui::Grid::new(("micros_grid", i)).num_columns(8).spacing([14.0, 4.0]).striped(true).show(ui, |ui| {
+                        for h in [tr("Voie", "Ch"), tr("Nom", "Name"), tr("Fréq. (MHz)", "Freq. (MHz)"), tr("Pile", "Battery"), "RF A / B", "Audio", tr("Alertes", "Alerts"), tr("Couleur", "Colour")] {
+                            ui.label(RichText::new(h).color(theme::TEXT_DIM).small());
+                        }
+                        ui.end_row();
+                        for m in mine {
+                            let active = m.online && m.tx;
+                            let col = if !m.online { theme::STOP } else if !m.tx { theme::TEXT_DIM } else { theme::TEXT };
+                            ui.label(RichText::new(m.ch.to_string()).color(col));
+                            let mut name = RichText::new(if m.name.is_empty() { "—" } else { &m.name }).color(col);
+                            if let Some([r, g, b]) = crate::config::parse_hex(&m.bg) {
+                                let light = (u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114) / 1000 > 140;
+                                name = name.background_color(Color32::from_rgb(r, g, b)).color(if light { Color32::BLACK } else { Color32::WHITE });
+                            }
+                            ui.label(name);
+                            ui.label(RichText::new(if m.freq > 0 { format!("{:.3}", m.freq as f64 / 1000.0) } else { "—".into() }).color(col));
+                            let bat = match (m.bat, m.mins) {
+                                (Some(b), Some(mn)) => format!("{b} % · {}h{:02}", mn / 60, mn % 60),
+                                (Some(b), None) => format!("{b} %"),
+                                _ => m.bars.map_or("—".into(), |b| format!("{b}/5")),
+                            };
+                            ui.label(RichText::new(bat).color(col));
+                            let rf = |pct: u8, dbm: Option<i32>| dbm.map_or(format!("{pct} %"), |d| format!("{d} dBm"));
+                            ui.label(RichText::new(if active { format!("{} / {}", rf(m.rf_a, m.dbm_a), rf(m.rf_b, m.dbm_b)) } else { "—".into() }).color(col));
+                            ui.label(RichText::new(if active { format!("{} %{}", m.af, if m.mute { " MUTE" } else { "" }) } else { "—".into() }).color(col));
+                            let alerts = if !m.online {
+                                tr("hors ligne", "offline").to_string()
+                            } else if !m.tx {
+                                tr("émetteur éteint", "transmitter off").to_string()
+                            } else if m.warn.is_empty() {
+                                String::new()
+                            } else {
+                                m.warn.join(", ")
+                            };
+                            ui.label(RichText::new(alerts).color(if m.warn.is_empty() && m.online { col } else { theme::ACCENT }));
+                            // Couleur de fond de la carte de ce micro sur la tablette.
+                            ui.horizontal(|ui| match crate::config::parse_hex(&m.bg) {
+                                Some(mut rgb) => {
+                                    if ui.color_edit_button_srgb(&mut rgb).changed() {
+                                        color_change = Some((i, m.ch, crate::config::to_hex(rgb)));
+                                    }
+                                    if ui.small_button("✕").on_hover_text(tr("Retirer la couleur", "Remove the colour")).clicked() {
+                                        color_change = Some((i, m.ch, String::new()));
+                                    }
+                                }
+                                None => {
+                                    if ui.small_button("+").on_hover_text(tr("Choisir une couleur pour cette voie", "Pick a colour for this channel")).clicked() {
+                                        color_change = Some((i, m.ch, crate::config::to_hex([70, 100, 160])));
+                                    }
+                                }
+                            });
+                            ui.end_row();
+                        }
+                    });
+                });
+            }
+        });
+        if let Some((i, delta)) = move_req {
+            match self.hub.move_receiver(i, delta) {
+                Ok(()) => {
+                    // La fenêtre des Paramètres repart de la nouvelle liste.
+                    self.edit.wireless = self.hub.cfg().wireless;
+                }
+                Err(e) => journal::error(&format!("Ordre des récepteurs non enregistré : {e}")),
+            }
+        }
+        if let Some((rx, ch, hex)) = color_change {
+            if let Err(e) = self.hub.set_mic_color(rx, ch, &hex) {
+                journal::error(&format!("Couleur du micro non enregistrée : {e}"));
+            }
+        }
+    }
+
     fn journal(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             if ui.button(tr("Copier", "Copy")).clicked() {
@@ -390,7 +517,7 @@ impl OldStarUi {
                         ui.selectable_value(&mut rx.kind, k, k.label());
                     }
                 });
-                ui.add(egui::TextEdit::singleline(&mut rx.host).hint_text(tr("adresse IP", "IP address")).desired_width(130.0));
+                ui.add(egui::TextEdit::singleline(&mut rx.host).hint_text(tr("adresse IP", "IP address")).desired_width(210.0));
                 ui.add(egui::DragValue::new(&mut rx.port).range(0..=65535).custom_formatter(|v, _| if v == 0.0 { tr("port habituel", "default port").to_string() } else { format!("{v}") }));
                 if ui.small_button(tr("Retirer", "Remove")).clicked() {
                     remove = Some(i);
@@ -447,8 +574,14 @@ impl OldStarUi {
         });
         ui.add_space(10.0);
         if ui.button(tr("Enregistrer", "Save")).clicked() {
-            let cfg = self.edit.clone();
+            let mut cfg = self.edit.clone();
             let before = self.hub.cfg();
+            // Les couleurs se règlent dans l'onglet Micros HF : on garde celles d'aujourd'hui.
+            for (i, rx) in cfg.wireless.iter_mut().enumerate() {
+                if let Some(old) = before.wireless.get(i).filter(|o| o.host == rx.host && o.kind == rx.kind) {
+                    rx.colors = old.colors.clone();
+                }
+            }
             match cfg.save(&self.hub.config_path) {
                 Ok(()) => {
                     let restart = before.http_port != cfg.http_port || before.console != cfg.console;
@@ -488,8 +621,8 @@ impl eframe::App for OldStarUi {
             ui.horizontal_centered(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 app_bar::identity(ui, app_bar::Logo::Tablet, "OldStar", false);
-                app_bar::space_to_center(ui, center_x, app_bar::tabs_width(2, app_bar::TAB_WIDTH), 160.0);
-                app_bar::tabs(ui, &mut self.tab, &[(Tab::Connexion, tr("Connexion", "Connection")), (Tab::Journal, tr("Journal", "Log"))], app_bar::TAB_WIDTH);
+                app_bar::space_to_center(ui, center_x, app_bar::tabs_width(3, app_bar::TAB_WIDTH), 160.0);
+                app_bar::tabs(ui, &mut self.tab, &[(Tab::Connexion, tr("Connexion", "Connection")), (Tab::Micros, tr("Micros HF", "Wireless")), (Tab::Journal, tr("Journal", "Log"))], app_bar::TAB_WIDTH);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(app_bar::text_button(tr("Quitter", "Quit"), false)).clicked() {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
@@ -510,6 +643,7 @@ impl eframe::App for OldStarUi {
         });
         egui::CentralPanel::default().show(ui, |ui| match self.tab {
             Tab::Connexion => self.connexion(ui),
+            Tab::Micros => self.micros(ui),
             Tab::Journal => self.journal(ui),
         });
         let ctx = ui.ctx().clone();
@@ -529,7 +663,7 @@ impl OldStarUi {
         if !self.settings_open {
             return;
         }
-        let vp = egui::ViewportBuilder::default().with_title(tr("OldStar — Paramètres", "OldStar — Settings")).with_inner_size([640.0, 600.0]).with_min_inner_size([460.0, 360.0]);
+        let vp = egui::ViewportBuilder::default().with_title(tr("OldStar — Paramètres", "OldStar — Settings")).with_inner_size([780.0, 600.0]).with_min_inner_size([460.0, 360.0]);
         let vp = star_ui::floating::placed(ctx, "parametres", vp);
         let mut close = false;
         ctx.show_viewport_immediate(settings_viewport(), vp, |ui, _| {

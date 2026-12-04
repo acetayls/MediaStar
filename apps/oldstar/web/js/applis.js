@@ -73,7 +73,12 @@
     OS.tabs = OS.tabs || [];
     OS.tabs.push({
         id: 'applis',
-        label: OS.t('Applis', 'Apps'),
+        label: 'CueStar',
+        visible: function (snap) {
+            var i, t = snap.targets || [];
+            for (i = 0; i < t.length; i++) { if (!t[i].jingle) { return true; } }
+            return false;
+        },
         init: function (p) {
             pane = p;
             U.setClass(pane, 'applis', true);
@@ -94,9 +99,11 @@
                 return;
             }
             var alive = snap.osc_alive || [];
-            U.each(targets, function (t, i) {
-                var c = card(t, i, !!alive[i]);
-                if (i === targets.length - 1) { U.setClass(c, 'last', true); }
+            var shownTargets = [];
+            U.each(targets, function (t, i) { if (!t.jingle) { shownTargets.push(i); } });
+            U.each(shownTargets, function (i, k) {
+                var c = card(targets[i], i, !!alive[i]);
+                if (k === shownTargets.length - 1) { U.setClass(c, 'last', true); }
                 pane.appendChild(c);
             });
             fit();
