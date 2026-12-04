@@ -30,3 +30,12 @@ une seule mise à jour pour tout. À ne rien coder pendant un show.
 - EQ des mix (4 bandes `Mix/PEQ/*`, HPF/LPF ON) et gain de préampli (`IO:Current/InCh/HAGain`,
   0–64 dB) : pas encore faits. Pas de commande 48 V. Étendre la liste fermée d'ordres.
 - Vérifier sur la vraie DM3 le master et les groupes de mute.
+
+## JingleStar
+
+- On ne peut pas changer les jingles de place.
+
+## SweepStar
+
+- L'IR n'est pas très visible.
+- Les mesures peuvent-elles naviguer entre Sweep et Transfert ?
