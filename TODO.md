@@ -34,6 +34,7 @@ une seule mise à jour pour tout. À ne rien coder pendant un show.
 ## JingleStar
 
 - On ne peut pas changer les jingles de place.
+- Réfléchir à un mode exclusif des jingles (lancer un jingle arrête les autres du module).
 
 ## SweepStar
 
