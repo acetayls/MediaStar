@@ -21,7 +21,8 @@ actions et le format de ses fichiers, que des tests de format (`tests/fixtures`)
 Chaque appli est aussi une bibliothèque (`run`, `VERSION`) que l'exécutable MediaStar lance
 dans un processus par module ; les exécutables séparés restent construits.
 
-Les releases de JingleStar antérieures à la fusion portent les tags `v0.1.x`.
+Seuls les tags `mediastar-vX.Y.Z` (et `cuestar-v0.0.1`) restent : les anciens tags de JingleStar
+(`v0.1.x`, `jinglestar-v0.1.x`), numérotés au-dessus de MediaStar, ont été supprimés le 05/12/2026.
 
 SweepStar (mesure acoustique) a quitté la suite après MediaStar 0.0.3 : il vit dans son propre
 dépôt, `acetayls/SweepStar`, avec son moteur de mesure (`star-measure`). Il y utilise
@@ -49,19 +50,25 @@ détails : [`apps/jinglestar/README.md`](../apps/jinglestar/README.md).
 
 ## Publier une version
 
-Chaque application a sa propre version et son propre calendrier. Avec
-[cargo-release](https://github.com/crate-ci/cargo-release) (`cargo install cargo-release`) :
+La suite sort d'un bloc, sous le tag `mediastar-vX.Y.Z` :
 
-```sh
-cargo release -p jinglestar patch            # simulation
-cargo release -p jinglestar patch --execute  # bump, commit, tag jinglestar-vX.Y.Z, push
-```
+1. Passer la version de JingleStar, CueStar, OldStar et MediaStar à `X.Y.Z` dans leur
+   `Cargo.toml` (et celle du module Companion dans `package.json` s'il a changé).
+2. Dater la section de chaque `CHANGELOG.md` (racine et applis), puis committer et pousser.
+3. Lancer `build-mediastar.yml` (onglet Actions) avec le tag `mediastar-vX.Y.Z` : il crée la
+   release avec l'installeur et le zip Windows, les deux `.dmg`, l'AppImage et le `.tgz` Companion.
 
-Puis lancer le workflow de build de l'application (onglet Actions) avec ce tag pour remplir la
-release GitHub : `build.yml` (JingleStar), `build-cuestar.yml`, `build-mediastar.yml`.
+La mise à jour intégrée à MediaStar suit ces tags et attend les noms de fichiers produits par ce
+workflow : voir [`apps/mediastar/README.md`](../apps/mediastar/README.md#mise-à-jour). Une release
+publiée est proposée à tous les utilisateurs : ne pas publier de version non essayée.
+
+`release.toml` (cargo-release) sert aux versions séparées de JingleStar et CueStar (tags
+`jinglestar-v…`, `cuestar-v…`, workflows `build.yml` et `build-cuestar.yml`) ; il pousse commit
+et tag (`push = true`).
 
 ## Conventions
 
-- Messages de commit préfixés par la zone : `jinglestar: …`, `cuestar: …`, `commun: …`.
-- Labels d'issues : `jinglestar`, `cuestar`, `commun`.
-- Chaque appli tient son `CHANGELOG.md`, écrit pour l'utilisateur.
+- Messages de commit préfixés par l'appli : `JingleStar : …`, `CueStar : …`, `MediaStar : …`.
+- Chaque appli tient son `CHANGELOG.md`, écrit pour l'utilisateur ; le `CHANGELOG.md` racine
+  résume chaque version de MediaStar.
+- Les idées et travaux à venir sont dans [`TODO.md`](../TODO.md) ; on retire une ligne une fois faite.

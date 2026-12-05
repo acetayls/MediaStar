@@ -2,18 +2,11 @@
 
 ## 0.0.4 (non publiée)
 
-### Point d'accès Wi-Fi
+### Console Yamaha
 
-- **Le PC peut créer son propre réseau Wi-Fi pour les tablettes**, sans routeur : bouton
-  **Démarrer le point d'accès** dans Connexion, QR code **Rejoindre ce Wi-Fi** à scanner avec la
-  tablette, adresse de la page mise à jour toute seule. Nom, mot de passe, 2,4 GHz pour les
-  vieilles tablettes, démarrage au lancement et arrêt à la fermeture dans les Paramètres.
-- Windows : Point d'accès mobile de Windows (il faut une connexion à partager, même sans
-  Internet). Linux : NetworkManager. macOS : Apple ne le permet pas à une appli, le bouton ouvre
-  Réglages > Partage.
-
-### Console : DM3
-
+- **Yamaha DM3** : préréglage DM3 (16 voies, 6 mix) et préréglages QL1, QL5, CL1, CL3, CL5.
+  En mode **Détecté** (par défaut), le nombre de voies et de mix suit le modèle annoncé par la
+  console.
 - **Plus de vu-mètres ni d'EQ proposés sur la DM3**, ni de commandes pour eux : sa spécification
   OSC/RCP (docs/DM3_osc_specs_v100_en.pdf) n'en contient pas (faders, ON, panoramiques, envois,
   noms, couleurs, liens, groupes de mute, scènes). OldStar ne leur envoie plus rien (la DM3
@@ -24,42 +17,10 @@
 - **Liste fermée d'ordres vers la console Yamaha** : le serveur ne transmet plus que les
   adresses connues, avec numéros de voie et valeurs dans leurs limites (fader de -327,68 à
   +10 dB, ON 0/1) ; tout le reste est refusé et noté dans le journal.
-
-### Console : faders
-
 - **Faders plus proches de la console** : graduation 10, 5, 0 (repère ambre), 5, 10, 20, 30, 40,
   50, 60, ∞ dB le long de la rainure (aux positions de la courbe du fader), repères intermédiaires,
   rainure sombre et bouchon sombre avec son trait blanc central, qui passe sur la graduation.
   Affichage seulement : rien de plus n'est envoyé à la console.
-
-### JingleStar sur la tablette
-
-- **Nouvel onglet « JingleStar »** (le précédent « Applis » devient « CueStar » : la carte
-  JingleStar n'y est plus). Un bloc par module actif de JingleStar, **avec les mêmes symboles,
-  couleurs et disposition que dans JingleStar** :
-  - **pad de jingles** en grille de **3 colonnes sur 4 lignes** (12 emplacements), couleur sombre au
-    repos et vive en lecture, cadre vert, barre d'avancement avec temps écoulé et restant ; un
-    toucher lance ou arrête le jingle ;
-  - **playlist** : précédent, GO, pause, stop, suivant (symboles dessinés comme ceux de
-    JingleStar), puis les interrupteurs Aléatoire et Tout boucler avec leur voyant ;
-  - **conduite GO** : cue en attente (SUIVANT), grand GO, puis Précédent, Pause (devient
-    Reprendre), Arrêter et Suivant.
-  Chaque module a son bouton Stop, et **Tout arrêter** est en haut.
-- OldStar lit l'état de JingleStar par OSCQuery (port OSC + 1, soit 8001 par défaut) et lui envoie
-  les ordres en OSC, sans rien changer à JingleStar. Il faut y activer OSC et OSCQuery
-  (Télécommandes → OSC). Les adresses envoyées sont fabriquées par OldStar d'après une liste
-  fermée, jamais prises telles quelles dans la page.
-
-### Micros HF : couleurs, ordre et cadres
-
-- **Couleur de fond par micro**, réglée **dans l'onglet Micros HF du PC** (colonne « Couleur » de
-  chaque voie : `+` pour en choisir une, ✕ pour la retirer). Elle colore la carte du micro sur la
-  tablette (textes sombres sur fond clair) et le nom dans l'onglet du PC. Une alerte grave repasse
-  la carte en rouge. Changer une couleur ne coupe aucune liaison.
-- **Ordre des récepteurs** : boutons ▲ ▼ au-dessus de chaque récepteur dans l'onglet Micros HF
-  du PC ; l'ordre est enregistré et c'est aussi celui de la tablette.
-- **Un cadre complet par récepteur sur la tablette** : en-tête (marque, modèle, adresse, voyant
-  vert, orange ou rouge selon les voies en ligne) et, dedans, une carte par voie.
 
 ### Micros HF
 
@@ -82,12 +43,42 @@
   page lit la suite toutes les 2 s (`GET /mics/history`). L'historique repart de zéro quand on
   enregistre les réglages.
 - Le journal garde les premiers messages envoyés par un récepteur Shure et la raison d'une perte.
+- **Couleur de fond par micro**, réglée **dans l'onglet Micros HF du PC** (colonne « Couleur » de
+  chaque voie : `+` pour en choisir une, ✕ pour la retirer). Elle colore la carte du micro sur la
+  tablette (textes sombres sur fond clair) et le nom dans l'onglet du PC. Une alerte grave repasse
+  la carte en rouge. Changer une couleur ne coupe aucune liaison.
+- **Ordre des récepteurs** : boutons ▲ ▼ au-dessus de chaque récepteur dans l'onglet Micros HF
+  du PC ; l'ordre est enregistré et c'est aussi celui de la tablette.
+- **Un cadre complet par récepteur sur la tablette** : en-tête (marque, modèle, adresse, voyant
+  vert, orange ou rouge selon les voies en ligne) et, dedans, une carte par voie.
 
-### Consoles
+### JingleStar sur la tablette
 
-- **Yamaha DM3** : préréglage DM3 (16 voies, 6 mix) et préréglages QL1, QL5, CL1, CL3, CL5.
-  En mode **Détecté** (par défaut), le nombre de voies et de mix suit le modèle annoncé par la
-  console. EQ, HPF et vu-mètres pas encore essayés sur une vraie DM3.
+- **Nouvel onglet « JingleStar »** (le précédent « Applis » devient « CueStar » : la carte
+  JingleStar n'y est plus). Un bloc par module actif de JingleStar, **avec les mêmes symboles,
+  couleurs et disposition que dans JingleStar** :
+  - **pad de jingles** en grille de **3 colonnes sur 4 lignes** (12 emplacements), couleur sombre au
+    repos et vive en lecture, cadre vert, barre d'avancement avec temps écoulé et restant ; un
+    toucher lance ou arrête le jingle ;
+  - **playlist** : précédent, GO, pause, stop, suivant (symboles dessinés comme ceux de
+    JingleStar), puis les interrupteurs Aléatoire et Tout boucler avec leur voyant ;
+  - **conduite GO** : cue en attente (SUIVANT), grand GO, puis Précédent, Pause (devient
+    Reprendre), Arrêter et Suivant.
+  Chaque module a son bouton Stop, et **Tout arrêter** est en haut.
+- OldStar lit l'état de JingleStar par OSCQuery (port OSC + 1, soit 8001 par défaut) et lui envoie
+  les ordres en OSC, sans rien changer à JingleStar. Il faut y activer OSC et OSCQuery
+  (Télécommandes → OSC). Les adresses envoyées sont fabriquées par OldStar d'après une liste
+  fermée, jamais prises telles quelles dans la page.
+
+### Point d'accès Wi-Fi
+
+- **Le PC peut créer son propre réseau Wi-Fi pour les tablettes**, sans routeur : bouton
+  **Démarrer le point d'accès** dans Connexion, QR code **Rejoindre ce Wi-Fi** à scanner avec la
+  tablette, adresse de la page mise à jour toute seule. Nom, mot de passe, 2,4 GHz pour les
+  vieilles tablettes, démarrage au lancement et arrêt à la fermeture dans les Paramètres.
+- Windows : Point d'accès mobile de Windows (il faut une connexion à partager, même sans
+  Internet). Linux : NetworkManager. macOS : Apple ne le permet pas à une appli, le bouton ouvre
+  Réglages > Partage.
 
 ### Interface
 

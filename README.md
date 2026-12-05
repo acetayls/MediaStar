@@ -65,6 +65,10 @@ Tout est sur la page [**Releases**](https://github.com/acetayls/MediaStar/releas
   sécurité → Ouvrir quand même**. Le `.dmg` contient un LISEZ-MOI.
 - **Linux** : l'`.AppImage`, à rendre exécutable (`chmod +x`) puis à lancer.
 
+**Mises à jour** : au lancement, MediaStar regarde s'il existe une nouvelle version (au plus
+toutes les 12 h, désactivable). Le bouton **Version X disponible** de l'accueil montre les
+nouveautés ; rien n'est téléchargé sans votre accord. Le fichier est vérifié avant l'installation.
+
 ## Stream Deck (Bitfocus Companion)
 
 1. Dans la release MediaStar, télécharger `MediaStar-Companion-<version>.tgz`.

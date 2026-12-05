@@ -24,18 +24,15 @@
   « Sortie fermée »), qui l'ouvre directement en plein écran. Rien de noir n'apparaît sur
   l'écran de sortie avant.
 
-### Accueil
-
-- La mention « Entrée : premier choix » n'est plus affichée sous les boutons (Entrée ouvre
-  toujours le premier choix). Même chose dans JingleStar.
-
-### Glisser-déposer
+### Divers
 
 - **Seuls les fichiers lisibles sont acceptés** : les fichiers cachés (nom commençant par un
   point, comme les `._photo.jpg` et `.DS_Store` laissés par macOS sur une clé ou un disque),
   les fichiers vides ou illisibles et les fichiers de métadonnées macOS sont écartés, dans la
   Cuelist, le Diaporama (dossiers cachés compris) et la Présentation. Le Diaporama les compte
   dans « fichier ignoré ».
+- **Accueil** : la mention « Entrée : premier choix » n'est plus affichée sous les boutons (Entrée ouvre
+  toujours le premier choix). Même chose dans JingleStar.
 
 ## 0.0.3 — 2 décembre 2026
 

@@ -4,26 +4,36 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 
 ## 0.0.4 (non publiée)
 
-- **SweepStar quitte la suite** : MediaStar ne contient plus que JingleStar, CueStar et OldStar.
-  SweepStar continue dans son propre dépôt, avec ses propres versions ; installer une nouvelle
-  version de MediaStar retire donc SweepStar (les mesures enregistrées dans Documents restent).
-- **OldStar** : console Yamaha DM3 : plus de vu-mètres ni d'EQ proposés (la DM3 n'en a pas
-  par ce protocole), fader général et groupes de mute ajoutés, et liste fermée d'ordres envoyés
-  à la console.
-- **OldStar** : nouvel onglet JingleStar sur la tablette (pads, playlist, conduite GO), faders
-  plus proches de ceux de la console, point d'accès Wi-Fi du PC, couleur, ordre et cadre par
-  récepteur dans Micros HF.
-- **JingleStar** : une playlist s'enchaîne et s'arrête de nouveau après l'ouverture d'un projet
-  ; glisser-déposer limité aux sons lisibles ; indication « Entrée : premier choix » retirée.
-- **OldStar** : onglet Micros HF dans la fenêtre du PC (état de chaque récepteur et de ses
-  voies) ; liaison Shure plus robuste (récepteur silencieux, plusieurs récepteurs).
-- **JingleStar** : jingle exclusif (à son lancement, il arrête les autres jingles du module) ;
-  bouton « −4 s avant la fin de la boucle » dans l'éditeur, pour entendre le raccord ; vumètres
-  à l'échelle des crête-mètres pro (un son très faible ne remplit plus le bas de la barre).
-- **CueStar** : aperçu CURRENT / NEXT dans tous les modules, barre latérale Aperçu + Texte à
-  languettes ; la sortie ne s'ouvre qu'une fois le projet choisi (plus d'écran noir à
-  l'accueil) ; glisser-déposer limité aux fichiers lisibles.
-- **MediaStar** : nouvelle icône à trois applis (l'étoile prend la place de SweepStar).
+- **MediaStar**
+  - Mise à jour intégrée : au lancement, il regarde s'il existe une nouvelle version (au plus
+    toutes les 12 h, désactivable). Le bouton **Version X disponible** montre les nouveautés
+    avant tout téléchargement ; le fichier est vérifié (taille, SHA-256) puis installé après
+    confirmation.
+  - SweepStar quitte la suite : MediaStar ne contient plus que JingleStar, CueStar et OldStar.
+    SweepStar continue dans son propre dépôt, avec ses propres versions ; installer une nouvelle
+    version de MediaStar retire donc SweepStar (les mesures enregistrées dans Documents restent).
+  - Nouvelle icône à trois applis (l'étoile prend la place de SweepStar).
+- **JingleStar**
+  - Jingle exclusif : à son lancement, il arrête les autres jingles du module.
+  - Bouton « −4 s avant la fin de la boucle » dans l'éditeur, pour entendre le raccord.
+  - Vumètres à l'échelle des crête-mètres pro : un son très faible ne remplit plus le bas de la
+    barre.
+  - Une playlist s'enchaîne et s'arrête de nouveau après l'ouverture d'un projet.
+  - Glisser-déposer limité aux sons lisibles ; indication « Entrée : premier choix » retirée.
+- **CueStar**
+  - Aperçu CURRENT / NEXT dans tous les modules, barre latérale Aperçu + Texte à languettes.
+  - La sortie ne s'ouvre qu'une fois le projet choisi : plus d'écran noir à l'accueil.
+  - Glisser-déposer limité aux fichiers lisibles.
+- **OldStar**
+  - Console Yamaha DM3 : plus de vu-mètres ni d'EQ proposés (la DM3 n'en a pas par ce
+    protocole), fader général et groupes de mute ajoutés, liste fermée d'ordres envoyés à la
+    console ; faders plus proches de ceux de la console.
+  - Micros HF : onglet dans la fenêtre du PC (état de chaque récepteur et de ses voies), couleur,
+    ordre et cadre par récepteur ; liaison Shure plus robuste (récepteur silencieux, plusieurs
+    récepteurs).
+  - Nouvel onglet JingleStar sur la tablette (pads, playlist, conduite GO).
+  - Point d'accès Wi-Fi du PC pour les tablettes.
+
 ## 0.0.3 — 2 décembre 2026
 
 - **Toutes les applis en 0.0.3** dans la même release : MediaStar, JingleStar, CueStar, OldStar,

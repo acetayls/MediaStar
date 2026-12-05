@@ -11,13 +11,6 @@
   boucle (jingles et cues GO) : la lecture part 4 s avant la fin de la boucle, pour entendre
   le raccord. Il lance aussi le son s'il est à l'arrêt.
 
-### Vumètres
-
-- **Échelle des crête-mètres pro (IEC 60268-18).** L'échelle était linéaire en dB de −60 à 0 :
-  un son presque inaudible (−50 dB) remplissait déjà un sixième de la barre. Le bas est
-  maintenant tassé (−40 dB à 15 %, rien sous −70 dB) et le haut étiré (−20 dB à mi-hauteur).
-  Graduations à −6, −10, −20, −30 et −40 dB.
-
 ### Playlist
 
 - **Une playlist s'enchaîne et s'arrête de nouveau après l'ouverture d'un projet.** En ouvrant
@@ -26,17 +19,21 @@
   du morceau, ni arrêt par le bouton à côté de GO (celui sous le fader marchait), et un morceau
   pouvait couper le pad 1 du même module. Les projets enregistrés ne sont pas modifiés.
 
-### Glisser-déposer
+### Vumètres
+
+- **Échelle des crête-mètres pro (IEC 60268-18).** L'échelle était linéaire en dB de −60 à 0 :
+  un son presque inaudible (−50 dB) remplissait déjà un sixième de la barre. Le bas est
+  maintenant tassé (−40 dB à 15 %, rien sous −70 dB) et le haut étiré (−20 dB à mi-hauteur).
+  Graduations à −6, −10, −20, −30 et −40 dB.
+
+### Divers
 
 - **Seuls les sons lisibles sont acceptés** quand on glisse des fichiers ou des dossiers sur
   un jingle, une conduite GO ou la playlist. Les fichiers cachés laissés par macOS sur les clés
   et disques (`._son.wav`, `.DS_Store`) et les dossiers cachés sont ignorés, ainsi que les
   fichiers vides, abîmés ou d'un autre type, même avec une extension audio. Un message indique
   combien de fichiers ont été écartés. Un dossier de playlist ne liste plus les fichiers cachés.
-
-### Écran d'accueil
-
-- L'indication « Entrée : premier choix » n'est plus affichée sous les boutons. La touche Entrée
+- **Accueil** : l'indication « Entrée : premier choix » n'est plus affichée sous les boutons. La touche Entrée
   ouvre toujours le premier choix.
 
 ## 0.0.3 — 2 décembre 2026

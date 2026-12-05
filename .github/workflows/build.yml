@@ -15,7 +15,7 @@ on:
           - macos
           - tout
       release:
-        description: "Tag de la release GitHub à créer et remplir (ex. jinglestar-v0.1.4) ; vide = simple build"
+        description: "Tag de la release GitHub à créer et remplir (ex. jinglestar-v0.0.5) ; vide = simple build"
         required: false
         default: ""
 
