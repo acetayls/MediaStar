@@ -2,6 +2,19 @@
 
 ## 0.0.4 (non publiée)
 
+### Mise à jour
+
+- **Recherche d'une nouvelle version au lancement**, en tâche de fond et sans rien dire hors
+  ligne, au plus toutes les 12 h tant qu'il n'y a rien de nouveau. Se désactive dans la fenêtre
+  **Mise à jour** de l'accueil, qui permet aussi de vérifier à la demande.
+- **Version X disponible** : un bouton jaune dans la barre du haut ouvre les notes de la
+  nouvelle version ; rien n'est téléchargé sans un clic sur **Télécharger**.
+- Le fichier de votre système est téléchargé (avec progression et Annuler), sa taille et son
+  empreinte SHA-256 sont vérifiées, puis **Quitter MediaStar et installer** : installeur sous
+  Windows, `.dmg` ouvert sous macOS, nouvelle AppImage à côté de l'ancienne sous Linux. Un
+  avertissement rappelle de ne pas installer pendant un spectacle si des modules sont ouverts.
+- La version portable (zip) et les builds de développement renvoient à la page de la release.
+
 ### Modules
 
 - **SweepStar n'est plus dans MediaStar** : l'accueil propose JingleStar, CueStar et OldStar

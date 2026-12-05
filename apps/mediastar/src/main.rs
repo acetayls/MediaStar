@@ -10,6 +10,7 @@
 //!   avec `std::env::current_exe()`, donc ce même exe ; ils vont tels quels à `cuestar::run`.
 
 mod home;
+mod update;
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();

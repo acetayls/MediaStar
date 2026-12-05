@@ -180,6 +180,14 @@ impl HelpWindow {
     }
 }
 
+/// Affiche un texte Markdown simple hors de la fenêtre d'aide (notes de version…), avec le même
+/// rendu que le manuel. Les liens web s'ouvrent dans le navigateur ; les ancres sont ignorées.
+pub fn markdown(ui: &mut egui::Ui, src: &str) {
+    for b in parse(src) {
+        render_block(ui, &b, false);
+    }
+}
+
 /// Liens internes du manuel `src` qui ne mènent à aucun titre (pour les tests des applis).
 pub fn broken_links(src: &str) -> Vec<String> {
     let blocks = parse(src);

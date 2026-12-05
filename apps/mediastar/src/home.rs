@@ -10,6 +10,8 @@ use star_core::i18n::{self, tr, Lang};
 use star_ui::{app_bar, theme};
 use std::process::{Child, Command, Stdio};
 
+use crate::update::Updater;
+
 /// Version de MediaStar (indépendante de celles des modules).
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -21,13 +23,24 @@ static APP: star_core::app::App = star_core::app::App::new("MediaStar");
 #[serde(default)]
 struct Settings {
     language: Lang,
+    /// Recherche d'une nouvelle version au lancement de l'accueil.
+    check_updates: bool,
+    /// Dernière vérification sans nouvelle version (secondes depuis 1970) : la suivante attend 12 h.
+    last_update_check: u64,
 }
 
 impl Default for Settings {
-    /// Interface en anglais par défaut.
+    /// Interface en anglais par défaut, vérification des mises à jour active.
     fn default() -> Self {
-        Self { language: Lang::En }
+        Self { language: Lang::En, check_updates: true, last_update_check: 0 }
     }
+}
+
+/// Délai entre deux vérifications au lancement tant qu'il n'y a rien de nouveau.
+const UPDATE_CHECK_EVERY: u64 = 12 * 3600;
+
+fn now_secs() -> u64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
 fn settings_path() -> Option<std::path::PathBuf> {
@@ -114,6 +127,7 @@ struct Home {
     children: Vec<Child>,
     error: Option<String>,
     settings: Settings,
+    updater: Updater,
 }
 
 impl Home {
@@ -121,7 +135,19 @@ impl Home {
         theme::apply(&cc.egui_ctx);
         let settings: Settings = settings_path().and_then(|p| star_core::prefs::load(&p)).unwrap_or_default();
         i18n::set_lang(settings.language);
-        Self { children: Vec::new(), error: None, settings }
+        let mut updater = Updater::new();
+        if settings.check_updates && now_secs().saturating_sub(settings.last_update_check) >= UPDATE_CHECK_EVERY {
+            updater.check(&cc.egui_ctx, true);
+        }
+        Self { children: Vec::new(), error: None, settings, updater }
+    }
+
+    fn save_settings(&mut self) {
+        if let Some(p) = settings_path() {
+            if let Err(e) = star_core::prefs::save(&p, &self.settings) {
+                self.error = Some(format!("{} : {e}", tr("Réglages non enregistrés", "Settings not saved")));
+            }
+        }
     }
 
     fn launch(&mut self, name: &str, arg: &str) {
@@ -150,7 +176,7 @@ impl eframe::App for Home {
         let ctx = ui.ctx().clone();
         self.children.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
         let mut clicked = None;
-        // Barre commune à la suite : logo et nom ; choix de la langue à droite.
+        // Barre commune à la suite : logo et nom ; choix de la langue et mise à jour à droite.
         app_bar::show(ui, |ui| {
             ui.horizontal_centered(|ui| {
                 app_bar::identity(ui, app_bar::Logo::Media, "MediaStar", false);
@@ -160,15 +186,31 @@ impl eframe::App for Home {
                     ui.selectable_value(&mut self.settings.language, Lang::Fr, "Français");
                     if self.settings.language != before {
                         i18n::set_lang(self.settings.language);
-                        if let Some(p) = settings_path() {
-                            if let Err(e) = star_core::prefs::save(&p, &self.settings) {
-                                self.error = Some(format!("{} : {e}", tr("Réglages non enregistrés", "Settings not saved")));
-                            }
-                        }
+                        self.save_settings();
+                    }
+                    ui.add_space(8.0);
+                    // Nouvelle version : pastille jaune ; sinon un bouton discret.
+                    let (label, on) = match self.updater.available() {
+                        Some(v) => (format!("{} {v} {}", tr("Version", "Version"), tr("disponible", "available")), true),
+                        None => (tr("Mise à jour", "Update").to_owned(), self.updater.open),
+                    };
+                    if ui.add(app_bar::text_button(&label, on)).clicked() {
+                        self.updater.open = !self.updater.open;
                     }
                 });
             });
         });
+        let modules_open = !self.children.is_empty();
+        let out = self.updater.ui(&ctx, &mut self.settings.check_updates, modules_open);
+        if out.up_to_date {
+            self.settings.last_update_check = now_secs();
+        }
+        if out.up_to_date || out.settings_changed {
+            self.save_settings();
+        }
+        if out.quit {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
         egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
             let full = ui.max_rect();
             gradient(ui.painter(), full);
