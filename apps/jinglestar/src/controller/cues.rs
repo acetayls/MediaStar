@@ -482,7 +482,11 @@ impl Controller {
     }
 
     /// Lecture en cours du cue `i` : déplacement à l'image `frame`, avec un micro-fondu.
+    /// Déplace la lecture du cue ; à l'arrêt, le lance puis l'amène à cette image.
     pub fn cue_seek(&mut self, m: usize, i: usize, frame: usize) {
+        if self.cue_position(m, i).is_none() {
+            self.play_cue(m, i);
+        }
         if let Some(slot) = self.cue_playing_slot(m, i) {
             self.engine.send(Command::Seek { module: m, slot, frame });
         }

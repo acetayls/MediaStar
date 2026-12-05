@@ -2,6 +2,15 @@
 
 ## 0.0.4 (non publiée)
 
+### Jingles
+
+- **Jingle exclusif.** Une case « Exclusif » dans l'éditeur d'un jingle : à son lancement, il arrête
+  les autres jingles du module, chacun avec son fondu de sortie. Une pastille « EXCL » le
+  signale sur son bouton. Pour des groupes séparés, on utilise plusieurs modules.
+- **Bouton « −4 s avant la fin de la boucle »** au-dessus de la forme d'onde, pour un son en
+  boucle (jingles et cues GO) : la lecture part 4 s avant la fin de la boucle, pour entendre
+  le raccord. Il lance aussi le son s'il est à l'arrêt.
+
 ### Playlist
 
 - **Une playlist s'enchaîne et s'arrête de nouveau après l'ouverture d'un projet.** En ouvrant

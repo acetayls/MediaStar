@@ -15,7 +15,7 @@ use crate::audio::decode::{analyze_file, decode, Decoded};
 use crate::audio::loudness::{Loudness, LoudnessCache};
 use crate::audio::engine::{AudioEngine, DeviceInfo};
 use star_core::eq::{EqCoeffs, EqSettings};
-use crate::audio::mixer::{is_playlist_slot, Command, Event, Queued, Region, MAX_MODULES, PLAYLIST_SLOTS};
+use crate::audio::mixer::{is_playlist_slot, Command, Event, Queued, Region, JINGLE_SLOTS, MAX_MODULES, PLAYLIST_SLOTS};
 use star_core::i18n::{set_lang, tr, Lang};
 use star_remote::{Inputs, Learn};
 use crate::remote::{Flag, InputEvent, Mapping, Pickup};
@@ -1070,15 +1070,36 @@ impl Controller {
     }
 
     fn play_jingle(&mut self, m: usize, s: usize) {
+        self.play_jingle_from(m, s, None);
+    }
+
+    /// Lance le jingle, depuis son début ou depuis l'image `from` (bouton −4 s de l'éditeur).
+    fn play_jingle_from(&mut self, m: usize, s: usize, from: Option<usize>) {
         let Some(j) = self.jingle(m, s).cloned() else { return };
+        if j.exclusive {
+            self.stop_other_jingles(m, s);
+        }
         if let Some(buf) = self.cache.get(&j.path).cloned() {
             let id = self.voice_id();
-            let region = sound_region(&j.sound, &buf);
+            let mut region = sound_region(&j.sound, &buf);
+            if let Some(f) = from {
+                // Écoute en cours de son : pas de fondu d'entrée au milieu.
+                region.start = f.clamp(region.start, region.end);
+                region.fade_in = 0;
+            }
             let eq = j.sound.eq.coeffs(self.rate());
             self.engine.send(Command::Play { module: m, slot: s, id, buffer: buf, gain: db_to_gain(j.sound.volume_db), region, eq });
         } else {
             self.pending_play.insert((m, s));
             self.request_urgent_load(&j.path);
+        }
+    }
+
+    /// Arrête les jingles du module `m` autres que `s`, chacun avec son fondu de sortie.
+    fn stop_other_jingles(&mut self, m: usize, s: usize) {
+        self.pending_play.retain(|&(pm, ps)| pm != m || ps == s);
+        for o in (0..JINGLE_SLOTS).filter(|&o| o != s && self.is_jingle_playing(m, o)) {
+            self.engine.send(Command::Stop { module: m, slot: o });
         }
     }
 
@@ -1638,9 +1659,13 @@ impl Controller {
     }
 
     /// Déplace la lecture d'un jingle en cours à l'image `frame`, avec un micro-fondu.
+    /// Déplace la lecture du jingle ; à l'arrêt, le lance depuis cette image.
     pub fn jingle_seek(&mut self, m: usize, s: usize, frame: usize) {
         if self.is_jingle_playing(m, s) {
             self.engine.send(Command::Seek { module: m, slot: s, frame });
+        } else {
+            self.pending_play.remove(&(m, s));
+            self.play_jingle_from(m, s, Some(frame));
         }
     }
 

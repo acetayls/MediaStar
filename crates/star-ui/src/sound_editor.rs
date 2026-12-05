@@ -10,6 +10,7 @@ use star_core::i18n::tr;
 use star_core::sound::SoundSettings;
 
 use crate::eq_view;
+use crate::icons::{self, Icon};
 use crate::theme::*;
 use crate::widgets::*;
 
@@ -21,6 +22,9 @@ pub struct WaveSource<'a> {
     /// Position de lecture en secondes, pendant l'écoute.
     pub playhead: Option<f64>,
 }
+
+/// Avance du bouton « −4 s » : la lecture part ce nombre de secondes avant la fin de la boucle.
+const LOOP_PREVIEW_SECS: f64 = 4.0;
 
 /// Bouton Écouter / Stop en haut des éditeurs, avec une icône dessinée (nette à toute taille).
 pub fn listen_button(ui: &mut Ui, id: impl std::hash::Hash + Debug, playing: bool) -> bool {
@@ -71,7 +75,8 @@ pub fn sound_rows_tip(ui: &mut Ui, s: &mut SoundSettings, allow_loop: bool, fade
 /// Forme d'onde avec ses poignées, saisie précise des points, puis égaliseur.
 /// `status` remplace la forme d'onde tant que le son n'est pas chargé.
 /// `eq_rate` : fréquence d'échantillonnage pour tracer la courbe de l'égaliseur.
-/// Renvoie l'instant (s) où déplacer la lecture si l'on a cliqué dans la forme d'onde pendant la lecture.
+/// Renvoie l'instant (s) où déplacer la lecture si l'on a cliqué dans la forme d'onde pendant la lecture,
+/// ou sur « −4 s » (à l'arrêt aussi : l'appelant lance alors le son depuis là).
 pub fn sound_waveform_and_eq(
     ui: &mut Ui,
     id_salt: impl Hash + Debug + Copy,
@@ -85,6 +90,15 @@ pub fn sound_waveform_and_eq(
         let dur = wave.duration;
         let (st, ls, le, end) = s.markers(dur);
         let mut mk = Markers { start: st, loop_start: ls, loop_end: le, end };
+        if s.looping {
+            // Pour régler le raccord : réécouter les dernières secondes avant le retour au début de la boucle.
+            ui.horizontal(|ui| {
+                let tip = tr("Lecture 4 s avant la fin de la boucle, pour entendre le raccord", "Play from 4 s before the loop end, to hear the join");
+                if ui.button((icons::atom(Icon::RefreshBack), tr("−4 s avant la fin de la boucle", "−4 s before loop end"))).on_hover_text(tip).clicked() {
+                    seek_to = Some((le - LOOP_PREVIEW_SECS).max(st));
+                }
+            });
+        }
         let edited = waveform_editor(ui, wave.background, dur, &mut mk, s.looping, &mut s.fade_in, &mut s.fade_out, wave.playhead, &mut seek_to);
         if edited {
             set_markers(s, &mk);

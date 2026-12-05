@@ -78,11 +78,14 @@ pub struct JingleSlot {
     /// Raccourci clavier qui lance le jingle (ex. « Ctrl+F5 »), voir `ui::hotkeys`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hotkey: Option<String>,
+    /// Exclusif : à son lancement, il arrête les autres jingles du module (avec leur fondu de sortie).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub exclusive: bool,
 }
 
 impl JingleSlot {
     pub fn new(path: PathBuf, name: String, color: [u8; 3]) -> Self {
-        Self { path, name, color, sound: SoundSettings::default(), hotkey: None }
+        Self { path, name, color, sound: SoundSettings::default(), hotkey: None, exclusive: false }
     }
 }
 

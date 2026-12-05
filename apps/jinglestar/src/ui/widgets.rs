@@ -21,6 +21,8 @@ pub struct SlotView<'a> {
     pub loading: bool,
     pub error: bool,
     pub looping: bool,
+    /// Arrête les autres jingles du module au lancement.
+    pub exclusive: bool,
     pub selected: bool,
     pub edit_mode: bool,
     pub drop_hover: bool,
@@ -95,7 +97,7 @@ pub fn jingle_button(ui: &mut Ui, rect: Rect, v: &SlotView) -> Response {
             p.text(pos2(rect.center().x, text_y), Align2::CENTER_BOTTOM, d, font, TEXT_DIM);
         }
         // Le volume en haut à droite est dessiné (et modifiable) par `jingle_volume`.
-        // En haut à gauche, après le numéro : boucle et égaliseur, bien visibles.
+        // En haut à gauche, après le numéro : boucle, exclusif et égaliseur, bien visibles.
         let mut x = rect.left() + 6.0 + p.layout_no_wrap(format!("{}", v.index + 1), FontId::monospace(11.0), TEXT).size().x + 6.0;
         if v.looping {
             let badge = Rect::from_min_size(pos2(x, rect.top() + 6.0), vec2(24.0, 15.0));
@@ -103,11 +105,18 @@ pub fn jingle_button(ui: &mut Ui, rect: Rect, v: &SlotView) -> Response {
             loop_icon(&p, badge.shrink2(vec2(4.0, 3.0)), Color32::BLACK);
             x = badge.right() + 4.0;
         }
-        if v.eq {
-            let g = p.layout_no_wrap("EQ".into(), FontId::proportional(10.0), Color32::BLACK);
+        let mut text_badge = |text: &str| {
+            let g = p.layout_no_wrap(text.into(), FontId::proportional(10.0), Color32::BLACK);
             let badge = Rect::from_min_size(pos2(x, rect.top() + 7.0), g.size() + vec2(6.0, 2.0));
             p.rect_filled(badge, CornerRadius::same(2), ACCENT);
             p.galley(badge.min + vec2(3.0, 1.0), g, Color32::BLACK);
+            x = badge.right() + 4.0;
+        };
+        if v.exclusive {
+            text_badge(tr("EXCL", "EXCL"));
+        }
+        if v.eq {
+            text_badge("EQ");
         }
         if v.loading {
             p.text(rect.right_bottom() - vec2(6.0, 5.0), Align2::RIGHT_BOTTOM, "…", FontId::proportional(14.0), TEXT_DIM);

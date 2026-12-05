@@ -816,6 +816,7 @@ impl JingleStarApp {
                 loading: slot.as_ref().map(|j| self.ctrl.is_loading(&j.path)).unwrap_or(false),
                 error: slot.as_ref().map(|j| self.ctrl.load_errors.contains_key(&j.path)).unwrap_or(false),
                 looping: slot.as_ref().map(|j| j.sound.looping).unwrap_or(false),
+                exclusive: slot.as_ref().is_some_and(|j| j.exclusive),
                 selected: self.selected == Some((m, s)),
                 edit_mode: self.edit_mode[m],
                 drop_hover: hover_pos.map(|p| rect.contains(p)).unwrap_or(false)
@@ -1048,6 +1049,10 @@ impl JingleStarApp {
                         ui.end_row();
 
                         sound_editor::sound_rows(ui, &mut j2.sound, true);
+
+                        ui.label(tr("Exclusif", "Exclusive"));
+                        ui.checkbox(&mut j2.exclusive, tr("Arrête les autres jingles du module au lancement", "Stops the module's other jingles on launch"));
+                        ui.end_row();
 
                         ui.label(tr("Raccourci", "Shortcut"));
                         self.hotkey_row(ui, m, s, &mut j2.hotkey);
