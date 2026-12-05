@@ -7,9 +7,6 @@ Une ligne par idée ou travail en attente ; on la retire une fois faite.
 - **Mac Intel** : compatible avec le macOS le plus ancien possible. Pistes : Rust accepte 10.12
   sur Intel ; wgpu/Metal demande environ 10.13 (sinon passer en glow) ; compiler les
   bibliothèques vidéo de CueStar avec un `MACOSX_DEPLOYMENT_TARGET` bas.
-- **Licences livrées avec MediaStar** : `crates-rust.txt` ne liste que les crates de CueStar.
-  Y ajouter celles de JingleStar, d'OldStar et de la mise à jour (ureq, rustls, ring,
-  webpki-roots, sha2) : `apps/cuestar/packaging/licences-crates.py` à étendre à `mediastar`.
 - **Capture de l'accueil** (`docs/captures/mediastar.png`) : à refaire, elle montre encore la
   tuile SweepStar.
 

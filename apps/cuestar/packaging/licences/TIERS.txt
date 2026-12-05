@@ -54,7 +54,15 @@ mediainfo-version.txt quand il est présent), formule Homebrew
 
 Bibliothèques Rust
 ------------------
-CueStar est compilé avec des bibliothèques Rust (egui, winit, image, etc.)
-sous licences libres : MIT, Apache 2.0, BSD, Zlib, ISC, Boost, Unicode, et
-OFL / Ubuntu Font Licence pour les polices d'egui. La liste, avec la licence
-de chacune, est dans crates-rust.txt.
+CueStar et MediaStar sont compilés avec des bibliothèques Rust (egui, winit,
+image, cpal, etc.) sous licences libres : MIT, Apache 2.0, BSD, Zlib, ISC,
+Boost, Unicode, CDLA-Permissive 2.0 (certificats racine de webpki-roots,
+pour la mise à jour de MediaStar), et OFL / Ubuntu Font Licence pour les
+polices d'egui. La liste, avec la licence de chacune, est dans
+crates-rust.txt.
+
+Le décodage audio de JingleStar (dans MediaStar) utilise Symphonia, sous
+licence MPL 2.0 (https://www.mozilla.org/MPL/2.0/), sans modification. Son
+code source : https://github.com/pdeljanov/Symphonia (version 0.5.5, voir
+crates-rust.txt) ; de même pour option-ext (MPL 2.0) :
+https://github.com/soc/option-ext.

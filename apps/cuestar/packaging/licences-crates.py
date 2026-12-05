@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Régénère crates-rust.txt : bibliothèques Rust compilées dans CueStar, avec leur licence.
+"""Régénère crates-rust.txt : bibliothèques Rust compilées dans MediaStar (JingleStar, CueStar,
+OldStar et la mise à jour), avec leur licence. MediaStar embarque CueStar : le même fichier est
+livré avec les deux.
 À lancer depuis la racine du dépôt MediaStar après un changement de dépendances :
     python3 apps/cuestar/packaging/licences-crates.py
 """
@@ -10,7 +12,7 @@ import subprocess
 meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--locked"]))
 pkgs = {p["id"]: p for p in meta["packages"]}
 nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-root = next(i for i, p in pkgs.items() if p["name"] == "cuestar")
+root = next(i for i, p in pkgs.items() if p["name"] == "mediastar")
 
 # Dépendances normales seulement (pas de build-dependencies ni dev-dependencies), toutes plateformes.
 seen, todo = set(), [root]
@@ -31,7 +33,7 @@ lines = sorted(
 )
 out = pathlib.Path(__file__).parent / "licences" / "crates-rust.txt"
 out.write_text(
-    "Bibliothèques Rust compilées dans CueStar (nom, version : licence)\n"
+    "Bibliothèques Rust compilées dans MediaStar et CueStar (nom, version : licence)\n"
     "Généré par licences-crates.py à partir de Cargo.lock.\n\n" + "\n".join(lines) + "\n",
     encoding="utf-8",
 )
