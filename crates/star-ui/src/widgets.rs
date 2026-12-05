@@ -975,12 +975,11 @@ fn draw_symbol(p: &egui::Painter, symbol: Symbol, sym: &dyn Fn(f32, f32) -> Pos2
     }
 }
 
-/// Reproduit `mediastar-icone-petite.svg` : quatre tuiles à bandeau de couleur portant le
-/// symbole de chaque module, et l'étoile sur le pad orange du centre.
+/// Reproduit `mediastar-icone-petite.svg` : trois tuiles à bandeau de couleur portant le
+/// symbole de chaque module, et l'étoile sur la tuile orange en bas à droite.
 fn logo_media_small(p: &egui::Painter, rect: Rect) {
     const FOND: Color32 = Color32::from_rgb(0x22, 0x22, 0x28);
     const CASE: Color32 = Color32::from_rgb(0x2c, 0x2c, 0x33);
-    const LISERE: Color32 = Color32::from_rgb(0x1e, 0x1e, 0x23);
     const PAD: Color32 = Color32::from_rgb(0xed, 0xa8, 0x3a);
     const ENCRE: Color32 = Color32::from_rgb(0x20, 0x20, 0x26);
     let u = rect.height() / 1024.0;
@@ -993,25 +992,23 @@ fn logo_media_small(p: &egui::Painter, rect: Rect) {
         (180.8, 180.8, Color32::from_rgb(0x4a, 0x8f, 0xdb), Symbol::Headphones),
         (527.2, 180.8, Color32::from_rgb(0x4f, 0xae, 0x58), Symbol::Play),
         (180.8, 527.2, Color32::from_rgb(0x9b, 0x6b, 0xd3), Symbol::Fader),
-        (527.2, 527.2, Color32::from_rgb(0x3f, 0xb8, 0xaf), Symbol::Impulse),
     ];
+    let rad = r(50.0 * k);
     for (x, y, color, symbol) in tiles {
-        let rad = r(50.0 * k);
         p.rect_filled(Rect::from_min_max(at(x, y), at(x + 316.0, y + 316.0)), CornerRadius::same(rad), CASE);
         p.rect_filled(Rect::from_min_max(at(x, y), at(x + 316.0, y + 52.0)), CornerRadius { nw: rad, ne: rad, sw: 0, se: 0 }, color);
         // Symbole dans la couleur du bandeau : repère de 100 unités à l'échelle 1,75.
         let (ox, oy) = (x + 70.5, y + 96.5);
         draw_symbol(p, symbol, &|sx, sy| at(ox + sx * 1.75, oy + sy * 1.75), 1.75 * k * u, color);
     }
-    p.rect_filled(Rect::from_min_max(at(392.0, 392.0), at(632.0, 632.0)), CornerRadius::same(r(58.0 * k)), LISERE);
-    p.rect_filled(Rect::from_min_max(at(410.0, 410.0), at(614.0, 614.0)), CornerRadius::same(r(44.0 * k)), PAD);
-    // Étoile à cinq branches, repère de 100 unités placé en (437, 437) à l'échelle 1,5.
-    let star = |x: f32, y: f32| at(437.0 + x * 1.5, 437.0 + y * 1.5);
+    p.rect_filled(Rect::from_min_max(at(527.2, 527.2), at(843.2, 843.2)), CornerRadius::same(rad), PAD);
+    // Étoile à cinq branches, repère de 100 unités placé en (585.2, 589.2) à l'échelle 2.
+    let star = |x: f32, y: f32| at(585.2 + x * 2.0, 589.2 + y * 2.0);
     let centre = star(50.0, 52.0);
     let pts: Vec<Pos2> = (0..10)
         .map(|i| {
             let a = -std::f32::consts::FRAC_PI_2 + i as f32 * std::f32::consts::PI / 5.0;
-            let len = if i % 2 == 0 { 41.0 } else { 16.5 } * 1.5 * k * u;
+            let len = if i % 2 == 0 { 41.0 } else { 16.5 } * 2.0 * k * u;
             centre + vec2(a.cos(), a.sin()) * len
         })
         .collect();

@@ -53,7 +53,7 @@ pub enum Logo {
     Tablet,
     /// SweepStar : réponse impulsionnelle.
     Impulse,
-    /// MediaStar : les quatre modules et l'étoile.
+    /// MediaStar : les trois modules et l'étoile.
     Media,
 }
 
