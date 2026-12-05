@@ -1,9 +1,12 @@
 # Journal des modifications de la suite MediaStar
 
-Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar, apps/oldstar, apps/sweepstar, apps/mediastar).
+Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar, apps/oldstar, apps/mediastar).
 
 ## 0.0.4 (non publiée)
 
+- **SweepStar quitte la suite** : MediaStar ne contient plus que JingleStar, CueStar et OldStar.
+  SweepStar continue dans son propre dépôt, avec ses propres versions ; installer une nouvelle
+  version de MediaStar retire donc SweepStar (les mesures enregistrées dans Documents restent).
 - **OldStar** : console Yamaha DM3 : plus de vu-mètres ni d'EQ proposés (la DM3 n'en a pas
   par ce protocole), fader général et groupes de mute ajoutés, et liste fermée d'ordres envoyés
   à la console.
@@ -14,8 +17,6 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
   ; glisser-déposer limité aux sons lisibles ; indication « Entrée : premier choix » retirée.
 - **OldStar** : onglet Micros HF dans la fenêtre du PC (état de chaque récepteur et de ses
   voies) ; liaison Shure plus robuste (récepteur silencieux, plusieurs récepteurs).
-- **SweepStar** : fréquence commune cherchée entre la sortie et l'entrée (cartes Dante).
-
 ## 0.0.3 — 2 décembre 2026
 
 - **Toutes les applis en 0.0.3** dans la même release : MediaStar, JingleStar, CueStar, OldStar,

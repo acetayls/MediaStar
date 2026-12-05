@@ -6,7 +6,6 @@
 //! - `--jingle` : JingleStar ;
 //! - `--cue` : la régie CueStar ;
 //! - `--old [arguments d'OldStar]` : OldStar (ex. `--old --simulateur`) ;
-//! - `--sweep` : SweepStar ;
 //! - `--output`, `--preview`, `--info`, `--thumb` : les processus que la régie CueStar relance
 //!   avec `std::env::current_exe()`, donc ce même exe ; ils vont tels quels à `cuestar::run`.
 
@@ -29,9 +28,6 @@ fn main() {
             let mut rest = vec![args[0].clone()];
             rest.extend(args.iter().skip(2).cloned());
             oldstar::run(&rest);
-        }
-        Some("--sweep") => {
-            let _ = sweepstar::run();
         }
         Some("--output" | "--preview" | "--info" | "--thumb") => cuestar::run(&args),
         _ => home::run(),

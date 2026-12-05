@@ -1,7 +1,6 @@
 # MediaStar
 
-**Des applications gratuites pour la régie : sons, vidéos, télécommande et mesure
-acoustique.** Simples, légères, pour Windows, macOS et Linux.
+**Des applications gratuites pour la régie : sons, vidéos et télécommande.** Simples, légères, pour Windows, macOS et Linux.
 
 ![L'accueil de MediaStar](docs/captures/mediastar.png)
 
@@ -42,18 +41,9 @@ Midas M32, boutons de CueStar et JingleStar, fenêtres du PC, micros HF Sennheis
 
 Aide : [français](apps/oldstar/docs/aide.md) · [English](apps/oldstar/docs/help.md)
 
-### SweepStar : mesure acoustique
-
-![SweepStar](docs/captures/sweepstar.png)
-
-Réponse en fréquence, réponse impulsionnelle, délai en ms et en mètres, transfert en direct,
-RTA et générateur de bruit.
-
-Aide : [français](apps/sweepstar/docs/aide.md) · [English](apps/sweepstar/docs/help.md)
-
 ### MediaStar : tout en un
 
-Les quatre applis dans un seul programme. JingleStar et CueStar existent aussi seules.
+Les trois applis dans un seul programme. JingleStar et CueStar existent aussi seules.
 
 ## Compatibilité
 

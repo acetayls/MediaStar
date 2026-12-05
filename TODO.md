@@ -2,7 +2,7 @@
 
 ## Mise à jour depuis GitHub (MediaStar)
 
-Dépôt public `acetayls/MediaStar`. MediaStar embarque JingleStar, CueStar, SweepStar et OldStar :
+Dépôt public `acetayls/MediaStar`. MediaStar embarque JingleStar, CueStar et OldStar :
 une seule mise à jour pour tout. À ne rien coder pendant un show.
 
 - **Tags à suivre** : `mediastar-vX.Y.Z` uniquement (le dépôt a aussi `cuestar-v…`,
@@ -35,8 +35,3 @@ une seule mise à jour pour tout. À ne rien coder pendant un show.
 
 - On ne peut pas changer les jingles de place.
 - Réfléchir à un mode exclusif des jingles (lancer un jingle arrête les autres du module).
-
-## SweepStar
-
-- L'IR n'est pas très visible.
-- Les mesures peuvent-elles naviguer entre Sweep et Transfert ?

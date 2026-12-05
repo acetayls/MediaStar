@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=MediaStar
-Comment=JingleStar, CueStar, OldStar et SweepStar : jingles, vidéo, télécommande tablette et mesure acoustique
+Comment=JingleStar, CueStar et OldStar : jingles, vidéo et télécommande tablette
 Exec=mediastar
 Icon=mediastar
 Categories=AudioVideo;Audio;Video;Player;

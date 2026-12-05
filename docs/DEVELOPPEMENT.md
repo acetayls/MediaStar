@@ -7,13 +7,11 @@ Les applications de la suite et leurs briques communes, dans un seul dépôt (wo
 | [`apps/jinglestar`](../apps/jinglestar) | JingleStar, lecteur de jingles et de playlists multi-sorties | tags `jinglestar-vX.Y.Z` |
 | [`apps/cuestar`](../apps/cuestar) | CueStar, diffusion vidéo sur écran de sortie | tags `cuestar-vX.Y.Z` |
 | [`apps/oldstar`](../apps/oldstar) | OldStar, télécommande web pour vieilles tablettes | dans MediaStar |
-| [`apps/sweepstar`](../apps/sweepstar) | SweepStar, mesure acoustique | dans MediaStar |
-| [`apps/mediastar`](../apps/mediastar) | MediaStar, l'exécutable qui regroupe les quatre | tags `mediastar-vX.Y.Z` |
+| [`apps/mediastar`](../apps/mediastar) | MediaStar, l'exécutable qui regroupe les trois | tags `mediastar-vX.Y.Z` |
 | [`companion/mediastar`](../companion/mediastar) | Module Bitfocus Companion (Node.js) pour JingleStar et CueStar | suit MediaStar |
 | [`crates/star-core`](../crates/star-core) | Sans interface : chemins de l'appli, journal, enregistrement sûr des projets et de la session, préférences, langue, EQ, réglages de son | aucune, suit le dépôt |
 | [`crates/star-ui`](../crates/star-ui) | Interface egui : thème, barre du haut, widgets, aide, EQ, éditeur de son, panneau Texte, boîtes de fichiers | aucune, suit le dépôt |
 | [`crates/star-remote`](../crates/star-remote) | Télécommandes : MIDI, consoles Yamaha et Midas, correspondances et mode apprendre, serveur OSC / OSCQuery / mDNS ; option `ui` pour la fenêtre Télécommandes | aucune, suit le dépôt |
-| [`crates/star-measure`](../crates/star-measure) | Calculs de mesure acoustique de SweepStar (FFT, sweep, réponse impulsionnelle, délai, transfert, RTA) | aucune, suit le dépôt |
 | [`crates/star-pdf`](../crates/star-pdf) | Rendu des PDF en images, pour le module Présentation de CueStar | aucune, suit le dépôt |
 | [`crates/star-build`](../crates/star-build) | `build.rs` commun : version git, date, icône Windows | aucune, suit le dépôt |
 | [`crates/star-pptx`](../crates/star-pptx) | Rendu des présentations PowerPoint (.pptx) en images, en Rust pur (plus utilisé par CueStar) | aucune, suit le dépôt |
@@ -25,6 +23,11 @@ dans un processus par module ; les exécutables séparés restent construits.
 
 Les releases de JingleStar antérieures à la fusion portent les tags `v0.1.x`.
 
+SweepStar (mesure acoustique) a quitté la suite après MediaStar 0.0.3 : il vit dans son propre
+dépôt, `acetayls/SweepStar`, avec son moteur de mesure (`star-measure`). Il y utilise
+`star-core`, `star-ui` et `star-build` en dépendance git, figées sur un commit de ce dépôt :
+garder leur API stable, ou mettre à jour SweepStar en même temps.
+
 ## Construire
 
 Installer Rust : <https://rustup.rs> (Windows : avec les « Build Tools for Visual Studio » C++ ;
@@ -35,7 +38,6 @@ cargo run --release -p mediastar
 cargo run --release -p jinglestar
 cargo run --release -p cuestar
 cargo run --release -p oldstar
-cargo run --release -p sweepstar
 cargo test --workspace
 ```
 

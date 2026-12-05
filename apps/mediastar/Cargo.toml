@@ -1,17 +1,16 @@
 [package]
 name = "mediastar"
 version = "0.0.3"
-description = "Suite MediaStar : JingleStar, CueStar, OldStar et SweepStar dans un seul exécutable (Windows, macOS, Linux)"
+description = "Suite MediaStar : JingleStar, CueStar et OldStar dans un seul exécutable (Windows, macOS, Linux)"
 authors = ["Pierrick"]
 edition.workspace = true
 license.workspace = true
 
 [dependencies]
-# Les modules, chacun avec sa propre version (jinglestar::VERSION, cuestar::VERSION, oldstar::VERSION, sweepstar::VERSION).
+# Les modules, chacun avec sa propre version (jinglestar::VERSION, cuestar::VERSION, oldstar::VERSION).
 jinglestar = { path = "../jinglestar" }
 cuestar = { path = "../cuestar" }
 oldstar = { path = "../oldstar" }
-sweepstar = { path = "../sweepstar" }
 star-core.workspace = true
 star-ui.workspace = true
 eframe.workspace = true
@@ -24,8 +23,8 @@ serde = { version = "1", features = ["derive"] }
 star-build.workspace = true
 
 [features]
-# Support ASIO de JingleStar et SweepStar sous Windows (SDK ASIO de Steinberg, voir apps/jinglestar/README.md).
-asio = ["jinglestar/asio", "sweepstar/asio"]
+# Support ASIO de JingleStar sous Windows (SDK ASIO de Steinberg, voir apps/jinglestar/README.md).
+asio = ["jinglestar/asio"]
 
 # Pour un paquet .app macOS avec `cargo bundle --release`.
 [package.metadata.bundle]

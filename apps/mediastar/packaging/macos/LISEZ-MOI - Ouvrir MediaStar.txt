@@ -26,8 +26,8 @@ Autre solution, dans le Terminal (Applications > Utilitaires > Terminal) :
 puis lancez MediaStar normalement.
 
 Au premier usage, macOS peut aussi demander l'accès au réseau local
-(CueStar, JingleStar, OldStar), au micro (SweepStar), à l'enregistrement
-de l'écran et à l'accessibilité (fenêtres d'OldStar) : acceptez, ou
+(CueStar, JingleStar, OldStar), à l'enregistrement de l'écran et à
+l'accessibilité (fenêtres d'OldStar) : acceptez, ou
 autorisez MediaStar plus tard dans Réglages Système > Confidentialité
 et sécurité.
 
@@ -59,6 +59,6 @@ Alternatively, in Terminal (Applications > Utilities > Terminal):
 then launch MediaStar as usual.
 
 On first use, macOS may also ask for local network access (CueStar,
-JingleStar, OldStar), the microphone (SweepStar), screen recording and
-accessibility (OldStar windows): accept, or allow MediaStar later in
+JingleStar, OldStar), screen recording and accessibility (OldStar
+windows): accept, or allow MediaStar later in
 System Settings > Privacy & Security.

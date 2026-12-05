@@ -33,9 +33,6 @@
 	<!-- CueStar, JingleStar, OldStar : OSC, consoles et tablettes du réseau local. -->
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>MediaStar reçoit des commandes OSC, dialogue avec les consoles du réseau local et sert la page des tablettes (OldStar).</string>
-	<!-- SweepStar : entrée micro pour les mesures. -->
-	<key>NSMicrophoneUsageDescription</key>
-	<string>SweepStar enregistre le micro de mesure (sweep, RTA, transfert).</string>
 	<!-- OldStar : image des fenêtres montrées sur la tablette. -->
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>OldStar montre sur la tablette l'image des fenêtres choisies (Lake, éditeur de console…).</string>

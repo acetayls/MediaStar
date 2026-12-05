@@ -1,6 +1,6 @@
-//! Accueil de MediaStar, composé comme son icône : quatre tuiles en carré sur un fond dégradé,
+//! Accueil de MediaStar, composé comme son icône : des tuiles en grille 2 × 2 sur un fond dégradé,
 //! chacune avec son bandeau de couleur et son symbole (l'étoile du centre en moins). Une tuile
-//! lance son module dans son propre processus (ce même exe relancé avec `--jingle`, `--cue`, `--old` ou `--sweep`) ;
+//! lance son module dans son propre processus (ce même exe relancé avec `--jingle`, `--cue` ou `--old`) ;
 //! l'accueil reste ouvert pour en lancer un autre.
 
 use eframe::egui;
@@ -43,7 +43,6 @@ const ENCRE: Color32 = Color32::from_rgb(0x20, 0x20, 0x26);
 const BLEU: Color32 = Color32::from_rgb(0x4a, 0x8f, 0xdb);
 const VERT: Color32 = Color32::from_rgb(0x4f, 0xae, 0x58);
 const VIOLET: Color32 = Color32::from_rgb(0x9b, 0x6b, 0xd3);
-const TURQUOISE: Color32 = Color32::from_rgb(0x3f, 0xb8, 0xaf);
 
 pub fn run() {
     let options = eframe::NativeOptions {
@@ -66,7 +65,6 @@ enum Glyph {
     Casque,
     Lecture,
     Fader,
-    Reponse,
 }
 
 struct Module {
@@ -81,7 +79,7 @@ struct Module {
     arg: Option<&'static str>,
 }
 
-const MODULES: [Module; 4] = [
+const MODULES: [Module; 3] = [
     Module {
         name: "JingleStar",
         phrase_fr: "Jingles et playlists sur plusieurs sorties audio",
@@ -108,15 +106,6 @@ const MODULES: [Module; 4] = [
         color: VIOLET,
         glyph: Glyph::Fader,
         arg: Some("--old"),
-    },
-    Module {
-        name: "SweepStar",
-        phrase_fr: "Mesure acoustique : délai, réponse, spectre",
-        phrase_en: "Acoustic measurement: delay, response, spectrum",
-        version: Some(sweepstar::VERSION),
-        color: TURQUOISE,
-        glyph: Glyph::Reponse,
-        arg: Some("--sweep"),
     },
 ];
 
@@ -194,7 +183,10 @@ impl eframe::App for Home {
             let tile = vec2(((area.width() - gap) / 2.0).floor(), ((area.height() - gap) / 2.0).floor());
             for (i, m) in MODULES.iter().enumerate() {
                 let (col, row) = ((i % 2) as f32, (i / 2) as f32);
-                let rect = Rect::from_min_size(area.min + vec2(col * (tile.x + gap), row * (tile.y + gap)), tile);
+                // Tuile seule sur la dernière rangée : centrée.
+                let col = if i + 1 == MODULES.len() && i % 2 == 0 { 0.5 } else { col };
+                let x = (col * (tile.x + gap)).round();
+                let rect = Rect::from_min_size(area.min + vec2(x, row * (tile.y + gap)), tile);
                 if draw_tile(ui, rect, m) {
                     clicked = m.arg.map(|a| (m.name, a));
                 }
@@ -347,20 +339,5 @@ fn draw_glyph(painter: &egui::Painter, rect: Rect, glyph: Glyph, color: Color32)
                 line(arc(70.0, 80.0, r, 1.25 * PI, 1.75 * PI), 10.0);
             }
         }
-        Glyph::Reponse => {
-            line(REPONSE.iter().map(|&(x, y)| p(x, y)).collect(), 10.0);
-        }
     }
 }
-
-/// Réponse impulsionnelle du symbole de SweepStar (points repris de l'icône, un sur trois).
-const REPONSE: [(f32, f32); 59] = [
-    (8.0, 64.0), (20.0, 64.0), (26.0, 10.0), (32.0, 86.0), (32.4, 42.7), (32.8, 43.6), (33.9, 48.1), (35.0, 54.3),
-    (36.1, 60.9), (37.3, 67.2), (38.4, 72.2), (39.5, 75.5), (40.7, 76.7), (41.8, 76.1), (42.9, 73.9), (44.1, 70.6),
-    (45.2, 66.8), (46.3, 63.1), (47.5, 60.0), (48.6, 57.9), (49.7, 56.8), (50.9, 56.9), (52.0, 58.0), (53.1, 59.7),
-    (54.3, 61.8), (55.4, 63.9), (56.5, 65.8), (57.7, 67.2), (58.8, 68.0), (59.9, 68.1), (61.1, 67.7), (62.2, 66.8),
-    (63.3, 65.6), (64.5, 64.4), (65.6, 63.2), (66.7, 62.4), (67.8, 61.8), (69.0, 61.6), (70.1, 61.8), (71.2, 62.3),
-    (72.4, 62.9), (73.5, 63.6), (74.6, 64.3), (75.8, 64.8), (76.9, 65.2), (78.0, 65.3), (79.2, 65.3), (80.3, 65.1),
-    (81.4, 64.7), (82.6, 64.3), (83.7, 64.0), (84.8, 63.6), (86.0, 63.4), (87.1, 63.2), (88.2, 63.2), (89.4, 63.3),
-    (90.5, 63.5), (91.6, 63.7), (92.0, 63.8),
-];

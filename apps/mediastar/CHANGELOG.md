@@ -2,6 +2,12 @@
 
 ## 0.0.4 (non publiée)
 
+### Modules
+
+- **SweepStar n'est plus dans MediaStar** : l'accueil propose JingleStar, CueStar et OldStar
+  (OldStar centré sur la seconde rangée). SweepStar continue dans son propre dépôt. MediaStar ne
+  demande plus l'accès au micro sous macOS (seul SweepStar s'en servait).
+
 ## 0.0.3 — 2 décembre 2026
 
 ### Interface

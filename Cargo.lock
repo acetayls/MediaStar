@@ -2720,7 +2720,6 @@ dependencies = [
  "star-build",
  "star-core",
  "star-ui",
- "sweepstar",
 ]
 
 [[package]]
@@ -4622,14 +4621,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "star-measure"
-version = "0.1.0"
-dependencies = [
- "num-complex",
- "realfft",
-]
-
-[[package]]
 name = "star-pdf"
 version = "0.1.0"
 dependencies = [
@@ -4707,27 +4698,6 @@ dependencies = [
  "skrifa 0.44.0",
  "yazi",
  "zeno",
-]
-
-[[package]]
-name = "sweepstar"
-version = "0.0.3"
-dependencies = [
- "anyhow",
- "cpal",
- "crossbeam-channel",
- "directories",
- "eframe",
- "egui",
- "rfd",
- "rubato",
- "serde",
- "serde_json",
- "star-build",
- "star-core",
- "star-measure",
- "star-ui",
- "symphonia",
 ]
 
 [[package]]

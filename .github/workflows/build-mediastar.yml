@@ -1,6 +1,6 @@
 name: Build MediaStar
 
-# MediaStar = JingleStar, CueStar, OldStar et SweepStar dans un seul exécutable.
+# MediaStar = JingleStar, CueStar et OldStar dans un seul exécutable.
 # Ce workflow ne part qu'à la demande (onglet Actions → Build MediaStar → Run workflow).
 # Comme CueStar, chaque paquet embarque libmpv et MediaInfo (module CueStar) :
 #   Windows                : installeur (Inno Setup) et zip portable, libmpv-2.dll (shinchiro)
@@ -248,7 +248,7 @@ jobs:
         with:
           key: mediastar-linux
       - name: Dépendances Linux
-        # Comme CueStar : ALSA (audio de JingleStar et SweepStar), GTK (boîtes de dialogue),
+        # Comme CueStar : ALSA (audio de JingleStar), GTK (boîtes de dialogue),
         # et les bibliothèques dont dépend la libmpv compilée, que linuxdeploy doit trouver.
         run: |
           sudo apt-get update
