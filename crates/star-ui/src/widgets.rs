@@ -223,12 +223,34 @@ pub fn db_marks(ui: &Ui, rect: Rect, vertical: bool, range: &RangeInclusive<f32>
     }
 }
 
-/// Vumètre stéréo vertical, échelle -60..0 dB.
+/// Hauteur (0..1) d'un niveau sur le vumètre, échelle des crête-mètres IEC 60268-18 : le haut
+/// étiré (−20 dB à mi-hauteur), le bas tassé (−40 dB à 15 %, rien sous −70 dB). Avec une échelle
+/// linéaire en dB, un son presque inaudible remplissait déjà le bas de la barre.
+pub fn meter_fraction(db: f32) -> f32 {
+    let pct = if db < -70.0 {
+        0.0
+    } else if db < -60.0 {
+        (db + 70.0) * 0.25
+    } else if db < -50.0 {
+        (db + 60.0) * 0.5 + 2.5
+    } else if db < -40.0 {
+        (db + 50.0) * 0.75 + 7.5
+    } else if db < -30.0 {
+        (db + 40.0) * 1.5 + 15.0
+    } else if db < -20.0 {
+        (db + 30.0) * 2.0 + 30.0
+    } else {
+        (db + 20.0) * 2.5 + 50.0
+    };
+    (pct / 100.0).clamp(0.0, 1.0)
+}
+
+/// Vumètre stéréo vertical, échelle IEC de −70 à 0 dB (voir [`meter_fraction`]).
 pub fn meter(ui: &Ui, rect: Rect, db: [f32; 2]) {
     let p = ui.painter();
     p.rect_filled(rect, CornerRadius::same(2), Color32::from_rgb(0x12, 0x12, 0x14));
     let w = (rect.width() - 3.0) / 2.0;
-    let frac = |d: f32| ((d + 60.0) / 60.0).clamp(0.0, 1.0);
+    let frac = meter_fraction;
     for (c, d) in db.iter().enumerate() {
         let x0 = rect.left() + 1.0 + c as f32 * (w + 1.0);
         let bar = Rect::from_min_max(pos2(x0, rect.top() + 1.0), pos2(x0 + w, rect.bottom() - 1.0));
@@ -247,7 +269,7 @@ pub fn meter(ui: &Ui, rect: Rect, db: [f32; 2]) {
         }
     }
     // Graduations.
-    for d in [-6.0, -12.0, -24.0, -40.0] {
+    for d in [-6.0, -10.0, -20.0, -30.0, -40.0] {
         let y = rect.bottom() - frac(d) * rect.height();
         p.line_segment([pos2(rect.left(), y), pos2(rect.right(), y)], Stroke::new(1.0, Color32::from_black_alpha(140)));
     }
@@ -1021,6 +1043,20 @@ fn logo_media_small(p: &egui::Painter, rect: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn meter_scale_follows_iec() {
+        for (db, frac) in [(-80.0, 0.0), (-70.0, 0.0), (-60.0, 0.025), (-40.0, 0.15), (-20.0, 0.5), (0.0, 1.0), (6.0, 1.0)] {
+            assert!((meter_fraction(db) - frac).abs() < 1e-6, "{db} dB");
+        }
+        // Monte toujours avec le niveau, sans saut aux changements de pente.
+        let mut prev = 0.0;
+        for i in -800..=0 {
+            let f = meter_fraction(i as f32 / 10.0);
+            assert!(f >= prev && f - prev < 0.01);
+            prev = f;
+        }
+    }
     use egui::{Event, Modifiers, PointerButton, RawInput};
 
     /// Simule un glisser de `from` vers `to` sur l'éditeur placé dans une fenêtre, comme dans l'appli.

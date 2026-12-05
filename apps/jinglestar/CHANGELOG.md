@@ -11,6 +11,13 @@
   boucle (jingles et cues GO) : la lecture part 4 s avant la fin de la boucle, pour entendre
   le raccord. Il lance aussi le son s'il est à l'arrêt.
 
+### Vumètres
+
+- **Échelle des crête-mètres pro (IEC 60268-18).** L'échelle était linéaire en dB de −60 à 0 :
+  un son presque inaudible (−50 dB) remplissait déjà un sixième de la barre. Le bas est
+  maintenant tassé (−40 dB à 15 %, rien sous −70 dB) et le haut étiré (−20 dB à mi-hauteur).
+  Graduations à −6, −10, −20, −30 et −40 dB.
+
 ### Playlist
 
 - **Une playlist s'enchaîne et s'arrête de nouveau après l'ouverture d'un projet.** En ouvrant
