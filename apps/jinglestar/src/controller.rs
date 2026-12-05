@@ -1081,24 +1081,25 @@ impl Controller {
         }
         if let Some(buf) = self.cache.get(&j.path).cloned() {
             let id = self.voice_id();
-            let mut region = sound_region(&j.sound, &buf);
-            if let Some(f) = from {
-                // Écoute en cours de son : pas de fondu d'entrée au milieu.
-                region.start = f.clamp(region.start, region.end);
-                region.fade_in = 0;
-            }
+            let region = sound_region(&j.sound, &buf);
             let eq = j.sound.eq.coeffs(self.rate());
-            self.engine.send(Command::Play { module: m, slot: s, id, buffer: buf, gain: db_to_gain(j.sound.volume_db), region, eq });
+            let gain = db_to_gain(j.sound.volume_db);
+            self.engine.send(match from {
+                Some(from) => Command::PlayFrom { module: m, slot: s, id, buffer: buf, gain, region, eq, from },
+                None => Command::Play { module: m, slot: s, id, buffer: buf, gain, region, eq },
+            });
         } else {
             self.pending_play.insert((m, s));
             self.request_urgent_load(&j.path);
         }
     }
 
-    /// Arrête les jingles du module `m` autres que `s`, chacun avec son fondu de sortie.
+    /// Arrête les jingles du module `m` autres que `s`, chacun avec son fondu de sortie. Sans
+    /// condition : un jingle lancé juste avant n'apparaît pas encore comme en lecture, et un
+    /// arrêt sur un emplacement muet ne fait rien.
     fn stop_other_jingles(&mut self, m: usize, s: usize) {
         self.pending_play.retain(|&(pm, ps)| pm != m || ps == s);
-        for o in (0..JINGLE_SLOTS).filter(|&o| o != s && self.is_jingle_playing(m, o)) {
+        for o in (0..JINGLE_SLOTS).filter(|&o| o != s) {
             self.engine.send(Command::Stop { module: m, slot: o });
         }
     }
@@ -1112,6 +1113,24 @@ impl Controller {
         self.engine.send(Command::Stop { module: m, slot: s });
         self.request_jingle_load(&path);
         self.project.modules[m].jingles[s] = Some(JingleSlot::new(path, name, color));
+        self.mark_dirty();
+    }
+
+    /// Déplace le jingle de `from` vers `to` (module, emplacement) ; si `to` est occupé, les deux
+    /// échangent leur place. Le son, ses réglages et son raccourci suivent le jingle ; les
+    /// assignations OSC, MIDI et console restent attachées à l'emplacement.
+    pub fn move_jingle(&mut self, from: (usize, usize), to: (usize, usize)) {
+        if from == to || self.jingle(from.0, from.1).is_none() {
+            return;
+        }
+        for (m, s) in [from, to] {
+            self.pending_play.remove(&(m, s));
+            self.engine.send(Command::Stop { module: m, slot: s });
+        }
+        let a = self.project.modules[from.0].jingles[from.1].take();
+        let b = self.project.modules[to.0].jingles[to.1].take();
+        self.project.modules[to.0].jingles[to.1] = a;
+        self.project.modules[from.0].jingles[from.1] = b;
         self.mark_dirty();
     }
 
@@ -2471,6 +2490,24 @@ mod tests {
         c.set_track_looping(0, 2, true);
         c.remove_track(0, 0);
         assert!(c.track_loops(0, 1));
+    }
+
+    #[test]
+    fn jingles_move_and_swap() {
+        let mut c = headless(Project::default());
+        let j = |n: &str| Some(JingleSlot::new(format!("/{n}.wav").into(), n.into(), [0; 3]));
+        c.project.modules[0].jingles[0] = j("A");
+        c.project.modules[0].jingles[1] = j("B");
+        let name = |c: &Controller, m: usize, s: usize| c.jingle(m, s).map(|j| j.name.clone());
+        // Vers une case vide (autre module) : déplacé.
+        c.move_jingle((0, 0), (1, 5));
+        assert_eq!((name(&c, 0, 0), name(&c, 1, 5)), (None, Some("A".into())));
+        // Vers une case occupée : échange.
+        c.move_jingle((1, 5), (0, 1));
+        assert_eq!((name(&c, 0, 1), name(&c, 1, 5)), (Some("A".into()), Some("B".into())));
+        // Depuis une case vide : rien ne bouge.
+        c.move_jingle((0, 0), (0, 1));
+        assert_eq!(name(&c, 0, 1), Some("A".into()));
     }
 
     #[test]

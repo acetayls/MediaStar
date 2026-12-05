@@ -92,6 +92,19 @@ impl JingleStarApp {
                             ui.radio_value(&mut c2.follow, CueFollow::Continue, tr("Enchaîner sur le cue suivant", "Continue with the next cue"));
                         });
                         ui.end_row();
+
+                        ui.label(tr("Au lancement", "On launch"));
+                        ui.checkbox(&mut c2.stop_others, tr("Arrête les autres cues du module", "Stops the module's other cues"));
+                        ui.end_row();
+
+                        ui.label(tr("Note", "Note"));
+                        ui.add(
+                            egui::TextEdit::multiline(&mut c2.note)
+                                .desired_rows(2)
+                                .desired_width(f32::INFINITY)
+                                .hint_text(tr("Affichée sous le cue en attente (« top comédien »…)", "Shown under the standby cue (\"actor's cue\"…)")),
+                        );
+                        ui.end_row();
                     });
 
                     ui.add_space(6.0);
@@ -234,6 +247,10 @@ impl JingleStarApp {
                 match cues.get(standby) {
                     Some(c) => {
                         ui.add(egui::Label::new(RichText::new(format!("{}  {}", standby + 1, c.name)).strong().size(18.0).color(ACCENT)).truncate());
+                        if !c.note.trim().is_empty() {
+                            // Note de conduite : bien lisible, juste sous le cue que lancera le GO.
+                            ui.add(egui::Label::new(RichText::new(c.note.trim()).size(15.0).color(TEXT)).wrap());
+                        }
                         let next = match cues.get(standby + 1) {
                             Some(n) => format!("{} {}  {}", tr("Ensuite :", "Then:"), standby + 2, n.name),
                             None => tr("Dernier cue de la conduite", "Last cue of the list").into(),
@@ -431,8 +448,12 @@ impl JingleStarApp {
                 }
                 right -= vol_w + 8.0;
 
-                if !c.sound.eq.is_flat() {
-                    let g = p.layout_no_wrap("EQ".into(), FontId::proportional(9.5), Color32::BLACK);
+                // Pastilles : égaliseur, arrêt des autres cues, note.
+                for (on, text) in [(!c.sound.eq.is_flat(), "EQ"), (c.stop_others, "EXCL"), (!c.note.trim().is_empty(), tr("NOTE", "NOTE"))] {
+                    if !on {
+                        continue;
+                    }
+                    let g = p.layout_no_wrap(text.into(), FontId::proportional(9.5), Color32::BLACK);
                     let badge = Rect::from_min_size(pos2(right - g.size().x - 6.0, rect.center().y - 7.0), vec2(g.size().x + 6.0, 14.0));
                     p.rect_filled(badge, CornerRadius::same(2), ACCENT);
                     p.galley(badge.min + vec2(3.0, (14.0 - g.size().y) / 2.0), g, Color32::BLACK);

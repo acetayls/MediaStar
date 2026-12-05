@@ -91,6 +91,13 @@ impl DerefMut for SharedCtrl {
 /// Morceau de playlist en cours de glisser vers un bouton de jingle.
 struct TrackPayload(PathBuf);
 
+/// Jingle glissé vers un autre emplacement (mode édition) : module, emplacement et nom.
+struct JinglePayload {
+    module: usize,
+    slot: usize,
+    name: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum DropTarget {
     Jingle(usize, usize),
@@ -820,7 +827,8 @@ impl JingleStarApp {
                 selected: self.selected == Some((m, s)),
                 edit_mode: self.edit_mode[m],
                 drop_hover: hover_pos.map(|p| rect.contains(p)).unwrap_or(false)
-                    || (egui::DragAndDrop::has_payload_of_type::<TrackPayload>(ui.ctx())
+                    || ((egui::DragAndDrop::has_payload_of_type::<TrackPayload>(ui.ctx())
+                        || egui::DragAndDrop::payload::<JinglePayload>(ui.ctx()).is_some_and(|j| (j.module, j.slot) != (m, s)))
                         && ui.ctx().pointer_hover_pos().is_some_and(|p| rect.contains(p))),
                 eq: slot.as_ref().map(|j| !j.sound.eq.is_flat()).unwrap_or(false),
             };
@@ -834,6 +842,26 @@ impl JingleStarApp {
             if let Some(track) = resp.dnd_release_payload::<TrackPayload>() {
                 self.ctrl.assign_jingle(m, s, track.0.clone());
                 continue;
+            }
+            // Mode édition : un jingle se glisse vers un autre emplacement (échange s'il est occupé).
+            if let Some(j) = resp.dnd_release_payload::<JinglePayload>() {
+                self.ctrl.move_jingle((j.module, j.slot), (m, s));
+                if self.selected == Some((j.module, j.slot)) {
+                    self.selected = Some((m, s));
+                }
+                continue;
+            }
+            if self.edit_mode[m] {
+                if let Some(j) = &slot {
+                    // Le glisser a sa propre zone, sous le bouton : un clic reste un clic.
+                    let drag = ui.interact(rect, ui.make_persistent_id(("jingle-drag", m, s)), egui::Sense::drag());
+                    if drag.drag_started() || drag.dragged() {
+                        drag.dnd_set_drag_payload(JinglePayload { module: m, slot: s, name: j.name.clone() });
+                    }
+                    if drag.hovered() {
+                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+                    }
+                }
             }
             if !self.edit_mode[m] && slot.is_some() {
                 // En lecture, le jingle part dès l'appui.
@@ -1968,7 +1996,8 @@ impl JingleStarApp {
         // Étiquette qui suit le pointeur pendant le glisser d'un morceau.
         let dragged = egui::DragAndDrop::payload::<TrackPayload>(&ctx)
             .map(|t| format!("♪ {}", t.0.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()))
-            .or_else(|| egui::DragAndDrop::payload::<go_view::CuePayload>(&ctx).map(|c| format!("{}  {}", c.index + 1, c.name)));
+            .or_else(|| egui::DragAndDrop::payload::<go_view::CuePayload>(&ctx).map(|c| format!("{}  {}", c.index + 1, c.name)))
+            .or_else(|| egui::DragAndDrop::payload::<JinglePayload>(&ctx).map(|j| format!("{}.{}  {}", j.module + 1, j.slot + 1, j.name)));
         if let (Some(name), Some(p)) = (dragged, ctx.pointer_interact_pos()) {
             let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("track-drag")));
             let galley = painter.layout_no_wrap(name, FontId::proportional(13.0), Color32::WHITE);

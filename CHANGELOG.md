@@ -16,6 +16,9 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 - **JingleStar**
   - Jingle exclusif : à son lancement, il arrête les autres jingles du module.
   - Bouton « −4 s avant la fin de la boucle » dans l'éditeur, pour entendre le raccord.
+  - Les jingles changent de place par glisser-déposer en mode édition.
+  - Cuelist : note par cue, affichée sous le cue en attente ; option « arrête les autres cues au
+    lancement », cue par cue.
   - Vumètres à l'échelle des crête-mètres pro : un son très faible ne remplit plus le bas de la
     barre.
   - Une playlist s'enchaîne et s'arrête de nouveau après l'ouverture d'un projet.

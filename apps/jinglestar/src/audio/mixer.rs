@@ -107,6 +107,9 @@ impl Region {
 
 pub enum Command {
     Play { module: usize, slot: usize, id: u64, buffer: Arc<AudioBuffer>, gain: f32, region: Region, eq: EqCoeffs },
+    /// Comme `Play`, mais la lecture part de l'image `from` (écoute depuis l'éditeur, bouton
+    /// −4 s) : la zone et la boucle restent celles réglées, sans fondu d'entrée.
+    PlayFrom { module: usize, slot: usize, id: u64, buffer: Arc<AudioBuffer>, gain: f32, region: Region, eq: EqCoeffs, from: usize },
     /// Modifie la zone d'un son en cours (réglage des points de boucle pendant la lecture).
     SetRegion { module: usize, slot: usize, region: Region },
     Stop { module: usize, slot: usize },
@@ -138,7 +141,7 @@ impl Command {
     fn starts_sound(&self) -> bool {
         matches!(
             self,
-            Command::Play { .. } | Command::QueueNext { .. } | Command::SetRegion { .. } | Command::Seek { .. } | Command::PlayAfter { .. }
+            Command::Play { .. } | Command::PlayFrom { .. } | Command::QueueNext { .. } | Command::SetRegion { .. } | Command::Seek { .. } | Command::PlayAfter { .. }
         )
     }
 }
@@ -488,6 +491,17 @@ impl Mixer {
             Command::Play { module, slot, id, buffer, gain, region, eq } => {
                 let next = FollowOn { slot, id, buffer, gain, region, eq };
                 start_voice(&mut self.modules[module], &self.telemetry, module, next, ramps, &self.garbage);
+            }
+            Command::PlayFrom { module, slot, id, buffer, gain, region, eq, from } => {
+                let next = FollowOn { slot, id, buffer, gain, region, eq };
+                start_voice(&mut self.modules[module], &self.telemetry, module, next, ramps, &self.garbage);
+                if let Some(v) = self.modules[module].voices[slot].as_mut() {
+                    v.pos = from.clamp(v.region.start, v.region.end.saturating_sub(1).max(v.region.start));
+                    // Départ au milieu du son : seulement le micro-fondu anti-clic, pas le fondu d'entrée.
+                    v.played = v.region.fade_in;
+                    v.seek_in = v.seek_len;
+                    self.telemetry.pos[module][slot].store(v.pos as u64, Ordering::Relaxed);
+                }
             }
             Command::PlayAfter { module, after_slot, after_id, next } => {
                 let st = &mut self.modules[module];
@@ -1033,6 +1047,19 @@ mod tests {
         assert!((out[20 * 2] - 0.20).abs() < 1e-6);
         assert!(out.iter().all(|s| *s < 0.30 + 1e-6), "ne dépasse jamais la fin de boucle");
         assert!(ev.try_recv().is_err(), "la boucle ne se termine pas");
+    }
+
+    #[test]
+    fn play_from_keeps_the_loop() {
+        // Bouton −4 s : départ peu avant la fin de boucle, la boucle garde son début.
+        let (mut mx, tx, _) = setup(2);
+        let buf = ramp(1000);
+        let region = Region { start: 0, end: 1000, looping: Some((200, 600)), fade_in: 300, fade_out: 0 };
+        tx.send(Command::PlayFrom { module: 0, slot: 0, id: 1, region, buffer: buf, gain: 1.0, eq: EqCoeffs::flat(), from: 560 }).unwrap();
+        let mut out = vec![0.0; 2 * 200];
+        mx.process(&mut out);
+        assert!((out[20 * 2] - 0.580).abs() < 1e-6, "part de 560, sans le fondu d'entrée : {}", out[20 * 2]);
+        assert!((out[100 * 2] - 0.260).abs() < 1e-6, "revient au début de boucle réglé (200) : {}", out[100 * 2]);
     }
 
     #[test]

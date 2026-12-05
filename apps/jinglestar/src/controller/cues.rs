@@ -153,7 +153,15 @@ impl Controller {
     /// Lance le cue `i` ; si la conduite est en pause (cue chargé ou enchaîné entre-temps),
     /// il part en pause avec les autres et reprendra avec eux.
     fn start_cue(&mut self, m: usize, i: usize) {
+        self.start_cue_from(m, i, None);
+    }
+
+    /// Lance le cue `i`, depuis son début ou depuis l'image `from` (écoute depuis l'éditeur).
+    fn start_cue_from(&mut self, m: usize, i: usize, from: Option<usize>) {
         let Some(cue) = self.cues(m).get(i).cloned() else { return };
+        if cue.stop_others {
+            self.stop_other_cues(m, i);
+        }
         let Some(buf) = self.cache.get(&cue.path).cloned() else {
             if !self.gos[m].pending.contains(&i) {
                 self.gos[m].pending.push(i);
@@ -166,7 +174,11 @@ impl Controller {
         self.gos[m].slots[slot] = Some((i, id));
         self.gos[m].stopping[slot] = false;
         let next = self.cue_voice(&cue, slot, id, buf);
-        self.engine.send(Command::Play { module: m, slot, id, buffer: next.buffer, gain: next.gain, region: next.region, eq: next.eq });
+        let (buffer, gain, region, eq) = (next.buffer, next.gain, next.region, next.eq);
+        self.engine.send(match from {
+            Some(from) => Command::PlayFrom { module: m, slot, id, buffer, gain, region, eq, from },
+            None => Command::Play { module: m, slot, id, buffer, gain, region, eq },
+        });
         if self.gos[m].paused {
             self.engine.send(Command::SetPaused { module: m, slot, paused: true });
         }
@@ -342,6 +354,19 @@ impl Controller {
         }
     }
 
+    /// Cue « arrête les autres » : les cues qui sonnent dans le module s'arrêtent avec leur fondu
+    /// de sortie, et ceux qui attendaient leur chargement ne partiront pas.
+    fn stop_other_cues(&mut self, m: usize, i: usize) {
+        self.gos[m].pending.retain(|&p| p == i);
+        for s in 0..JINGLE_SLOTS {
+            // Sans attendre la télémétrie : un cue lancé juste avant n'y apparaît pas encore.
+            if self.gos[m].slots[s].is_some() {
+                self.gos[m].stopping[s] = true;
+                self.engine.send(Command::Stop { module: m, slot: s });
+            }
+        }
+    }
+
     /// Arrête tous les cues du module, sans toucher au cue en attente.
     pub fn stop_cues(&mut self, m: usize) {
         self.gos[m].pending.clear();
@@ -482,13 +507,15 @@ impl Controller {
     }
 
     /// Lecture en cours du cue `i` : déplacement à l'image `frame`, avec un micro-fondu.
-    /// Déplace la lecture du cue ; à l'arrêt, le lance puis l'amène à cette image.
+    /// Déplace la lecture du cue ; à l'arrêt, le lance depuis cette image.
     pub fn cue_seek(&mut self, m: usize, i: usize, frame: usize) {
-        if self.cue_position(m, i).is_none() {
-            self.play_cue(m, i);
-        }
-        if let Some(slot) = self.cue_playing_slot(m, i) {
-            self.engine.send(Command::Seek { module: m, slot, frame });
+        if self.cue_position(m, i).is_some() {
+            if let Some(slot) = self.cue_playing_slot(m, i) {
+                self.engine.send(Command::Seek { module: m, slot, frame });
+            }
+        } else {
+            self.cue_set_paused(m, false);
+            self.start_cue_from(m, i, Some(frame));
         }
     }
 

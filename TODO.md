@@ -17,9 +17,6 @@ Une ligne par idée ou travail en attente ; on la retire une fois faite.
 
 ## JingleStar
 
-- On ne peut pas changer les jingles de place.
-- Module GO : notes par cue (texte affiché sous le cue en attente).
-- Module GO : option « GO arrête les cues en cours » pour les enchaînements francs.
 - À vérifier sur le vrai matériel :
   - console QL5 : écoute stricte (aucun octet envoyé), touches ON, faders et rappels de scène ;
   - un fader de console à 0 dB donne bien 0 dB dans JingleStar ;

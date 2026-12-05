@@ -95,13 +95,14 @@ Un module en mode **Jingles** offre 12 boutons (3 colonnes, 4 rangées). Chaque 
 numéro, le nom du son, sa couleur et sa durée. Pendant la lecture, une barre de progression
 indique le temps écoulé et le temps restant ; un jingle en boucle affiche **BOUCLE** à la place du
 temps restant. Au repos, le bouton est de sa couleur, assombrie ; le jingle qui joue prend sa couleur vive, avec un texte foncé, et un cadre vert épais. Pendant un fondu de sortie (arrêt en fondu ou fondu de fin), une **diagonale orange** descend sur le bouton, la barre devient orange et **FONDU** remplace le temps restant. Le volume du jingle est affiché en haut à droite (en orange s'il n'est pas à
-0 dB). Des repères complètent le bouton : en haut à gauche, après le numéro, un badge orange **⟲** pour un jingle en boucle et **EQ** si son égaliseur est actif ; **…** pendant le chargement du son et
+0 dB). Des repères complètent le bouton : en haut à gauche, après le numéro, un badge orange **⟲** pour un jingle en boucle, **EXCL** pour un jingle exclusif et **EQ** si son égaliseur est actif ; **…** pendant le chargement du son et
 **⚠** si le fichier est introuvable ou illisible.
 
 - **Clic** : lance le son depuis son point de début ; un second clic l'arrête avec son fondu de sortie (limité à 1 s pour un jingle joué une fois, complet pour un jingle en boucle ; une boucle arrêtée pendant son intro, avant d'avoir atteint la boucle, coupe tout de suite).
-- Plusieurs jingles d'un même module peuvent jouer en même temps.
+- Plusieurs jingles d'un même module peuvent jouer en même temps, sauf un jingle **exclusif** : à son lancement, il arrête les autres jingles du module (voir [Éditer un jingle](#éditer-un-jingle)).
 - **Clic droit** : menu **Choisir un fichier…**, **Éditer…** (ouvre l'éditeur sans passer en mode édition) et **Vider**.
 - **Glisser-déposer** un fichier sur un bouton remplace son son ; plusieurs fichiers remplissent les boutons suivants du module.
+- **Changer un jingle de place** : en mode édition (✏), glissez-le sur un autre bouton, du même module ou d'un autre. Sur un bouton vide, il s'y déplace ; sur un jingle, les deux échangent leur place. Le son, ses réglages et son raccourci clavier suivent le jingle ; les assignations OSC, MIDI et console restent attachées au bouton.
 
 ### Éditer un jingle
 
@@ -115,6 +116,7 @@ Ouvrez l'éditeur par le mode édition (✏ puis clic sur le bouton) ou par **cl
   - Joué **une fois** : le son monte au départ et descend avant sa fin. Arrêté avant la fin, il s'éteint avec son fondu de sortie, limité à 1 s.
   - **En boucle** : le fondu d'entrée ne joue qu'au premier départ, pas à chaque tour. Le fondu de sortie ne sert qu'à l'arrêt, et en entier : c'est ainsi qu'on fait disparaître lentement un fond sonore. Arrêté pendant l'intro (avant le début de la boucle), il coupe tout de suite.
   - **Échap**, **TOUT ARRÊTER** et le **■** du module coupent toujours en 1 s au plus.
+- **Exclusif** : à son lancement, le jingle arrête les autres jingles du module, chacun avec son fondu de sortie. Pour des groupes séparés, utilisez plusieurs modules.
 - **Couleur** : 8 couleurs au choix.
 - **Écouter / Stop** : le gros bouton vert en haut de l'éditeur, pour tester le son.
 - **Vider l'emplacement** : retire le son du bouton.
@@ -150,6 +152,10 @@ peut ainsi les séparer même s'ils sont superposés.
 
 Sous la forme d'onde, les champs **Début**, **Boucle → …** et **Fin** permettent de saisir les
 points au centième de seconde. **Réinitialiser les points** revient au son entier.
+
+En boucle, le bouton **⟲ −4 s avant la fin de la boucle**, au-dessus de la forme d'onde, lance la
+lecture 4 s avant la fin de la boucle (même à l'arrêt) : on entend tout de suite le raccord, pour
+régler les points sans attendre que tout le son défile.
 
 En boucle, le son joue du début jusqu'à la fin de la boucle, repart au début de la boucle, et ainsi
 de suite jusqu'à ce qu'on l'arrête.
@@ -228,7 +234,7 @@ Le mode **Cuelist** suit une conduite de spectacle, à la façon de QLab : une l
   conduite. Un morceau de playlist peut aussi y être glissé, à l'endroit voulu.
 - **EN COURS** : le cadre vert, en haut, suit le dernier cue lancé qui joue encore : son nom,
   le temps écoulé, une barre de progression et le temps restant. Un **clic dans la barre** fait sauter la lecture à cet endroit.
-- **SUIVANT** : le cadre ambre affiche le cue que le prochain GO va lancer (le cue « en attente »), et celui qui suit. Il s'intitule **ENCHAÎNÉ** quand ce cue partira tout seul à la fin du précédent.
+- **SUIVANT** : le cadre ambre affiche le cue que le prochain GO va lancer (le cue « en attente »), sa **note** s'il en a une (« top comédien »…), et le cue qui suit. Il s'intitule **ENCHAÎNÉ** quand ce cue partira tout seul à la fin du précédent.
   Dans la liste, il est surligné et marqué ▶.
 - **GO** (ou la **barre d'espace**) : lance le cue en attente et met le suivant en attente.
   Les cues lancés continuent de jouer ensemble jusqu'à leur fin. Le délai anti double-GO des
@@ -248,8 +254,11 @@ Le mode **Cuelist** suit une conduite de spectacle, à la façon de QLab : une l
 - **Réglages d'un cue** : **clic droit → Réglages…**, ou double-clic sur le cue en mode édition (✏). La fenêtre
   est celle d'un jingle : volume, fondus d'entrée et de sortie, points de début et de fin sur la
   forme d'onde (clic dans la forme d'onde pendant la lecture pour s'y déplacer), égaliseur, et le
-  choix **À la fin : Arrêter / Enchaîner**. Pas de boucle pour les cues pour l'instant. Un badge
-  **EQ** sur la ligne signale un égaliseur actif.
+  choix **À la fin : Arrêter / Enchaîner**. **Au lancement : Arrête les autres cues du module**
+  coupe les cues qui jouent encore (avec leur fondu de sortie) quand celui-ci part, pour un
+  enchaînement franc. **Note** : un texte de conduite, affiché sous le cue en attente. Sur la
+  ligne, des badges signalent un égaliseur actif (**EQ**), l'arrêt des autres cues (**EXCL**) et
+  une note (**NOTE**).
 - **Volume** : un **clic** sur la valeur en dB d’un cue permet de la taper (Entrée valide ; sans signe, la valeur est négative).
 - **Ordre** : glissez un cue vers le haut ou le bas (en mode édition, attrapez-le par son numéro) ; un trait bleu
   montre où il sera posé, et la liste défile toute seule près des bords. Le

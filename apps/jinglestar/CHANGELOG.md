@@ -9,7 +9,18 @@
   signale sur son bouton. Pour des groupes séparés, on utilise plusieurs modules.
 - **Bouton « −4 s avant la fin de la boucle »** au-dessus de la forme d'onde, pour un son en
   boucle (jingles et cues GO) : la lecture part 4 s avant la fin de la boucle, pour entendre
-  le raccord. Il lance aussi le son s'il est à l'arrêt.
+  le raccord. Il lance aussi le son s'il est à l'arrêt, et la boucle garde ses points.
+- **Changer un jingle de place** : en mode édition, glisser un jingle sur un autre bouton (du même
+  module ou d'un autre) l'y déplace, ou échange les deux s'il est occupé. Le son, ses réglages et
+  son raccourci suivent le jingle ; les assignations OSC, MIDI et console restent sur le bouton.
+
+### Cuelist
+
+- **Note par cue** : un texte de conduite (« top comédien »…) dans les réglages du cue, affiché
+  en gros sous le cue en attente. Badge **NOTE** sur la ligne.
+- **« Arrête les autres cues du module » au lancement**, réglé cue par cue : les cues qui jouent
+  encore s'arrêtent avec leur fondu de sortie quand celui-ci part. Badge **EXCL** sur la ligne.
+- Clic dans la forme d'onde d'un cue arrêté : il part de cet endroit (il repartait du début).
 
 ### Playlist
 

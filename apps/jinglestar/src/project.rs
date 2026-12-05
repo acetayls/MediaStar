@@ -59,12 +59,18 @@ pub struct Cue {
     pub sound: SoundSettings,
     #[serde(default)]
     pub follow: CueFollow,
+    /// Note de conduite (« attendre le noir plateau »…), affichée sous le cue en attente.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// À son lancement, il arrête les autres cues du module (avec leur fondu de sortie).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stop_others: bool,
 }
 
 impl Cue {
     pub fn new(path: PathBuf) -> Self {
         let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        Self { path, name, sound: SoundSettings::default(), follow: CueFollow::Stop }
+        Self { path, name, sound: SoundSettings::default(), follow: CueFollow::Stop, note: String::new(), stop_others: false }
     }
 }
 
@@ -539,6 +545,8 @@ mod tests {
         p.modules[2].cues = vec![Cue::new(PathBuf::from("/show/01 Ouverture.wav")), Cue {
             sound: SoundSettings { volume_db: -6.0, fade_in: 1.5, ..Default::default() },
             follow: CueFollow::Continue,
+            note: "Top comédien".into(),
+            stop_others: true,
             ..Cue::new(PathBuf::from("/show/02 Pluie.wav"))
         }];
         let json = serde_json::to_string(&p).unwrap();

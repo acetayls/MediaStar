@@ -94,14 +94,15 @@ time; a looping jingle shows **LOOP** instead of the remaining time. At rest the
 color, darkened; a playing jingle takes its bright color, with dark text, and a thick green frame.
 During a fade-out (fading stop or end fade) an **orange diagonal** runs down the button, the bar turns
 orange and **FADE** replaces the remaining time. The jingle volume is shown at the top right (orange when it is not 0 dB). Extra marks
-complete the button: at the top left, after the number, an orange **⟲** badge for a looping jingle and **EQ** when
+complete the button: at the top left, after the number, an orange **⟲** badge for a looping jingle, **EXCL** for an exclusive jingle and **EQ** when
 its equalizer is on;
 **…** while the sound is loading and **⚠** if the file is missing or unreadable.
 
 - **Click**: plays the sound from its start point; a second click stops it with its fade-out (capped at 1 s for a one-shot jingle, in full for a looping one; a loop stopped during its intro, before reaching the loop, cuts at once).
-- Several jingles of the same module can play at the same time.
+- Several jingles of the same module can play at the same time, except an **exclusive** jingle: when it starts, it stops the module's other jingles (see [Editing a jingle](#editing-a-jingle)).
 - **Right-click**: **Choose a file…**, **Edit…** (opens the editor without entering edit mode) and **Clear**.
 - **Drag and drop** a file onto a button to replace its sound; several files fill the following buttons of the module.
+- **Moving a jingle**: in edit mode (✏), drag it onto another button, in the same module or another. On an empty button it moves there; on a jingle, the two swap places. The sound, its settings and its keyboard shortcut follow the jingle; OSC, MIDI and console assignments stay with the button.
 
 ### Editing a jingle
 
@@ -115,6 +116,7 @@ Open the editor through edit mode (✏ then click the button) or with **right-cl
   - Played **once**: the sound rises at the start and falls before its end. Stopped early, it dies away with its fade-out, capped at 1 s.
   - **Loop**: the fade-in only plays on the first start, not on every pass. The fade-out only applies on stop, in full: that is how a background bed slowly disappears. Stopped during the intro (before the loop start), it cuts at once.
   - **Escape**, **STOP ALL** and the module's **■** always cut within 1 s.
+- **Exclusive**: when it starts, the jingle stops the module's other jingles, each with its fade-out. For separate groups, use several modules.
 - **Color**: 8 colors to choose from.
 - **Play / Stop**: the big green button at the top of the editor, to try the sound.
 - **Clear slot**: removes the sound from the button.
@@ -149,6 +151,10 @@ overlap.
 
 Below the waveform, the **Start**, **Loop → …** and **End** fields let you type the points to a
 hundredth of a second. **Reset points** goes back to the whole sound.
+
+In loop mode, the **⟲ −4 s before loop end** button above the waveform plays from 4 s before the
+loop end (even when stopped): you hear the join at once, to set the points without waiting for
+the whole sound.
 
 In loop mode, the sound plays from the start to the loop end, jumps back to the loop start, and so
 on until you stop it.
@@ -227,7 +233,7 @@ fired one by one.
   also be dragged in, at the place you want.
 - **RUNNING**: the green frame at the top follows the last fired cue still playing: its name,
   elapsed time, a progress bar and remaining time. **Click in the bar** to jump there.
-- **NEXT**: the amber frame shows the cue the next GO will fire (the "standby" cue), and the one after. Its title reads **CHAINED** when that cue will start by itself at the end of the previous one. In the list
+- **NEXT**: the amber frame shows the cue the next GO will fire (the "standby" cue), its **note** if it has one ("actor's cue"…), and the cue after. Its title reads **CHAINED** when that cue will start by itself at the end of the previous one. In the list
   it is highlighted and marked ▶.
 - **GO** (or the **space bar**): fires the standby cue and puts the next one on standby. Fired cues
   keep playing together until they end. The double-GO protection from the preferences also guards
@@ -243,8 +249,11 @@ fired one by one.
   the next GO. A click toggles. A cue stopped by hand (■, Stop, Esc) does not continue.
 - **Cue settings**: **right-click → Settings…**, or double-click the cue in edit mode (✏). The window is the
   jingle one: volume, fade in and out, start and end points on the waveform (click the waveform
-  while playing to move there), equalizer, and the **When it ends: Stop / Continue** choice. No
-  loop for cues for now. An **EQ** badge on the row means its equalizer is on.
+  while playing to move there), equalizer, and the **When it ends: Stop / Continue** choice.
+  **On launch: Stops the module's other cues** cuts the cues still playing (with their fade-out)
+  when this one starts, for a clean change. **Note**: a cue-sheet text shown under the standby cue.
+  Badges on the row mean an active equalizer (**EQ**), stopping the other cues (**EXCL**) and a
+  note (**NOTE**).
 - **Volume**: **click** a cue's dB value to type it (Enter confirms; without a sign the value is negative).
 - **Order**: drag a cue up or down (in edit mode, grab it by its number); a blue line shows where it will land, and the list scrolls by itself near its edges. The standby cue stays the
   same sound.
