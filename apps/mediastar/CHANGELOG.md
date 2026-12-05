@@ -8,6 +8,12 @@
   (OldStar centré sur la seconde rangée). SweepStar continue dans son propre dépôt. MediaStar ne
   demande plus l'accès au micro sous macOS (seul SweepStar s'en servait).
 
+### Icône
+
+- **Icône à trois applis** : JingleStar, CueStar et OldStar gardent leur place, l'étoile de
+  MediaStar prend la case de SweepStar sur une tuile orange. Même dessin pour le logo de la barre
+  du haut.
+
 ## 0.0.3 — 2 décembre 2026
 
 ### Interface

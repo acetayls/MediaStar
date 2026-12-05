@@ -17,6 +17,13 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
   ; glisser-déposer limité aux sons lisibles ; indication « Entrée : premier choix » retirée.
 - **OldStar** : onglet Micros HF dans la fenêtre du PC (état de chaque récepteur et de ses
   voies) ; liaison Shure plus robuste (récepteur silencieux, plusieurs récepteurs).
+- **JingleStar** : jingle exclusif (à son lancement, il arrête les autres jingles du module) ;
+  bouton « −4 s avant la fin de la boucle » dans l'éditeur, pour entendre le raccord ; vumètres
+  à l'échelle des crête-mètres pro (un son très faible ne remplit plus le bas de la barre).
+- **CueStar** : aperçu CURRENT / NEXT dans tous les modules, barre latérale Aperçu + Texte à
+  languettes ; la sortie ne s'ouvre qu'une fois le projet choisi (plus d'écran noir à
+  l'accueil) ; glisser-déposer limité aux fichiers lisibles.
+- **MediaStar** : nouvelle icône à trois applis (l'étoile prend la place de SweepStar).
 ## 0.0.3 — 2 décembre 2026
 
 - **Toutes les applis en 0.0.3** dans la même release : MediaStar, JingleStar, CueStar, OldStar,
