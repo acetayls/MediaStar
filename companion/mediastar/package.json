@@ -7,7 +7,7 @@
 	"license": "MIT",
 	"private": true,
 	"scripts": {
-		"test": "node --test --test-force-exit \"test/*.test.js\"",
+		"test": "node --test --test-force-exit test/module.test.js",
 		"package": "companion-module-build"
 	},
 	"engines": {
