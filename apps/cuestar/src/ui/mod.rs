@@ -106,6 +106,10 @@ pub struct CueStarApp {
     confirm_windowed: bool,
     /// Message bien en vue (session réparée, médias introuvables…).
     alert: Option<String>,
+    /// Relances automatiques de la sortie après un plantage (les dernières minutes).
+    output_restarts: Vec<Instant>,
+    /// Alerte « sortie figée » affichée (retirée quand la sortie répond de nouveau).
+    frozen_alert: Option<String>,
     missing: usize,
     status: Option<String>,
     /// Derniers message d'état et erreur de sortie inscrits au journal (onglet Log des Préférences).
@@ -164,6 +168,8 @@ impl CueStarApp {
             close: CloseGuard::default(),
             confirm_windowed: false,
             alert: None,
+            output_restarts: Vec::new(),
+            frozen_alert: None,
             missing: 0,
             status: None,
             logged: (None, None),
@@ -675,10 +681,21 @@ impl CueStarApp {
             });
         };
         if let Some(a) = self.alert.clone() {
-            let mut close = false;
-            banner(ui, EDIT.gamma_multiply(0.8), a, &mut |ui| close = ui.button("OK").clicked());
+            let (mut close, mut restart) = (false, false);
+            let frozen = self.frozen_alert.as_ref() == Some(&a);
+            banner(ui, EDIT.gamma_multiply(0.8), a, &mut |ui| {
+                if frozen {
+                    restart = ui.button("Relancer la sortie").clicked();
+                }
+                close = ui.button("OK").clicked();
+            });
             if close {
                 self.alert = None;
+            }
+            if restart {
+                self.alert = None;
+                self.frozen_alert = None;
+                self.restart_output();
             }
         }
         if self.missing > 0 {
@@ -694,6 +711,39 @@ impl CueStarApp {
             if close {
                 self.missing = 0;
             }
+        }
+    }
+
+    /// Sortie plantée : relancée aussitôt (trois fois par période de deux minutes au plus, au-delà
+    /// le bouton « Relancer la sortie » reste à cliquer). Sortie figée : alerte bien en vue.
+    fn watch_output(&mut self) {
+        if self.out.take_crash() {
+            self.output_restarts.retain(|t| t.elapsed() < Duration::from_secs(120));
+            let msg = if self.output_restarts.len() < 3 {
+                self.output_restarts.push(Instant::now());
+                self.restart_output();
+                "La sortie s'est arrêtée brutalement : elle vient d'être relancée. Le cue en cours est perdu, relancez-le."
+            } else {
+                "La sortie s'arrête sans cesse : relance automatique suspendue. Voir le journal, puis « Relancer la sortie »."
+            };
+            star_core::log::warn(msg);
+            self.alert = Some(msg.into());
+        }
+        match self.out.unresponsive() {
+            Some(quiet) if self.frozen_alert.is_none() => {
+                let msg = format!("La sortie ne répond plus depuis {} s (image figée ?). Si elle ne revient pas : « Relancer la sortie ».", quiet.as_secs());
+                star_core::log::warn(&msg);
+                self.alert = Some(msg.clone());
+                self.frozen_alert = Some(msg);
+            }
+            None if self.frozen_alert.is_some() => {
+                if self.alert == self.frozen_alert {
+                    self.alert = None;
+                }
+                self.frozen_alert = None;
+                star_core::log::write("La sortie répond de nouveau");
+            }
+            _ => {}
         }
     }
 
@@ -1137,6 +1187,7 @@ impl eframe::App for CueStarApp {
             self.pattern = Some(PatternKind::Bars);
         }
 
+        self.watch_output();
         self.poll_osc();
         self.log_messages();
         let busy = self.out.state.current.is_some() || self.out.state.slide.is_some();

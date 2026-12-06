@@ -66,7 +66,12 @@ pub struct OutputState {
     pub owner: Option<Owner>,
     /// Calque noir (bouton NOIR) en place : la lecture continue dessous.
     pub blackout: bool,
+    /// La sortie a envoyé `Closing` : sa disparition est voulue.
+    pub closing: bool,
 }
+
+/// Silence au-delà duquel une sortie ouverte est tenue pour figée.
+pub const UNRESPONSIVE: std::time::Duration = std::time::Duration::from_secs(4);
 
 pub struct OutputLink {
     child: Option<Child>,
@@ -74,6 +79,10 @@ pub struct OutputLink {
     rx: Option<Receiver<Option<(Instant, Event)>>>,
     /// Heure d'envoi du dernier chargement (pour mesurer son arrivée à l'écran).
     load_sent: Option<Instant>,
+    /// Dernier événement reçu de la sortie (elle en envoie au moins un par seconde).
+    last_seen: Option<Instant>,
+    /// La sortie a disparu sans fermeture voulue (plantage) ; remis à false par `take_crash`.
+    crashed: bool,
     /// Change à chaque commande qui peut occuper le lecteur en attente (chargement, arrêt,
     /// diaporama, mire, relance) : la préparation du cue suivant est alors à refaire.
     pub generation: u64,
@@ -87,7 +96,7 @@ pub struct OutputLink {
 
 impl OutputLink {
     pub fn new() -> Self {
-        Self { child: None, stdin: None, rx: None, load_sent: None, generation: 0, state: OutputState::default(), monitor: Arc::new(Mutex::new(MonitorFrame::default())),
+        Self { child: None, stdin: None, rx: None, load_sent: None, last_seen: None, crashed: false, generation: 0, state: OutputState::default(), monitor: Arc::new(Mutex::new(MonitorFrame::default())),
             #[cfg(test)]
             sent: Vec::new(),
         }
@@ -153,7 +162,20 @@ impl OutputLink {
             .ok();
         self.child = Some(child);
         self.rx = Some(rx);
+        self.last_seen = Some(Instant::now());
         self.state = OutputState { running: true, ..Default::default() };
+    }
+
+    /// La sortie vient de planter (une seule fois par plantage).
+    pub fn take_crash(&mut self) -> bool {
+        std::mem::take(&mut self.crashed)
+    }
+
+    /// Sortie ouverte qui n'a rien envoyé depuis `UNRESPONSIVE` : figée (pilote graphique,
+    /// lecteur bloqué). Renvoie la durée du silence.
+    pub fn unresponsive(&self) -> Option<std::time::Duration> {
+        let quiet = self.last_seen?.elapsed();
+        (self.state.running && self.state.ready && quiet > UNRESPONSIVE).then_some(quiet)
     }
 
     /// Le module `o` vient de lancer quelque chose sur la sortie.
@@ -237,8 +259,11 @@ impl OutputLink {
                 closed = true;
                 break;
             };
+            self.last_seen = Some(at);
             let s = &mut self.state;
             match ev {
+                Event::Alive => {}
+                Event::Closing => s.closing = true,
                 Event::OnScreen => {
                     if let Some(t) = self.load_sent.take() {
                         s.go_latency_ms = Some(at.saturating_duration_since(t).as_secs_f64() * 1000.0);
@@ -297,6 +322,7 @@ impl OutputLink {
             if let Some(mut c) = self.child.take() {
                 let _ = c.wait();
             }
+            self.crashed = !self.state.closing;
             self.state.running = false;
             self.state.ready = false;
         }
@@ -331,5 +357,47 @@ fn monitor_reader(listener: TcpListener, frame: Arc<Mutex<MonitorFrame>>, repain
 impl Drop for OutputLink {
     fn drop(&mut self) {
         self.stop();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    fn link_with(events: Vec<Option<Event>>) -> OutputLink {
+        let mut link = OutputLink::new();
+        let (tx, rx) = channel();
+        for e in events {
+            tx.send(e.map(|e| (Instant::now(), e))).unwrap();
+        }
+        link.rx = Some(rx);
+        link.state.running = true;
+        link.state.ready = true;
+        link
+    }
+
+    /// Une sortie qui disparaît sans « Closing » a planté ; avec, sa fermeture est voulue.
+    #[test]
+    fn crash_is_told_from_a_wanted_close() {
+        let mut crashed = link_with(vec![Some(Event::Alive), None]);
+        crashed.poll();
+        assert!(crashed.take_crash());
+        assert!(!crashed.take_crash(), "signalé une seule fois");
+        let mut closed = link_with(vec![Some(Event::Closing), None]);
+        closed.poll();
+        assert!(!closed.take_crash());
+        assert!(!closed.state.running);
+    }
+
+    #[test]
+    fn silent_output_is_unresponsive() {
+        let mut link = link_with(vec![Some(Event::Alive)]);
+        link.poll();
+        assert!(link.unresponsive().is_none());
+        link.last_seen = Instant::now().checked_sub(UNRESPONSIVE + Duration::from_secs(1));
+        assert!(link.unresponsive().is_some());
+        link.state.ready = false;
+        assert!(link.unresponsive().is_none(), "pas pendant l'ouverture");
     }
 }

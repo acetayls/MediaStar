@@ -606,6 +606,11 @@ pub enum Event {
     Key { key: RemoteKey },
     /// La fenêtre de sortie vient de passer en plein écran (true) ou dans une fenêtre (false).
     Fullscreen { on: bool },
+    /// Signe de vie, chaque seconde : sans lui, la régie signale une sortie figée.
+    Alive,
+    /// Fermeture voulue (demandée par la régie, ou fenêtre de sortie fermée). Une sortie qui
+    /// disparaît sans l'avoir envoyé a planté : la régie la relance.
+    Closing,
 }
 
 /// Touches d'une télécommande de présentation (type télécommande PowerPoint), reçues par la

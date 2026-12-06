@@ -333,6 +333,8 @@ struct OutputApp {
     drops: (i64, i64),
     fps: (f64, f64),
     last_fps: Instant,
+    /// Prochain signe de vie envoyé à la régie.
+    alive_next: Instant,
     current: Option<String>,
     /// Écran de sortie : nom système, fréquence actuelle, fréquences possibles.
     device: Option<String>,
@@ -1849,6 +1851,7 @@ impl OutputApp {
     /// lecteurs et de Direct3D. Si cette libération se bloque, le processus s'arrête quand même
     /// au bout de deux secondes : une sortie figée laisserait l'écran noir après la régie.
     fn quit(&mut self, el: &ActiveEventLoop) {
+        emit(&Event::Closing);
         if let Some(w) = &self.window {
             w.set_visible(false);
         }
@@ -1917,9 +1920,14 @@ impl ApplicationHandler<UserEv> for OutputApp {
                 self.monitor_next = now + every;
             }
         }
-        // Pendant un fondu, on se réveille à chaque image (~120 Hz) ; sinon fin de photo ou prochaine vignette.
+        if self.alive_next <= now {
+            emit(&Event::Alive);
+            self.alive_next = now + Duration::from_secs(1);
+        }
+        // Pendant un fondu, on se réveille à chaque image (~120 Hz) ; sinon fin de photo, prochaine
+        // vignette ou signe de vie.
         let fade_tick = fading.then(|| now + Duration::from_millis(8));
-        let next = [self.show.as_ref().and_then(|s| s.deadline), self.monitor_every.map(|_| self.monitor_next), fade_tick, self.image_fade_at].into_iter().flatten().min();
+        let next = [self.show.as_ref().and_then(|s| s.deadline), self.monitor_every.map(|_| self.monitor_next), fade_tick, self.image_fade_at, Some(self.alive_next)].into_iter().flatten().min();
         el.set_control_flow(match next {
             Some(d) => ControlFlow::WaitUntil(d),
             None => ControlFlow::Wait,
@@ -2071,6 +2079,7 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
         drops: (0, 0),
         fps: (0.0, 0.0),
         last_fps: Instant::now(),
+        alive_next: Instant::now(),
         current: None,
         device: None,
         refresh_hz: 60.0,
