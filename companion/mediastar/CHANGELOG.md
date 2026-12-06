@@ -1,5 +1,7 @@
 # Module Companion MediaStar : journal des modifications
 
+## 0.0.5 (non publiée)
+
 ## 0.0.4 (6 décembre 2026)
 
 - **« Ajuster le volume » n'envoie plus rien si le volume actuel est inconnu** (OSCQuery coupé,

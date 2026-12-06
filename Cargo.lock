@@ -1041,7 +1041,7 @@ dependencies = [
 
 [[package]]
 name = "cuestar"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "anyhow",
  "crossbeam-channel",
@@ -2470,7 +2470,7 @@ dependencies = [
 
 [[package]]
 name = "jinglestar"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "anyhow",
  "cpal",
@@ -2774,7 +2774,7 @@ dependencies = [
 
 [[package]]
 name = "mediastar"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "cuestar",
  "eframe",
@@ -3503,7 +3503,7 @@ dependencies = [
 
 [[package]]
 name = "oldstar"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "block2 0.6.2",
  "eframe",

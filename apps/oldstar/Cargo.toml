@@ -1,6 +1,6 @@
 [package]
 name = "oldstar"
-version = "0.0.4"
+version = "0.0.5"
 description = "Télécommande web pour iPad : console Yamaha CL/QL, CueStar et JingleStar en OSC, fenêtres du PC capturées (Windows, macOS)"
 authors = ["Pierrick"]
 edition.workspace = true

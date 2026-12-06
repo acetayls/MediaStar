@@ -1,6 +1,6 @@
 [package]
 name = "mediastar"
-version = "0.0.4"
+version = "0.0.5"
 description = "Suite MediaStar : JingleStar, CueStar et OldStar dans un seul exécutable (Windows, macOS, Linux)"
 authors = ["Pierrick"]
 edition.workspace = true
