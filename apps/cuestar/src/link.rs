@@ -228,7 +228,18 @@ impl OutputLink {
         self.state.delayed = 0;
     }
 
-    pub fn send(&mut self, cmd: Command) {
+    pub fn send(&mut self, mut cmd: Command) {
+        // Jamais de valeur non finie : écrite « null », la commande serait illisible à l'arrivée.
+        match &mut cmd {
+            Command::Load { clip, transition, .. } => {
+                clip.sanitize();
+                transition.sanitize(crate::project::TRANSITION_MAX_SECS);
+            }
+            Command::SetClip { clip } => clip.sanitize(),
+            Command::Seek { seconds } if !seconds.is_finite() => *seconds = 0.0,
+            Command::Volume { value } => *value = if value.is_finite() { value.clamp(0.0, 100.0) } else { 100.0 },
+            _ => {}
+        }
         #[cfg(test)]
         self.sent.push(cmd.clone());
         match &cmd {
@@ -243,7 +254,13 @@ impl OutputLink {
         if matches!(cmd, Command::Load { .. } | Command::Stop | Command::Slideshow { .. } | Command::Pattern { .. }) {
             self.generation += 1;
         }
-        let mut line = serde_json::to_string(&cmd).unwrap_or_default();
+        let mut line = match serde_json::to_string(&cmd) {
+            Ok(l) => l,
+            Err(e) => {
+                self.state.last_error = Some(format!("commande pour la sortie impossible à écrire ({e})"));
+                return;
+            }
+        };
         line.push('\n');
         if stdin.write_all(line.as_bytes()).and_then(|_| stdin.flush()).is_err() {
             self.stdin = None;
@@ -396,6 +413,19 @@ mod tests {
         closed.poll();
         assert!(!closed.take_crash());
         assert!(!closed.state.running);
+    }
+
+    /// Une valeur non finie ne part jamais vers la sortie (elle rendrait la commande illisible).
+    #[test]
+    fn non_finite_values_are_cleaned_before_sending() {
+        let mut link = OutputLink::new();
+        link.send(Command::Volume { value: f64::NAN });
+        link.send(Command::Seek { seconds: f64::INFINITY });
+        for c in &link.sent {
+            let line = serde_json::to_string(c).unwrap();
+            assert!(!line.contains("null"), "{line}");
+            assert!(serde_json::from_str::<Command>(&line).is_ok());
+        }
     }
 
     #[test]

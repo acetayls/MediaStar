@@ -2054,10 +2054,18 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
         .spawn(move || {
             for line in std::io::stdin().lock().lines() {
                 let Ok(line) = line else { break };
-                if let Ok(c) = serde_json::from_str::<Command>(&line) {
-                    if cmd_proxy.send_event(UserEv::Cmd(c)).is_err() {
-                        return;
+                match serde_json::from_str::<Command>(&line) {
+                    Ok(c) => {
+                        if cmd_proxy.send_event(UserEv::Cmd(c)).is_err() {
+                            return;
+                        }
                     }
+                    // Commande illisible (valeur non finie écrite « null »…) : la régie le sait,
+                    // au lieu de croire le cue parti.
+                    Err(e) if !line.trim().is_empty() => {
+                        emit(&Event::Error { message: format!("commande de la régie illisible ({e})") });
+                    }
+                    Err(_) => {}
                 }
             }
             let _ = cmd_proxy.send_event(UserEv::Detached);
