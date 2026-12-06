@@ -39,6 +39,11 @@ Aide : [français](apps/cuestar/docs/aide.md) · [English](apps/cuestar/docs/hel
 La tablette ouvre une page dans son navigateur, sans rien installer : console Yamaha CL/QL ou
 Midas M32, boutons de CueStar et JingleStar, fenêtres du PC, micros HF Sennheiser et Shure.
 
+Installation type : le PC est en filaire sur le réseau Dante, relié à la console par un
+adaptateur USB-Ethernet, et diffuse lui-même le Wi-Fi des tablettes.
+
+![OldStar : tablette sur le Wi-Fi du PC, PC sur le réseau Dante et sur la console](docs/schemas/oldstar-installation.svg)
+
 Aide : [français](apps/oldstar/docs/aide.md) · [English](apps/oldstar/docs/help.md)
 
 ### MediaStar : tout en un
