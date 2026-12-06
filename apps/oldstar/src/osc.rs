@@ -76,7 +76,8 @@ pub fn start(hub: Arc<Hub>) {
                     }
                 }
                 if let Ok((n, from)) = sock.recv_from(&mut buf) {
-                    if let Ok((_, packet)) = rosc::decoder::decode_udp(&buf[..n]) {
+                    let decoded = star_core::osc_bytes::nesting_ok(&buf[..n]).then(|| rosc::decoder::decode_udp(&buf[..n]).ok()).flatten();
+                    if let Some((_, packet)) = decoded {
                         let mut msgs = Vec::new();
                         flatten(packet, &mut msgs);
                         for m in msgs {

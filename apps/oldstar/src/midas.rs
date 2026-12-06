@@ -361,12 +361,17 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
                     None => break,
                 }
             }
-            // Réception.
-            while let Ok((n, from)) = sock.recv_from(&mut buf) {
+            // Réception, 200 paquets au plus par tour : une console bavarde (fader bougé, vu-mètres)
+            // ne retient pas les ordres de la page.
+            for _ in 0..200 {
+                let Ok((n, from)) = sock.recv_from(&mut buf) else { break };
                 if from.port() != to.port() {
                     continue;
                 }
                 last_rx = Some(Instant::now());
+                if !star_core::osc_bytes::nesting_ok(&buf[..n]) {
+                    continue;
+                }
                 let Ok((_, packet)) = rosc::decoder::decode_udp(&buf[..n]) else { continue };
                 let mut msgs = Vec::new();
                 flatten(packet, &mut msgs);

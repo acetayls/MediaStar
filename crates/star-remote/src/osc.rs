@@ -388,6 +388,10 @@ fn udp_loop<C>(
             // erreur de réception : on l'ignore.
             Err(_) => continue,
         };
+        // Paquets groupés trop emboîtés : la pile du décodeur déborderait.
+        if !star_core::osc_bytes::nesting_ok(&buf[..n]) {
+            continue;
+        }
         match rosc::decoder::decode_udp(&buf[..n]) {
             Ok((_, packet)) => {
                 let mut messages = Vec::new();

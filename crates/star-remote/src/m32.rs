@@ -164,6 +164,9 @@ fn run(
             // Délai dépassé, ou « port injoignable » quand la console est absente.
             Err(_) => continue,
         };
+        if !star_core::osc_bytes::nesting_ok(&buf[..n]) {
+            continue;
+        }
         let Ok((_, packet)) = rosc::decoder::decode_udp(&buf[..n]) else { continue };
         let mut messages = Vec::new();
         flatten(packet, &mut messages);

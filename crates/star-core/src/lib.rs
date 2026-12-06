@@ -9,6 +9,7 @@ pub mod eq;
 pub mod i18n;
 pub mod log;
 pub mod num;
+pub mod osc_bytes;
 pub mod prefs;
 pub mod session;
 pub mod sound;
