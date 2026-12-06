@@ -752,7 +752,9 @@ impl Mixer {
                             // Fin naturelle d'un morceau de playlist : on enchaîne sur la même
                             // image si un suivant est prêt, sinon la voix se termine.
                             let natural = is_playlist_slot(slot) && v.fade_left.is_none();
-                            match st.next.take().filter(|_| natural) {
+                            // Une voix qui finit son fondu (fondu enchaîné, arrêt) ne consomme pas le
+                            // suivant : il appartient au morceau qui joue sur l'autre emplacement.
+                            match if natural { st.next.take() } else { None } {
                                 Some(q) => {
                                     let mut region = Region::full(&q.buffer);
                                     region.looping = q.looping.then_some((0, q.buffer.frames));
@@ -1160,6 +1162,38 @@ mod tests {
         }
         // Somme des deux fondus linéaires ≈ niveau constant.
         assert!((out[10 * 2] - 0.5).abs() < 0.05, "niveau pendant le fondu : {}", out[10 * 2]);
+    }
+
+    #[test]
+    fn crossfade_keeps_the_third_track() {
+        // Le 3e morceau, mis en attente pendant le fondu vers le 2e, ne doit pas être jeté
+        // par la fin du fondu de sortie du 1er.
+        let (mut mx, tx, ev) = setup(2);
+        // Fondu long (200 images) vers le 2e : il dure plusieurs blocs.
+        let track = || Arc::new(AudioBuffer::from_planar(vec![0.5; 300], vec![0.5; 300], 1000));
+        let q = |id, crossfade| Queued { buffer: track(), gain: 1.0, id, crossfade, looping: false };
+        let a = track();
+        tx.send(Command::Play { module: 0, slot: PLAYLIST_SLOTS[0], id: 1, region: Region::full(&a), buffer: a, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        tx.send(Command::QueueNext { module: 0, next: Some(q(2, 200)) }).unwrap();
+        let mut out = vec![0.0; 2 * 64];
+        // Le fondu démarre au 3e bloc (il reste 172 images < 200) et dure jusqu'au 5e.
+        for _ in 0..3 {
+            mx.process(&mut out);
+        }
+        assert!(matches!(ev.try_recv(), Ok(Event::Advanced { id: 2, .. })));
+        assert!(mx.modules[0].voices[PLAYLIST_SLOTS[0]].is_some(), "le 1er est encore en fondu");
+        // Le contrôleur met le 3e en attente pendant que le 1er finit son fondu.
+        tx.send(Command::QueueNext { module: 0, next: Some(q(3, 40)) }).unwrap();
+        let mut ids = Vec::new();
+        for _ in 0..10 {
+            mx.process(&mut out);
+            while let Ok(e) = ev.try_recv() {
+                if let Event::Advanced { id, .. } = e {
+                    ids.push(id);
+                }
+            }
+        }
+        assert_eq!(ids, vec![3], "le 3e morceau enchaîne");
     }
 
     #[test]
