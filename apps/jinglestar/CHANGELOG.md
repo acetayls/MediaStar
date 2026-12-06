@@ -2,6 +2,11 @@
 
 ## 0.0.5 (non publiée)
 
+- **Playlist : changer l'ordre des morceaux** en les glissant dans la liste. Le morceau en cours
+  continue, le suivant suit le nouvel ordre.
+- **Vumètres plus doux** : retombée plus lente (12 dB/s au lieu de 30, comme les crête-mètres
+  IEC), montée légèrement adoucie, affichage à 60 images par seconde pendant la lecture. Les
+  niveaux envoyés par OSC suivent.
 - **Aide** : le texte suit la largeur de la fenêtre (il était coupé à droite en la rétrécissant,
   et limité à une colonne étroite en l'agrandissant).
 

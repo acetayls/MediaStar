@@ -532,27 +532,11 @@ impl JingleStarApp {
                                 moved = Some((pl.index, at));
                             }
                         } else if let Some(track) = egui::DragAndDrop::take_payload::<TrackPayload>(ui.ctx()) {
-                            track_drop = Some((track.0.clone(), at));
+                            track_drop = Some((track.path.clone(), at));
                         }
                     }
                 }
-                // Près du haut ou du bas de la liste (ou juste au-delà), elle défile toute seule.
-                if let Some(pt) = pointer.filter(|p| view.x_range().contains(p.x)) {
-                    let edge = 28.0;
-                    let up = view.top() + edge - pt.y;
-                    let down = pt.y - (view.bottom() - edge);
-                    let speed = if up > 0.0 && up < 3.0 * edge {
-                        up.min(edge) * 0.4
-                    } else if down > 0.0 && down < 3.0 * edge {
-                        -down.min(edge) * 0.4
-                    } else {
-                        0.0
-                    };
-                    if speed != 0.0 {
-                        ui.scroll_with_delta(vec2(0.0, speed));
-                        ui.ctx().request_repaint();
-                    }
-                }
+                scroll_near_edges(ui, view, pointer);
             }
 
             // Le cue en attente a changé (flèches, Précédent / Suivant, GO) : il reste visible.
@@ -618,6 +602,26 @@ enum CueAction {
 
 /// Mode d'enchaînement d'un cue : flèche noire sur pastille orange (enchaîner),
 /// ou barre grise sur pastille sombre (arrêter et attendre le GO).
+/// Pendant un glisser dans une liste : près de son haut ou de son bas (ou juste au-delà), elle
+/// défile toute seule.
+pub(super) fn scroll_near_edges(ui: &mut egui::Ui, view: Rect, pointer: Option<egui::Pos2>) {
+    let Some(pt) = pointer.filter(|p| view.x_range().contains(p.x)) else { return };
+    let edge = 28.0;
+    let up = view.top() + edge - pt.y;
+    let down = pt.y - (view.bottom() - edge);
+    let speed = if up > 0.0 && up < 3.0 * edge {
+        up.min(edge) * 0.4
+    } else if down > 0.0 && down < 3.0 * edge {
+        -down.min(edge) * 0.4
+    } else {
+        0.0
+    };
+    if speed != 0.0 {
+        ui.scroll_with_delta(vec2(0.0, speed));
+        ui.ctx().request_repaint();
+    }
+}
+
 fn follow_icon(p: &egui::Painter, r: Rect, chained: bool, hovered: bool) {
     let c = r.center();
     if chained {

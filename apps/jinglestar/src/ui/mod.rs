@@ -88,8 +88,13 @@ impl DerefMut for SharedCtrl {
     }
 }
 
-/// Morceau de playlist en cours de glisser vers un bouton de jingle.
-struct TrackPayload(PathBuf);
+/// Morceau de playlist en cours de glisser : vers un bouton de jingle, la conduite d'un module
+/// GO, ou une autre place de sa playlist (module et index d'origine).
+struct TrackPayload {
+    path: PathBuf,
+    module: usize,
+    index: usize,
+}
 
 /// Jingle glissé vers un autre emplacement (mode édition) : module, emplacement et nom.
 struct JinglePayload {
@@ -215,8 +220,7 @@ impl JingleStarApp {
             let peak = self.ctrl.engine.telemetry.take_peak(m);
             for c in 0..2 {
                 let db = gain_to_db(peak[c]);
-                let shown = &mut self.meters[m][c];
-                *shown = if db > *shown { db } else { (*shown - 30.0 * dt).max(db).max(-120.0) };
+                self.meters[m][c] = meter_ballistics(self.meters[m][c], db, dt);
             }
         }
         // Mêmes niveaux pour les vumètres à distance (OSC).
@@ -840,7 +844,7 @@ impl JingleStarApp {
             }
             // Morceau glissé depuis une playlist : il devient le son de ce bouton.
             if let Some(track) = resp.dnd_release_payload::<TrackPayload>() {
-                self.ctrl.assign_jingle(m, s, track.0.clone());
+                self.ctrl.assign_jingle(m, s, track.path.clone());
                 continue;
             }
             // Mode édition : un jingle se glisse vers un autre emplacement (échange s'il est occupé).
@@ -1408,6 +1412,7 @@ impl JingleStarApp {
             }
             ui.spacing_mut().item_spacing.y = 1.0;
             let mut remove = None;
+            let mut rows = Vec::with_capacity(pl.tracks.len());
             for (i, path) in pl.tracks.iter().enumerate() {
                 let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let is_cur = rt.current == Some(i);
@@ -1449,7 +1454,8 @@ impl JingleStarApp {
                 } else if resp.clicked() {
                     self.ctrl.select_track(m, i);
                 }
-                resp.dnd_set_drag_payload(TrackPayload(path.clone()));
+                resp.dnd_set_drag_payload(TrackPayload { path: path.clone(), module: m, index: i });
+                rows.push(resp.rect);
                 resp.context_menu(|ui| {
                     if ui.button(tr("Lire", "Play")).clicked() {
                         self.ctrl.playlist_play(m, i);
@@ -1472,6 +1478,31 @@ impl JingleStarApp {
             }
             if let Some(i) = remove {
                 self.ctrl.remove_track(m, i);
+            }
+            // Un morceau de cette playlist glissé dans la liste : il change de place. Point de
+            // dépôt d'après le pointeur parmi les lignes, comme dans la conduite.
+            let rest = ui.available_rect_before_wrap();
+            let rest = Rect::from_min_size(rest.min, vec2(rest.width(), rest.height().max(20.0)));
+            ui.allocate_rect(rest, egui::Sense::hover());
+            let view = ui.clip_rect();
+            let own = egui::DragAndDrop::payload::<TrackPayload>(ui.ctx()).is_some_and(|t| t.module == m);
+            let pointer = ui.ctx().pointer_latest_pos();
+            if own {
+                if let Some(pt) = pointer.filter(|p| view.contains(*p)) {
+                    let at = rows.iter().filter(|r| r.center().y < pt.y).count();
+                    let y = match (rows.get(at), rows.last()) {
+                        (Some(r), _) => r.top() - 0.5,
+                        (None, Some(r)) => r.bottom() + 0.5,
+                        (None, None) => rest.top(),
+                    };
+                    ui.painter().hline(view.x_range(), y, Stroke::new(2.0, EDIT));
+                    if ui.input(|i| i.pointer.any_released()) {
+                        if let Some(t) = egui::DragAndDrop::take_payload::<TrackPayload>(ui.ctx()) {
+                            self.ctrl.move_track(m, t.index, at);
+                        }
+                    }
+                }
+                go_view::scroll_near_edges(ui, view, pointer);
             }
         });
     }
@@ -1999,7 +2030,7 @@ impl JingleStarApp {
 
         // Étiquette qui suit le pointeur pendant le glisser d'un morceau.
         let dragged = egui::DragAndDrop::payload::<TrackPayload>(&ctx)
-            .map(|t| format!("♪ {}", t.0.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()))
+            .map(|t| format!("♪ {}", t.path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()))
             .or_else(|| egui::DragAndDrop::payload::<go_view::CuePayload>(&ctx).map(|c| format!("{}  {}", c.index + 1, c.name)))
             .or_else(|| egui::DragAndDrop::payload::<JinglePayload>(&ctx).map(|j| format!("{}.{}  {}", j.module + 1, j.slot + 1, j.name)));
         if let (Some(name), Some(p)) = (dragged, ctx.pointer_interact_pos()) {
@@ -2018,7 +2049,7 @@ impl JingleStarApp {
         self.handle_drops(&ctx);
 
         let busy = self.ctrl.anything_playing() || self.meters.iter().flatten().any(|d| *d > -100.0);
-        ctx.request_repaint_after(Duration::from_millis(if busy { 33 } else { 250 }));
+        ctx.request_repaint_after(Duration::from_millis(if busy { 16 } else { 250 }));
     }
 }
 
@@ -2065,6 +2096,37 @@ fn mode_label(mode: ModuleMode) -> &'static str {
         ModuleMode::Playlist => "Playlist",
         ModuleMode::Go => "Cuelist",
         ModuleMode::Text => tr("Texte", "Text"),
+    }
+}
+
+/// Niveau affiché par un vumètre après `dt` secondes, `db` étant la crête mesurée depuis l'image
+/// précédente. Montée rapide mais adoucie (constante de 10 ms, partie du bas de l'échelle pour ne
+/// pas traîner depuis le silence) ; retombée de 12 dB/s, proche des crête-mètres IEC 60268-18
+/// (20 dB en 1,7 s). Avec une montée instantanée et une retombée de 30 dB/s, la barre tremblait.
+fn meter_ballistics(shown: f32, db: f32, dt: f32) -> f32 {
+    if db > shown {
+        let from = shown.max(-70.0);
+        from + (db - from) * (1.0 - (-dt / 0.010).exp())
+    } else {
+        (shown - 12.0 * dt).max(db).max(-120.0)
+    }
+}
+
+#[cfg(test)]
+mod meter_tests {
+    use super::meter_ballistics;
+
+    #[test]
+    fn rises_fast_and_falls_slowly() {
+        // Une image à 60 Hz : plus des trois quarts de la montée, depuis le silence compris.
+        let up = meter_ballistics(-120.0, -10.0, 1.0 / 60.0);
+        assert!(up > -24.0 && up < -10.0, "{up}");
+        // Une seconde de silence : 12 dB plus bas, pas davantage.
+        let mut d = -10.0;
+        for _ in 0..60 {
+            d = meter_ballistics(d, -120.0, 1.0 / 60.0);
+        }
+        assert!((d + 22.0).abs() < 0.1, "{d}");
     }
 }
 

@@ -186,6 +186,9 @@ files picked one by one.
 - **■**: stops the playlist.
 - **Progress bar**: click or drag to move within the current track (applied on release, with a micro-fade to avoid clicks).
 - **Click** a track: selects it (when stopped). **Double-click**: plays it right away.
+- **Reorder**: drag a track to its new place in the list (a line shows where it lands). The
+  current track keeps playing; the next one follows the new order. A list taken from a folder
+  becomes a free list: **⟳** no longer rereads it.
 - **Track gain**: the dB value on the right of each track can be set by hand with a
   **click** (Enter confirms, Escape cancels). A manual gain is shown in blue and replaces the
   automatic level balancing; the current track takes it at once. Right-click the track →
@@ -576,6 +579,7 @@ The list of keys is also in **Remote → Shortcuts**.
 | Pause / resume the first Cuelist | **P** (except while typing text) |
 | Previous / next standby cue, without playing it | **Up / Down arrow** (except while typing text) |
 | Reorder the cue list | Drag a cue (by its number in edit mode) |
+| Reorder a playlist | Drag a track within the list |
 | Play / stop a jingle | Click the button (play mode), or its keyboard shortcut |
 | Give a jingle a shortcut | Jingle editor → **Shortcut** → **Choose…**, then the key (refused if already taken) |
 | Jingle menu | Right-click the button |

@@ -1329,6 +1329,26 @@ impl Controller {
         }
     }
 
+    /// Déplace le morceau `from` avant la place `to` (0 à la longueur de la liste : à la fin).
+    /// Le morceau en cours continue ; le suivant est recalculé d'après le nouvel ordre. Une liste
+    /// tirée d'un dossier devient une liste libre, comme après un retrait.
+    pub fn move_track(&mut self, m: usize, from: usize, to: usize) {
+        let pl = &mut self.project.modules[m].playlist;
+        let len = pl.tracks.len();
+        if from >= len || to > len || to == from || to == from + 1 {
+            return;
+        }
+        let track = pl.tracks.remove(from);
+        pl.tracks.insert(if to > from { to - 1 } else { to }, track);
+        pl.folder = None;
+        let rt = &mut self.playlists[m];
+        rt.current = rt.current.map(|c| cues::moved_index(c, from, to));
+        rt.played.clear();
+        rt.history.clear();
+        self.mark_dirty();
+        self.requeue(m);
+    }
+
     pub fn clear_playlist(&mut self, m: usize) {
         self.stop_module(m);
         let pl = &mut self.project.modules[m].playlist;
@@ -2544,6 +2564,34 @@ mod tests {
         let cur = c.project.modules[0].playlist.tracks.get(2).cloned();
         c.relocate_current(0, cur);
         assert_eq!(c.playlists[0].current, Some(2));
+    }
+
+    #[test]
+    fn moving_a_track_keeps_the_current_one() {
+        let mut p = Project::default();
+        p.modules[0].mode = ModuleMode::Playlist;
+        p.modules[0].playlist.tracks = (0..4).map(|i| PathBuf::from(format!("/m/{i}.wav"))).collect();
+        p.modules[0].playlist.folder = Some("/m".into());
+        let mut c = headless(p);
+        // Morceau 1 en cours, morceau 2 en file.
+        let rt = &mut c.playlists[0];
+        (rt.playing, rt.current, rt.voice, rt.queued) = (true, Some(1), Some(7), Some((2, 8)));
+        let generation = rt.generation;
+        // Le dernier passe juste après le morceau en cours : c'est lui le suivant.
+        c.move_track(0, 3, 2);
+        let names: Vec<_> = c.project.modules[0].playlist.tracks.iter().map(|t| t.file_stem().unwrap().to_string_lossy().into_owned()).collect();
+        assert_eq!(names, ["0", "1", "3", "2"]);
+        let rt = &c.playlists[0];
+        assert_eq!(rt.current, Some(1), "le morceau en cours ne bouge pas");
+        assert_eq!(rt.queued, None, "l'ancien suivant est abandonné");
+        assert!(rt.generation > generation && rt.loading, "le nouveau suivant est rechargé");
+        assert_eq!(c.project.modules[0].playlist.folder, None, "la liste devient libre");
+        // Le morceau en cours lui-même, tout au début.
+        c.move_track(0, 1, 0);
+        assert_eq!(c.playlists[0].current, Some(0));
+        // Sur place : rien ne change.
+        c.move_track(0, 0, 1);
+        assert_eq!(c.playlists[0].current, Some(0));
     }
 
     #[test]

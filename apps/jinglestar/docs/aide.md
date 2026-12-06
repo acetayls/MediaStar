@@ -187,6 +187,9 @@ ou des fichiers choisis un par un.
 - **■** : arrête la playlist.
 - **Barre de lecture** : un clic ou un glisser déplace la lecture dans le morceau en cours (appliqué au relâché, avec un micro-fondu pour éviter les clics).
 - **Clic** sur un morceau : le sélectionne (à l'arrêt). **Double-clic** : le lance immédiatement.
+- **Changer l'ordre** : glissez un morceau à sa nouvelle place dans la liste (un trait indique où il
+  arrive). Le morceau en cours continue ; le suivant est celui du nouvel ordre. Une liste tirée
+  d'un dossier devient une liste libre : **⟳** ne la relit plus.
 - **Gain d'un morceau** : la valeur en dB à droite de chaque morceau se règle à la main par un
   **clic** (Entrée valide, Échap annule). Un gain manuel s'affiche en bleu et remplace
   l'équilibrage automatique ; le morceau en cours le prend tout de suite. Clic droit sur le morceau →
@@ -591,6 +594,7 @@ La liste des touches est aussi dans **Télécommandes → Raccourcis**.
 | Pause / reprise de la première Cuelist | **P** (sauf pendant la saisie d'un texte) |
 | Cue précédent / suivant en attente, sans le lancer | **Flèche Haut / Bas** (sauf pendant la saisie d'un texte) |
 | Changer l'ordre de la conduite | Glisser un cue (par son numéro en mode édition) |
+| Changer l'ordre d'une playlist | Glisser un morceau dans la liste |
 | Lancer / arrêter un jingle | Clic sur le bouton (mode lecture), ou son raccourci clavier |
 | Donner un raccourci à un jingle | Éditeur du jingle → **Raccourci** → **Choisir…**, puis la touche (refusée si elle est déjà prise) |
 | Menu d'un jingle | Clic droit sur le bouton |
