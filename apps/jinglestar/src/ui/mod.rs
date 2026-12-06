@@ -215,12 +215,13 @@ impl JingleStarApp {
 
     fn update_meters(&mut self) {
         let dt = self.last_frame.elapsed().as_secs_f32();
+        let fall = self.ctrl.project.preferences.meter_fall.db_per_sec();
         self.last_frame = Instant::now();
         for m in 0..MAX_MODULES {
             let peak = self.ctrl.engine.telemetry.take_peak(m);
             for c in 0..2 {
                 let db = gain_to_db(peak[c]);
-                self.meters[m][c] = meter_ballistics(self.meters[m][c], db, dt);
+                self.meters[m][c] = meter_ballistics(self.meters[m][c], db, dt, fall);
             }
         }
         // Mêmes niveaux pour les vumètres à distance (OSC).
@@ -1665,6 +1666,20 @@ impl JingleStarApp {
                 if lang != self.ctrl.project.preferences.language {
                     self.ctrl.set_language(lang);
                 }
+                let mut fall = self.ctrl.project.preferences.meter_fall;
+                ui.horizontal(|ui| {
+                    use crate::project::MeterFall;
+                    ui.label(tr("Retombée des vumètres", "Meter fall"));
+                    ui.selectable_value(&mut fall, MeterFall::Fast, tr("Rapide", "Fast"))
+                        .on_hover_text(tr("30 dB/s : suit chaque attaque, la barre bouge beaucoup", "30 dB/s: follows every attack, the bar moves a lot"));
+                    ui.selectable_value(&mut fall, MeterFall::Normal, tr("Normale", "Normal"))
+                        .on_hover_text(tr("12 dB/s, comme les crête-mètres numériques (IEC 60268-18)", "12 dB/s, like digital peak meters (IEC 60268-18)"));
+                    ui.selectable_value(&mut fall, MeterFall::Slow, tr("Lente", "Slow"))
+                        .on_hover_text(tr("8,6 dB/s, comme un PPM IEC type II : très calme", "8.6 dB/s, like an IEC type II PPM: very calm"));
+                });
+                if fall != self.ctrl.project.preferences.meter_fall {
+                    self.ctrl.set_meter_fall(fall);
+                }
                 let mut esc = self.ctrl.project.preferences.escape_stops_playlist;
                 if ui
                     .checkbox(&mut esc, tr("Échap arrête aussi les playlists", "Esc also stops playlists"))
@@ -2101,14 +2116,13 @@ fn mode_label(mode: ModuleMode) -> &'static str {
 
 /// Niveau affiché par un vumètre après `dt` secondes, `db` étant la crête mesurée depuis l'image
 /// précédente. Montée rapide mais adoucie (constante de 10 ms, partie du bas de l'échelle pour ne
-/// pas traîner depuis le silence) ; retombée de 12 dB/s, proche des crête-mètres IEC 60268-18
-/// (20 dB en 1,7 s). Avec une montée instantanée et une retombée de 30 dB/s, la barre tremblait.
-fn meter_ballistics(shown: f32, db: f32, dt: f32) -> f32 {
+/// pas traîner depuis le silence) ; retombée de `fall` dB/s, réglée dans les Préférences.
+fn meter_ballistics(shown: f32, db: f32, dt: f32, fall: f32) -> f32 {
     if db > shown {
         let from = shown.max(-70.0);
         from + (db - from) * (1.0 - (-dt / 0.010).exp())
     } else {
-        (shown - 12.0 * dt).max(db).max(-120.0)
+        (shown - fall * dt).max(db).max(-120.0)
     }
 }
 
@@ -2119,12 +2133,12 @@ mod meter_tests {
     #[test]
     fn rises_fast_and_falls_slowly() {
         // Une image à 60 Hz : plus des trois quarts de la montée, depuis le silence compris.
-        let up = meter_ballistics(-120.0, -10.0, 1.0 / 60.0);
+        let up = meter_ballistics(-120.0, -10.0, 1.0 / 60.0, 12.0);
         assert!(up > -24.0 && up < -10.0, "{up}");
         // Une seconde de silence : 12 dB plus bas, pas davantage.
         let mut d = -10.0;
         for _ in 0..60 {
-            d = meter_ballistics(d, -120.0, 1.0 / 60.0);
+            d = meter_ballistics(d, -120.0, 1.0 / 60.0, 12.0);
         }
         assert!((d + 22.0).abs() < 0.1, "{d}");
     }

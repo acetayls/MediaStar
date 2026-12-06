@@ -228,6 +228,37 @@ pub struct Preferences {
     pub double_go_ms: u32,
     /// Alerte quand les sons décodés occupent plus que cette mémoire (Mo).
     pub memory_warn_mb: u32,
+    /// Vitesse de retombée des vumètres (écran et niveaux envoyés par OSC). Absente du fichier
+    /// tant qu'elle reste normale : format des projets et de machine.json inchangé.
+    #[serde(skip_serializing_if = "MeterFall::is_normal")]
+    pub meter_fall: MeterFall,
+}
+
+/// Retombée des vumètres après une crête.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum MeterFall {
+    /// 30 dB/s : suit chaque attaque, la barre bouge beaucoup (vumètres d'avant la 0.0.5).
+    Fast,
+    /// 12 dB/s, proche des crête-mètres numériques IEC 60268-18 (20 dB en 1,7 s).
+    #[default]
+    Normal,
+    /// 8,6 dB/s, comme un PPM IEC type II (24 dB en 2,8 s) : très calme.
+    Slow,
+}
+
+impl MeterFall {
+    fn is_normal(&self) -> bool {
+        *self == MeterFall::Normal
+    }
+
+    pub fn db_per_sec(self) -> f32 {
+        match self {
+            MeterFall::Fast => 30.0,
+            MeterFall::Normal => 12.0,
+            MeterFall::Slow => 8.6,
+        }
+    }
 }
 
 impl Default for Preferences {
@@ -243,6 +274,7 @@ impl Default for Preferences {
             escape_stops_playlist: false,
             double_go_ms: 300,
             memory_warn_mb: 4000,
+            meter_fall: MeterFall::Normal,
         }
     }
 }

@@ -9,7 +9,8 @@
   cue en a une : la souris reste sur le GO d'un cue à l'autre.
 - **Vumètres plus doux** : retombée plus lente (12 dB/s au lieu de 30, comme les crête-mètres
   IEC), montée légèrement adoucie, affichage à 60 images par seconde pendant la lecture. Les
-  niveaux envoyés par OSC suivent.
+  niveaux envoyés par OSC suivent. **Préférences → Retombée des vumètres** : Rapide (l'ancien
+  comportement), Normale ou Lente.
 - **Aide** : le texte suit la largeur de la fenêtre (il était coupé à droite en la rétrécissant,
   et limité à une colonne étroite en l'agrandissant).
 

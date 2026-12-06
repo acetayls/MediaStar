@@ -1101,6 +1101,11 @@ impl Controller {
         self.mark_prefs_dirty();
     }
 
+    pub fn set_meter_fall(&mut self, fall: crate::project::MeterFall) {
+        self.project.preferences.meter_fall = fall;
+        self.mark_prefs_dirty();
+    }
+
     pub fn set_double_go_ms(&mut self, ms: u32) {
         self.project.preferences.double_go_ms = ms;
         self.mark_prefs_dirty();
