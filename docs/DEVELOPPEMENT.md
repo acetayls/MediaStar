@@ -63,6 +63,13 @@ La mise à jour intégrée à MediaStar suit ces tags et attend les noms de fich
 workflow : voir [`apps/mediastar/README.md`](../apps/mediastar/README.md#mise-à-jour). Une release
 publiée est proposée à tous les utilisateurs : ne pas publier de version non essayée.
 
+Pour essayer la mise à jour sans rien publier : compiler MediaStar avec une version plus ancienne
+que la dernière release (`version` de `apps/mediastar/Cargo.toml`, dans un worktree jetable), et
+poser l'exe dans un dossier avec une copie de `unins000.exe` (sans lui, MediaStar ne propose que
+la page de la release). Lancé de là, il trouve la release publiée, vérifie l'empreinte et lance
+l'installeur, qui remet la version publiée dans `Program Files`. « Vérifier maintenant » passe
+outre le délai de 12 h.
+
 `release.toml` (cargo-release) sert aux versions séparées de JingleStar et CueStar (tags
 `jinglestar-v…`, `cuestar-v…`, workflows `build.yml` et `build-cuestar.yml`) ; il pousse commit
 et tag (`push = true`).

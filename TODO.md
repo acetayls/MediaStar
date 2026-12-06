@@ -10,8 +10,8 @@ Une ligne par idée ou travail en attente ; on la retire une fois faite.
 
 ## MediaStar : mise à jour
 
-- Essayer de bout en bout avec une vraie release (installeur Windows, `.dmg`, AppImage) : le
-  code est prêt et testé contre GitHub, mais jamais lancé avec une version plus récente publiée.
+- Essayer de bout en bout le `.dmg` (macOS) et l'AppImage (Linux). Windows essayé le 6 décembre
+  2026 (copie « 0.0.3 » mise à jour vers la 0.0.4 publiée, voir docs/DEVELOPPEMENT.md).
 
 ## JingleStar
 
