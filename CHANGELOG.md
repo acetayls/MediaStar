@@ -4,6 +4,9 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 
 ## 0.0.5 (non publiée)
 
+- Aide de JingleStar, CueStar et OldStar : le texte suit la largeur de la fenêtre.
+- README : schéma d'installation d'OldStar (réseau Dante, adaptateur vers la console, Wi-Fi du PC).
+
 ## 0.0.4 (6 décembre 2026)
 
 - **MediaStar**

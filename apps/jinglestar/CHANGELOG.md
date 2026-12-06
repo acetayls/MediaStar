@@ -2,6 +2,9 @@
 
 ## 0.0.5 (non publiée)
 
+- **Aide** : le texte suit la largeur de la fenêtre (il était coupé à droite en la rétrécissant,
+  et limité à une colonne étroite en l'agrandissant).
+
 ## 0.0.4 (6 décembre 2026)
 
 ### Jingles
