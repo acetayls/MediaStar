@@ -837,7 +837,20 @@ impl JingleStarApp {
                         && ui.ctx().pointer_hover_pos().is_some_and(|p| rect.contains(p))),
                 eq: slot.as_ref().map(|j| !j.sound.eq.is_flat()).unwrap_or(false),
             };
+            // Mode édition : le glisser a sa propre zone, posée avant le bouton donc sous lui.
+            // Posée par-dessus, elle prenait tous les clics (sélection, menu du clic droit).
+            if self.edit_mode[m] {
+                if let Some(j) = &slot {
+                    let drag = ui.interact(rect, ui.make_persistent_id(("jingle-drag", m, s)), egui::Sense::drag());
+                    if drag.drag_started() || drag.dragged() {
+                        drag.dnd_set_drag_payload(JinglePayload { module: m, slot: s, name: j.name.clone() });
+                    }
+                }
+            }
             let resp = jingle_button(ui, rect, &view);
+            if self.edit_mode[m] && slot.is_some() && resp.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
+            }
             if let Some(j) = &slot {
                 if let Some(v) = jingle_volume(ui, ui.make_persistent_id(("jingle_db", m, s)), rect, j.sound.volume_db, pos.is_some()) {
                     self.ctrl.update_jingle(m, s, |j| j.sound.volume_db = v);
@@ -849,23 +862,14 @@ impl JingleStarApp {
                 continue;
             }
             // Mode édition : un jingle se glisse vers un autre emplacement (échange s'il est occupé).
+            // Relâché sur son propre bouton, c'est un simple clic : il reste traité comme tel.
             if let Some(j) = resp.dnd_release_payload::<JinglePayload>() {
-                self.ctrl.move_jingle((j.module, j.slot), (m, s));
-                if self.selected == Some((j.module, j.slot)) {
-                    self.selected = Some((m, s));
-                }
-                continue;
-            }
-            if self.edit_mode[m] {
-                if let Some(j) = &slot {
-                    // Le glisser a sa propre zone, sous le bouton : un clic reste un clic.
-                    let drag = ui.interact(rect, ui.make_persistent_id(("jingle-drag", m, s)), egui::Sense::drag());
-                    if drag.drag_started() || drag.dragged() {
-                        drag.dnd_set_drag_payload(JinglePayload { module: m, slot: s, name: j.name.clone() });
+                if (j.module, j.slot) != (m, s) {
+                    self.ctrl.move_jingle((j.module, j.slot), (m, s));
+                    if self.selected == Some((j.module, j.slot)) {
+                        self.selected = Some((m, s));
                     }
-                    if drag.hovered() {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
-                    }
+                    continue;
                 }
             }
             if !self.edit_mode[m] && slot.is_some() {
