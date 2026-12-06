@@ -8,6 +8,21 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 use std::task::{Context, Poll, Wake, Waker};
 
+/// Message affiché par une appli lancée alors qu'elle est déjà ouverte, avant de quitter.
+pub fn already_running(app: &str) {
+    use star_core::i18n::tr;
+    star_core::log::write(&format!("{app} est déjà ouvert : second lancement refusé"));
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Info)
+        .set_title(app)
+        .set_description(format!(
+            "{app} {}",
+            tr("est déjà ouvert sur cet ordinateur. Utilisez la fenêtre déjà ouverte (barre des tâches).", "is already open on this computer. Use the window already open (taskbar).")
+        ))
+        .set_buttons(rfd::MessageButtons::Ok)
+        .show();
+}
+
 /// Filtre de fichiers : nom affiché et extensions (sans le point).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Filter {

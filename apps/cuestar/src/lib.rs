@@ -58,6 +58,11 @@ pub fn run(args: &[String]) {
         }
         return;
     }
+    // Deux régies écriraient la même session et ouvriraient deux sorties sur le même écran.
+    let Ok(_instance) = project::APP.single_instance() else {
+        star_ui::dialogs::already_running("CueStar");
+        return;
+    };
     // Régie : journal neuf à chaque lancement (la session précédente reste en cuestar.old.log).
     star_core::log::start_fresh();
     star_core::log::install_panic_hook(&format!("Démarrage de CueStar {}", env!("CARGO_PKG_VERSION")));

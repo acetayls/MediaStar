@@ -14,6 +14,11 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub fn run() -> eframe::Result {
     star_core::log::init(project::APP);
     star_core::log::install_panic_hook(&format!("Démarrage de JingleStar {}", env!("CARGO_PKG_VERSION")));
+    // Deux JingleStar écriraient la même session et se disputeraient la carte son.
+    let Ok(_instance) = project::APP.single_instance() else {
+        star_ui::dialogs::already_running("JingleStar");
+        return Ok(());
+    };
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("JingleStar")
