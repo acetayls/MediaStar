@@ -2,6 +2,8 @@
 
 ## 0.0.5 (non publiée)
 
+- **Aide : schéma d'installation type** (nouvelle section) : PC en filaire sur le réseau Dante,
+  adaptateur USB-Ethernet vers la console, Wi-Fi diffusé par le PC, tablette sans appli.
 - **Aide** : le texte suit la largeur de la fenêtre (il était coupé à droite en la rétrécissant,
   et limité à une colonne étroite en l'agrandissant).
 

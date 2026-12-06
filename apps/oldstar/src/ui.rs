@@ -59,7 +59,11 @@ impl OldStarUi {
             settings_open: false,
             edit,
             saved_note: String::new(),
-            help: star_ui::help::HelpWindow::new(AIDE_FR, HELP_EN).app("OldStar").version(crate::VERSION),
+            help: star_ui::help::HelpWindow::new(AIDE_FR, HELP_EN)
+                .app("OldStar")
+                .version(crate::VERSION)
+                .image("oldstar-installation", include_bytes!("../../../docs/schemas/oldstar-installation.png"))
+                .image("oldstar-installation-en", include_bytes!("../../../docs/schemas/oldstar-installation-en.png")),
         }
     }
 

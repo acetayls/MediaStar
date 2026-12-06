@@ -24,6 +24,19 @@ s'ouvre alors en plein écran, sans barre d'adresse.
 Appareils pris en charge : iOS 9 et plus (iPad 2, iPad 3, iPad mini 1, iPhone 4S, iPod touch 5)
 et Android 4.4 et plus (navigateur d'origine ou Chrome).
 
+## Installation type
+
+Le PC de régie est en filaire sur le réseau Dante (switch), et relié au port **NETWORK** de la
+console par un adaptateur USB-Ethernet. Il diffuse lui-même le Wi-Fi des tablettes avec son
+point d'accès (onglet **Connexion**) : les tablettes le rejoignent en scannant le QR code, puis
+ouvrent la page dans leur navigateur, sans rien installer.
+
+![PC sur le réseau Dante et sur la console, tablette sur le Wi-Fi du PC](../../../docs/schemas/oldstar-installation.png)
+
+Le câble Dante donne aussi à Windows la connexion à partager : le point d'accès mobile démarre
+même sans Internet. Dans **Paramètres → Console**, l'adresse IP de la console est celle du
+réseau de l'adaptateur.
+
 ## La fenêtre du PC
 
 ### Barre du haut

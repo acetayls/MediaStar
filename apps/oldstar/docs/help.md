@@ -24,6 +24,19 @@ screen, without the address bar.
 Supported devices: iOS 9 and later (iPad 2, iPad 3, iPad mini 1, iPhone 4S, iPod touch 5) and
 Android 4.4 and later (stock browser or Chrome).
 
+## Typical setup
+
+The control PC is wired to the Dante network (switch) and connected to the console's
+**NETWORK** port through a USB-Ethernet adapter. It broadcasts the tablets' Wi-Fi itself with
+its hotspot (**Connection** tab): tablets join it by scanning the QR code, then open the page in
+their browser, with nothing to install.
+
+![PC on the Dante network and on the console, tablet on the PC's Wi-Fi](../../../docs/schemas/oldstar-installation-en.png)
+
+The Dante cable also gives Windows a connection to share: the mobile hotspot starts even
+without Internet. In **Settings → Console**, the console's IP address is the one on the
+adapter's network.
+
 ## The PC window
 
 ### Top bar

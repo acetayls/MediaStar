@@ -1,9 +1,10 @@
 //! Fenêtre d'aide : affiche le manuel de `docs/` (aide.md ou help.md selon la langue).
 //!
 //! Le manuel est écrit dans un Markdown simple, interprété ici : titres, paragraphes,
-//! listes, tableaux, blocs de code, **gras**, `code` et liens internes (#ancre).
+//! listes, tableaux, blocs de code, **gras**, `code`, liens internes (#ancre) et images seules
+//! sur leur ligne (`![légende](chemin/nom.png)`, embarquées par l'appli avec [`HelpWindow::image`]).
 
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use egui::{vec2, Align, Color32, CornerRadius, FontId, RichText, Stroke};
 
@@ -28,6 +29,26 @@ enum Block {
     Item(Option<String>, Vec<Span>),
     Table(Vec<Vec<Vec<Span>>>),
     Code(String),
+    /// Image : légende et chemin (seul le nom du fichier sert, pour trouver l'image embarquée).
+    Image(String, String),
+}
+
+/// Images des manuels, embarquées par les applis : nom du fichier sans extension → PNG dessiné
+/// à deux fois la taille affichée (net sur les écrans haute densité).
+static IMAGES: Mutex<Vec<(&'static str, &'static [u8])>> = Mutex::new(Vec::new());
+
+/// Texture de l'image `name`, décodée à la première demande et gardée dans le contexte.
+fn image_texture(ctx: &egui::Context, name: &str) -> Option<egui::TextureHandle> {
+    let id = egui::Id::unique(("star-help-image", name));
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
+        return Some(t);
+    }
+    let png = IMAGES.lock().ok()?.iter().find(|(n, _)| *n == name).map(|(_, b)| *b)?;
+    let img = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.to_rgba8();
+    let color = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
+    let tex = ctx.load_texture(format!("aide-{name}"), color, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
+    Some(tex)
 }
 
 /// Fenêtre d'aide : le manuel de l'appli (Markdown, en français et en anglais), avec sommaire,
@@ -54,6 +75,17 @@ impl HelpWindow {
     /// `fr` et `en` : le manuel en Markdown, en général lu avec `include_str!`.
     pub fn new(fr: &'static str, en: &'static str) -> Self {
         Self { open: false, app: "", version: "", src_fr: fr, src_en: en, fr: OnceLock::new(), en: OnceLock::new(), jump: None, query: String::new() }
+    }
+
+    /// Image du manuel : `name` est le nom du fichier sans extension (`![…](…/name.png)`),
+    /// `png` l'image dessinée à deux fois la taille voulue, en général lue avec `include_bytes!`.
+    pub fn image(self, name: &'static str, png: &'static [u8]) -> Self {
+        if let Ok(mut list) = IMAGES.lock() {
+            if !list.iter().any(|(n, _)| *n == name) {
+                list.push((name, png));
+            }
+        }
+        self
     }
 
     /// Nom de l'appli affiché dans le titre de la fenêtre.
@@ -258,6 +290,7 @@ fn render_results(ui: &mut egui::Ui, blocks: &[Block], words: &[String]) -> Opti
             }
             Block::Paragraph(s) | Block::Item(_, s) => matches(&spans_text(s), words).then(|| b.clone()),
             Block::Code(c) => matches(c, words).then(|| b.clone()),
+            Block::Image(alt, _) => matches(alt, words).then(|| b.clone()),
             Block::Table(rows) => {
                 let found: Vec<_> = rows.iter().skip(1).filter(|r| matches(&r.iter().map(|c| spans_text(c)).collect::<Vec<_>>().join(" "), words)).cloned().collect();
                 (!found.is_empty()).then(|| Block::Table(rows.iter().take(1).cloned().chain(found).collect()))
@@ -362,6 +395,22 @@ fn render_block(ui: &mut egui::Ui, block: &Block, scroll_here: bool) -> Option<S
                     ui.set_width(ui.available_width());
                     ui.label(RichText::new(code).monospace().color(GO));
                 });
+            ui.add_space(8.0);
+        }
+        Block::Image(alt, path) => {
+            let name = std::path::Path::new(path).file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+            match image_texture(ui.ctx(), name) {
+                Some(tex) => {
+                    // Dessinée à deux fois sa taille : jamais plus grande que nature, réduite si la
+                    // fenêtre est étroite.
+                    let natural = tex.size_vec2() / 2.0;
+                    let w = natural.x.min(ui.available_width());
+                    ui.add(egui::Image::new((tex.id(), vec2(w, natural.y * w / natural.x)))).on_hover_text(alt.as_str());
+                }
+                None => {
+                    ui.label(RichText::new(alt).italics().color(TEXT_DIM));
+                }
+            }
             ui.add_space(8.0);
         }
     }
@@ -504,6 +553,9 @@ fn parse(src: &str) -> Vec<Block> {
                 code.push(l);
             }
             blocks.push(Block::Code(code.join("\n")));
+        } else if let Some((alt, path)) = image_line(trimmed) {
+            flush(&mut para, &mut blocks);
+            blocks.push(Block::Image(alt.to_string(), path.to_string()));
         } else if let Some((level, title)) = heading(trimmed) {
             flush(&mut para, &mut blocks);
             blocks.push(Block::Heading(level, title.to_string()));
@@ -532,6 +584,12 @@ fn parse(src: &str) -> Vec<Block> {
     }
     flush(&mut para, &mut blocks);
     blocks
+}
+
+/// `![légende](chemin)` seul sur sa ligne.
+fn image_line(line: &str) -> Option<(&str, &str)> {
+    let rest = line.strip_prefix("![")?.strip_suffix(')')?;
+    rest.split_once("](")
 }
 
 fn heading(line: &str) -> Option<(u8, &str)> {
@@ -616,6 +674,17 @@ mod tests {
                 Span::Text(".".into()),
             ]
         );
+    }
+
+    #[test]
+    fn image_alone_on_its_line() {
+        let b = parse("Texte.
+
+![Schéma de câblage](../docs/schemas/plan.png)
+
+Suite ![pas une image](x.png) dans le texte.");
+        assert_eq!(b[1], Block::Image("Schéma de câblage".into(), "../docs/schemas/plan.png".into()));
+        assert!(matches!(b[2], Block::Paragraph(_)), "image au milieu d'une phrase : texte");
     }
 
     #[test]

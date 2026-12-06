@@ -11,6 +11,8 @@ publish = false
 egui.workspace = true
 star-core.workspace = true
 rfd = "0.17"
+# Images du manuel (schémas), embarquées en PNG.
+image = { version = "0.25", default-features = false, features = ["png"] }
 
 [target.'cfg(windows)'.dependencies]
 # Fenêtres flottantes : leur place retenue est-elle encore sur un écran branché ?

@@ -4790,6 +4790,7 @@ name = "star-ui"
 version = "0.1.0"
 dependencies = [
  "egui",
+ "image",
  "rfd",
  "star-core",
  "windows-sys 0.59.0",
