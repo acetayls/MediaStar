@@ -49,11 +49,38 @@ pub enum Kind {
     HpfFreq,
 }
 
+/// Ordres de la page acceptés pour une M32 : adresses connues, voie ou bus dans les limites de
+/// la console, bande ou envoi dans les siennes, noms de 12 caractères au plus. Pendant de
+/// `yamaha::set_allowed`.
+pub fn set_allowed(channels: u32, buses: u32, addr: &str, x: u32, y: u32, v: &Value) -> bool {
+    let Some(rest) = addr.strip_prefix("MIXER:Current/") else { return false };
+    let max_x = if rest.starts_with("Mix/") { buses } else { channels };
+    let uses_y = rest.starts_with("InCh/PEQ/Band/") || rest.starts_with("InCh/ToMix/");
+    if x >= max_x || (rest.starts_with("InCh/ToMix/") && y >= buses) || (!uses_y && y != 0) {
+        return false;
+    }
+    let Some((_, kind)) = to_m32(addr, x, y) else { return false };
+    match kind {
+        Kind::Name => v.as_str().is_some_and(|s| s.chars().count() <= 12),
+        Kind::On => matches!(v.as_i64(), Some(0 | 1)),
+        _ => v.as_f64().is_some_and(f64::is_finite),
+    }
+}
+
+/// Demande ajoutée une seule fois à la file : des « load » répétés par la page ne la font pas
+/// grossir sans fin (la console serait saturée pendant des minutes).
+fn push_unique(q: &mut VecDeque<String>, m: String) {
+    if !q.contains(&m) {
+        q.push_back(m);
+    }
+}
+
 /// Paramètre « façon Yamaha » → adresse M32.
 pub fn to_m32(addr: &str, x: u32, y: u32) -> Option<(String, Kind)> {
     let a = addr.strip_prefix("MIXER:Current/")?;
-    let ch = format!("/ch/{:02}", x + 1);
-    let bus = format!("/bus/{:02}", x + 1);
+    let n = x.checked_add(1)?;
+    let ch = format!("/ch/{n:02}");
+    let bus = format!("/bus/{n:02}");
     Some(match a {
         "InCh/Label/Name" => (format!("{ch}/config/name"), Kind::Name),
         "InCh/Fader/Level" => (format!("{ch}/mix/fader"), Kind::Fader),
@@ -298,7 +325,7 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
                         }
                         for (a, y) in list {
                             if let Some((m, _)) = to_m32(&a, ch, y) {
-                                gets.push_back(m);
+                                push_unique(&mut gets, m);
                             }
                         }
                     }
@@ -306,7 +333,7 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
                         for ch in 0..cfg.channels {
                             for a in ["ToMix/Level", "ToMix/On"] {
                                 if let Some((m, _)) = to_m32(&format!("{IN}/{a}"), ch, mix) {
-                                    gets.push_back(m);
+                                    push_unique(&mut gets, m);
                                 }
                             }
                         }
@@ -459,5 +486,32 @@ mod tests {
         assert_eq!(v.len(), 3);
         assert_eq!(meter_pct(v[0]), 0);
         assert_eq!(meter_pct(v[2]), 100);
+    }
+}
+
+#[cfg(test)]
+mod set_tests {
+    use super::*;
+    use serde_json::json;
+
+    /// La page ne peut envoyer à une M32 que des paramètres connus, dans les limites de la console.
+    #[test]
+    fn m32_orders_are_bounded() {
+        let ok = |a: &str, x, y, v: Value| set_allowed(32, 16, &format!("MIXER:Current/{a}"), x, y, &v);
+        assert!(ok("InCh/Fader/Level", 31, 0, json!(-1000)));
+        assert!(!ok("InCh/Fader/Level", 32, 0, json!(0)), "voie hors limites");
+        assert!(!ok("InCh/Fader/Level", u32::MAX, 0, json!(0)), "débordement de x + 1");
+        assert!(!ok("InCh/Fader/Level", 0, 3, json!(0)), "y sans objet");
+        assert!(ok("Mix/Fader/On", 15, 0, json!(1)));
+        assert!(!ok("Mix/Fader/On", 16, 0, json!(1)), "bus hors limites");
+        assert!(!ok("InCh/Fader/On", 0, 0, json!(2)));
+        assert!(ok("InCh/ToMix/Level", 3, 15, json!(0)));
+        assert!(!ok("InCh/ToMix/Level", 3, 16, json!(0)));
+        assert!(ok("InCh/PEQ/Band/Gain", 0, 3, json!(0)));
+        assert!(!ok("InCh/PEQ/Band/Gain", 0, 4, json!(0)));
+        assert!(ok("InCh/Label/Name", 0, 0, json!("Voix lead")));
+        assert!(!ok("InCh/Label/Name", 0, 0, json!("Un nom bien trop long")), "12 caractères au plus");
+        assert!(!ok("Scene/Recall", 0, 0, json!(1)), "adresse inconnue");
+        assert!(to_m32("MIXER:Current/InCh/Fader/Level", u32::MAX, 0).is_none());
     }
 }

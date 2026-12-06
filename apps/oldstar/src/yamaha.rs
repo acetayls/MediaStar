@@ -114,8 +114,13 @@ impl Queue {
             self.sets.push_back((addr, x, y, line));
         }
     }
+    /// Une même demande n'est en file qu'une fois : des « load » répétés par la page ne la font
+    /// pas grossir sans fin.
     fn get(&mut self, addr: &str, x: u32, y: u32) {
-        self.gets.push_back(format!("get {addr} {x} {y}"));
+        let line = format!("get {addr} {x} {y}");
+        if !self.gets.contains(&line) {
+            self.gets.push_back(line);
+        }
     }
     fn pop(&mut self) -> Option<String> {
         self.sets.pop_front().map(|s| s.3).or_else(|| self.gets.pop_front())

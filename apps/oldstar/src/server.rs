@@ -247,6 +247,16 @@ fn meter_fps(hub: &Hub) -> u32 {
     if cfg.wireless.iter().any(|r| r.enabled) { fps.max(5) } else { fps }
 }
 
+/// Voies et mix de la console choisie : bornes des numéros reçus de la page.
+fn console_size(hub: &Hub) -> (u32, u32) {
+    let cfg = hub.cfg();
+    match cfg.console {
+        crate::config::ConsoleKind::Yamaha => (cfg.yamaha.channels, cfg.yamaha.mixes),
+        crate::config::ConsoleKind::M32 => (cfg.m32.channels, cfg.m32.buses),
+        crate::config::ConsoleKind::None => (0, 0),
+    }
+}
+
 /// Commande de la page, quel que soit le transport (hello, snap et meters sont traités à part).
 fn command(hub: &Hub, frames: &Frames, v: &Value) {
     let s = |k: &str| v.get(k).and_then(Value::as_str);
@@ -259,14 +269,20 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
             if !a.starts_with("MIXER:Current/") || a.contains(char::is_whitespace) {
                 return;
             }
-            // Console Yamaha : liste fermée d'adresses, numéros et valeurs dans leurs limites.
+            // Liste fermée d'adresses, numéros et valeurs dans leurs limites, selon la console.
             let cfg = hub.cfg();
-            if cfg.console == crate::config::ConsoleKind::Yamaha {
-                let dm3 = crate::config::is_dm3(&cfg.yamaha.model, &hub.yamaha_status().model);
-                if !crate::yamaha::set_allowed(cfg.yamaha.channels, cfg.yamaha.mixes, dm3, a, x as u32, y as u32, val) {
-                    crate::journal::warn(&format!("Ordre refusé (hors des limites autorisées) : {a} {x} {y} {val}"));
-                    return;
+            let (Ok(x32), Ok(y32)) = (u32::try_from(x), u32::try_from(y)) else { return };
+            let allowed = match cfg.console {
+                crate::config::ConsoleKind::Yamaha => {
+                    let dm3 = crate::config::is_dm3(&cfg.yamaha.model, &hub.yamaha_status().model);
+                    crate::yamaha::set_allowed(cfg.yamaha.channels, cfg.yamaha.mixes, dm3, a, x32, y32, val)
                 }
+                crate::config::ConsoleKind::M32 => crate::midas::set_allowed(cfg.m32.channels, cfg.m32.buses, a, x32, y32, val),
+                crate::config::ConsoleKind::None => false,
+            };
+            if !allowed {
+                crate::journal::warn(&format!("Ordre refusé (hors des limites autorisées) : {a} {x} {y} {val}"));
+                return;
             }
             if let Ok(tx) = hub.yamaha_tx.lock() {
                 if let Some(tx) = tx.as_ref() {
@@ -275,7 +291,7 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
             }
         }
         Some("load") => {
-            let Some(ch) = n("ch") else { return };
+            let Some(ch) = n("ch").filter(|&c| c < console_size(hub).0 as u64) else { return };
             if let Ok(tx) = hub.yamaha_tx.lock() {
                 if let Some(tx) = tx.as_ref() {
                     let _ = tx.send(Out::LoadChannel(ch as u32));
@@ -283,7 +299,7 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
             }
         }
         Some("loadsends") => {
-            let Some(m) = n("mix") else { return };
+            let Some(m) = n("mix").filter(|&m| m < console_size(hub).1 as u64) else { return };
             if let Ok(tx) = hub.yamaha_tx.lock() {
                 if let Some(tx) = tx.as_ref() {
                     let _ = tx.send(Out::LoadSends(m as u32));
