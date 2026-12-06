@@ -128,6 +128,8 @@ test('JingleStar: state, variables, feedbacks, actions, presets', async () => {
 			for (const options of combos(def)) {
 				inst.sent = []
 				await def.callback({ options })
+				// A relative volume whose current value is unknown sends nothing.
+				if (id.endsWith('_volume_adjust') && inst.sent.length === 0) continue
 				assert.equal(inst.sent.length, 1, id)
 				const { addr, port: p, host, args } = inst.sent[0]
 				assert.equal(p, 8000)
@@ -144,6 +146,10 @@ test('JingleStar: state, variables, feedbacks, actions, presets', async () => {
 		inst.sent = []
 		await inst.actions.module_volume_adjust.callback({ options: { module: 1, step: -2 } })
 		assert.deepEqual(inst.sent[0].args, [{ type: 'f', value: -5 }])
+		// Unknown volume (empty slot, OSCQuery down): no jump from 0 dB.
+		inst.sent = []
+		await inst.actions.jingle_volume_adjust.callback({ options: { module: 4, slot: 12, step: -1 } })
+		assert.equal(inst.sent.length, 0)
 
 		checkPresets(inst)
 

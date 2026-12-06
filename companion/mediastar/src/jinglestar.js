@@ -62,6 +62,16 @@ export function actions(self) {
 	const send = (path, args = []) => self.sendOsc(path, args)
 	const st = (path) => self.state.get(path)
 	const m = (o) => `/module/${o.module}`
+	// Relative volume starts from the volume read from the application. Unknown (OSCQuery
+	// unreachable, empty slot): nothing is sent, rather than a jump from 0 dB.
+	const adjust = (path, step, range) => {
+		const cur = st(path)
+		if (cur === undefined || cur === null || Number.isNaN(Number(cur))) {
+			self.log('warn', `${path}: current volume unknown, adjustment not sent`)
+			return
+		}
+		send(path, f(clamp(Number(cur) + Number(step), range)))
+	}
 	return {
 		stop_all: {
 			name: 'Stop all sounds',
@@ -86,10 +96,7 @@ export function actions(self) {
 		module_volume_adjust: {
 			name: 'Module: adjust volume',
 			options: [moduleOpt, { type: 'number', id: 'step', label: 'Step (dB, negative lowers)', default: 1, min: -20, max: 20, step: 0.5 }],
-			callback: ({ options }) => {
-				const cur = Number(st(`${m(options)}/volume`) ?? 0)
-				send(`${m(options)}/volume`, f(clamp(cur + Number(options.step), MODULE_DB)))
-			},
+			callback: ({ options }) => adjust(`${m(options)}/volume`, options.step, MODULE_DB),
 		},
 		module_mode: {
 			name: 'Module: set mode',
@@ -123,10 +130,7 @@ export function actions(self) {
 		jingle_volume_adjust: {
 			name: 'Jingle: adjust volume',
 			options: [moduleOpt, slotOpt, { type: 'number', id: 'step', label: 'Step (dB, negative lowers)', default: 1, min: -20, max: 20, step: 0.5 }],
-			callback: ({ options }) => {
-				const path = `${m(options)}/jingle/${options.slot}/volume`
-				send(path, f(clamp(Number(st(path) ?? 0) + Number(options.step), JINGLE_DB)))
-			},
+			callback: ({ options }) => adjust(`${m(options)}/jingle/${options.slot}/volume`, options.step, JINGLE_DB),
 		},
 		playlist: {
 			name: 'Playlist: transport',
