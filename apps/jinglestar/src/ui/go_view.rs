@@ -142,7 +142,7 @@ impl JingleStarApp {
         let Some(m) = self.ctrl.first_go_module() else { return };
         let none = egui::Modifiers::NONE;
         let (pause, up, down) = ctx.input_mut(|i| {
-            (i.consume_key(none, egui::Key::P), i.consume_key(none, egui::Key::ArrowUp), i.consume_key(none, egui::Key::ArrowDown))
+            (super::consume_press(i, egui::Key::P), i.consume_key(none, egui::Key::ArrowUp), i.consume_key(none, egui::Key::ArrowDown))
         });
         if pause {
             self.ctrl.cue_toggle_pause(m);
