@@ -34,6 +34,37 @@
 - **Accueil** : la mention « Entrée : premier choix » n'est plus affichée sous les boutons (Entrée ouvre
   toujours le premier choix). Même chose dans JingleStar.
 
+### Fiabilité (audit de la suite)
+
+- **Régie réduite dans la barre des tâches : tout continue.** GO par OSC ou Companion,
+  enchaînements, sauvegarde de la session : rien ne s'exécutait avant la restauration de la
+  fenêtre.
+- **La Cuelist enchaîne même quand un autre onglet est affiché** (Diaporama, Présentation).
+- **Sortie plantée : relancée d'elle-même**, avec une alerte (trois fois en deux minutes au
+  plus). **Sortie figée** (plus de signe de vie depuis 4 s) : alerte avec « Relancer la
+  sortie ». Pilote graphique perdu (plantage, mise à jour, écran rebranché) : la sortie se
+  relance au lieu de rester figée.
+- **Une seule régie à la fois** : le second lancement affiche « déjà ouvert ».
+- **Échap avec un menu ouvert** ferme le menu sans mettre la sortie au noir.
+- **Fenêtre de sortie** (quand elle a le clavier) : Échap ou F, **deux fois** en moins de 1,5 s,
+  pour quitter le plein écran ; un appui effleuré montrait le bureau au public.
+- Coupe après un fondu de sortie : l'image fondue ne revient plus en plein en attendant le
+  nouveau média.
+- Espace et P maintenus ne relancent plus le GO ni la pause (Cuelist, Diaporama).
+- Le retour image (aperçu CURRENT) se reconnecte après avoir été masqué.
+- Une commande que la sortie ne sait pas lire est signalée, et la régie ne lui envoie plus de
+  valeur non finie (un cue pouvait ne pas partir sans message).
+- Une erreur interne de l'affichage ne ferme plus la régie : bandeau, détails au journal.
+- Sauvegarde automatique ratée (disque plein, antivirus) : signalée et réessayée.
+- Diaporama dont aucun média n'est lisible : arrêté avec une erreur.
+- OSC : « Appliquer » ne démarre plus un serveur par défaut au passage ; NaN refusés ;
+  `/cuestar/noir on|off` obéit au lieu de basculer ; paquet piégé sans effet.
+- mpv : ni configuration, ni scripts, ni youtube-dl. Version livrée : libmpv cherchée à côté de
+  l'exe seulement.
+- Mire : police trouvée même si le nom d'utilisateur Windows contient une apostrophe.
+- Présentation : un fichier qui fait planter le rendu est refusé sans bloquer les suivants ;
+  images de plus de 30 jours retirées du cache.
+
 ## 0.0.3 — 2 décembre 2026
 
 ### Ouverture et fermeture

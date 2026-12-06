@@ -47,6 +47,26 @@
 - **Accueil** : l'indication « Entrée : premier choix » n'est plus affichée sous les boutons. La touche Entrée
   ouvre toujours le premier choix.
 
+### Fiabilité (audit de la suite)
+
+- **Playlist en fondu enchaîné : elle ne s'arrête plus après le 2e morceau.** Le morceau suivant,
+  préparé pendant le fondu, était jeté à la fin du fondu de sortie.
+- **Espace ou P maintenus** ne relancent plus le GO ni la pause (répétition du clavier).
+- **Un GO pendant la réouverture de la carte son n'est plus perdu** (ni le cue sauté) : jingles,
+  cues et playlists lancés à ce moment partent dès la sortie ouverte.
+- **Une seule fenêtre JingleStar à la fois** : un double-clic sur la tuile en ouvrait deux qui
+  écrivaient la même session ; le second lancement affiche « déjà ouvert ».
+- **Une erreur interne de l'affichage ne coupe plus le son** : l'appli continue avec un bandeau,
+  le journal a les détails.
+- Un clic dans la forme d'onde d'un jingle en cours de chargement garde sa position.
+- Deux cues lancés très vite ne prennent plus le même emplacement.
+- Un son modifié sur le disque (synchronisation Dropbox, NAS) reste jouable dans son ancienne
+  version pendant son décodage.
+- Les dates des fichiers sont relevées en tâche de fond : un disque USB en veille ne retarde
+  plus un GO MIDI ou OSC.
+- OSC : un paquet piégé (paquets groupés emboîtés des milliers de fois) ne fait plus planter
+  l'appli.
+
 ## 0.0.3 — 2 décembre 2026
 
 ### Interface

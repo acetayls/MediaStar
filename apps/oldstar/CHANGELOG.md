@@ -85,6 +85,29 @@
 - **Paramètres derrière un engrenage**, comme dans CueStar : ils s'ouvrent dans une fenêtre à
   part. La barre du haut garde les onglets Connexion et Journal.
 
+### Fiabilité (audit de la suite)
+
+- **Réglages jamais perdus** : `oldstar.json` est écrit par fichier temporaire puis renommé,
+  l'ancien gardé en `.bak` ; un fichier illisible est mis de côté et la copie reprise, au lieu
+  d'être remplacé par les valeurs par défaut (console, récepteurs, mot de passe Wi-Fi).
+- **Essais à part** : avec un simulateur, les faux micros, `--port` ou `--console`, ce qui est
+  enregistré va dans `oldstar-essai.json` ; l'adresse de la vraie console reste.
+- **Liste fermée M32** comme pour les Yamaha (voies, bus, bandes, envois dans les limites ;
+  noms de 12 caractères au plus). Elle suit la console dont la liaison tourne vraiment ; aucune
+  valeur avec un caractère de contrôle n'est transmise.
+- **Un enregistrement ne relance que les liaisons concernées** : cocher une option du point
+  d'accès ne coupe plus la console ni les récepteurs HF.
+- Un ordre refusé ou perdu (console coupée) rend à la tablette la vraie valeur.
+- Glisser interrompu (Wi-Fi coupé) : le bouton de la souris est relâché après 8 s.
+- Serveur de la page : lignes de 8 Ko et 128 connexions au plus.
+- « load » répétés par la page : plus de file sans fin vers la console ; M32 : les ordres
+  passent même quand la console envoie beaucoup.
+- EQ et coupe-bas Yamaha : adresses et valeurs contrôlées.
+- Retours d'état acceptés de l'appli ou de la console seulement (adresse et port).
+- Lecture OSCQuery de JingleStar bornée ; point d'accès : un démarrage ou un arrêt n'est plus
+  perdu ; fenêtre d'une appli figée : pas de capture.
+- Une erreur interne de l'affichage ne coupe plus les liaisons.
+
 ## 0.0.3 — 2 décembre 2026
 
 ### Interface

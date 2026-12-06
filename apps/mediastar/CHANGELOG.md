@@ -11,7 +11,7 @@
   nouvelle version ; rien n'est téléchargé sans un clic sur **Télécharger**.
 - Le fichier de votre système est téléchargé (avec progression et Annuler), sa taille et son
   empreinte SHA-256 sont vérifiées, puis **Quitter MediaStar et installer** : installeur sous
-  Windows, `.dmg` ouvert sous macOS, nouvelle AppImage à côté de l'ancienne sous Linux. Un
+  Windows, `.dmg` ouvert sous macOS, AppImage remplacée en place sous Linux. Un
   avertissement rappelle de ne pas installer pendant un spectacle si des modules sont ouverts.
 - La version portable (zip) et les builds de développement renvoient à la page de la release.
 
@@ -26,6 +26,22 @@
 - **Icône à trois applis** : JingleStar, CueStar et OldStar gardent leur place, l'étoile de
   MediaStar prend la case de SweepStar sur une tuile orange. Même dessin pour le logo de la barre
   du haut.
+
+### Fiabilité (audit de la suite)
+
+- **Mise à jour plus sûre** : empreinte SHA-256 obligatoire, revérifiée juste avant le
+  lancement de l'installeur (le fichier reste verrouillé en écriture) ; HTTPS seulement,
+  redirections comprises ; installeur lancé sans passer par `cmd`. Anciens téléchargements
+  retirés. Une horloge revenue en arrière ne bloque plus la vérification.
+- L'avertissement « modules ouverts » vaut aussi pour un JingleStar ou un CueStar lancé hors de
+  l'accueil.
+- Liens des notes de version et des aides : `http(s)` seulement.
+- **Sessions jamais supprimées sur une erreur de lecture** (fichier pris un instant par un
+  antivirus ou une synchronisation) ; une copie de sauvegarde par jour au lieu d'une par
+  lancement ; enregistrement : copie `.bak` puis remplacement, le fichier existe à tout instant.
+- Réglages machine illisibles : copiés à côté avant d'être remplacés.
+- Fenêtre flottante dont l'écran a été débranché : rouverte à sa place par défaut.
+- Journal et trace des plantages pour l'accueil.
 
 ## 0.0.3 — 2 décembre 2026
 

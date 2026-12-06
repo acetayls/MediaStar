@@ -36,6 +36,20 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
     récepteurs).
   - Nouvel onglet JingleStar sur la tablette (pads, playlist, conduite GO).
   - Point d'accès Wi-Fi du PC pour les tablettes.
+- **Fiabilité (audit de la suite)**
+  - JingleStar : une playlist en fondu enchaîné ne s'arrête plus après le 2e morceau ; un GO
+    pendant la réouverture de la carte son n'est plus perdu ; Espace maintenu ne relance plus
+    le GO.
+  - CueStar : la régie continue fenêtre réduite et la Cuelist enchaîne hors de son onglet ;
+    sortie plantée relancée, sortie figée signalée ; Échap sur la sortie, deux fois pour
+    quitter le plein écran.
+  - Une seule fenêtre de JingleStar et de CueStar à la fois ; une erreur interne de l'affichage
+    ne coupe plus ni le son ni la sortie.
+  - Mise à jour : empreinte obligatoire et revérifiée avant l'installation, HTTPS seulement.
+  - Sessions et réglages jamais perdus sur une erreur de lecture ou une coupure de courant.
+  - OldStar : liste fermée aussi pour la M32, réglages écrits sans risque, liaisons relancées
+    seulement quand leurs réglages changent.
+  - Companion : « Ajuster le volume » ne saute plus à 0 dB quand l'état est inconnu.
 
 ## 0.0.3 — 2 décembre 2026
 

@@ -2,6 +2,10 @@
 
 ## 0.0.4 (non publiée)
 
+- **« Ajuster le volume » n'envoie plus rien si le volume actuel est inconnu** (OSCQuery coupé,
+  emplacement vide) : il partait de 0 dB, et un −1 dB sur un module à −25 dB l'envoyait à
+  −1 dB. Un avertissement est noté dans le journal du module.
+
 ## 0.0.3 (2 décembre 2026)
 
 - **CueStar : boutons de la Présentation** : nouvelle catégorie de boutons tout prêts (LANCER
