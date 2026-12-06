@@ -371,6 +371,39 @@ mod win {
     static DRAG: Mutex<Option<Drag>> = Mutex::new(None);
     /// Dernière position envoyée pendant un glisser (écran), pour interpoler les déplacements.
     static LAST: Mutex<Option<POINT>> = Mutex::new(None);
+    /// Bouton gauche enfoncé par la page (glisser en cours) : dernier ordre reçu.
+    static HELD: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    /// Sans nouvel ordre pendant ce temps, le bouton est relâché (liaison coupée pendant un glisser).
+    const HOLD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
+
+    /// Note un ordre du glisser ; au premier, démarre la garde qui relâche le bouton si la page
+    /// se tait (Wi-Fi coupé avant le « up ») : sinon le prochain geste de l'opérateur sur le PC
+    /// deviendrait un glisser.
+    fn hold(on: bool) {
+        if let Ok(mut h) = HELD.lock() {
+            *h = on.then(std::time::Instant::now);
+        }
+        static WATCH: std::sync::Once = std::sync::Once::new();
+        WATCH.call_once(|| {
+            let _ = std::thread::Builder::new().name("relache-souris".into()).spawn(|| loop {
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                let stale = HELD.lock().ok().is_some_and(|mut h| match *h {
+                    Some(t) if t.elapsed() > HOLD_TIMEOUT => {
+                        *h = None;
+                        true
+                    }
+                    _ => false,
+                });
+                if stale {
+                    if let Ok(mut l) = LAST.lock() {
+                        *l = None;
+                    }
+                    unsafe { SendInput(&[mouse(MOUSEEVENTF_LEFTUP, 0, 0, 0)], std::mem::size_of::<INPUT>() as i32) };
+                    crate::journal::warn("Glisser interrompu (plus d'ordre de la page) : bouton de la souris relâché");
+                }
+            });
+        });
+    }
 
     /// Déplacements intermédiaires de `from` à `to`, par pas de `step_px` espacés de `step_ms`
     /// (60 pas au plus) : certaines applis (Lake…) ne détectent un glisser qu'avec des
@@ -474,6 +507,7 @@ mod win {
                 unsafe { SendInput(&[mouse(abs, ax, ay, 0)], std::mem::size_of::<INPUT>() as i32) };
                 std::thread::sleep(std::time::Duration::from_millis(t.before_down_ms));
                 let n = unsafe { SendInput(&[mouse(MOUSEEVENTF_LEFTDOWN, 0, 0, 0)], std::mem::size_of::<INPUT>() as i32) };
+                hold(n != 0);
                 std::thread::sleep(std::time::Duration::from_millis(t.hold_ms));
                 if n == 0 {
                     return Err("SendInput refusé (fenêtre d'un programme lancé en administrateur ?)".into());
@@ -482,11 +516,15 @@ mod win {
             }
             // Glisser : mouvements intermédiaires depuis la position précédente.
             "move" => {
+                if HELD.lock().ok().is_some_and(|h| h.is_some()) {
+                    hold(true);
+                }
                 let from = LAST.lock().ok().and_then(|mut l| l.replace(p));
                 glide(from, p);
                 vec![]
             }
             "up" => {
+                hold(false);
                 let from = LAST.lock().ok().and_then(|mut l| l.take());
                 glide(from, p);
                 std::thread::sleep(std::time::Duration::from_millis(super::drag_timing().before_up_ms));

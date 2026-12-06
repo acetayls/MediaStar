@@ -48,15 +48,28 @@ pub fn bind(port: u16) -> Result<TcpListener, String> {
 pub fn serve(listener: TcpListener, hub: Arc<Hub>, frames: Arc<Frames>) {
     let port = listener.local_addr().map(|a| a.port()).unwrap_or(0);
     crate::journal::info(&format!("Page OldStar servie sur le port {port}"));
+    // Connexions simultanées plafonnées (un fil chacune) : un appareil du réseau ne peut pas
+    // épuiser le PC. Les tablettes en utilisent quelques-unes chacune.
+    static OPEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+    const MAX_CONNECTIONS: usize = 128;
     for stream in listener.incoming().flatten() {
+        if OPEN.load(std::sync::atomic::Ordering::Relaxed) >= MAX_CONNECTIONS {
+            drop(stream);
+            continue;
+        }
+        OPEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let hub = hub.clone();
         let frames = frames.clone();
-        let _ = std::thread::Builder::new().name("http".into()).spawn(move || {
+        let spawned = std::thread::Builder::new().name("http".into()).spawn(move || {
             let _ = stream.set_nodelay(true);
             if let Err(e) = connection(&hub, &frames, stream) {
                 star_core::log::debug(&format!("HTTP : {e}"));
             }
+            OPEN.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         });
+        if spawned.is_err() {
+            OPEN.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 }
 
@@ -97,16 +110,27 @@ struct Request {
     body: Vec<u8>,
 }
 
+/// Une ligne de 8 Ko au plus : un client qui envoie des octets sans fin de ligne n'épuise pas
+/// la mémoire.
+fn read_line_limited(reader: &mut BufReader<TcpStream>, out: &mut String) -> Result<usize, String> {
+    const MAX: u64 = 8192;
+    let n = reader.by_ref().take(MAX).read_line(out).map_err(|e| e.to_string())?;
+    if n as u64 == MAX && !out.ends_with('\n') {
+        return Err("ligne trop longue".into());
+    }
+    Ok(n)
+}
+
 fn read_request(reader: &mut BufReader<TcpStream>) -> Result<Request, String> {
     let mut line = String::new();
-    reader.read_line(&mut line).map_err(|e| e.to_string())?;
+    read_line_limited(reader, &mut line)?;
     let mut parts = line.split_whitespace();
     let method = parts.next().ok_or("requête vide")?.to_string();
     let target = parts.next().ok_or("requête sans chemin")?.to_string();
     let mut headers = HashMap::new();
     loop {
         let mut h = String::new();
-        if reader.read_line(&mut h).map_err(|e| e.to_string())? == 0 {
+        if read_line_limited(reader, &mut h)? == 0 {
             break;
         }
         let h = h.trim_end();
@@ -250,7 +274,7 @@ fn meter_fps(hub: &Hub) -> u32 {
 /// Voies et mix de la console choisie : bornes des numéros reçus de la page.
 fn console_size(hub: &Hub) -> (u32, u32) {
     let cfg = hub.cfg();
-    match cfg.console {
+    match hub.console {
         crate::config::ConsoleKind::Yamaha => (cfg.yamaha.channels, cfg.yamaha.mixes),
         crate::config::ConsoleKind::M32 => (cfg.m32.channels, cfg.m32.buses),
         crate::config::ConsoleKind::None => (0, 0),
@@ -272,7 +296,7 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
             // Liste fermée d'adresses, numéros et valeurs dans leurs limites, selon la console.
             let cfg = hub.cfg();
             let (Ok(x32), Ok(y32)) = (u32::try_from(x), u32::try_from(y)) else { return };
-            let allowed = match cfg.console {
+            let allowed = match hub.console {
                 crate::config::ConsoleKind::Yamaha => {
                     let dm3 = crate::config::is_dm3(&cfg.yamaha.model, &hub.yamaha_status().model);
                     crate::yamaha::set_allowed(cfg.yamaha.channels, cfg.yamaha.mixes, dm3, a, x32, y32, val)

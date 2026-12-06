@@ -120,6 +120,10 @@ struct State {
 pub struct Hub {
     pub config: RwLock<Config>,
     pub config_path: PathBuf,
+    /// Console dont le fil a été démarré au lancement. Un changement de console dans les
+    /// réglages ne prend effet qu'au prochain lancement : les ordres de la page sont contrôlés
+    /// selon celle-ci, pas selon la config en mémoire.
+    pub console: crate::config::ConsoleKind,
     state: Mutex<State>,
     changed: Condvar,
     /// Lignes à envoyer à la console (le client Yamaha les lit).
@@ -134,6 +138,7 @@ pub struct Hub {
 impl Hub {
     pub fn new(config: Config, config_path: PathBuf) -> Self {
         Self {
+            console: config.console,
             config: RwLock::new(config),
             config_path,
             state: Mutex::new(State::default()),

@@ -102,7 +102,8 @@ struct Queue {
 impl Queue {
     fn set(&mut self, addr: String, x: u32, y: u32, value: &Value) {
         let v = match value {
-            Value::String(s) => format!("\"{}\"", s.replace('"', "")),
+            // Jamais de caractère de contrôle : un saut de ligne glisserait une seconde commande.
+            Value::String(s) => format!("\"{}\"", s.chars().filter(|c| *c != '"' && !c.is_control()).collect::<String>()),
             Value::Bool(b) => (*b as i32).to_string(),
             Value::Number(n) => n.as_i64().map(|i| i.to_string()).unwrap_or_else(|| n.as_f64().map(|f| (f.round() as i64).to_string()).unwrap_or_default()),
             _ => return,
