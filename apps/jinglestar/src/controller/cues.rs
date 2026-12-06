@@ -27,6 +27,9 @@ pub struct GoRuntime {
     pub(super) slots: [Option<(usize, u64)>; JINGLE_SLOTS],
     /// Emplacements arrêtés à la main : leur fin ne fait pas enchaîner le cue suivant.
     stopping: [bool; JINGLE_SLOTS],
+    /// Heure d'attribution de chaque emplacement : tant que le mixeur n'a pas traité le Play,
+    /// la voix n'apparaît pas encore dans la télémétrie, l'emplacement n'est pas libre pour autant.
+    assigned: [Option<Instant>; JINGLE_SLOTS],
     /// Cues lancés avant la fin de leur chargement.
     pending: Vec<usize>,
     last_go: Option<Instant>,
@@ -175,6 +178,7 @@ impl Controller {
         let slot = self.free_cue_slot(m, None);
         let id = self.voice_id();
         self.gos[m].slots[slot] = Some((i, id));
+        self.gos[m].assigned[slot] = Some(Instant::now());
         self.gos[m].stopping[slot] = false;
         let next = self.cue_voice(&cue, slot, id, buf);
         let (buffer, gain, region, eq) = (next.buffer, next.gain, next.region, next.eq);
@@ -193,8 +197,9 @@ impl Controller {
         let rt = &self.gos[m];
         let tel = &self.engine.telemetry;
         let usable = |s: usize| Some(s) != except && !rt.reserved(s);
+        let just_assigned = |s: usize| rt.assigned[s].is_some_and(|t| t.elapsed() < Duration::from_millis(200));
         (0..JINGLE_SLOTS)
-            .find(|&s| usable(s) && (rt.slots[s].is_none() || tel.position(m, s).is_none()))
+            .find(|&s| usable(s) && (rt.slots[s].is_none() || (tel.position(m, s).is_none() && !just_assigned(s))))
             .unwrap_or_else(|| {
                 (0..JINGLE_SLOTS).filter(|&s| usable(s)).min_by_key(|&s| rt.slots[s].map_or(0, |(_, id)| id)).unwrap_or(0)
             })
@@ -279,6 +284,7 @@ impl Controller {
             }
             self.gos[m].stopping[slot] = false;
             self.gos[m].slots[p.slot] = Some((p.index, p.id));
+            self.gos[m].assigned[p.slot] = Some(Instant::now());
             self.gos[m].stopping[p.slot] = false;
             // Parti juste avant la pause : il la rejoint.
             if self.gos[m].paused {

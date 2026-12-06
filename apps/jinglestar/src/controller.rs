@@ -187,8 +187,12 @@ pub struct Controller {
     /// Date de modification des sons chargés : un fichier remplacé sur le disque est relu.
     stamps: HashMap<PathBuf, Option<SystemTime>>,
     last_file_check: Instant,
+    /// Dates des fichiers relevées en tâche de fond (un disque USB en veille ou un partage lent
+    /// ne retient pas le contrôleur, donc ni le GO MIDI ni l'OSC).
+    file_dates: Option<crossbeam_channel::Receiver<HashMap<PathBuf, Option<SystemTime>>>>,
     /// Jingles cliqués avant la fin de leur chargement.
-    pending_play: HashSet<(usize, usize)>,
+    /// Jingles à lancer dès leur chargement, avec leur position de départ (None : le début).
+    pending_play: HashMap<(usize, usize), Option<usize>>,
     jobs: Sender<LoadJob>,
     /// File prioritaire : sons attendus tout de suite (clic, GO, départ de playlist),
     /// servie avant les préchargements.
@@ -293,7 +297,8 @@ impl Controller {
             load_warnings: HashMap::new(),
             stamps: HashMap::new(),
             last_file_check: Instant::now(),
-            pending_play: HashSet::new(),
+            file_dates: None,
+            pending_play: HashMap::new(),
             jobs,
             urgent,
             urgent_sent: HashSet::new(),
@@ -546,7 +551,16 @@ impl Controller {
     }
 
     fn request_jingle_load(&mut self, path: &Path) {
-        if self.cache.contains_key(path) || self.loading.contains(path) {
+        if self.cache.contains_key(path) {
+            return;
+        }
+        self.reload(path);
+    }
+
+    /// Décode le son même s'il est déjà en mémoire : l'ancienne version reste jouable jusqu'à
+    /// l'arrivée de la nouvelle, qui la remplace.
+    fn reload(&mut self, path: &Path) {
+        if self.loading.contains(path) {
             return;
         }
         self.loading.insert(path.to_path_buf());
@@ -639,9 +653,13 @@ impl Controller {
         self.poll_osc();
         self.poll_remote();
         self.update_keep_awake();
-        if self.last_file_check.elapsed() > Duration::from_secs(5) {
+        if self.file_dates.is_none() && self.last_file_check.elapsed() > Duration::from_secs(5) {
             self.last_file_check = Instant::now();
-            self.check_files();
+            self.start_file_check();
+        }
+        if let Some(dates) = self.file_dates.as_ref().and_then(|rx| rx.try_recv().ok()) {
+            self.file_dates = None;
+            self.check_files(&dates);
         }
         if self.dirty && self.last_change.elapsed() > Duration::from_millis(800) {
             self.dirty = false;
@@ -659,7 +677,25 @@ impl Controller {
     /// essai. Sons modifiés sur le disque : relus. Un son en train de jouer garde sa version.
     /// Sons retirés ou remplacés dans les modules : leur mémoire est libérée (un son en train
     /// de jouer garde sa copie dans le mixeur jusqu'à la fin).
-    fn check_files(&mut self) {
+    /// Relève en tâche de fond la date des sons en mémoire et des sons illisibles.
+    fn start_file_check(&mut self) {
+        let paths: Vec<PathBuf> = self.cache.keys().chain(self.load_errors.keys()).cloned().collect();
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        let spawned = std::thread::Builder::new().name("dates-fichiers".into()).spawn(move || {
+            let _ = tx.send(paths.into_iter().map(|p| {
+                let date = modified(&p);
+                (p, date)
+            }).collect());
+        });
+        if spawned.is_ok() {
+            self.file_dates = Some(rx);
+        }
+    }
+
+    fn check_files(&mut self, dates: &HashMap<PathBuf, Option<SystemTime>>) {
+        // Date relevée en tâche de fond ; un son arrivé depuis attend le relevé suivant.
+        let modified = |p: &Path| dates.get(p).copied().flatten();
+        let known = |p: &Path| dates.contains_key(p);
         let used: std::collections::HashSet<&Path> = self
             .project
             .modules
@@ -671,7 +707,7 @@ impl Controller {
         let back: Vec<PathBuf> = self
             .load_errors
             .keys()
-            .filter(|p| self.stamps.get(*p).is_none_or(|old| *old != modified(p)))
+            .filter(|p| known(p) && self.stamps.get(*p).is_none_or(|old| *old != modified(p)))
             .cloned()
             .collect();
         for p in back {
@@ -682,14 +718,15 @@ impl Controller {
         let changed: Vec<PathBuf> = self
             .cache
             .keys()
-            .filter(|p| self.stamps.get(*p).is_some_and(|old| *old != modified(p)))
+            .filter(|p| known(p) && self.stamps.get(*p).is_some_and(|old| *old != modified(p)))
             .cloned()
             .collect();
         for p in changed {
+            // L'ancienne version reste en mémoire pendant le décodage : un jingle lancé à ce
+            // moment part tout de suite (synchronisation Dropbox, NAS pendant le spectacle).
             star_core::log::write(&format!("Fichier modifié, relu : {}", p.display()));
-            self.cache.remove(&p);
             self.stamps.remove(&p);
-            self.request_jingle_load(&p);
+            self.reload(&p);
         }
         self.update_stream_pins();
     }
@@ -790,11 +827,11 @@ impl Controller {
                         self.replan_all_follows();
                         self.start_pending_cues(&done.path, true);
                         let pending: Vec<_> = self.pending_play.drain().collect();
-                        for (m, s) in pending {
+                        for ((m, s), from) in pending {
                             if self.jingle(m, s).map(|j| j.path == done.path).unwrap_or(false) {
-                                self.play_jingle(m, s);
+                                self.play_jingle_from(m, s, from);
                             } else {
-                                self.pending_play.insert((m, s));
+                                self.pending_play.insert((m, s), from);
                             }
                         }
                     }
@@ -802,7 +839,7 @@ impl Controller {
                         // Gardé pour ne réessayer que si le fichier apparaît ou change.
                         self.stamps.insert(done.path.clone(), modified(&done.path));
                         self.start_pending_cues(&done.path, false);
-                        self.pending_play.retain(|&(m, s)| {
+                        self.pending_play.retain(|&(m, s), _| {
                             self.project.modules[m].jingles[s].as_ref().map(|j| j.path != done.path).unwrap_or(true)
                         });
                         self.load_errors.insert(done.path, e);
@@ -1023,7 +1060,7 @@ impl Controller {
 
     pub fn stop_module(&mut self, m: usize) {
         self.engine.send(Command::StopModule { module: m });
-        self.pending_play.retain(|&(pm, _)| pm != m);
+        self.pending_play.retain(|&(pm, _), _| pm != m);
         self.reset_go_voices(m);
         let rt = &mut self.playlists[m];
         rt.generation += 1;
@@ -1089,7 +1126,7 @@ impl Controller {
         self.last_trigger.insert((m, s), Instant::now());
         if self.is_jingle_playing(m, s) {
             self.engine.send(Command::Stop { module: m, slot: s });
-        } else if self.pending_play.remove(&(m, s)) {
+        } else if self.pending_play.remove(&(m, s)).is_some() {
             // Second clic pendant le chargement : on annule.
         } else {
             self.play_jingle(m, s);
@@ -1130,7 +1167,7 @@ impl Controller {
                 None => Command::Play { module: m, slot: s, id, buffer: buf, gain, region, eq },
             });
         } else {
-            self.pending_play.insert((m, s));
+            self.pending_play.insert((m, s), from);
             self.request_urgent_load(&j.path);
         }
     }
@@ -1139,7 +1176,7 @@ impl Controller {
     /// condition : un jingle lancé juste avant n'apparaît pas encore comme en lecture, et un
     /// arrêt sur un emplacement muet ne fait rien.
     fn stop_other_jingles(&mut self, m: usize, s: usize) {
-        self.pending_play.retain(|&(pm, ps)| pm != m || ps == s);
+        self.pending_play.retain(|&(pm, ps), _| pm != m || ps == s);
         for o in (0..JINGLE_SLOTS).filter(|&o| o != s) {
             self.engine.send(Command::Stop { module: m, slot: o });
         }
