@@ -1872,20 +1872,6 @@ fn os_cursor_pos(_ctx: &egui::Context, _frame: &eframe::Frame) -> Option<egui::P
     None
 }
 
-/// Appui de `key` sans modificateur, hors répétition automatique : une touche maintenue ne
-/// relance pas le GO ni n'alterne la pause. Les répétitions sont retirées de la file aussi.
-fn consume_press(i: &mut egui::InputState, key: Key) -> bool {
-    let mut pressed = false;
-    i.events.retain(|e| match e {
-        egui::Event::Key { key: k, pressed: true, repeat, modifiers, .. } if *k == key && modifiers.is_none() => {
-            pressed |= !repeat;
-            false
-        }
-        _ => true,
-    });
-    pressed
-}
-
 /// Message à la place de la forme d'onde d'un son pas encore chargé (ou illisible).
 /// « 1,2 Go », « 350 Mo ».
 fn fmt_bytes(b: usize) -> String {
@@ -1964,7 +1950,7 @@ impl JingleStarApp {
         // pour qu'un bouton qui a le focus ne la reçoive pas en plus.
         if !typing {
             if let Some(m) = self.ctrl.first_go_module() {
-                if ctx.input_mut(|i| consume_press(i, Key::Space)) {
+                if ctx.input_mut(|i| star_ui::widgets::consume_press(i, Key::Space)) {
                     self.ctrl.cue_go(m);
                 }
             }
@@ -2075,26 +2061,6 @@ fn mode_label(mode: ModuleMode) -> &'static str {
         ModuleMode::Playlist => "Playlist",
         ModuleMode::Go => "Cuelist",
         ModuleMode::Text => tr("Texte", "Text"),
-    }
-}
-
-#[cfg(test)]
-mod key_tests {
-    use super::*;
-
-    fn key(repeat: bool) -> egui::Event {
-        egui::Event::Key { key: Key::Space, physical_key: None, pressed: true, repeat, modifiers: egui::Modifiers::NONE }
-    }
-
-    /// Une barre d'espace maintenue ne déclenche qu'un GO.
-    #[test]
-    fn held_key_fires_once() {
-        let mut i = egui::InputState::default();
-        i.events = vec![key(true), key(true)];
-        assert!(!consume_press(&mut i, Key::Space), "répétition seule");
-        assert!(i.events.is_empty(), "répétitions retirées");
-        i.events = vec![key(false), key(true)];
-        assert!(consume_press(&mut i, Key::Space));
     }
 }
 

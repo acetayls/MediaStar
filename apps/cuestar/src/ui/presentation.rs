@@ -535,12 +535,12 @@ impl Presentation {
         self.want.is_some() || self.on_air(out).is_some() || (self.shown.is_some() && out.state.current.is_none())
     }
 
-    /// À appeler à chaque image, quel que soit l'onglet affiché : rendus terminés, touches de
-    /// la télécommande (fenêtre de sortie, et fenêtre de CueStar hors de l'onglet).
-    pub fn tick(&mut self, ctx: &egui::Context, out: &mut OutputLink, typing: bool, tab_shown: bool) {
+    /// À appeler à chaque image, quel que soit l'onglet affiché, même fenêtre réduite : rendus
+    /// terminés, touches de la télécommande reçues par la fenêtre de sortie.
+    pub fn tick(&mut self, ctx: &egui::Context, out: &mut OutputLink) {
         self.poll(ctx, out);
         let keys = std::mem::take(&mut out.state.keys);
-        let mut actions: Vec<Action> = keys
+        let actions: Vec<Action> = keys
             .into_iter()
             .filter_map(|k| match k {
                 RemoteKey::Next => Some(Action::Next),
@@ -556,8 +556,14 @@ impl Presentation {
                 }
             })
             .collect();
-        // Hors de l'onglet : seules les touches propres aux télécommandes, que les autres onglets
-        // n'utilisent pas (les flèches et Espace restent au Lecteur et au Diaporama).
+        self.run_actions(actions, out);
+    }
+
+    /// Touches d'une télécommande reçues par la fenêtre de CueStar hors de l'onglet : seules
+    /// celles que les autres onglets n'utilisent pas (les flèches et Espace restent au Lecteur
+    /// et au Diaporama). Seulement fenêtre affichée : réduite, l'entrée est celle de la dernière image.
+    pub fn keys(&mut self, ctx: &egui::Context, out: &mut OutputLink, typing: bool, tab_shown: bool) {
+        let mut actions = Vec::new();
         if !tab_shown && !typing {
             ctx.input(|i| {
                 if i.key_pressed(Key::PageDown) {
@@ -574,6 +580,10 @@ impl Presentation {
                 }
             });
         }
+        self.run_actions(actions, out);
+    }
+
+    fn run_actions(&mut self, actions: Vec<Action>, out: &mut OutputLink) {
         for a in actions {
             let start = matches!(a, Action::StartFirst | Action::StartHere);
             if start || self.holds_output(out) {

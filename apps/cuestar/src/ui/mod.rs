@@ -1126,8 +1126,10 @@ impl eframe::App for CueStarApp {
         false
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
+    /// Tout ce qui ne dessine rien : appelé avant chaque `ui`, et seul quand la fenêtre est
+    /// réduite. La sortie, l'OSC, les enchaînements de la Cuelist et la sauvegarde de la session
+    /// continuent donc régie réduite.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         let had_mpv_report = self.out.state.mpv_missing.is_some();
         self.out.poll();
         // Sans libmpv, la sortie démarre sur la mire : le bouton doit le refléter.
@@ -1137,6 +1139,20 @@ impl eframe::App for CueStarApp {
 
         self.poll_osc();
         self.log_messages();
+        let busy = self.out.state.current.is_some() || self.out.state.slide.is_some();
+        ctx.request_repaint_after(Duration::from_millis(if busy { 50 } else { 250 }));
+        if self.start.is_some() {
+            return;
+        }
+        // Présentation (rendus, télécommande) et Cuelist, quel que soit l'onglet affiché.
+        self.presentation.tick(ctx, &mut self.out);
+        self.cuelist.tick(&mut self.out);
+        self.track_changes();
+        self.update_keep_awake();
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
         if let Some((pick, files)) = self.dialogs.take() {
             self.on_picked(pick, files);
         }
@@ -1154,8 +1170,7 @@ impl eframe::App for CueStarApp {
             self.save(&ctx);
         }
         let typing = ctx.egui_wants_keyboard_input();
-        // Présentation : rendus et télécommande, quel que soit l'onglet affiché.
-        self.presentation.tick(&ctx, &mut self.out, typing, self.tab == Tab::Presentation);
+        self.presentation.keys(&ctx, &mut self.out, typing, self.tab == Tab::Presentation);
         if ctx.input(|i| i.key_pressed(Key::F1)) {
             self.help.toggle();
         }
@@ -1279,11 +1294,7 @@ impl eframe::App for CueStarApp {
             Tab::Diaporama | Tab::Presentation => {}
         }
 
-        self.track_changes();
-        self.update_keep_awake();
         self.update_title(&ctx);
-        let busy = self.out.state.current.is_some() || self.out.state.slide.is_some();
-        ctx.request_repaint_after(Duration::from_millis(if busy { 50 } else { 250 }));
     }
 
     fn on_exit(&mut self) {

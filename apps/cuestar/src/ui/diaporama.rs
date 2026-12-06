@@ -260,7 +260,7 @@ impl Diaporama {
         let hovering = ctx.input(|i| !i.raw.hovered_files.is_empty());
         let running = out.state.slide.is_some();
         if !typing {
-            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Space)) {
+            if ui.input_mut(|i| star_ui::widgets::consume_press(i, Key::Space)) {
                 if !running {
                     self.start(out);
                 } else {

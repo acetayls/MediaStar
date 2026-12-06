@@ -223,6 +223,20 @@ pub fn db_marks(ui: &Ui, rect: Rect, vertical: bool, range: &RangeInclusive<f32>
     }
 }
 
+/// Appui de `key` sans modificateur, hors répétition automatique : une touche maintenue ne
+/// relance pas un GO ni n'alterne une pause. Les répétitions sont retirées de la file aussi.
+pub fn consume_press(i: &mut egui::InputState, key: egui::Key) -> bool {
+    let mut pressed = false;
+    i.events.retain(|e| match e {
+        egui::Event::Key { key: k, pressed: true, repeat, modifiers, .. } if *k == key && modifiers.is_none() => {
+            pressed |= !repeat;
+            false
+        }
+        _ => true,
+    });
+    pressed
+}
+
 /// Hauteur (0..1) d'un niveau sur le vumètre, échelle des crête-mètres IEC 60268-18 : le haut
 /// étiré (−20 dB à mi-hauteur), le bas tassé (−40 dB à 15 %, rien sous −70 dB). Avec une échelle
 /// linéaire en dB, un son presque inaudible remplissait déjà le bas de la barre.
@@ -1043,6 +1057,17 @@ fn logo_media_small(p: &egui::Painter, rect: Rect) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn held_key_fires_once() {
+        let key = |repeat| egui::Event::Key { key: egui::Key::Space, physical_key: None, pressed: true, repeat, modifiers: egui::Modifiers::NONE };
+        let mut i = egui::InputState::default();
+        i.events = vec![key(true), key(true)];
+        assert!(!consume_press(&mut i, egui::Key::Space), "répétition seule");
+        assert!(i.events.is_empty(), "répétitions retirées");
+        i.events = vec![key(false), key(true)];
+        assert!(consume_press(&mut i, egui::Key::Space));
+    }
 
     #[test]
     fn meter_scale_follows_iec() {

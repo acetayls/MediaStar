@@ -347,11 +347,10 @@ impl Cuelist {
     }
 
     pub fn ui(&mut self, ui: &mut egui::Ui, out: &mut OutputLink, typing: bool) {
-        self.tick(out);
         if !typing {
             let none = egui::Modifiers::NONE;
             let (go, pause, up, down) = ui.input_mut(|i| {
-                (i.consume_key(none, Key::Space), i.consume_key(none, Key::P), i.consume_key(none, Key::ArrowUp), i.consume_key(none, Key::ArrowDown))
+                (star_ui::widgets::consume_press(i, Key::Space), star_ui::widgets::consume_press(i, Key::P), i.consume_key(none, Key::ArrowUp), i.consume_key(none, Key::ArrowDown))
             });
             if go {
                 self.go(out);
@@ -371,7 +370,8 @@ impl Cuelist {
 
     /// Suivi de la sortie à chaque image : fin du cue en cours (enchaîner ou garder la dernière
     /// image), sortie coupée ailleurs, boucle changée pendant la lecture, cue suivant préparé.
-    fn tick(&mut self, out: &mut OutputLink) {
+    /// Appelé quel que soit l'onglet affiché, même fenêtre réduite.
+    pub fn tick(&mut self, out: &mut OutputLink) {
         let len = self.cues.len();
         // Conduite en boucle : après le dernier cue, le premier attend.
         if self.loop_all && len > 0 && self.standby >= len {
