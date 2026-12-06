@@ -54,8 +54,9 @@ pub fn save<D: Document>(doc: &D, path: &Path, backup: bool) -> anyhow::Result<(
     write_atomic(path, serde_json::to_string_pretty(&clean)?.as_bytes(), backup)
 }
 
-/// Écrit `bytes` dans `path` par un fichier temporaire forcé sur le disque puis renommé ;
-/// avec `backup`, l'ancien fichier devient `.bak`.
+/// Écrit `bytes` dans `path` par un fichier temporaire forcé sur le disque puis renommé
+/// par-dessus l'ancien (le fichier existe à tout instant) ; avec `backup`, l'ancien est d'abord
+/// copié en `.bak`.
 pub fn write_atomic(path: &Path, bytes: &[u8], backup: bool) -> anyhow::Result<()> {
     use std::io::Write;
     if let Some(dir) = path.parent() {
@@ -68,7 +69,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8], backup: bool) -> anyhow::Result<(
         f.sync_all()?;
     }
     if backup && path.exists() {
-        std::fs::rename(path, with_suffix(path, ".bak"))?;
+        std::fs::copy(path, with_suffix(path, ".bak"))?;
     }
     std::fs::rename(tmp, path)?;
     Ok(())
