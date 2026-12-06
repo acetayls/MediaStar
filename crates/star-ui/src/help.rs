@@ -110,8 +110,8 @@ impl HelpWindow {
             if ui.ctx().input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::F1)) {
                 open = false;
             }
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(12)).show(ui, |ui| {
-                // Recherche : n'affiche que les passages qui contiennent les mots tapés.
+            // Recherche : n'affiche que les passages qui contiennent les mots tapés.
+            egui::Panel::top("aide-recherche").frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin { left: 12, right: 12, top: 12, bottom: 4 })).show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let ink = ui.visuals().text_color();
                     crate::icons::icon_only(ui, crate::icons::Icon::Search, ink);
@@ -132,45 +132,42 @@ impl HelpWindow {
                         });
                     }
                 });
-                ui.add_space(4.0);
-                let words = search_words(&self.query);
-                let height = ui.available_height().max(300.0);
-                ui.horizontal_top(|ui| {
-                    // Sommaire.
-                    ui.vertical(|ui| {
-                        ui.set_width(190.0);
-                        egui::ScrollArea::vertical().id_salt("help-toc").max_height(height).show(ui, |ui| {
-                            for (i, b) in blocks.iter().enumerate() {
-                                if let Block::Heading(2, title) = b {
-                                    if ui.add(egui::Button::new(RichText::new(title).color(TEXT)).frame(false)).clicked() {
-                                        self.query.clear();
-                                        self.jump = Some(i);
-                                    }
-                                }
+            });
+            // Sommaire, largeur fixe ; le texte prend toute la place qui reste et se replie
+            // selon la largeur de la fenêtre.
+            egui::Panel::left("aide-sommaire").resizable(false).exact_size(200.0).frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin { left: 12, right: 8, top: 4, bottom: 12 })).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("help-toc").auto_shrink([false, false]).show(ui, |ui| {
+                    for (i, b) in blocks.iter().enumerate() {
+                        if let Block::Heading(2, title) = b {
+                            if ui.add(egui::Button::new(RichText::new(title).color(TEXT)).frame(false).wrap()).clicked() {
+                                self.query.clear();
+                                self.jump = Some(i);
                             }
-                        });
-                    });
-                    ui.separator();
-                    // Contenu.
-                    ui.vertical(|ui| {
-                        egui::ScrollArea::vertical().id_salt("help-body").max_height(height).auto_shrink([false, false]).show(ui, |ui| {
-                            ui.set_max_width(760.0);
-                            if !words.is_empty() {
-                                if let Some(target) = render_results(ui, blocks, &words) {
-                                    // Lien suivi depuis un résultat : retour au manuel complet.
-                                    self.query.clear();
-                                    self.jump = find_anchor(blocks, &target);
-                                }
-                                return;
-                            }
-                            let jump = self.jump.take();
-                            for (i, b) in blocks.iter().enumerate() {
-                                if let Some(target) = render_block(ui, b, jump == Some(i)) {
-                                    self.jump = find_anchor(blocks, &target);
-                                }
-                            }
-                        });
-                    });
+                        }
+                    }
+                });
+            });
+            let words = search_words(&self.query);
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin { left: 12, right: 4, top: 4, bottom: 12 })).show(ui, |ui| {
+                egui::ScrollArea::vertical().id_salt("help-body").auto_shrink([false, false]).show(ui, |ui| {
+                    // Toute la largeur visible, ni plus (texte coupé) ni moins (colonne étroite).
+                    let w = ui.available_width() - 12.0;
+                    ui.set_width(w);
+                    ui.set_max_width(w);
+                    if !words.is_empty() {
+                        if let Some(target) = render_results(ui, blocks, &words) {
+                            // Lien suivi depuis un résultat : retour au manuel complet.
+                            self.query.clear();
+                            self.jump = find_anchor(blocks, &target);
+                        }
+                        return;
+                    }
+                    let jump = self.jump.take();
+                    for (i, b) in blocks.iter().enumerate() {
+                        if let Some(target) = render_block(ui, b, jump == Some(i)) {
+                            self.jump = find_anchor(blocks, &target);
+                        }
+                    }
                 });
             });
         });
