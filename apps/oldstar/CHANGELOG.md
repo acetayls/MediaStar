@@ -1,6 +1,6 @@
 # Journal des modifications
 
-## 0.0.4 (non publiée)
+## 0.0.4 (6 décembre 2026)
 
 ### Console Yamaha
 

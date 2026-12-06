@@ -21,8 +21,9 @@ actions et le format de ses fichiers, que des tests de format (`tests/fixtures`)
 Chaque appli est aussi une bibliothèque (`run`, `VERSION`) que l'exécutable MediaStar lance
 dans un processus par module ; les exécutables séparés restent construits.
 
-Seuls les tags `mediastar-vX.Y.Z` (et `cuestar-v0.0.1`) restent : les anciens tags de JingleStar
-(`v0.1.x`, `jinglestar-v0.1.x`), numérotés au-dessus de MediaStar, ont été supprimés le 05/12/2026.
+Seuls les tags `mediastar-vX.Y.Z` restent : les anciens tags de JingleStar (`v0.1.x`,
+`jinglestar-v0.1.x`), numérotés au-dessus de MediaStar, ont été supprimés le 05/12/2026, et
+`cuestar-v0.0.1` (CueStar seul, avant MediaStar) le 06/12/2026.
 
 SweepStar (mesure acoustique) a quitté la suite après MediaStar 0.0.3 : il vit dans son propre
 dépôt, `acetayls/SweepStar`, avec son moteur de mesure (`star-measure`). Il y utilise

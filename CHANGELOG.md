@@ -2,7 +2,7 @@
 
 Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar, apps/oldstar, apps/mediastar).
 
-## 0.0.4 (non publiée)
+## 0.0.4 (6 décembre 2026)
 
 - **MediaStar**
   - Mise à jour intégrée : au lancement, il regarde s'il existe une nouvelle version (au plus
