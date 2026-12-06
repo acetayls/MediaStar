@@ -523,6 +523,10 @@ impl OutputApp {
         // Réglages « régie » : pas d'interface mpv, pas de clavier.
         for (k, v) in [
             ("terminal", "no"),
+            // Rien d'autre que le média demandé : ni scripts, ni configuration, ni youtube-dl.
+            ("config", "no"),
+            ("load-scripts", "no"),
+            ("ytdl", "no"),
             ("idle", "yes"),
             ("keep-open", "yes"),
             ("osc", "no"),
@@ -1520,6 +1524,8 @@ impl OutputApp {
         // Seul le lecteur actif parle à la régie ; le lecteur qui sort et le préchauffage se taisent.
         let mine = deck == self.active;
         let mut next = false;
+        // Diaporama dont aucun média n'est lisible : il s'arrête (la régie le croyait en cours).
+        let mut show_dead = false;
         let mut started = false;
         let mut refit = false;
         let mut first_frame = false;
@@ -1601,6 +1607,8 @@ impl OutputApp {
                                 // Un média illisible est sauté, sauf si plus rien ne passe.
                                 if s.failures < s.len().max(1) {
                                     next = true;
+                                } else {
+                                    show_dead = true;
                                 }
                             } else {
                                 failed_load = true;
@@ -1694,6 +1702,11 @@ impl OutputApp {
         }
         if refit {
             self.apply_fit();
+        }
+        if show_dead {
+            emit(&Event::Error { message: "diaporama arrêté : aucun média n'est lisible".into() });
+            self.end_show();
+            emit(&Event::Idle);
         }
         if next {
             self.show_next();

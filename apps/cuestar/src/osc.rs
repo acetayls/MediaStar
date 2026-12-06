@@ -87,7 +87,12 @@ pub struct Msg {
 }
 
 impl Msg {
+    /// Nombre fini (NaN et infini refusés, comme dans JingleStar).
     pub fn f64(&self) -> Option<f64> {
+        self.f64_raw().filter(|v| v.is_finite())
+    }
+
+    fn f64_raw(&self) -> Option<f64> {
         match self.args.first()? {
             OscType::Float(v) => Some(*v as f64),
             OscType::Double(v) => Some(*v),

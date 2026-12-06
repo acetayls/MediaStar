@@ -520,7 +520,7 @@ const DRAWTEXT: bool = !cfg!(target_os = "macos");
 /// Sans elle, ffmpeg cherche la police « Sans » par fontconfig, absent de la libmpv Windows :
 /// tout le graphe est alors refusé et la mire ne s'affiche pas. On donne donc à drawtext une
 /// police embarquée (Hack, à chasse fixe pour que le timecode ne bouge pas), écrite une fois dans
-/// le dossier temporaire. Vide si le fichier ne peut pas être écrit (fontconfig prend le relais).
+/// le cache de CueStar (ou le dossier temporaire). Vide si aucun dossier ne convient.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 fn mire_font() -> &'static str {
     static FONT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
@@ -530,17 +530,28 @@ fn mire_font() -> &'static str {
             Some(f) => (*f.font).as_ref(),
             None => include_bytes!("../../../crates/star-ui/assets/fonts/BarlowCondensed-SemiBold.ttf"),
         };
-        let path = std::env::temp_dir().join("cuestar-mire.ttf");
-        let fresh = std::fs::read(&path).map(|b| b == bytes).unwrap_or(false);
-        if !fresh && std::fs::write(&path, bytes).is_err() {
-            return String::new();
+        // Un chemin avec une apostrophe (nom d'utilisateur « O'Brien ») ne passe pas dans le
+        // graphe : on essaie alors un autre dossier.
+        let candidates = [
+            crate::project::APP.cache_file("mire.ttf"),
+            Some(std::env::temp_dir().join("cuestar-mire.ttf")),
+            std::env::var_os("PUBLIC").map(|d| std::path::PathBuf::from(d).join("cuestar-mire.ttf")),
+        ];
+        for path in candidates.into_iter().flatten() {
+            // Chemin entre apostrophes, deux-points échappés (« C\:/… ») : forme admise par le graphe lavfi.
+            let p = path.to_string_lossy().replace('\\', "/");
+            if p.contains('\'') {
+                continue;
+            }
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            let fresh = std::fs::read(&path).map(|b| b == bytes).unwrap_or(false);
+            if fresh || std::fs::write(&path, bytes).is_ok() {
+                return format!("fontfile='{}':", p.replace(':', "\\:"));
+            }
         }
-        // Chemin entre apostrophes, deux-points échappés (« C\:/… ») : forme admise par le graphe lavfi.
-        let p = path.to_string_lossy().replace('\\', "/");
-        if p.contains('\'') {
-            return String::new();
-        }
-        format!("fontfile='{}':", p.replace(':', "\\:"))
+        String::new()
     })
 }
 

@@ -16,6 +16,10 @@ pub fn extract(media: &str, out_dir: &str) {
     let Ok(m) = Mpv::create() else { return };
     for (k, v) in [
         ("terminal", "no"),
+        // Rien d'autre que le média demandé : ni scripts, ni configuration, ni youtube-dl.
+        ("config", "no"),
+        ("load-scripts", "no"),
+        ("ytdl", "no"),
         ("vo", "image"),
         ("vo-image-format", "jpg"),
         ("vo-image-outdir", out_dir),

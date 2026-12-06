@@ -151,6 +151,10 @@ impl SwPlayer {
         let m = Mpv::create()?;
         for (k, v) in [
             ("terminal", "no"),
+            // Rien d'autre que le média demandé : ni scripts, ni configuration, ni youtube-dl.
+            ("config", "no"),
+            ("load-scripts", "no"),
+            ("ytdl", "no"),
             ("vo", "libmpv"),
             ("aid", "no"),
             ("sid", "no"),

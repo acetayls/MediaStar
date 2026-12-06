@@ -86,6 +86,8 @@ pub struct CueStarApp {
     saved: Project,
     /// Contenu de la dernière session écrite (sauvegarde automatique).
     session_saved: Project,
+    /// La dernière sauvegarde automatique a échoué (déjà signalé).
+    autosave_failing: bool,
     autosave: Option<PathBuf>,
     modified: bool,
     last_check: Instant,
@@ -156,6 +158,7 @@ impl CueStarApp {
             project_path: project::last_project_path(),
             saved: Project::default(),
             session_saved: Project::default(),
+            autosave_failing: false,
             autosave: project::autosave_path(),
             modified: false,
             last_check: Instant::now(),
@@ -345,10 +348,25 @@ impl CueStarApp {
         let now = self.snapshot();
         self.modified = now != self.saved;
         if now != self.session_saved {
-            if let Some(p) = &self.autosave {
-                let _ = now.save_with_backup(p);
+            // Écriture ratée (disque plein, fichier pris par un antivirus) : réessayée à la
+            // vérification suivante, et signalée une fois.
+            let res = self.autosave.as_ref().map(|p| now.save_with_backup(p));
+            match res {
+                Some(Err(e)) => {
+                    if !self.autosave_failing {
+                        self.autosave_failing = true;
+                        let msg = format!("Sauvegarde automatique de la session impossible ({e}) : nouvel essai toutes les demi-secondes.");
+                        star_core::log::warn(&msg);
+                        self.status = Some(msg);
+                    }
+                }
+                _ => {
+                    if std::mem::take(&mut self.autosave_failing) {
+                        star_core::log::write("Sauvegarde automatique de la session rétablie");
+                    }
+                    self.session_saved = now;
+                }
             }
-            self.session_saved = now;
         }
     }
 
@@ -519,8 +537,8 @@ impl CueStarApp {
         for m in msgs {
             let path = m.path.clone();
             if path == "noir" || path == "black" {
-                // Calque noir : 1 le met, 0 le retire, sans valeur il bascule.
-                let on = m.f64().map(|v| v >= 0.5).unwrap_or(!self.out.state.blackout);
+                // Calque noir : 1 (ou « on ») le met, 0 (« off ») le retire, sans valeur il bascule.
+                let on = if m.args.is_empty() { !self.out.state.blackout } else { m.flag() };
                 self.out.set_blackout(on);
             } else if path == "output/drops/reset" {
                 self.out.reset_drops();
@@ -659,8 +677,10 @@ impl CueStarApp {
         if apply {
             self.osc_draft.save();
             let ctx2 = ctx.clone();
-            // L'ancien serveur s'arrête avant que le nouveau prenne le port.
-            self.osc = crate::osc::OscServer::start(&crate::osc::OscSettings::default(), std::sync::Arc::new(|| {}));
+            // L'ancien serveur s'arrête avant que le nouveau prenne le port (remplacé par un serveur
+            // coupé : celui par défaut prendrait le port 9000 et le réseau entre-temps).
+            let off = crate::osc::OscSettings { enabled: false, ..Default::default() };
+            self.osc = crate::osc::OscServer::start(&off, std::sync::Arc::new(|| {}));
             std::thread::sleep(std::time::Duration::from_millis(300));
             self.osc = crate::osc::OscServer::start(&self.osc_draft, std::sync::Arc::new(move || ctx2.request_repaint()));
         }

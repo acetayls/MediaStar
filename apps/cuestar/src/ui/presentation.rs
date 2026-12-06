@@ -152,6 +152,7 @@ impl Drop for Worker {
 }
 
 fn worker_loop(queue: Arc<(Mutex<Queue>, Condvar)>, tx: Sender<Done>, ctx: egui::Context) {
+    purge_old_renders();
     let mut deck: Option<(u64, Deck, PathBuf)> = None;
     loop {
         let job = {
@@ -173,22 +174,46 @@ fn worker_loop(queue: Arc<(Mutex<Queue>, Condvar)>, tx: Sender<Done>, ctx: egui:
                 q = cv.wait(q).unwrap_or_else(|e| e.into_inner());
             }
         };
-        let done = match job {
+        let job_gen = match &job {
+            Job::Open { gen, .. } | Job::Slide { gen, .. } | Job::Thumb { gen, .. } => *gen,
+        };
+        // Fichier reçu d'un tiers : une panique du lecteur PDF ou PPTX ne tue pas ce fil (les
+        // rendus suivants resteraient sans réponse) ; le document est alors refusé.
+        let rendered = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| render_job(job, &mut deck)));
+        let done = match rendered {
+            Ok(Some(d)) => d,
+            Ok(None) => continue,
+            Err(_) => {
+                deck = None;
+                Done::Failed { gen: job_gen, message: "ce fichier fait échouer le rendu (erreur interne)".into() }
+            }
+        };
+        if tx.send(done).is_err() {
+            return;
+        }
+        ctx.request_repaint();
+    }
+}
+
+/// Un travail de rendu ; `None` : travail périmé (document changé entre-temps).
+fn render_job(job: Job, deck: &mut Option<(u64, Deck, PathBuf)>) -> Option<Done> {
+    Some({
+        match job {
             Job::Open { gen, path } => match Deck::open(&path) {
                 Ok(d) => {
                     let slides = d.slides();
-                    deck = Some((gen, d, cache_dir(&path)));
+                    *deck = Some((gen, d, cache_dir(&path)));
                     Done::Opened { gen, slides }
                 }
                 Err(message) => {
-                    deck = None;
+                    *deck = None;
                     Done::Failed { gen, message }
                 }
             },
             Job::Slide { gen, index, w, h } => {
-                let Some((g, p, dir)) = &deck else { continue };
+                let (g, p, dir) = deck.as_ref()?;
                 if *g != gen {
-                    continue;
+                    return None;
                 }
                 match render_to_file(p, dir, index, w, h) {
                     Ok(path) => Done::Slide { gen, index, w, h, path },
@@ -196,9 +221,9 @@ fn worker_loop(queue: Arc<(Mutex<Queue>, Condvar)>, tx: Sender<Done>, ctx: egui:
                 }
             }
             Job::Thumb { gen, index, w } => {
-                let Some((g, p, _)) = &deck else { continue };
+                let (g, p, _) = deck.as_ref()?;
                 if *g != gen {
-                    continue;
+                    return None;
                 }
                 match p.render(index, w, w * 9 / 16) {
                     Ok(img) => {
@@ -208,11 +233,20 @@ fn worker_loop(queue: Arc<(Mutex<Queue>, Condvar)>, tx: Sender<Done>, ctx: egui:
                     Err(message) => Done::SlideFailed { gen, index, message },
                 }
             }
-        };
-        if tx.send(done).is_err() {
-            return;
         }
-        ctx.request_repaint();
+    })
+}
+
+/// Images de présentations pas rouvertes depuis 30 jours : retirées (le cache ne grossit pas
+/// sans fin d'une tournée à l'autre).
+fn purge_old_renders() {
+    let Ok(dirs) = std::fs::read_dir(std::env::temp_dir().join("cuestar-presentation")) else { return };
+    let month = std::time::Duration::from_secs(30 * 24 * 3600);
+    for d in dirs.flatten() {
+        let old = d.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > month);
+        if old {
+            let _ = std::fs::remove_dir_all(d.path());
+        }
     }
 }
 

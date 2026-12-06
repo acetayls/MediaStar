@@ -188,8 +188,10 @@ pub fn library_candidates(names: &[&str]) -> Vec<PathBuf> {
                 out.push(dir.join("../lib").join(n));
             }
         }
-        // En développement : dossier `mpv/` à la racine du projet, quelques niveaux au-dessus de `target/…`.
-        for root in dir.ancestors().skip(1).take(4) {
+        // En développement seulement : dossier `mpv/` à la racine du projet, quelques niveaux
+        // au-dessus de `target/…`. Une version livrée ne charge pas une libmpv posée par
+        // n'importe qui dans un dossier parent (C:\mpv\…).
+        for root in dir.ancestors().skip(1).take(if cfg!(debug_assertions) { 4 } else { 0 }) {
             for n in names {
                 out.push(root.join("mpv").join(n));
             }
@@ -202,8 +204,12 @@ pub fn library_candidates(names: &[&str]) -> Vec<PathBuf> {
             }
         }
     }
-    for n in names {
-        out.push(PathBuf::from(n));
+    // Recherche du système (chemin, dossier courant) : pas sous Windows dans une version livrée,
+    // la libmpv est à côté de l'exe. Linux et macOS gardent la bibliothèque du système en secours.
+    if cfg!(debug_assertions) || !cfg!(windows) {
+        for n in names {
+            out.push(PathBuf::from(n));
+        }
     }
     out
 }
