@@ -115,11 +115,20 @@ pub fn run(args: &[String]) {
     let mut cfg = match config::Config::load_or_create(&path) {
         Ok(c) => c,
         Err(e) => {
-            journal::warn(&format!("Réglages illisibles, valeurs par défaut utilisées : {e}"));
-            config::Config::default()
+            let (c, msg) = config::Config::recover(&path, &e);
+            journal::warn(&msg);
+            c
         }
     };
     journal::info(&format!("Réglages : {}", path.display()));
+    // Essais (simulateurs, port ou console forcés) : leurs changements temporaires ne doivent
+    // pas remplacer les vrais réglages (adresse de la console, récepteurs HF). Ce qui est
+    // enregistré pendant l'essai va dans un fichier à part.
+    let trial = args.simulator.is_some() || args.sim_mics || args.port.is_some() || args.console.is_some();
+    let save_path = if trial { path.with_file_name("oldstar-essai.json") } else { path.clone() };
+    if trial {
+        journal::info(&format!("Mode essai : réglages enregistrés dans {}", save_path.display()));
+    }
     if let Some(p) = args.port {
         cfg.http_port = p;
     }
@@ -175,7 +184,7 @@ pub fn run(args: &[String]) {
         hotspot::start(cfg.hotspot.clone());
     }
     let port = cfg.http_port;
-    let hub = Arc::new(hub::Hub::new(cfg, path));
+    let hub = Arc::new(hub::Hub::new(cfg, save_path));
     match hub.cfg().console {
         config::ConsoleKind::Yamaha => yamaha::start(hub.clone()),
         config::ConsoleKind::M32 => midas::start(hub.clone()),

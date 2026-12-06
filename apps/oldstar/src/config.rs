@@ -558,18 +558,52 @@ impl Config {
         }
     }
 
+    /// Enregistrement sûr : fichier temporaire forcé sur le disque puis renommé, l'ancien gardé
+    /// en `.bak` (une coupure de courant ne laisse jamais un fichier tronqué).
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(path, text).map_err(|e| format!("{} : {e}", path.display()))
+        star_core::document::write_atomic(path, text.as_bytes(), true).map_err(|e| format!("{} : {e}", path.display()))
+    }
+
+    /// Réglages illisibles : le fichier est mis de côté (« oldstar.illisible-<date>.json »), pas
+    /// écrasé, puis la copie `.bak` est essayée ; à défaut, les valeurs par défaut. Renvoie aussi
+    /// le message à journaliser.
+    pub fn recover(path: &Path, err: &str) -> (Self, String) {
+        let aside = path.with_file_name(format!("oldstar.illisible-{}.json", star_core::time::now(true)));
+        let kept = std::fs::copy(path, &aside).is_ok();
+        let kept = if kept { format!(" ; fichier gardé : {}", aside.display()) } else { String::new() };
+        let bak = star_core::document::with_suffix(path, ".bak");
+        match std::fs::read_to_string(&bak).ok().and_then(|t| serde_json::from_str::<Self>(&t).ok()) {
+            Some(mut c) => {
+                c.osc.iter_mut().for_each(upgrade_jinglestar);
+                (c, format!("Réglages illisibles ({err}), copie de secours chargée{kept}"))
+            }
+            None => (Self::default(), format!("Réglages illisibles ({err}), valeurs par défaut{kept}")),
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Réglages tronqués (coupure pendant l'écriture) : mis de côté, la copie .bak reprend.
+    #[test]
+    fn unreadable_settings_are_kept_and_backup_used() {
+        let dir = std::env::temp_dir().join(format!("oldstar-cfg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let path = dir.join("oldstar.json");
+        let mut c = Config::default();
+        c.http_port = 8123;
+        c.save(&path).unwrap();
+        c.save(&path).unwrap();
+        std::fs::write(&path, "{ tronqué").unwrap();
+        let err = Config::load_or_create(&path).unwrap_err();
+        let (back, msg) = Config::recover(&path, &err);
+        assert_eq!(back.http_port, 8123, "{msg}");
+        assert!(std::fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("oldstar.illisible-")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn old_jinglestar_buttons_are_upgraded() {
