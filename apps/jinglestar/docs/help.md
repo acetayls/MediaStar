@@ -332,9 +332,8 @@ nothing changed in the audio settings, playback is not interrupted.
 ### System
 
 - **Language**: Français or English. The interface and this help switch immediately.
-- **Meter fall**: **Fast** (30 dB/s, the bar follows every attack), **Normal** (12 dB/s, like
-  digital peak meters) or **Slow** (8.6 dB/s, like a PPM, very calm). Also applies to the
-  levels sent over OSC.
+- **Meter fall**: **Fast** (30 dB/s, the default), **Normal** (20 dB/s) or **Slow** (12 dB/s,
+  like digital peak meters, calm). Also applies to the levels sent over OSC.
 - **Memory warning above**: threshold (in MB) above which the sound memory turns red in the bottom bar (0 = never). Jingles and cues are kept whole in memory; long tracks belong in a playlist.
 - **Prevent sleep during playback**: while a sound is playing (or paused), the computer and screen do not go to sleep. On Windows, JingleStar asks the system (see `powercfg /requests`); on macOS, through a power assertion (see `pmset -g assertions`). Closing a laptop's lid still puts it to sleep.
 

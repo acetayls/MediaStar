@@ -339,9 +339,9 @@ rien n'a changé dans l'audio, la lecture n'est pas interrompue.
 ### Système
 
 - **Langue** : Français ou English. L'interface et cette aide changent immédiatement.
-- **Retombée des vumètres** : **Rapide** (30 dB/s, la barre suit chaque attaque), **Normale**
-  (12 dB/s, comme les crête-mètres numériques) ou **Lente** (8,6 dB/s, comme un PPM, très
-  calme). Vaut aussi pour les niveaux envoyés par OSC.
+- **Retombée des vumètres** : **Rapide** (30 dB/s, par défaut), **Normale** (20 dB/s) ou
+  **Lente** (12 dB/s, comme les crête-mètres numériques, calme). Vaut aussi pour les niveaux
+  envoyés par OSC.
 - **Alerte mémoire au-delà de** : seuil (en Mo) au-delà duquel la mémoire des sons s'affiche en rouge dans la barre du bas (0 = jamais). Jingles et cues sont gardés entiers en mémoire ; les longs morceaux vont mieux dans une playlist.
 - **Empêcher la mise en veille pendant la lecture** : tant qu'un son joue (ou est en pause), l'ordinateur et l'écran ne se mettent pas en veille. Sous Windows, JingleStar le demande au système (visible avec `powercfg /requests`) ; sous macOS, par une assertion d'alimentation (visible avec `pmset -g assertions`). Un portable qu'on referme se met quand même en veille.
 

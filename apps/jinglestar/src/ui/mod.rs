@@ -1671,11 +1671,11 @@ impl JingleStarApp {
                     use crate::project::MeterFall;
                     ui.label(tr("Retombée des vumètres", "Meter fall"));
                     ui.selectable_value(&mut fall, MeterFall::Fast, tr("Rapide", "Fast"))
-                        .on_hover_text(tr("30 dB/s : suit chaque attaque, la barre bouge beaucoup", "30 dB/s: follows every attack, the bar moves a lot"));
+                        .on_hover_text(tr("30 dB/s : suit bien la musique (par défaut)", "30 dB/s: follows the music closely (default)"));
                     ui.selectable_value(&mut fall, MeterFall::Normal, tr("Normale", "Normal"))
-                        .on_hover_text(tr("12 dB/s, comme les crête-mètres numériques (IEC 60268-18)", "12 dB/s, like digital peak meters (IEC 60268-18)"));
+                        .on_hover_text(tr("20 dB/s : plus posé", "20 dB/s: steadier"));
                     ui.selectable_value(&mut fall, MeterFall::Slow, tr("Lente", "Slow"))
-                        .on_hover_text(tr("8,6 dB/s, comme un PPM IEC type II : très calme", "8.6 dB/s, like an IEC type II PPM: very calm"));
+                        .on_hover_text(tr("12 dB/s, comme les crête-mètres numériques (IEC 60268-18) : calme", "12 dB/s, like digital peak meters (IEC 60268-18): calm"));
                 });
                 if fall != self.ctrl.project.preferences.meter_fall {
                     self.ctrl.set_meter_fall(fall);
@@ -2131,7 +2131,7 @@ mod meter_tests {
     use super::meter_ballistics;
 
     #[test]
-    fn rises_fast_and_falls_slowly() {
+    fn rises_fast_and_falls_at_the_set_speed() {
         // Une image à 60 Hz : plus des trois quarts de la montée, depuis le silence compris.
         let up = meter_ballistics(-120.0, -10.0, 1.0 / 60.0, 12.0);
         assert!(up > -24.0 && up < -10.0, "{up}");
