@@ -4,6 +4,9 @@
 
 - **Playlist : changer l'ordre des morceaux** en les glissant dans la liste. Le morceau en cours
   continue, le suivant suit le nouvel ordre.
+- **Cuelist : le bouton GO ne change plus de place.** Le cadre EN COURS reste affiché (grisé)
+  quand rien ne joue, et la note du cue en attente a toujours deux lignes réservées dès qu'un
+  cue en a une : la souris reste sur le GO d'un cue à l'autre.
 - **Vumètres plus doux** : retombée plus lente (12 dB/s au lieu de 30, comme les crête-mètres
   IEC), montée légèrement adoucie, affichage à 60 images par seconde pendant la lecture. Les
   niveaux envoyés par OSC suivent.

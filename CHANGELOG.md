@@ -4,7 +4,8 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 
 ## 0.0.5 (non publiée)
 
-- JingleStar : ordre des morceaux d'une playlist modifiable par glisser ; vumètres plus doux.
+- JingleStar : ordre des morceaux d'une playlist modifiable par glisser ; vumètres plus doux ;
+  le GO de la Cuelist ne change plus de place.
 - Aide de JingleStar, CueStar et OldStar : le texte suit la largeur de la fenêtre.
 - Schéma d'installation d'OldStar (réseau Dante, adaptateur vers la console, Wi-Fi du PC), dans
   le README et dans l'aide d'OldStar (français et anglais).

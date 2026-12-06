@@ -236,6 +236,8 @@ fired one by one.
   also be dragged in, at the place you want.
 - **RUNNING**: the green frame at the top follows the last fired cue still playing: its name,
   elapsed time, a progress bar and remaining time. **Click in the bar** to jump there.
+  When nothing plays, the frame stays, greyed out: the GO button never moves and stays under
+  the mouse from one cue to the next.
 - **NEXT**: the amber frame shows the cue the next GO will fire (the "standby" cue), its **note** if it has one ("actor's cue"…), and the cue after. Its title reads **CHAINED** when that cue will start by itself at the end of the previous one. In the list
   it is highlighted and marked ▶.
 - **GO** (or the **space bar**): fires the standby cue and puts the next one on standby. Fired cues
@@ -254,7 +256,8 @@ fired one by one.
   jingle one: volume, fade in and out, start and end points on the waveform (click the waveform
   while playing to move there), equalizer, and the **When it ends: Stop / Continue** choice.
   **On launch: Stops the module's other cues** cuts the cues still playing (with their fade-out)
-  when this one starts, for a clean change. **Note**: a cue-sheet text shown under the standby cue.
+  when this one starts, for a clean change. **Note**: a cue-sheet text shown under the standby cue (two lines
+  kept free as soon as any cue in the list has one; full text on hover).
   Badges on the row mean an active equalizer (**EQ**), stopping the other cues (**EXCL**) and a
   note (**NOTE**).
 - **Volume**: **click** a cue's dB value to type it (Enter confirms; without a sign the value is negative).

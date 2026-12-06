@@ -174,60 +174,71 @@ impl JingleStarApp {
             ui.label(RichText::new(count).color(TEXT_DIM));
         });
 
-        // Cue en cours, façon QLab : temps écoulé, barre et temps restant (ambre en pause).
+        // Cue en cours, façon QLab : temps écoulé, barre et temps restant (ambre en pause). Le
+        // cadre reste affiché, grisé, quand rien ne joue : le bouton GO ne change pas de place
+        // entre deux cues et reste sous la souris.
         let paused = self.ctrl.gos[m].paused;
-        let (run_col, run_fill) = if paused { (ACCENT, Color32::from_rgb(0x24, 0x1e, 0x12)) } else { (GO, Color32::from_rgb(0x14, 0x22, 0x16)) };
+        let running = self.ctrl.cue_running(m).and_then(|(i, pos, total)| {
+            let c = cues.get(i)?;
+            let (start, _, _, end) = c.sound.markers(total as f64 / rate);
+            Some((i, c.name.clone(), pos as f64 / rate, start, end))
+        });
+        let active = running.is_some() || paused;
+        let (run_col, run_fill, run_stroke) = if paused {
+            (ACCENT, Color32::from_rgb(0x24, 0x1e, 0x12), ACCENT.gamma_multiply(0.7))
+        } else if active {
+            (GO, Color32::from_rgb(0x14, 0x22, 0x16), GO.gamma_multiply(0.7))
+        } else {
+            (TEXT_DIM, Color32::from_rgb(0x1c, 0x1c, 0x20), BORDER)
+        };
         let run_title = if paused { tr("EN PAUSE", "PAUSED") } else { tr("EN COURS", "RUNNING") };
-        let running = self.ctrl.cue_running(m);
-        if running.is_none() && paused {
-            // En pause sans cue affichable (encore en chargement) : on le dit quand même.
-            egui::Frame::new().fill(run_fill).stroke(Stroke::new(1.0, run_col.gamma_multiply(0.7))).corner_radius(4).inner_margin(6).show(ui, |ui| {
+        egui::Frame::new()
+            .fill(run_fill)
+            .stroke(Stroke::new(1.0, run_stroke))
+            .corner_radius(4)
+            .inner_margin(6)
+            .show(ui, |ui| {
                 ui.set_width(area.width() - 12.0);
-                ui.label(RichText::new(run_title).small().strong().color(run_col));
-                ui.label(RichText::new(tr("P ou GO pour reprendre", "P or GO to resume")).small().color(TEXT_DIM));
-            });
-        }
-        if let Some((i, pos, total)) = running {
-            if let Some(c) = cues.get(i) {
-                let dur = total as f64 / rate;
-                let (start, _, _, end) = c.sound.markers(dur);
-                let t = pos as f64 / rate;
-                let frac = ((t - start) / (end - start).max(1e-6)).clamp(0.0, 1.0) as f32;
-                egui::Frame::new()
-                    .fill(run_fill)
-                    .stroke(Stroke::new(1.0, run_col.gamma_multiply(0.7)))
-                    .corner_radius(4)
-                    .inner_margin(6)
-                    .show(ui, |ui| {
-                        ui.set_width(area.width() - 12.0);
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(run_title).small().strong().color(run_col));
-                            if paused {
-                                ui.label(RichText::new(tr("P ou GO pour reprendre", "P or GO to resume")).small().color(TEXT_DIM));
-                            }
-                        });
-                        ui.add(egui::Label::new(RichText::new(format!("{}  {}", i + 1, c.name)).strong().size(15.0).color(run_col)).truncate());
-                        // Clic dans la barre : la lecture saute à cet endroit.
-                        let (bar, bresp) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::click());
-                        let bresp = bresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Cliquer pour aller à cet endroit", "Click to jump there"));
-                        ui.painter().rect_filled(bar, CornerRadius::same(3), Color32::from_black_alpha(120));
-                        ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * frac, bar.height())), CornerRadius::same(3), run_col);
-                        if let Some(pt) = bresp.interact_pointer_pos().filter(|_| bresp.clicked()) {
-                            let f = ((pt.x - bar.left()) / bar.width().max(1.0)).clamp(0.0, 1.0) as f64;
-                            let frame = ((start + f * (end - start)) * rate) as usize;
-                            self.ctrl.cue_seek(m, i, frame);
-                        }
-                        ui.horizontal(|ui| {
-                            ui.label(RichText::new(fmt_tenths(t - start)).monospace().size(15.0).color(TEXT));
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                ui.label(RichText::new(format!("-{}", fmt_tenths((end - t).max(0.0) + 0.099))).monospace().size(15.0).strong().color(Color32::WHITE));
-                            });
-                        });
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(run_title).small().strong().color(run_col));
+                    if paused {
+                        ui.label(RichText::new(tr("P ou GO pour reprendre", "P or GO to resume")).small().color(TEXT_DIM));
+                    }
+                });
+                // En pause sans cue affichable : encore en chargement.
+                let name = match &running {
+                    Some((i, name, ..)) => format!("{}  {name}", i + 1),
+                    None if paused => "…".into(),
+                    None => "—".into(),
+                };
+                ui.add(egui::Label::new(RichText::new(name).strong().size(15.0).color(run_col)).truncate());
+                let (bar, bresp) = ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::click());
+                ui.painter().rect_filled(bar, CornerRadius::same(3), Color32::from_black_alpha(120));
+                let mut times = None;
+                if let Some((i, _, t, start, end)) = running {
+                    let frac = ((t - start) / (end - start).max(1e-6)).clamp(0.0, 1.0) as f32;
+                    ui.painter().rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * frac, bar.height())), CornerRadius::same(3), run_col);
+                    // Clic dans la barre : la lecture saute à cet endroit.
+                    let bresp = bresp.on_hover_cursor(egui::CursorIcon::PointingHand).on_hover_text(tr("Cliquer pour aller à cet endroit", "Click to jump there"));
+                    if let Some(pt) = bresp.interact_pointer_pos().filter(|_| bresp.clicked()) {
+                        let f = ((pt.x - bar.left()) / bar.width().max(1.0)).clamp(0.0, 1.0) as f64;
+                        let frame = ((start + f * (end - start)) * rate) as usize;
+                        self.ctrl.cue_seek(m, i, frame);
+                    }
+                    times = Some((fmt_tenths(t - start), format!("-{}", fmt_tenths((end - t).max(0.0) + 0.099))));
+                }
+                let (elapsed, left) = times.unwrap_or_else(|| ("—".into(), "—".into()));
+                let (tcol, lcol) = if running.is_some() { (TEXT, Color32::WHITE) } else { (TEXT_DIM, TEXT_DIM) };
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new(elapsed).monospace().size(15.0).color(tcol));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new(left).monospace().size(15.0).strong().color(lcol));
                     });
-            }
-        }
+                });
+            });
 
         // Cue en attente : ce que le prochain GO va lancer.
+        let has_notes = cues.iter().any(|c| !c.note.trim().is_empty());
         egui::Frame::new()
             .fill(Color32::from_rgb(0x1c, 0x1c, 0x20))
             .stroke(Stroke::new(1.0, if standby < len { ACCENT.gamma_multiply(0.7) } else { BORDER }))
@@ -247,9 +258,22 @@ impl JingleStarApp {
                 match cues.get(standby) {
                     Some(c) => {
                         ui.add(egui::Label::new(RichText::new(format!("{}  {}", standby + 1, c.name)).strong().size(18.0).color(ACCENT)).truncate());
-                        if !c.note.trim().is_empty() {
+                        if has_notes {
                             // Note de conduite : bien lisible, juste sous le cue que lancera le GO.
-                            ui.add(egui::Label::new(RichText::new(c.note.trim()).size(15.0).color(TEXT)).wrap());
+                            // Toujours deux lignes réservées dès qu'un cue a une note : le GO ne
+                            // bouge pas d'un cue à l'autre. Plus longue : en entier au survol.
+                            let font = FontId::proportional(15.0);
+                            let row_h = ui.painter().layout_no_wrap("Ag".into(), font.clone(), TEXT).size().y;
+                            let w = ui.available_width();
+                            let mut job = egui::text::LayoutJob::simple(c.note.trim().to_owned(), font, TEXT, w);
+                            job.wrap.max_rows = 2;
+                            let galley = ui.painter().layout_job(job);
+                            let (r, resp) = ui.allocate_exact_size(vec2(w, 2.0 * row_h), Sense::hover());
+                            let elided = galley.elided;
+                            ui.painter().galley(r.min, galley, TEXT);
+                            if elided {
+                                resp.on_hover_text(c.note.trim());
+                            }
                         }
                         let next = match cues.get(standby + 1) {
                             Some(n) => format!("{} {}  {}", tr("Ensuite :", "Then:"), standby + 2, n.name),
@@ -264,6 +288,10 @@ impl JingleStarApp {
                             tr("Fin de la conduite", "End of the cue list")
                         };
                         ui.label(RichText::new(txt).size(18.0).color(TEXT_DIM));
+                        if has_notes {
+                            let row_h = ui.painter().layout_no_wrap("Ag".into(), FontId::proportional(15.0), TEXT).size().y;
+                            ui.allocate_exact_size(vec2(ui.available_width(), 2.0 * row_h), Sense::hover());
+                        }
                         ui.label(RichText::new(tr("Cliquez sur un cue pour le mettre en attente", "Click a cue to put it on standby")).small().color(TEXT_DIM));
                     }
                 }

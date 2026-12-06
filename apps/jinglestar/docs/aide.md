@@ -237,6 +237,8 @@ Le mode **Cuelist** suit une conduite de spectacle, à la façon de QLab : une l
   conduite. Un morceau de playlist peut aussi y être glissé, à l'endroit voulu.
 - **EN COURS** : le cadre vert, en haut, suit le dernier cue lancé qui joue encore : son nom,
   le temps écoulé, une barre de progression et le temps restant. Un **clic dans la barre** fait sauter la lecture à cet endroit.
+  Quand rien ne joue, le cadre reste là, grisé : le bouton GO ne change jamais de place et reste
+  sous la souris d'un cue à l'autre.
 - **SUIVANT** : le cadre ambre affiche le cue que le prochain GO va lancer (le cue « en attente »), sa **note** s'il en a une (« top comédien »…), et le cue qui suit. Il s'intitule **ENCHAÎNÉ** quand ce cue partira tout seul à la fin du précédent.
   Dans la liste, il est surligné et marqué ▶.
 - **GO** (ou la **barre d'espace**) : lance le cue en attente et met le suivant en attente.
@@ -259,7 +261,8 @@ Le mode **Cuelist** suit une conduite de spectacle, à la façon de QLab : une l
   forme d'onde (clic dans la forme d'onde pendant la lecture pour s'y déplacer), égaliseur, et le
   choix **À la fin : Arrêter / Enchaîner**. **Au lancement : Arrête les autres cues du module**
   coupe les cues qui jouent encore (avec leur fondu de sortie) quand celui-ci part, pour un
-  enchaînement franc. **Note** : un texte de conduite, affiché sous le cue en attente. Sur la
+  enchaînement franc. **Note** : un texte de conduite, affiché sous le cue en attente (deux
+  lignes réservées dès qu'un cue de la conduite en a une, le texte entier au survol). Sur la
   ligne, des badges signalent un égaliseur actif (**EQ**), l'arrêt des autres cues (**EXCL**) et
   une note (**NOTE**).
 - **Volume** : un **clic** sur la valeur en dB d’un cue permet de la taper (Entrée valide ; sans signe, la valeur est négative).
