@@ -43,6 +43,12 @@ fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
+/// Vérification de mise à jour due : 12 h depuis la dernière, ou date retenue dans le futur
+/// (horloge de la machine revenue en arrière), qui sinon bloquerait les vérifications.
+fn update_due(now: u64, last: u64) -> bool {
+    last > now || now - last >= UPDATE_CHECK_EVERY
+}
+
 fn settings_path() -> Option<std::path::PathBuf> {
     APP.config_file("accueil.json")
 }
@@ -136,7 +142,7 @@ impl Home {
         let settings: Settings = settings_path().and_then(|p| star_core::prefs::load(&p)).unwrap_or_default();
         i18n::set_lang(settings.language);
         let mut updater = Updater::new();
-        if settings.check_updates && now_secs().saturating_sub(settings.last_update_check) >= UPDATE_CHECK_EVERY {
+        if settings.check_updates && update_due(now_secs(), settings.last_update_check) {
             updater.check(&cc.egui_ctx, true);
         }
         Self { children: Vec::new(), error: None, settings, updater }
@@ -200,7 +206,9 @@ impl eframe::App for Home {
                 });
             });
         });
-        let modules_open = !self.children.is_empty();
+        // Modules ouverts, lancés d'ici ou directement (verrou d'instance tenu) : l'installeur les fermerait.
+        let modules_open = !self.children.is_empty()
+            || (self.updater.open && ["JingleStar", "CueStar"].iter().any(|n| star_core::app::App::new(n).is_running()));
         let out = self.updater.ui(&ctx, &mut self.settings.check_updates, modules_open);
         if out.up_to_date {
             self.settings.last_update_check = now_secs();
@@ -381,5 +389,17 @@ fn draw_glyph(painter: &egui::Painter, rect: Rect, glyph: Glyph, color: Color32)
                 line(arc(70.0, 80.0, r, 1.25 * PI, 1.75 * PI), 10.0);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_check_survives_a_clock_going_back() {
+        assert!(!update_due(1_000, 1_000));
+        assert!(update_due(1_000 + UPDATE_CHECK_EVERY, 1_000));
+        assert!(update_due(1_000, 5_000), "date retenue dans le futur");
     }
 }

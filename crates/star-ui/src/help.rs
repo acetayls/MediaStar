@@ -464,8 +464,11 @@ fn inline(ui: &mut egui::Ui, spans: &[Span]) -> Option<String> {
                         if ui.link(t).clicked() {
                             clicked = Some(target.clone());
                         }
-                    } else {
+                    } else if target.starts_with("https://") || target.starts_with("http://") {
                         ui.hyperlink_to(t, target);
+                    } else {
+                        // Autre schéma (file:, programme…) : texte seul, rien ne s'ouvre.
+                        ui.label(t.as_str());
                     }
                 }
             }

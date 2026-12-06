@@ -2788,6 +2788,7 @@ dependencies = [
  "star-core",
  "star-ui",
  "ureq",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]
