@@ -82,8 +82,13 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
                 st.error = format!("connexion impossible à {target} ({e})");
             }),
         }
-        // Les demandes faites pendant la coupure sont perdues : l'iPad affichera l'état réel au retour.
-        while rx.try_recv().is_ok() {}
+        // Les demandes faites pendant la coupure sont perdues : les pages reprennent la valeur
+        // connue (elles avaient affiché la leur avant l'envoi).
+        while let Ok(o) = rx.try_recv() {
+            if let Out::Set { addr, x, y, .. } = o {
+                hub.resend_param(&addr, x, y);
+            }
+        }
         let until = Instant::now() + Duration::from_secs(2);
         while Instant::now() < until && hub.generation.load(Ordering::Relaxed) == gen {
             std::thread::sleep(Duration::from_millis(100));

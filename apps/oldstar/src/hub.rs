@@ -189,6 +189,17 @@ impl Hub {
         self.changed.notify_all();
     }
 
+    /// Renvoie aux pages la valeur connue d'un paramètre, même inchangée : un ordre refusé ou
+    /// perdu (console coupée) ne laisse pas la tablette afficher une valeur jamais appliquée.
+    pub fn resend_param(&self, addr: &str, x: u32, y: u32) {
+        if let Ok(mut s) = self.state.lock() {
+            if let Some((v, text)) = s.params.get(&(addr.to_string(), x, y)).cloned() {
+                self.push_locked(&mut s, json!({ "e": "p", "a": addr, "x": x, "y": y, "v": v, "s": text }));
+            }
+        }
+        self.changed.notify_all();
+    }
+
     pub fn yamaha_status(&self) -> YamahaStatus {
         self.state.lock().map(|s| s.yamaha.clone()).unwrap_or_default()
     }

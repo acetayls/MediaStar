@@ -306,6 +306,7 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
             };
             if !allowed {
                 crate::journal::warn(&format!("Ordre refusé (hors des limites autorisées) : {a} {x} {y} {val}"));
+                hub.resend_param(a, x32, y32);
                 return;
             }
             if let Ok(tx) = hub.yamaha_tx.lock() {
