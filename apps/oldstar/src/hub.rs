@@ -128,8 +128,10 @@ pub struct Hub {
     changed: Condvar,
     /// Lignes à envoyer à la console (le client Yamaha les lit).
     pub yamaha_tx: Mutex<Option<Sender<crate::yamaha::Out>>>,
-    /// Augmente à chaque rechargement de la config : la console se reconnecte.
+    /// Augmente quand les réglages de la console changent : elle se reconnecte.
     pub generation: AtomicU64,
+    /// Augmente quand la liste des récepteurs HF change : ils se reconnectent.
+    pub wireless_generation: AtomicU64,
     started: Instant,
     pub ws_clients: AtomicUsize,
     poll_clients: Mutex<HashMap<String, Instant>>,
@@ -145,6 +147,7 @@ impl Hub {
             changed: Condvar::new(),
             yamaha_tx: Mutex::new(None),
             generation: AtomicU64::new(0),
+            wireless_generation: AtomicU64::new(0),
             started: Instant::now(),
             ws_clients: AtomicUsize::new(0),
             poll_clients: Mutex::new(HashMap::new()),
@@ -512,11 +515,29 @@ impl Hub {
     }
 
     /// Nouvelle config : prévient les clients et fait reconnecter la console.
+    /// Nouveaux réglages. Seules les liaisons dont la partie a changé sont relancées : cocher
+    /// une option du point d'accès ou ajouter un bouton OSC ne coupe ni la console ni les micros.
     pub fn replace_config(&self, c: Config) {
-        if let Ok(mut cur) = self.config.write() {
-            *cur = c;
+        let console = |c: &Config| serde_json::to_value((&c.yamaha, &c.m32)).ok();
+        let wireless = |c: &Config| {
+            let mut w = c.wireless.clone();
+            w.iter_mut().for_each(|r| r.colors.clear());
+            serde_json::to_value(w).ok()
+        };
+        let (console_changed, wireless_changed) = match self.config.write() {
+            Ok(mut cur) => {
+                let changed = (console(&cur) != console(&c), wireless(&cur) != wireless(&c));
+                *cur = c;
+                changed
+            }
+            Err(_) => (true, true),
+        };
+        if console_changed {
+            self.generation.fetch_add(1, Ordering::Relaxed);
         }
-        self.generation.fetch_add(1, Ordering::Relaxed);
+        if wireless_changed {
+            self.wireless_generation.fetch_add(1, Ordering::Relaxed);
+        }
         self.push(json!({ "e": "cfg" }));
     }
 }
@@ -551,5 +572,30 @@ fn default_label(label: &str) -> &str {
         "Bloc-notes" => "Notepad",
         "Haut gauche" => "Top left",
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod reload_tests {
+    use super::*;
+
+    /// Un réglage sans rapport (point d'accès) ne relance ni la console ni les micros.
+    #[test]
+    fn only_changed_links_restart() {
+        let hub = Hub::new(Config::default(), std::env::temp_dir().join("oldstar-hub-test.json"));
+        let gens = |h: &Hub| (h.generation.load(Ordering::Relaxed), h.wireless_generation.load(Ordering::Relaxed));
+        let mut c = hub.cfg();
+        c.hotspot.auto_start = !c.hotspot.auto_start;
+        hub.replace_config(c.clone());
+        assert_eq!(gens(&hub), (0, 0));
+        c.yamaha.host = "10.0.0.9".into();
+        hub.replace_config(c.clone());
+        assert_eq!(gens(&hub), (1, 0));
+        c.wireless.push(crate::config::WirelessRx { kind: crate::config::WirelessKind::Shure, host: "10.0.0.20".into(), port: 2202, enabled: true, colors: vec![] });
+        hub.replace_config(c.clone());
+        assert_eq!(gens(&hub), (1, 1));
+        c.wireless[0].colors = vec!["#ff0000".into()];
+        hub.replace_config(c);
+        assert_eq!(gens(&hub), (1, 1), "une couleur ne relance rien");
     }
 }

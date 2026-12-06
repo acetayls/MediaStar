@@ -46,7 +46,7 @@ pub fn start(hub: Arc<Hub>) {
     std::thread::Builder::new()
         .name("micros".into())
         .spawn(move || loop {
-            let gen = hub.generation.load(Ordering::Relaxed);
+            let gen = hub.wireless_generation.load(Ordering::Relaxed);
             let list = hub.cfg().wireless;
             hub.clear_mics();
             for (i, rx) in list.into_iter().enumerate() {
@@ -59,7 +59,7 @@ pub fn start(hub: Arc<Hub>) {
                     WirelessKind::Shure => shure(&hub, i, &rx, gen),
                 });
             }
-            while hub.generation.load(Ordering::Relaxed) == gen {
+            while hub.wireless_generation.load(Ordering::Relaxed) == gen {
                 std::thread::sleep(Duration::from_millis(300));
             }
         })
@@ -67,7 +67,7 @@ pub fn start(hub: Arc<Hub>) {
 }
 
 fn alive(hub: &Hub, gen: u64) -> bool {
-    hub.generation.load(Ordering::Relaxed) == gen
+    hub.wireless_generation.load(Ordering::Relaxed) == gen
 }
 
 fn addr(rx: &WirelessRx) -> Option<std::net::SocketAddr> {
