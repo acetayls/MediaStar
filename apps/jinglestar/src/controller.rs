@@ -148,6 +148,14 @@ pub struct PlaylistRuntime {
     failures: usize,
 }
 
+/// Lancement gardé pendant l'ouverture de la sortie audio (voir `Controller::defer`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Deferred {
+    Jingle(usize, usize, Option<usize>),
+    Cue(usize, usize, Option<usize>),
+    Playlist(usize, usize),
+}
+
 pub struct Controller {
     pub project: Project,
     pub engine: AudioEngine,
@@ -157,6 +165,9 @@ pub struct Controller {
     pub device_lost: bool,
     /// Ouverture du périphérique en cours, en tâche de fond ; `true` : reconnexion automatique.
     opening: Option<(Receiver<Result<DeviceInfo, String>>, bool)>,
+    /// Lancements demandés pendant l'ouverture : le nouveau mixeur jetterait leurs commandes.
+    /// Rejoués dès la sortie ouverte (ou son ouverture abandonnée).
+    deferred: Vec<Deferred>,
     next_reconnect: Instant,
     /// Dernier compteur d'appels du callback audio vu, et quand il a bougé.
     heartbeat: (u64, Instant),
@@ -268,6 +279,7 @@ impl Controller {
             device_error: None,
             device_lost: false,
             opening: None,
+            deferred: Vec::new(),
             next_reconnect: Instant::now(),
             heartbeat: (0, Instant::now()),
             status: None,
@@ -381,9 +393,13 @@ impl Controller {
                 Ok(res) => {
                     self.opening = None;
                     self.on_device_opened(res, auto);
+                    self.run_deferred();
                 }
                 Err(crossbeam_channel::TryRecvError::Empty) => return,
-                Err(crossbeam_channel::TryRecvError::Disconnected) => self.opening = None,
+                Err(crossbeam_channel::TryRecvError::Disconnected) => {
+                    self.opening = None;
+                    self.run_deferred();
+                }
             }
         }
         while let Ok(err) = self.engine.stream_errors.try_recv() {
@@ -452,6 +468,28 @@ impl Controller {
         }
         self.apply_mixer_params();
         self.preload_jingles();
+    }
+
+    /// Pendant une (ré)ouverture de la sortie, garde le lancement pour plus tard : un GO n'est
+    /// ni perdu ni sauté. Vrai si le lancement est gardé.
+    pub(super) fn defer(&mut self, d: Deferred) -> bool {
+        if self.opening.is_none() {
+            return false;
+        }
+        if !self.deferred.contains(&d) {
+            self.deferred.push(d);
+        }
+        true
+    }
+
+    fn run_deferred(&mut self) {
+        for d in std::mem::take(&mut self.deferred) {
+            match d {
+                Deferred::Jingle(m, s, from) => self.play_jingle_from(m, s, from),
+                Deferred::Cue(m, i, from) => self.start_cue_from(m, i, from),
+                Deferred::Playlist(m, index) => self.playlist_play(m, index),
+            }
+        }
     }
 
     /// Le mixeur a été recréé : playlists et cues ne jouent plus.
@@ -1076,6 +1114,9 @@ impl Controller {
     /// Lance le jingle, depuis son début ou depuis l'image `from` (bouton −4 s de l'éditeur).
     fn play_jingle_from(&mut self, m: usize, s: usize, from: Option<usize>) {
         let Some(j) = self.jingle(m, s).cloned() else { return };
+        if self.defer(Deferred::Jingle(m, s, from)) {
+            return;
+        }
         if j.exclusive {
             self.stop_other_jingles(m, s);
         }
@@ -1553,7 +1594,7 @@ impl Controller {
     }
 
     pub fn playlist_play(&mut self, m: usize, index: usize) {
-        if index >= self.project.modules[m].playlist.tracks.len() {
+        if index >= self.project.modules[m].playlist.tracks.len() || self.defer(Deferred::Playlist(m, index)) {
             return;
         }
         let rt = &mut self.playlists[m];
@@ -2490,6 +2531,26 @@ mod tests {
         c.set_track_looping(0, 2, true);
         c.remove_track(0, 0);
         assert!(c.track_loops(0, 1));
+    }
+
+    /// Un GO pendant la réouverture de la sortie part une fois la sortie ouverte : le cue
+    /// n'est pas sauté (le nouveau mixeur aurait jeté son Play).
+    #[test]
+    fn go_during_device_reopen_is_kept() {
+        let mut p = Project::default();
+        p.modules[0].mode = ModuleMode::Go;
+        p.modules[0].cues = (0..2).map(|i| Cue::new(format!("/show/{i}.wav").into())).collect();
+        let mut c = headless(p);
+        let (tx, rx) = crossbeam_channel::bounded(1);
+        c.opening = Some((rx, true));
+        c.cue_go(0);
+        c.trigger_jingle(1, 0);
+        assert_eq!(c.deferred, vec![Deferred::Cue(0, 0, None)]);
+        assert!(!c.cues_sounding(0), "rien lancé pendant l'ouverture");
+        tx.send(Err("absente".into())).unwrap();
+        c.poll_device();
+        assert!(c.deferred.is_empty());
+        assert!(c.cues_sounding(0), "le cue part (chargement en cours)");
     }
 
     #[test]

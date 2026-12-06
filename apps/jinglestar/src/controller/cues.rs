@@ -157,7 +157,10 @@ impl Controller {
     }
 
     /// Lance le cue `i`, depuis son début ou depuis l'image `from` (écoute depuis l'éditeur).
-    fn start_cue_from(&mut self, m: usize, i: usize, from: Option<usize>) {
+    pub(super) fn start_cue_from(&mut self, m: usize, i: usize, from: Option<usize>) {
+        if self.defer(super::Deferred::Cue(m, i, from)) {
+            return;
+        }
         let Some(cue) = self.cues(m).get(i).cloned() else { return };
         if cue.stop_others {
             self.stop_other_cues(m, i);
