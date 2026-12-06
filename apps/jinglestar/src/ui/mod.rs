@@ -96,6 +96,16 @@ struct TrackPayload {
     index: usize,
 }
 
+/// Ce qui est lâché sur `resp`, s'il est de type `P`. `Response::dnd_release_payload` retire
+/// l'objet glissé avant de vérifier son type : demander un morceau perdait le jingle glissé.
+fn dropped<P: std::any::Any + Send + Sync>(resp: &egui::Response) -> Option<std::sync::Arc<P>> {
+    if egui::DragAndDrop::has_payload_of_type::<P>(&resp.ctx) {
+        resp.dnd_release_payload::<P>()
+    } else {
+        None
+    }
+}
+
 /// Jingle glissé vers un autre emplacement (mode édition) : module, emplacement et nom.
 struct JinglePayload {
     module: usize,
@@ -857,13 +867,13 @@ impl JingleStarApp {
                 }
             }
             // Morceau glissé depuis une playlist : il devient le son de ce bouton.
-            if let Some(track) = resp.dnd_release_payload::<TrackPayload>() {
+            if let Some(track) = dropped::<TrackPayload>(&resp) {
                 self.ctrl.assign_jingle(m, s, track.path.clone());
                 continue;
             }
             // Mode édition : un jingle se glisse vers un autre emplacement (échange s'il est occupé).
             // Relâché sur son propre bouton, c'est un simple clic : il reste traité comme tel.
-            if let Some(j) = resp.dnd_release_payload::<JinglePayload>() {
+            if let Some(j) = dropped::<JinglePayload>(&resp) {
                 if (j.module, j.slot) != (m, s) {
                     self.ctrl.move_jingle((j.module, j.slot), (m, s));
                     if self.selected == Some((j.module, j.slot)) {

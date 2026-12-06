@@ -4,7 +4,8 @@
 
 - **Mode édition : déplacer un jingle et cliquer dessus remarchent.** La zone de glisser
   recouvrait le bouton et prenait tous les clics (sélection, menu du clic droit) ; un simple
-  clic comptait comme un glisser sur lui-même.
+  clic comptait comme un glisser sur lui-même ; et le jingle lâché sur un autre bouton était
+  perdu en route (rien ne se passait).
 - **Playlist : changer l'ordre des morceaux** en les glissant dans la liste. Le morceau en cours
   continue, le suivant suit le nouvel ordre.
 - **Cuelist : le bouton GO ne change plus de place.** Le cadre EN COURS reste affiché (grisé)
