@@ -402,6 +402,7 @@ in a text field.
 | Action | Shortcut |
 |---|---|
 | Black: cut the output | **Esc** |
+| Output window (when it has the keyboard): leave full screen | **Esc** or **F** twice within 1.5 s |
 | Open or close help | **F1** |
 | Cuelist GO; Slideshow play / pause | **Space** |
 | Cuelist pause / resume | **P** |

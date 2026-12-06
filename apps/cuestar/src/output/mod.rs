@@ -270,6 +270,10 @@ struct OutputApp {
     prefs: MachinePrefs,
     /// Maj enfoncée (Maj+F5 de la télécommande).
     shift: bool,
+    /// Premier appui d'Échap ou de F sur la sortie en plein écran : il en faut un second
+    /// dans la seconde et demie pour la remettre dans une fenêtre (pas de bureau montré au
+    /// public sur une touche effleurée).
+    leave_asked: Option<Instant>,
     /// Ctrl, Alt ou Windows enfoncée : F n'est alors pas la bascule plein écran.
     ctrl_alt: bool,
     // Ordre des champs = ordre de destruction : l'affichage (et ses mpv) avant les réveils
@@ -1938,12 +1942,13 @@ impl ApplicationHandler<UserEv> for OutputApp {
         match event {
             WindowEvent::CloseRequested => self.quit(el),
             // Touches reçues seulement quand la sortie a le focus clavier (on a cliqué dessus, ou
-            // elle recouvre la régie sur un seul écran). Échap la remet dans une fenêtre, sans
-            // arrêter la lecture ; F bascule plein écran / fenêtre. Ailleurs, Échap reste à la régie.
+            // elle recouvre la régie sur un seul écran). Échap deux fois la remet dans une fenêtre, sans
+            // arrêter la lecture ; F bascule plein écran / fenêtre (deux fois pour en sortir).
+            // Ailleurs, Échap reste à la régie.
             WindowEvent::KeyboardInput { event, .. }
                 if event.state.is_pressed() && event.logical_key == winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape) =>
             {
-                if !event.repeat {
+                if !event.repeat && self.confirm_leave() {
                     self.set_fullscreen(false);
                 }
             }
@@ -1952,7 +1957,7 @@ impl ApplicationHandler<UserEv> for OutputApp {
                     && !self.ctrl_alt
                     && matches!(&event.logical_key, winit::keyboard::Key::Character(c) if c.eq_ignore_ascii_case("f")) =>
             {
-                if !event.repeat {
+                if !event.repeat && (!self.fullscreen || self.confirm_leave()) {
                     let on = !self.fullscreen;
                     self.set_fullscreen(on);
                 }
@@ -1979,6 +1984,23 @@ impl ApplicationHandler<UserEv> for OutputApp {
             }
             _ => {}
         }
+    }
+}
+
+impl OutputApp {
+    /// Sortie du plein écran au clavier : vrai au second appui (dans la seconde et demie), ou
+    /// tout de suite si la sortie est déjà dans une fenêtre.
+    fn confirm_leave(&mut self) -> bool {
+        if !self.fullscreen {
+            return true;
+        }
+        let now = Instant::now();
+        let confirmed = self.leave_asked.is_some_and(|t| now.duration_since(t) < Duration::from_millis(1500));
+        self.leave_asked = if confirmed { None } else { Some(now) };
+        if !confirmed {
+            star_core::log::write("Sortie : Échap ou F une fois, encore une fois pour quitter le plein écran");
+        }
+        confirmed
     }
 }
 
@@ -2038,6 +2060,7 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
     let volume = prefs.volume.clamp(0.0, 100.0);
     let mut app = OutputApp {
         shift: false,
+        leave_asked: None,
         ctrl_alt: false,
         prefs,
         out: None,

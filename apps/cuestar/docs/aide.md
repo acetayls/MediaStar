@@ -414,6 +414,7 @@ n'agissent pas pendant la saisie d'un texte.
 | Action | Raccourci |
 |---|---|
 | Noir : couper la sortie | **Échap** |
+| Fenêtre de sortie (quand elle a le clavier) : quitter le plein écran | **Échap** ou **F** deux fois en moins de 1,5 s |
 | Ouvrir ou fermer l'aide | **F1** |
 | GO de la Cuelist ; lancer / pause du Diaporama | **Espace** |
 | Pause / reprise de la Cuelist | **P** |
