@@ -51,8 +51,20 @@ fn fetch(t: &OscTarget) -> Result<Value, String> {
     let prefix = t.prefix.trim().trim_matches('/');
     let path = if prefix.is_empty() { "/module".to_string() } else { format!("/{prefix}/module") };
     s.write_all(format!("GET {path} HTTP/1.0\r\nHost: {addr}\r\nAccept: application/json\r\n\r\n").as_bytes()).map_err(|e| e.to_string())?;
+    // 4 Mo au plus, et 5 s en tout : un serveur qui répond au goutte-à-goutte ne bloque pas le suivi.
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
     let mut raw = Vec::new();
-    s.read_to_end(&mut raw).map_err(|e| e.to_string())?;
+    let mut buf = [0u8; 16 * 1024];
+    loop {
+        let n = s.read(&mut buf).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        raw.extend_from_slice(&buf[..n]);
+        if raw.len() > 4 << 20 || std::time::Instant::now() > deadline {
+            return Err("OSCQuery : réponse trop longue".into());
+        }
+    }
     let text = String::from_utf8_lossy(&raw);
     let (head, body) = text.split_once("\r\n\r\n").ok_or("réponse HTTP incomplète")?;
     let status = head.split_whitespace().nth(1).unwrap_or("");

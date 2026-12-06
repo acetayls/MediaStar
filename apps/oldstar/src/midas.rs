@@ -365,7 +365,8 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
             // ne retient pas les ordres de la page.
             for _ in 0..200 {
                 let Ok((n, from)) = sock.recv_from(&mut buf) else { break };
-                if from.port() != to.port() {
+                // État accepté de la console seulement (adresse et port).
+                if from.port() != to.port() || from.ip() != to.ip() {
                     continue;
                 }
                 last_rx = Some(Instant::now());

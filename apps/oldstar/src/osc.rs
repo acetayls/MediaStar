@@ -103,7 +103,8 @@ fn receive(hub: &Hub, targets: &[OscTarget], from: SocketAddr, m: OscMessage, la
     for (i, t) in targets.iter().enumerate() {
         let prefix = full_address(t, "");
         let Some(rest) = m.addr.strip_prefix(prefix.as_str()) else { continue };
-        if resolve(t).is_some_and(|a| a.port() != from.port()) {
+        // Retour d'état accepté de l'appli seulement (adresse et port), pas d'un appareil quelconque.
+        if resolve(t).is_some_and(|a| a.port() != from.port() || (!a.ip().is_loopback() && a.ip() != from.ip())) {
             continue;
         }
         last_rx[i] = Some(Instant::now());

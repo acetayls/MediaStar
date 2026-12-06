@@ -411,6 +411,7 @@ pub fn set_allowed(channels: u32, mixes: u32, dm3: bool, addr: &str, x: u32, y: 
     let Some(rest) = addr.strip_prefix("MIXER:Current/") else { return false };
     let level = || v.as_i64().is_some_and(|n| (-32768..=1000).contains(&n));
     let onoff = || matches!(v.as_i64(), Some(0 | 1));
+    let number = || v.as_f64().is_some_and(|n| n.is_finite() && n.abs() <= 1_000_000.0);
     match rest {
         "InCh/Fader/Level" => x < channels && y == 0 && level(),
         "InCh/Fader/On" => x < channels && y == 0 && onoff(),
@@ -421,7 +422,11 @@ pub fn set_allowed(channels: u32, mixes: u32, dm3: bool, addr: &str, x: u32, y: 
         "St/Fader/Level" => dm3 && x == 0 && y == 0 && level(),
         "St/Fader/On" => dm3 && x == 0 && y == 0 && onoff(),
         "MuteGrpCtrl/On" => dm3 && x < MUTE_GROUPS && y == 0 && onoff(),
-        r => !dm3 && x < channels && y < 16 && (r.starts_with("InCh/PEQ/") || r.starts_with("InCh/HPF/")) && v.is_number(),
+        // EQ et coupe-bas (CL/QL) : adresses connues seulement, 4 bandes, nombres raisonnables.
+        "InCh/PEQ/On" | "InCh/HPF/On" => !dm3 && x < channels && y == 0 && onoff(),
+        "InCh/HPF/Freq" => !dm3 && x < channels && y == 0 && number(),
+        "InCh/PEQ/Band/Gain" | "InCh/PEQ/Band/Freq" | "InCh/PEQ/Band/Q" | "InCh/PEQ/Band/Type" => !dm3 && x < channels && y < 4 && number(),
+        _ => false,
     }
 }
 

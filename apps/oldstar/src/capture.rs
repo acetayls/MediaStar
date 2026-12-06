@@ -284,6 +284,11 @@ mod win {
 
     pub fn capture(h: isize) -> Result<Frame, String> {
         let hw = hwnd(h);
+        // Appli figée : PrintWindow attendrait sa réponse et bloquerait le fil HTTP (un fil de
+        // plus à chaque image demandée par la tablette).
+        if unsafe { windows::Win32::UI::WindowsAndMessaging::IsHungAppWindow(hw) }.as_bool() {
+            return Err("fenêtre figée (l'appli ne répond plus)".into());
+        }
         if unsafe { IsIconic(hw).as_bool() } {
             return Err("fenêtre réduite dans la barre des tâches".into());
         }

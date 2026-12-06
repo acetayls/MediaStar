@@ -122,6 +122,21 @@ fn spawn(f: impl FnOnce() + Send + 'static) -> bool {
         })
 }
 
+/// Comme `spawn`, mais attend la fin de la commande en cours (une lecture d'état prend 1 à
+/// 3 s) au lieu d'abandonner : un démarrage ou un arrêt demandé n'est jamais perdu.
+fn spawn_waiting(f: impl FnOnce() + Send + 'static) {
+    let spawned = std::thread::Builder::new().name("hotspot".into()).spawn(move || {
+        while BUSY.swap(true, Ordering::AcqRel) {
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        f();
+        BUSY.store(false, Ordering::Release);
+    });
+    if let Err(e) = spawned {
+        set(|s| s.error = e.to_string());
+    }
+}
+
 pub fn start(cfg: HotspotConfig) {
     STOP_ON_EXIT.store(cfg.stop_on_exit, Ordering::Relaxed);
     if support() == Support::Settings {
@@ -137,7 +152,7 @@ pub fn start(cfg: HotspotConfig) {
         s.state = State::Starting;
         s.error.clear();
     });
-    spawn(move || {
+    spawn_waiting(move || {
         journal::info(&format!("Point d'accès Wi-Fi : démarrage de « {} »", cfg.ssid));
         match sys::start(&cfg) {
             Ok(()) => {
@@ -162,7 +177,7 @@ pub fn stop() {
         s.state = State::Stopping;
         s.error.clear();
     });
-    spawn(|| {
+    spawn_waiting(|| {
         match sys::stop() {
             Ok(()) => {
                 OURS.store(false, Ordering::Relaxed);
