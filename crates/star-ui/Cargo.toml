@@ -11,3 +11,7 @@ publish = false
 egui.workspace = true
 star-core.workspace = true
 rfd = "0.17"
+
+[target.'cfg(windows)'.dependencies]
+# Fenêtres flottantes : leur place retenue est-elle encore sur un écran branché ?
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Gdi"] }

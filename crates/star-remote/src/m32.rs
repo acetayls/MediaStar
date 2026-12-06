@@ -110,12 +110,16 @@ impl Drop for M32Client {
 }
 
 fn open(settings: &M32Settings) -> Result<link::Link, String> {
-    let addr = (settings.host.trim(), settings.port)
-        .to_socket_addrs()
-        .map_err(|e| e.to_string())?
-        .next()
+    // Adresse IPv4 d'abord (« localhost » donne souvent ::1 en premier) ; socket de la même famille.
+    let addrs: Vec<std::net::SocketAddr> = (settings.host.trim(), settings.port).to_socket_addrs().map_err(|e| e.to_string())?.collect();
+    let addr = addrs
+        .iter()
+        .find(|a| a.is_ipv4())
+        .or_else(|| addrs.first())
+        .copied()
         .ok_or_else(|| tr("adresse introuvable", "address not found").to_string())?;
-    let sock = UdpSocket::bind(("0.0.0.0", 0)).map_err(|e| e.to_string())?;
+    let local: std::net::SocketAddr = if addr.is_ipv4() { ([0, 0, 0, 0], 0).into() } else { (std::net::Ipv6Addr::UNSPECIFIED, 0).into() };
+    let sock = UdpSocket::bind(local).map_err(|e| e.to_string())?;
     sock.connect(addr).map_err(|e| e.to_string())?;
     sock.set_read_timeout(Some(Duration::from_millis(200))).map_err(|e| e.to_string())?;
     Ok(link::Link::new(sock))

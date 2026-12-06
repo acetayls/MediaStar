@@ -350,10 +350,15 @@ fn subscribe(subs: &Mutex<Vec<(SocketAddr, Instant)>>, mut from: SocketAddr, msg
         }
     }
     if let Ok(mut s) = subs.lock() {
-        s.retain(|(a, _)| *a != from);
-        if s.len() < 16 {
-            s.push((from, Instant::now()));
+        s.retain(|(a, t)| *a != from && t.elapsed() < SUBSCRIPTION);
+        // Table pleine : le plus ancien abonnement cède sa place (une source bavarde ne prive
+        // pas une vraie surface de contrôle de son retour d'état).
+        if s.len() >= 16 {
+            if let Some(i) = s.iter().enumerate().min_by_key(|(_, (_, t))| *t).map(|(i, _)| i) {
+                s.remove(i);
+            }
         }
+        s.push((from, Instant::now()));
     }
 }
 

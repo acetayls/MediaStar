@@ -100,7 +100,8 @@ pub fn placed(ctx: &egui::Context, key: &str, vp: egui::ViewportBuilder) -> egui
         // Pas affichée à l'image précédente : c'est une nouvelle ouverture.
         let reopened = p.opened.get(key).is_none_or(|o| o.seen + 1 < frame);
         if reopened {
-            let place = p.saved.get(key).copied();
+            // Écran de la dernière salle débranché : la fenêtre s'ouvrirait hors de vue.
+            let place = p.saved.get(key).copied().filter(|&[x, y, ..]| on_a_screen(x, y));
             p.opened.insert(key.to_owned(), Opened { place, seen: frame, frames: 0 });
         }
         let o = p.opened.get_mut(key).expect("ouverture enregistrée");
@@ -112,6 +113,21 @@ pub fn placed(ctx: &egui::Context, key: &str, vp: egui::ViewportBuilder) -> egui
             None => vp,
         }
     })
+}
+
+/// Le haut de la fenêtre (barre de titre) placée en `x`, `y` (pixels) tombe sur un écran branché.
+#[cfg(windows)]
+fn on_a_screen(x: f32, y: f32) -> bool {
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTONULL};
+    let pt = POINT { x: x as i32 + 40, y: y as i32 + 10 };
+    !unsafe { MonitorFromPoint(pt, MONITOR_DEFAULTTONULL) }.is_null()
+}
+
+/// Ailleurs, le système ramène lui-même une fenêtre hors écran.
+#[cfg(not(windows))]
+fn on_a_screen(_x: f32, _y: f32) -> bool {
+    true
 }
 
 /// À appeler à chaque image dans la fenêtre flottante `key` (contexte de cette fenêtre) :

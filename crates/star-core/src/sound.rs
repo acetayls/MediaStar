@@ -25,6 +25,8 @@ pub struct SoundSettings {
 impl SoundSettings {
     /// Points effectifs pour un son de `duration` secondes : (début, début de boucle, fin de boucle, fin).
     pub fn markers(&self, duration: f64) -> (f64, f64, f64, f64) {
+        // Durée inconnue (NaN, négative) : `clamp` paniquerait.
+        let duration = if duration.is_finite() { duration.max(0.0) } else { 0.0 };
         let end = self.end.unwrap_or(duration).clamp(0.0, duration);
         let start = self.start.clamp(0.0, end);
         let ls = self.loop_start.unwrap_or(start).clamp(start, end);

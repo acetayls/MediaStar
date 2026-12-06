@@ -304,7 +304,8 @@ fn lock_and_verify(path: &Path, sha256: &str) -> Result<(), String> {
 /// Lance l'installation du fichier téléchargé, après avoir revérifié son empreinte ; MediaStar
 /// doit ensuite quitter.
 /// Windows : l'installeur (il demande les droits d'administrateur et ferme les modules ouverts) ;
-/// macOS : ouvre le .dmg ; Linux : pose l'AppImage à côté de l'ancienne et la lance.
+/// macOS : ouvre le .dmg ; Linux : remplace l'AppImage en place (les raccourcis lancent la
+/// nouvelle) et la lance.
 pub fn install(path: &Path, sha256: &str) -> Result<(), String> {
     lock_and_verify(path, sha256)?;
     #[cfg(windows)]
@@ -331,14 +332,15 @@ pub fn install(path: &Path, sha256: &str) -> Result<(), String> {
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
+        // Copie à côté puis renommage par-dessus l'ancienne : l'AppImage en cours garde son
+        // fichier ouvert, et le chemin ne mène jamais à un fichier à moitié copié.
         let old = std::env::var_os("APPIMAGE").map(PathBuf::from).ok_or("AppImage introuvable")?;
-        let dir = old.parent().ok_or("dossier de l'AppImage introuvable")?;
-        let name = path.file_name().ok_or("nom de fichier invalide")?;
-        let new = dir.join(name);
-        std::fs::copy(path, &new).map_err(|e| e.to_string())?;
+        let tmp = star_core::document::with_suffix(&old, ".new");
+        std::fs::copy(path, &tmp).map_err(|e| e.to_string())?;
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
-        std::process::Command::new(&new).spawn().map(|_| ()).map_err(|e| e.to_string())
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        std::fs::rename(&tmp, &old).map_err(|e| e.to_string())?;
+        std::process::Command::new(&old).spawn().map(|_| ()).map_err(|e| e.to_string())
     }
 }
 

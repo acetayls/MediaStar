@@ -81,12 +81,15 @@ impl<P: Clone + Send + 'static> Dialogs<P> {
         let spawned = std::thread::Builder::new().name("dialogue".into()).spawn(move || {
             let with = |f: &Filter| rfd::AsyncFileDialog::new().add_filter(&f.name, &f.exts);
             let one = |f: Option<rfd::FileHandle>| f.map(|f| vec![f.path().to_path_buf()]).unwrap_or_default();
-            let files = match &kind {
+            // Boîte impossible (sous Linux, ni portail ni zenity) : la panique compte comme une
+            // annulation, sinon plus aucune boîte, « Enregistrer sous » compris, ne s'ouvrirait.
+            let files = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match &kind {
                 Kind::Open(f) => one(block_on(with(f).pick_file())),
                 Kind::OpenMany(f) => block_on(with(f).pick_files()).map(|v| v.iter().map(|f| f.path().to_path_buf()).collect()).unwrap_or_default(),
                 Kind::Folder => one(block_on(rfd::AsyncFileDialog::new().pick_folder())),
                 Kind::Save(f, name) => one(block_on(with(f).set_file_name(name).save_file())),
-            };
+            }))
+            .unwrap_or_default();
             let _ = tx.send((pick, files));
             ctx.request_repaint();
         });
