@@ -609,7 +609,15 @@ impl OldStarUi {
 }
 
 impl eframe::App for OldStarUi {
+    /// Une panique dans l'affichage ne coupe pas les liaisons (elles ont leurs propres fils) :
+    /// l'image en cours est perdue, le journal a les détails.
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.ui_inner(ui)));
+    }
+}
+
+impl OldStarUi {
+    fn ui_inner(&mut self, ui: &mut egui::Ui) {
         // État des clients et journal : un coup d'œil toutes les demi-secondes suffit.
         ui.ctx().request_repaint_after(Duration::from_millis(500));
         if ui.ctx().input(|i| i.key_pressed(egui::Key::F1)) {

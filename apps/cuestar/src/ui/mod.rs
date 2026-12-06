@@ -1170,16 +1170,18 @@ impl CueStarApp {
     }
 }
 
-impl eframe::App for CueStarApp {
-    /// Seule la fenêtre de projet est retenue d'un lancement à l'autre, pas l'état interne d'egui.
-    fn persist_egui_memory(&self) -> bool {
-        false
+impl CueStarApp {
+    /// Une panique rattrapée : bandeau (une fois), le journal a les détails.
+    fn internal_error(&mut self) {
+        if self.alert.is_none() {
+            self.alert = Some("Erreur interne de l'affichage (détails dans le journal). La sortie et la lecture continuent ; enregistrez et relancez après le spectacle.".into());
+        }
     }
 
     /// Tout ce qui ne dessine rien : appelé avant chaque `ui`, et seul quand la fenêtre est
     /// réduite. La sortie, l'OSC, les enchaînements de la Cuelist et la sauvegarde de la session
     /// continuent donc régie réduite.
-    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn logic_inner(&mut self, ctx: &egui::Context) {
         let had_mpv_report = self.out.state.mpv_missing.is_some();
         self.out.poll();
         // Sans libmpv, la sortie démarre sur la mire : le bouton doit le refléter.
@@ -1202,7 +1204,7 @@ impl eframe::App for CueStarApp {
         self.update_keep_awake();
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    fn ui_inner(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
         if let Some((pick, files)) = self.dialogs.take() {
             self.on_picked(pick, files);
@@ -1347,6 +1349,28 @@ impl eframe::App for CueStarApp {
         }
 
         self.update_title(&ctx);
+    }
+
+}
+
+impl eframe::App for CueStarApp {
+    /// Seule la fenêtre de projet est retenue d'un lancement à l'autre, pas l'état interne d'egui.
+    fn persist_egui_memory(&self) -> bool {
+        false
+    }
+
+    /// Une panique ici ou dans l'affichage ne ferme pas la régie : la sortie est un autre
+    /// processus et continue ; un bandeau prévient, le journal a les détails.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.logic_inner(ctx))).is_err() {
+            self.internal_error();
+        }
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.ui_inner(ui))).is_err() {
+            self.internal_error();
+        }
     }
 
     fn on_exit(&mut self) {

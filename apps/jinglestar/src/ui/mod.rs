@@ -1901,7 +1901,11 @@ pub fn build_version() -> String {
 impl eframe::App for JingleStarApp {
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         self.ctrl.lock();
-        self.frame(ui, frame);
+        // Une panique dans l'affichage ne coupe pas le son (le mixeur vit dans son propre fil) :
+        // l'image en cours est perdue, l'appli continue avec un bandeau. Le journal a les détails.
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.frame(ui, frame))).is_err() && self.ctrl.alert.is_none() {
+            self.ctrl.alert = Some(tr("Erreur interne de l'affichage (détails dans le journal). Le son et la lecture continuent ; enregistrez et relancez après le spectacle.", "Internal display error (details in the log). Sound and playback continue; save and restart after the show.").into());
+        }
         self.ctrl.unlock();
     }
 

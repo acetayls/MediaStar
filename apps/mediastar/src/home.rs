@@ -64,6 +64,8 @@ const VERT: Color32 = Color32::from_rgb(0x4f, 0xae, 0x58);
 const VIOLET: Color32 = Color32::from_rgb(0x9b, 0x6b, 0xd3);
 
 pub fn run() {
+    star_core::log::init(APP);
+    star_core::log::install_panic_hook(&format!("Démarrage de MediaStar {VERSION}"));
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("MediaStar")
