@@ -435,7 +435,14 @@ impl Backend for D3d {
     }
 
     fn present(&mut self) {
-        let _ = unsafe { self.swap.Present(1, DXGI_PRESENT(0)) };
+        let hr = unsafe { self.swap.Present(1, DXGI_PRESENT(0)) };
+        // Périphérique perdu (plantage du pilote, mise à jour, écran rebranché) : l'image resterait
+        // figée sans rien dire. La sortie s'arrête sans « Closing » : la régie la relance et alerte.
+        if hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET {
+            let why = unsafe { self.dev.GetDeviceRemovedReason() }.err().map(|e| e.message()).unwrap_or_default();
+            star_core::log::critical(&format!("Sortie : périphérique Direct3D perdu ({hr:?} {why}), arrêt pour relance"));
+            std::process::exit(3);
+        }
     }
 
     fn thumbs_pending(&self) -> bool {

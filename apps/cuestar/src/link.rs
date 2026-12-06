@@ -330,9 +330,17 @@ impl OutputLink {
 }
 
 fn monitor_reader(listener: TcpListener, frame: Arc<Mutex<MonitorFrame>>, repaint: Arc<dyn Fn() + Send + Sync>) {
+    // La sortie se reconnecte quand le monitoring est coupé puis rallumé : on accepte de nouveau.
+    while let Ok((s, _)) = listener.accept() {
+        // Seule la sortie, sur cette machine, envoie des vignettes.
+        if s.peer_addr().is_ok_and(|a| a.ip().is_loopback()) {
+            read_monitor(s, &frame, &repaint);
+        }
+    }
+}
+
+fn read_monitor(mut s: std::net::TcpStream, frame: &Mutex<MonitorFrame>, repaint: &Arc<dyn Fn() + Send + Sync>) {
     use std::io::Read;
-    // Une seule connexion par sortie lancée ; elle se ferme avec la sortie.
-    let Ok((mut s, _)) = listener.accept() else { return };
     let mut head = [0u8; 8];
     while s.read_exact(&mut head).is_ok() {
         let w = u32::from_le_bytes(head[0..4].try_into().unwrap()) as usize;

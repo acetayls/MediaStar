@@ -1227,7 +1227,8 @@ impl eframe::App for CueStarApp {
         }
         DOUBLE_GO_MS.store(self.prefs.double_go_ms, std::sync::atomic::Ordering::Relaxed);
         // Échap ferme la confirmation « Quitter le plein écran ? » sans mettre la sortie au noir.
-        if !typing && !self.confirm_windowed && self.prefs.escape_black && ctx.input(|i| i.key_pressed(Key::Escape)) {
+        // Un menu ou une liste ouverts : Échap les ferme, sans couper la sortie.
+        if !typing && !self.confirm_windowed && !egui::Popup::is_any_open(&ctx) && self.prefs.escape_black && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.out.send(Command::Stop);
         }
         // F : sortie en plein écran ou dans une fenêtre, sans toucher à la lecture (pas pendant une saisie).

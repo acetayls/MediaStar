@@ -877,7 +877,14 @@ impl OutputApp {
                     self.switch_load(load, transition.secs)
                 } else if !black {
                     self.cancel_transitions();
-                    self.set_fade(1.0);
+                    if on_air && self.fade_level < 1.0 {
+                        // Image précédente fondue (fondu de sortie) : elle ne revient pas en plein
+                        // en attendant le nouveau média, qui s'affiche en plein à sa première image.
+                        self.set_fade(0.0);
+                        self.fade_in_after = Some(0.0);
+                    } else {
+                        self.set_fade(1.0);
+                    }
                     self.load_now(load)
                 } else {
                     self.cancel_transitions();
