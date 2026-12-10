@@ -2,6 +2,10 @@
 
 ## 0.0.5 (non publiée)
 
+- **Quitter demande confirmation**, même quand il n'y a rien à enregistrer (la question
+  « Enregistrer ? » ne s'affichait alors pas) : fenêtre « Quitter JingleStar ? », comme dans
+  CueStar, avec un encadré d'avertissement si un son joue encore. Entrée quitte, Échap annule ;
+  aucun raccourci (espace, Échap…) ne part pendant la question.
 - **Mode édition : déplacer un jingle et cliquer dessus remarchent.** La zone de glisser
   recouvrait le bouton et prenait tous les clics (sélection, menu du clic droit) ; un simple
   clic comptait comme un glisser sur lui-même ; et le jingle lâché sur un autre bouton était

@@ -173,6 +173,11 @@ pub struct JingleStarApp {
     start: Option<(Option<String>, bool)>,
     /// Question « Enregistrer les modifications ? » à la fermeture.
     close: CloseGuard,
+    /// « Quitter JingleStar ? » quand il n'y a rien à enregistrer (la question « Enregistrer ? »
+    /// ne s'affiche pas) : on demande quand même, un son peut être en cours.
+    quit_ask: bool,
+    /// Fermeture acceptée (ou enregistrement demandé à la fermeture) : ne plus demander.
+    quit_ok: bool,
 }
 
 impl JingleStarApp {
@@ -184,6 +189,8 @@ impl JingleStarApp {
         Self {
             start,
             close: CloseGuard::default(),
+            quit_ask: false,
+            quit_ok: false,
             ctrl: SharedCtrl::new(ctrl),
             dialogs: Dialogs::default(),
             edit_mode: [false; MAX_MODULES],
@@ -968,6 +975,7 @@ impl JingleStarApp {
             // « Enregistrer sous » annulé : la fenêtre ne se ferme pas.
             if matches!(pick, Pick::SaveProject) {
                 self.close.abort();
+                self.quit_ok = false;
             }
             return;
         };
@@ -976,6 +984,7 @@ impl JingleStarApp {
                 self.ctrl.save_project_as(first);
                 if self.ctrl.modified {
                     self.close.abort();
+                    self.quit_ok = false;
                 }
             }
             Pick::OpenProject => {
@@ -1978,6 +1987,81 @@ impl eframe::App for JingleStarApp {
 }
 
 impl JingleStarApp {
+    /// Fermeture de la fenêtre sans modifications à enregistrer : « Quitter JingleStar ? ».
+    /// Avec des modifications, c'est la question « Enregistrer ? » qui s'en charge.
+    /// Renvoie vrai tant que la question est affichée.
+    fn quit_guard(&mut self, ctx: &egui::Context) -> bool {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quit_ok && !self.ctrl.modified && !self.close.asking() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.quit_ask = true;
+        }
+        if !self.quit_ask {
+            return false;
+        }
+        let playing = self.ctrl.anything_playing();
+        let mut quit = false;
+        let mut cancel = false;
+        let frame = egui::Frame::new().fill(PANEL).stroke(Stroke::new(1.0, BORDER)).inner_margin(20).corner_radius(10);
+        let modal = egui::Modal::new(egui::Id::unique("jinglestar-quit")).frame(frame).show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.horizontal(|ui| {
+                // Pastille « marche / arrêt ».
+                let (r, _) = ui.allocate_exact_size(vec2(44.0, 44.0), egui::Sense::hover());
+                let p = ui.painter();
+                let c = r.center();
+                p.circle_filled(c, 22.0, STOP.gamma_multiply(0.18));
+                p.circle_stroke(c, 22.0, Stroke::new(1.5, STOP.gamma_multiply(0.6)));
+                let arc: Vec<egui::Pos2> = (0..=40)
+                    .map(|k| {
+                        let a = (-60.0f32 + 300.0 * k as f32 / 40.0).to_radians() - std::f32::consts::FRAC_PI_2;
+                        egui::pos2(c.x + 10.0 * a.cos(), c.y + 1.5 + 10.0 * a.sin())
+                    })
+                    .collect();
+                p.add(egui::Shape::line(arc, Stroke::new(2.5, STOP)));
+                p.line_segment([egui::pos2(c.x, c.y - 11.0), egui::pos2(c.x, c.y - 1.0)], Stroke::new(2.5, STOP));
+                ui.add_space(8.0);
+                ui.vertical(|ui| {
+                    ui.add_space(2.0);
+                    ui.label(RichText::new(tr("Quitter JingleStar ?", "Quit JingleStar?")).size(18.0).strong().color(Color32::WHITE));
+                    ui.label(RichText::new(tr("Rien à enregistrer.", "Nothing to save.")).color(TEXT_DIM));
+                });
+            });
+            if playing {
+                ui.add_space(12.0);
+                egui::Frame::new().fill(METER_MID.gamma_multiply(0.12)).stroke(Stroke::new(1.0, METER_MID.gamma_multiply(0.5))).corner_radius(6).inner_margin(10).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
+                        icons::paint(ui.painter(), r, Icon::Warning, METER_MID);
+                        ui.label(RichText::new(tr("Un son est en cours de lecture.", "A sound is playing.")).color(METER_MID));
+                    });
+                    ui.label(RichText::new(tr("Il sera coupé en quittant.", "It will be cut off when quitting.")).color(TEXT_DIM));
+                });
+            }
+            ui.add_space(18.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let q = ui.add(egui::Button::new(RichText::new(tr("Quitter", "Quit")).strong().color(Color32::WHITE)).fill(STOP).corner_radius(6).min_size(vec2(120.0, 32.0)));
+                if q.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                    quit = true;
+                }
+                ui.add_space(4.0);
+                if ui.add(egui::Button::new(tr("Annuler", "Cancel")).corner_radius(6).min_size(vec2(100.0, 32.0))).clicked() {
+                    cancel = true;
+                }
+            });
+        });
+        if quit {
+            self.quit_ask = false;
+            self.quit_ok = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        } else if cancel || modal.should_close() {
+            // Annuler, Échap ou clic à côté : on reste, et Échap n'arrête pas les jingles au passage.
+            self.quit_ask = false;
+            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+        }
+        true
+    }
+
     fn frame(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.drag_pos = file_drag_pos(&ctx, frame);
@@ -1994,19 +2078,24 @@ impl JingleStarApp {
         }
         let name = self.project_name().unwrap_or_default();
         if let Some(CloseAction::Save) = self.close.update(&ctx, self.ctrl.modified, &name) {
+            // La fenêtre se fermera seule une fois enregistré : pas de seconde question.
+            self.quit_ok = true;
             self.save(&ctx);
             // Enregistrement impossible : la fenêtre reste ouverte.
             if self.ctrl.project_path.is_some() && self.ctrl.modified {
                 self.close.abort();
+                self.quit_ok = false;
             }
         }
 
         // Un champ de saisie a le clavier : espace, P et flèches vont au texte, pas au GO.
         // Dans un module Texte, Échap sort du champ et arrête quand même les jingles.
         // Choix du raccourci d'un jingle : la touche suivante lui revient, rien d'autre ne réagit.
+        // Question à la fermeture affichée : aucun raccourci (espace, Échap…) ne part.
+        let quitting = self.quit_guard(&ctx) || self.close.asking();
         let capturing = self.capture_hotkey(&ctx);
-        let typing = ctx.egui_wants_keyboard_input() || capturing;
-        let in_notes = std::mem::take(&mut self.notes_focused) && !capturing;
+        let typing = ctx.egui_wants_keyboard_input() || capturing || quitting;
+        let in_notes = std::mem::take(&mut self.notes_focused) && !capturing && !quitting;
         if (!typing || in_notes) && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.ctrl.escape();
         }
