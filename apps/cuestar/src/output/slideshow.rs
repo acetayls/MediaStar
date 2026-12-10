@@ -45,6 +45,11 @@ pub struct Show {
     remaining: Option<Duration>,
     /// Début d'affichage de la photo en cours (hors pauses), pour changer sa durée à chaud.
     shown_since: Option<Instant>,
+    /// Ordre du tour suivant, mélangé d'avance en fin de tour (aléatoire + boucle) pour que
+    /// la régie voie le média suivant.
+    next_order: Option<Vec<usize>>,
+    /// Passage manuel (durée des photos à 0).
+    pub manual: bool,
     /// Échecs de lecture consécutifs (évite de tourner en rond sur un dossier illisible).
     pub failures: usize,
     rng: u64,
@@ -66,6 +71,8 @@ impl Show {
             deadline: None,
             remaining: None,
             shown_since: None,
+            next_order: None,
+            manual: photo_seconds <= 0.0,
             failures: 0,
             rng: seed,
         };
@@ -105,12 +112,54 @@ impl Show {
             true
         } else if self.looping && !self.order.is_empty() {
             if self.shuffle {
-                self.reshuffle();
+                match self.next_order.take() {
+                    Some(o) if o.len() == self.order.len() => self.order = o,
+                    _ => self.reshuffle(),
+                }
             }
             self.pos = 0;
             true
         } else {
             false
+        }
+    }
+
+    /// Média qui passera au prochain « suivant » (None : fin du diaporama). En fin de tour
+    /// mélangé, le tour suivant est tiré tout de suite (et gardé pour `advance`).
+    pub fn peek_next(&mut self) -> Option<String> {
+        if self.pos + 1 < self.order.len() {
+            return Some(self.items[self.order[self.pos + 1]].clone());
+        }
+        if !self.looping || self.order.is_empty() {
+            return None;
+        }
+        if !self.shuffle {
+            return Some(self.items[self.order[0]].clone());
+        }
+        if self.next_order.as_ref().map(|o| o.len()) != Some(self.order.len()) {
+            let keep = std::mem::take(&mut self.order);
+            self.order = keep.clone();
+            self.reshuffle();
+            // Pas deux fois la même photo d'affilée au changement de tour.
+            if self.order.len() > 1 && self.order[0] == keep[self.pos] {
+                self.order.swap(0, 1);
+            }
+            self.next_order = Some(std::mem::replace(&mut self.order, keep));
+        }
+        self.next_order.as_ref().map(|o| self.items[o[0]].clone())
+    }
+
+    /// Minutage de la photo affichée : (durée, temps restant, décompte en marche).
+    /// None : vidéo, passage manuel, ou photo pas encore à l'écran.
+    pub fn timer(&self) -> Option<(f64, f64, bool)> {
+        if self.manual {
+            return None;
+        }
+        let total = self.photo.as_secs_f64();
+        if let Some(d) = self.deadline {
+            Some((total, d.saturating_duration_since(Instant::now()).as_secs_f64(), true))
+        } else {
+            self.remaining.map(|r| (total, r.as_secs_f64(), false))
         }
     }
 
@@ -159,9 +208,14 @@ impl Show {
             }
             self.photo = photo;
         }
+        self.manual = photo_seconds <= 0.0;
+        if looping != self.looping {
+            self.next_order = None;
+        }
         self.looping = looping;
         self.video_sound = video_sound;
         if shuffle != self.shuffle {
+            self.next_order = None;
             self.shuffle = shuffle;
             let cur = self.order.get(self.pos).copied();
             if shuffle {
@@ -190,5 +244,46 @@ impl Show {
             // Le temps de pause ne compte pas dans la durée affichée.
             self.shown_since = self.deadline.and_then(|d| d.checked_sub(self.photo));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn show(n: usize, secs: f64, looping: bool, shuffle: bool) -> Show {
+        Show::new((0..n).map(|i| format!("p{i}.jpg")).collect(), secs, looping, shuffle, Fit::Contain, false, Transition::default())
+    }
+
+    #[test]
+    fn next_media_is_announced_even_across_a_shuffled_loop() {
+        let mut s = show(5, 5.0, true, true);
+        for _ in 0..20 {
+            let next = s.peek_next();
+            assert!(next.is_some());
+            assert!(s.advance());
+            assert_eq!(s.current().map(str::to_string), next);
+        }
+        let mut s = show(3, 5.0, false, false);
+        s.goto(2);
+        assert_eq!(s.peek_next(), None);
+        let mut s = show(3, 5.0, true, false);
+        s.goto(2);
+        assert_eq!(s.peek_next().as_deref(), Some("p0.jpg"));
+    }
+
+    #[test]
+    fn manual_mode_has_no_countdown_and_pause_freezes_it() {
+        let mut s = show(2, 0.0, false, false);
+        s.started(false);
+        assert!(s.manual && s.timer().is_none());
+        s.update(4.0, false, false, false, Transition::default());
+        assert!(!s.manual);
+        let (total, left, run) = s.timer().unwrap();
+        assert!(run && total == 4.0 && left <= 4.0);
+        s.pause();
+        assert!(!s.timer().unwrap().2);
+        s.update(0.0, false, false, false, Transition::default());
+        assert!(s.timer().is_none());
     }
 }

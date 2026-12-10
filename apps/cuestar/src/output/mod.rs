@@ -14,7 +14,7 @@ mod monitor;
 mod on_top;
 pub mod mpv;
 mod pattern;
-mod refresh;
+pub(crate) mod refresh;
 mod screen;
 #[cfg(windows)]
 mod screen_d3d11;
@@ -374,6 +374,7 @@ fn describe(m: &MonitorHandle, primary: &Option<MonitorHandle>) -> Monitor {
         height: size.height,
         refresh_hz: m.refresh_rate_millihertz().map(|r| r as f64 / 1000.0).unwrap_or(0.0),
         primary: primary.as_ref() == Some(m),
+        modes: refresh::device_id(m).map(|d| refresh::modes(&d)).unwrap_or_default(),
     }
 }
 
@@ -448,7 +449,11 @@ impl OutputApp {
                 None
             }
         };
-        let monitor = chosen.map(|m| describe(&m, &primary)).unwrap_or_default();
+        let mut monitor = chosen.map(|m| describe(&m, &primary)).unwrap_or_default();
+        // Fréquence réelle après le changement demandé (FPS de sortie), pas celle d'avant.
+        if self.refresh_hz > 0.0 {
+            monitor.refresh_hz = self.refresh_hz;
+        }
         emit(&Event::Ready { mpv: mpv_version, monitor, fullscreen, monitors: monitors.iter().map(|m| describe(m, &primary)).collect() });
         self.emit_audio_devices();
         window.request_redraw();
@@ -918,12 +923,14 @@ impl OutputApp {
                 if let Some(s) = &mut self.show {
                     s.resume();
                 }
+                self.emit_slide_timer();
                 self.m().set_property("pause", "no")
             }
             Command::Pause => {
                 if let Some(s) = &mut self.show {
                     s.pause();
                 }
+                self.emit_slide_timer();
                 self.m().set_property("pause", "yes")
             }
             Command::Stop => {
@@ -1021,6 +1028,7 @@ impl OutputApp {
                         let _ = self.m().set_property("mute", if video_sound { "no" } else { "yes" });
                     }
                 }
+                self.emit_slide_timer();
                 Ok(())
             }
             Command::AudioDevice { name } => {
@@ -1441,6 +1449,14 @@ impl OutputApp {
         }
     }
 
+    /// Minutage du diaporama pour la régie (aperçu NEXT et barre du temps restant).
+    fn emit_slide_timer(&mut self) {
+        if let Some(s) = &mut self.show {
+            let next = s.peek_next();
+            emit(&Event::SlideTimer { next, manual: s.manual, timer: s.timer() });
+        }
+    }
+
     /// Envoie au lecteur actif le média courant du diaporama.
     fn show_current(&mut self) {
         let Some(path) = self.show.as_mut().and_then(|s| {
@@ -1487,6 +1503,7 @@ impl OutputApp {
         self.out().reveal(a);
         self.current = Some(path.clone());
         emit(&Event::Slide { index: pos, count: len, path });
+        self.emit_slide_timer();
         if let Err(e) = r {
             emit(&Event::Error { message: e });
         }
@@ -1699,6 +1716,7 @@ impl OutputApp {
             if let Some(s) = &mut self.show {
                 s.started(paused);
             }
+            self.emit_slide_timer();
         }
         if refit {
             self.apply_fit();

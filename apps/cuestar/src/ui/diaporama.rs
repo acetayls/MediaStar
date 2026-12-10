@@ -228,6 +228,17 @@ impl Diaporama {
         });
     }
 
+    /// Sortie relancée : le diaporama repart sur le média où il en était (en pause s'il l'était).
+    pub fn resume_after_restart(&self, out: &mut OutputLink, index: usize, paused: bool) {
+        self.start(out);
+        if index > 0 && !self.s.shuffle {
+            out.send(Command::Goto { index });
+        }
+        if paused {
+            out.send(Command::Pause);
+        }
+    }
+
     /// Durée des photos envoyée à la sortie (0 : passage manuel).
     fn photo_seconds(&self) -> f64 {
         if self.s.manual {
@@ -500,6 +511,127 @@ impl Diaporama {
             painter.rect_filled(r, 4.0, Color32::from_black_alpha(170));
             painter.rect_stroke(r.shrink(2.0), 4.0, egui::Stroke::new(2.0, ACCENT), egui::StrokeKind::Inside);
             painter.text(r.center(), egui::Align2::CENTER_CENTER, "Déposer pour ajouter au diaporama", egui::FontId::proportional(18.0), ACCENT);
+        }
+    }
+
+    /// Barre du temps restant avant le média suivant, entre CURRENT et NEXT : photo minutée
+    /// (décompte), vidéo (jusqu'à sa fin), passage manuel (pas de décompte : barre hachurée).
+    pub fn time_bar(&self, ui: &mut egui::Ui, out: &OutputLink) {
+        let st = &out.state;
+        let w = ui.available_width();
+        let Some((_, _, cur)) = &st.slide else {
+            ui.label(RichText::new("Diaporama arrêté").small().color(TEXT_DIM));
+            return;
+        };
+        let timer = st.slide_timer.as_ref();
+        let last = timer.is_some_and(|t| t.next.is_none());
+        let paused = st.paused;
+        // (part écoulée 0..1, texte, couleur) ; None pour la part : pas de décompte.
+        let (part, text, col): (Option<f32>, String, Color32) = if is_video(Path::new(cur)) {
+            if st.duration > 0.0 {
+                let left = (st.duration - st.time).max(0.0);
+                (Some((st.time / st.duration).clamp(0.0, 1.0) as f32), format!("Vidéo : encore {}", star_ui::widgets::fmt_time(left)), if paused { ACCENT } else { GO })
+            } else {
+                (Some(0.0), "Vidéo".into(), TEXT_DIM)
+            }
+        } else if timer.is_some_and(|t| t.manual) {
+            (None, "MANUEL : en attente de « suivant » (→)".into(), ACCENT)
+        } else if let Some((total, left, _)) = timer.and_then(|t| t.photo_left()) {
+            let part = if total > 0.0 { (1.0 - left / total).clamp(0.0, 1.0) as f32 } else { 0.0 };
+            (Some(part), format!("{:.1} s", left).replace('.', ","), if paused { ACCENT } else { GO })
+        } else {
+            (Some(0.0), "Chargement…".into(), TEXT_DIM)
+        };
+        ui.horizontal(|ui| {
+            let head = if last { "AVANT LA FIN" } else { "AVANT LE SUIVANT" };
+            ui.label(RichText::new(head).small().strong().color(TEXT_DIM));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if paused {
+                    ui.label(RichText::new("EN PAUSE").small().strong().color(ACCENT));
+                }
+                ui.label(RichText::new(text).monospace().small().color(col));
+            });
+        });
+        let (r, _) = ui.allocate_exact_size(vec2(w, 10.0), Sense::hover());
+        let p = ui.painter();
+        p.rect_filled(r, 3.0, SLOT_EMPTY);
+        match part {
+            Some(f) => {
+                let fill = Rect::from_min_size(r.min, vec2(r.width() * f, r.height()));
+                p.rect_filled(fill, 3.0, col);
+            }
+            None => {
+                // Passage manuel : hachures, pour qu'on ne la prenne pas pour une barre vide.
+                let clip = p.with_clip_rect(r);
+                let mut x = r.left() - r.height();
+                while x < r.right() {
+                    clip.line_segment([egui::pos2(x, r.bottom()), egui::pos2(x + r.height(), r.top())], egui::Stroke::new(2.0, ACCENT.gamma_multiply(0.45)));
+                    x += 8.0;
+                }
+            }
+        }
+        p.rect_stroke(r, 3.0, egui::Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
+        if part.is_some() && !paused {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(50));
+        }
+    }
+
+    /// NEXT, sous la barre : le média qui passera au prochain « suivant » (cadre vert).
+    pub fn next_preview(&mut self, ui: &mut egui::Ui, img: egui::Vec2, out: &OutputLink) {
+        let w = ui.available_width();
+        let running = out.state.slide.is_some();
+        // Arrêté : le premier média du dossier (hors aléatoire, l'ordre n'est tiré qu'au lancement).
+        let (next, note): (Option<PathBuf>, &str) = if running {
+            match out.state.slide_timer.as_ref() {
+                Some(t) => match &t.next {
+                    Some(p) => (Some(PathBuf::from(p)), ""),
+                    None => (None, "Fin du diaporama"),
+                },
+                None => (None, "…"),
+            }
+        } else if self.files.is_empty() {
+            (None, "Aucun média")
+        } else if self.s.shuffle {
+            (None, "Ordre aléatoire : tiré au lancement")
+        } else {
+            (self.files.first().cloned(), "")
+        };
+        ui.horizontal(|ui| {
+            ui.label(RichText::new("NEXT").strong().color(GO));
+            if let Some(p) = &next {
+                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(egui::Label::new(RichText::new(name).small().color(TEXT_DIM)).truncate());
+                });
+            }
+        });
+        let (outer, _) = ui.allocate_exact_size(vec2(w, img.y), Sense::hover());
+        let rect = Rect::from_center_size(outer.center(), img);
+        let painter = ui.painter();
+        painter.rect_filled(rect, 3.0, Color32::BLACK);
+        painter.rect_stroke(rect.expand(1.0), 3.0, egui::Stroke::new(2.0, GO), egui::StrokeKind::Outside);
+        match &next {
+            Some(p) => {
+                let ctx = ui.ctx().clone();
+                match self.thumbs.get(&ctx, p).cloned() {
+                    Some(t) => {
+                        let [tw, th] = t.size();
+                        let k = (rect.width() / tw.max(1) as f32).min(rect.height() / th.max(1) as f32);
+                        let r = Rect::from_center_size(rect.center(), vec2(tw as f32 * k, th as f32 * k));
+                        ui.painter().image(t.id(), r, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
+                    }
+                    None => {
+                        let txt = if self.thumbs.failed(p) { "pas d'aperçu" } else { "…" };
+                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, txt, egui::FontId::proportional(14.0), TEXT_DIM);
+                    }
+                }
+                if is_video(p) {
+                    ui.painter().text(rect.right_bottom() + vec2(-6.0, -5.0), egui::Align2::RIGHT_BOTTOM, "▶ vidéo", egui::FontId::proportional(12.0), Color32::WHITE);
+                }
+            }
+            None => {
+                painter.text(rect.center(), egui::Align2::CENTER_CENTER, note, egui::FontId::proportional(14.0), TEXT_DIM);
+            }
         }
     }
 

@@ -27,7 +27,7 @@ pub struct LogView {
 
 impl Default for LogView {
     fn default() -> Self {
-        Self { text: String::new(), shown: String::new(), levels: [true; 4], seen: None, last_poll: None, follow: true, error: None }
+        Self { text: String::new(), shown: String::new(), levels: crate::prefs::DEFAULT_LOG_LEVELS, seen: None, last_poll: None, follow: true, error: None }
     }
 }
 
@@ -62,10 +62,16 @@ impl LogView {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut egui::Ui) {
+    /// Onglet du journal. `levels` : niveaux cochés, gardés dans les préférences de la machine
+    /// (ils règlent aussi la barre du bas). Vrai quand ils viennent de changer.
+    pub fn ui(&mut self, ui: &mut egui::Ui, levels: &mut [bool; 4]) -> bool {
+        if *levels != self.levels {
+            self.levels = *levels;
+            self.shown = filter(&self.text, self.levels);
+        }
         let Some(path) = star_core::log::log_path() else {
             ui.label(RichText::new("Pas de journal pour cette session.").color(TEXT_DIM));
-            return;
+            return false;
         };
         self.refresh(&path, false);
         ui.ctx().request_repaint_after(POLL);
@@ -88,9 +94,10 @@ impl LogView {
                 self.refresh(&path, true);
             }
         });
+        let mut changed = false;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Niveaux").color(TEXT_DIM));
-            let mut changed = false;
+            ui.label(RichText::new("Niveaux").color(TEXT_DIM))
+                .on_hover_text("Lignes affichées ici, et détails de la barre du bas : Info y ajoute images perdues, images par seconde et charge CPU / GPU ; Debug ajoute le décodage, la version de mpv et le délai GO → image");
             for (i, l) in Level::ALL.into_iter().enumerate() {
                 let (name, color, tip) = match l {
                     Level::Debug => ("Debug", TEXT_DIM, "Détails de mise au point"),
@@ -109,6 +116,9 @@ impl LogView {
                 self.shown = filter(&self.text, self.levels);
             }
         });
+        if changed {
+            *levels = self.levels;
+        }
         if let Some(e) = &self.error {
             ui.label(RichText::new(e).color(STOP));
         }
@@ -116,17 +126,17 @@ impl LogView {
 
         if self.text.is_empty() {
             ui.label(RichText::new("Journal vide.").color(TEXT_DIM));
-            return;
+            return changed;
         }
         if self.shown.is_empty() {
             ui.label(RichText::new("Aucune ligne à ces niveaux.").color(TEXT_DIM));
-            return;
+            return changed;
         }
         egui::ScrollArea::both().auto_shrink(false).stick_to_bottom(self.follow).show(ui, |ui| {
             // Lecture seule, mais sélectionnable pour copier un passage.
             let mut shown = self.shown.as_str();
             ui.add(egui::TextEdit::multiline(&mut shown).font(TextStyle::Monospace).desired_width(f32::INFINITY).code_editor());
-        });
+        });        changed
     }
 }
 

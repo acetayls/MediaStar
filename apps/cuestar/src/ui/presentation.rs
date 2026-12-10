@@ -445,6 +445,13 @@ impl Presentation {
         self.shown = Some((index, path));
     }
 
+    /// Sortie relancée : la diapositive qui était à l'écran revient.
+    pub fn resume_after_restart(&mut self, out: &mut OutputLink) {
+        if let Some((i, p)) = self.shown.clone() {
+            self.send(i, p, out);
+        }
+    }
+
     /// La dernière diapositive envoyée est-elle à l'écran ?
     fn on_air(&self, out: &OutputLink) -> Option<usize> {
         let (i, p) = self.shown.as_ref()?;

@@ -14,7 +14,18 @@ mod six25;
 mod presentation;
 mod transition;
 
-use crate::link::OutputLink;
+use crate::link::{OutputLink, Owner};
+
+/// Média à l'écran au moment d'une relance de la sortie.
+struct Resume {
+    owner: Option<Owner>,
+    time: f64,
+    paused: bool,
+    /// Diaporama : position du média.
+    slide: Option<usize>,
+    blackout: bool,
+    since: Instant,
+}
 use crate::prefs::MachinePrefs;
 use star_core::i18n::tr;
 use crate::project::{self, Project};
@@ -100,10 +111,17 @@ pub struct CueStarApp {
     /// Sortie lancée : pas pendant l'accueil (pas d'écran noir avant d'avoir choisi un projet),
     /// ni pour un nouveau projet tant que « Plein écran » n'a pas été cliqué.
     output_started: bool,
+    /// Ce qui passait à l'écran avant une relance de la sortie, remis dès qu'elle est prête.
+    resume: Option<Resume>,
     /// Dernier projet ouvert ou enregistré (accueil), gardé après « Nouveau ».
     recent: Option<PathBuf>,
     /// Question « Enregistrer les modifications ? » à la fermeture.
     close: CloseGuard,
+    /// « Quitter CueStar ? » affiché (projet sans modification ; sinon c'est la question
+    /// « Enregistrer les modifications ? » qui sert de confirmation).
+    confirm_quit: bool,
+    /// Fermeture confirmée : la fenêtre peut se fermer.
+    quit_ok: bool,
     /// Confirmation demandée avant de sortir la sortie du plein écran (bouton « Plein écran »).
     confirm_windowed: bool,
     /// Message bien en vue (session réparée, médias introuvables…).
@@ -167,8 +185,11 @@ impl CueStarApp {
             confirm_new: false,
             start: None,
             output_started: false,
+            resume: None,
             recent: recent_project_path().or_else(project::last_project_path),
             close: CloseGuard::default(),
+            confirm_quit: false,
+            quit_ok: false,
             confirm_windowed: false,
             alert: None,
             output_restarts: Vec::new(),
@@ -308,6 +329,7 @@ impl CueStarApp {
                 self.status = Some(format!("Enregistrement impossible : {e}"));
                 // Fermeture en attente de cet enregistrement : la fenêtre reste ouverte.
                 self.close.abort();
+                self.quit_ok = false;
             }
         }
     }
@@ -317,6 +339,7 @@ impl CueStarApp {
             // « Enregistrer sous » annulé : la fenêtre ne se ferme pas.
             if matches!(pick, Pick::SaveProject) {
                 self.close.abort();
+                self.quit_ok = false;
             }
             return;
         };
@@ -767,6 +790,106 @@ impl CueStarApp {
         }
     }
 
+    /// « Quitter CueStar ? » : la sortie s'arrête en quittant, on ne ferme pas par mégarde.
+    fn confirm_quit_dialog(&mut self, ctx: &egui::Context) {
+        if !self.confirm_quit {
+            return;
+        }
+        let st = &self.out.state;
+        let on_air = st
+            .current
+            .as_deref()
+            .or(st.slide.as_ref().map(|x| x.2.as_str()))
+            .filter(|p| !p.starts_with("av://"))
+            .and_then(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()));
+        let mut answer = None;
+        let modal = egui::Modal::new(egui::Id::new("cuestar-confirm-quit")).frame(egui::Frame::new().fill(PANEL).stroke(egui::Stroke::new(1.0, BORDER)).inner_margin(20).corner_radius(10)).show(ctx, |ui| {
+            ui.set_width(420.0);
+            ui.horizontal(|ui| {
+                // Pastille « marche / arrêt ».
+                let (r, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
+                let p = ui.painter();
+                p.circle_filled(r.center(), 22.0, STOP.gamma_multiply(0.18));
+                p.circle_stroke(r.center(), 22.0, egui::Stroke::new(1.5, STOP.gamma_multiply(0.6)));
+                let c = r.center();
+                let arc: Vec<egui::Pos2> = (0..=40)
+                    .map(|k| {
+                        let a = (-60.0f32 + 300.0 * k as f32 / 40.0).to_radians() - std::f32::consts::FRAC_PI_2;
+                        egui::pos2(c.x + 10.0 * a.cos(), c.y + 1.5 + 10.0 * a.sin())
+                    })
+                    .collect();
+                p.add(egui::Shape::line(arc, egui::Stroke::new(2.5, STOP)));
+                p.line_segment([egui::pos2(c.x, c.y - 11.0), egui::pos2(c.x, c.y - 1.0)], egui::Stroke::new(2.5, STOP));
+                ui.add_space(8.0);
+                ui.vertical(|ui| {
+                    ui.add_space(2.0);
+                    ui.label(RichText::new(tr("Quitter CueStar ?", "Quit CueStar?")).size(18.0).strong().color(Color32::WHITE));
+                    ui.label(RichText::new(tr("La fenêtre de sortie se ferme.", "The output window closes.")).color(TEXT_DIM));
+                });
+            });
+            if let Some(name) = &on_air {
+                ui.add_space(12.0);
+                egui::Frame::new().fill(METER_MID.gamma_multiply(0.12)).stroke(egui::Stroke::new(1.0, METER_MID.gamma_multiply(0.5))).corner_radius(6).inner_margin(10).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+                        star_ui::icons::paint(ui.painter(), r, Icon::Warning, METER_MID);
+                        ui.add(egui::Label::new(RichText::new(format!("{} « {name} »", tr("À l'écran :", "On screen:"))).color(METER_MID)).truncate());
+                    });
+                    ui.label(RichText::new(tr("L'image s'arrêtera en quittant.", "The picture will stop when quitting.")).color(TEXT_DIM));
+                });
+            }
+            ui.add_space(18.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let quit = ui.add(egui::Button::new(RichText::new(tr("Quitter", "Quit")).strong().color(Color32::WHITE)).fill(STOP).corner_radius(6).min_size(egui::vec2(120.0, 32.0)));
+                if quit.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                    answer = Some(true);
+                }
+                ui.add_space(4.0);
+                if ui.add(egui::Button::new(tr("Annuler", "Cancel")).corner_radius(6).min_size(egui::vec2(100.0, 32.0))).clicked() {
+                    answer = Some(false);
+                }
+            });
+        });
+        // Échap ou clic à côté : on reste (Échap ne met pas la sortie au noir au passage).
+        if modal.should_close() && answer.is_none() {
+            answer = Some(false);
+            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+        }
+        match answer {
+            Some(true) => {
+                self.confirm_quit = false;
+                self.quit_ok = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Some(false) => self.confirm_quit = false,
+            None => {}
+        }
+    }
+
+    /// Sortie relancée et prête : le module qui la tenait remet son média.
+    fn resume_output(&mut self) {
+        let Some(r) = &self.resume else { return };
+        if r.since.elapsed() > Duration::from_secs(30) {
+            self.resume = None;
+            return;
+        }
+        if !self.out.state.ready {
+            return;
+        }
+        let r = self.resume.take().unwrap();
+        match r.owner {
+            Some(Owner::Diaporama) => self.diaporama.resume_after_restart(&mut self.out, r.slide.unwrap_or(0), r.paused),
+            Some(Owner::Cuelist) => self.cuelist.resume_after_restart(&mut self.out, r.time, r.paused),
+            Some(Owner::Presentation) => self.presentation.resume_after_restart(&mut self.out),
+            _ => {}
+        }
+        if r.blackout {
+            self.out.set_blackout(true);
+        }
+        star_core::log::write("Sortie relancée : le média en cours est remis à l'écran");
+    }
+
     /// Ouvre la sortie si elle ne l'est pas encore (projet ouvert depuis l'accueil).
     fn ensure_output(&mut self) {
         if !self.output_started {
@@ -775,14 +898,22 @@ impl CueStarApp {
     }
 
     fn restart_output(&mut self) {
+        // Relance (bouton, réglages du moteur, sortie plantée) : on note ce qui passait, pour
+        // le remettre à l'écran au lieu de laisser le noir.
+        let s = &self.out.state;
+        if self.output_started && self.resume.is_none() && (s.current.is_some() || s.slide.is_some()) {
+            self.resume = Some(Resume { owner: s.owner, time: s.time, paused: s.paused, slide: s.slide.as_ref().map(|x| x.0), blackout: s.blackout, since: Instant::now() });
+        }
         self.output_started = true;
         let ctx = self.ctx.clone();
         self.pattern = None;
         self.out.start(&self.prefs, std::sync::Arc::new(move || ctx.request_repaint()));
+        self.cuelist.output_restarted(&self.out);
         self.monitor.sync(&mut self.out);
     }
 
-    /// Colonne d'aperçu, tout à droite : CURRENT (cadre rouge), et NEXT dans la Cuelist (cadre vert).
+    /// Colonne d'aperçu, tout à droite : CURRENT (cadre rouge), et NEXT dans la Cuelist et le
+    /// Diaporama (cadre vert).
     fn side_column(&mut self, ui: &mut egui::Ui) {
         let w = ui.available_width();
         {
@@ -820,6 +951,12 @@ impl CueStarApp {
             if cuelist {
                 ui.add_space(8.0);
                 self.cuelist.next_preview(ui, img);
+            } else if self.tab == Tab::Diaporama {
+                // Entre CURRENT et NEXT : le temps avant le média suivant.
+                ui.add_space(6.0);
+                self.diaporama.time_bar(ui, &self.out);
+                ui.add_space(6.0);
+                self.diaporama.next_preview(ui, img, &self.out);
             }
             if hide {
                 self.cuelist.hide_preview = true;
@@ -1122,64 +1259,109 @@ impl CueStarApp {
     fn status_bar(&mut self, ui: &mut egui::Ui) {
         let s = &self.out.state;
         let mut reset = false;
-        let col = if s.dropped > 0 { METER_HIGH } else { TEXT_DIM };
-        let (media_dropped, media_delayed) = (s.media_dropped, s.media_delayed);
-        let resp = ui
-            .add(egui::Label::new(RichText::new(format!("{} {}  {} {}", tr("Images perdues :", "Dropped frames:"), s.dropped, tr("retardées :", "delayed:"), s.delayed)).color(col)).sense(egui::Sense::click()))
-            .on_hover_text(format!(
-                "{}\n{} {media_dropped}, {} {media_delayed}\n{}",
-                tr("Depuis la dernière remise à zéro, tous médias confondus.", "Since the last reset, all media."),
-                tr("Média en cours : perdues", "Current media: dropped"),
-                tr("retardées", "delayed"),
-                tr("Clic droit : remettre à zéro.", "Right-click: reset.")
-            ));
-        resp.context_menu(|ui| {
-            if ui.button(tr("Remettre à zéro", "Reset")).clicked() {
+        // Détails techniques selon les niveaux cochés dans l'onglet Log : Info ajoute images
+        // perdues, cadences et charge ; Debug ajoute décodage, mpv et délai du GO. Les alertes
+        // (erreurs, images perdues, libmpv absent) restent toujours visibles.
+        let [debug, info, ..] = self.prefs.log_levels;
+        let info = info || debug;
+        let mut sep = false;
+        if info || s.dropped > 0 || s.delayed > 0 {
+            sep = true;
+            let col = if s.dropped > 0 { METER_HIGH } else { TEXT_DIM };
+            let (media_dropped, media_delayed) = (s.media_dropped, s.media_delayed);
+            let resp = ui
+                .add(egui::Label::new(RichText::new(format!("{} {}  {} {}", tr("Images perdues :", "Dropped frames:"), s.dropped, tr("retardées :", "delayed:"), s.delayed)).color(col)).sense(egui::Sense::click()))
+                .on_hover_text(format!(
+                    "{}\n{} {media_dropped}, {} {media_delayed}\n{}",
+                    tr("Depuis la dernière remise à zéro, tous médias confondus.", "Since the last reset, all media."),
+                    tr("Média en cours : perdues", "Current media: dropped"),
+                    tr("retardées", "delayed"),
+                    tr("Clic droit : remettre à zéro.", "Right-click: reset.")
+                ));
+            resp.context_menu(|ui| {
+                if ui.button(tr("Remettre à zéro", "Reset")).clicked() {
+                    reset = true;
+                    ui.close();
+                }
+            });
+            if (s.dropped > 0 || s.delayed > 0) && ui.small_button("↺").on_hover_text(tr("Remettre le compteur à zéro", "Reset the counter")).clicked() {
                 reset = true;
-                ui.close();
             }
-        });
-        if (s.dropped > 0 || s.delayed > 0) && ui.small_button("↺").on_hover_text(tr("Remettre le compteur à zéro", "Reset the counter")).clicked() {
-            reset = true;
         }
-        ui.separator();
-        let fps = if s.current.is_some() && s.video_fps > 0.0 { format!("{:.2} i/s", s.video_fps) } else { "— i/s".into() };
-        let hz = if s.display_fps > 0.0 { format!(" (écran {:.2} Hz)", s.display_fps) } else { String::new() };
-        ui.label(RichText::new(format!("{fps}{hz}")).color(TEXT_DIM)).on_hover_text("Images par seconde de la vidéo affichée sur la sortie");
-        let load = self.load.lock().map(|l| *l).unwrap_or_default();
-        let pct = |v: Option<f32>| v.map(|v| format!("{v:.0} %")).unwrap_or_else(|| "—".into());
-        let heat = |v: Option<f32>| match v {
-            Some(v) if v >= 90.0 => METER_HIGH,
-            Some(v) if v >= 70.0 => METER_MID,
-            _ => TEXT_DIM,
-        };
-        ui.separator();
-        ui.label(RichText::new(format!("CPU {}", pct(load.cpu))).color(heat(load.cpu))).on_hover_text("Charge processeur de la machine");
-        ui.separator();
-        ui.label(RichText::new(format!("GPU {}", pct(load.gpu))).color(heat(load.gpu))).on_hover_text("Charge 3D de la carte graphique la plus sollicitée");
-        if let Some(ms) = s.go_latency_ms {
+        if info {
+            if sep {
+                ui.separator();
+            }
+            sep = true;
+            // Deux chiffres distincts : la cadence du média (fixée par le fichier) et la fréquence de
+            // la sortie (réglée par « FPS de sortie »). Seule la seconde suit le réglage.
+            let fps = if s.current.is_some() && s.video_fps > 0.0 { format!("Média {:.2} i/s", s.video_fps) } else { "Média —".into() };
+            ui.label(RichText::new(fps).color(TEXT_DIM)).on_hover_text("Images par seconde du média affiché : celles du fichier, le réglage « FPS de sortie » ne les change pas");
+            let out_hz = s.monitor.as_ref().map(|m| m.refresh_hz).filter(|hz| *hz > 0.0).or((s.display_fps > 0.0).then_some(s.display_fps));
+            if let Some(hz) = out_hz {
+                let asked = self.prefs.fps.filter(|f| s.ready && (f - hz).abs() >= 0.5);
+                let (txt, col, tip) = match asked {
+                    // Multiple proposé par l'écran (25 i/s → 50 Hz) : normal, mais on le dit.
+                    Some(f) if (hz / f - (hz / f).round()).abs() < 0.02 => (
+                        format!("Sortie {hz:.2} Hz (demandé {f:.0})"),
+                        TEXT_DIM,
+                        format!("L'écran ne propose pas {f:.0} Hz : il est passé sur {hz:.0} Hz, un multiple (chaque image est montrée {:.0} fois)", hz / f),
+                    ),
+                    Some(f) => (format!("Sortie {hz:.2} Hz (demandé {f:.0})"), METER_MID, format!("Le passage à {f:.0} Hz n'a pas pu se faire (voir le journal). Sous Wayland, la fréquence se règle dans le système.")),
+                    None => (format!("Sortie {hz:.2} Hz"), TEXT_DIM, "Fréquence de l'écran de sortie (Préférences > FPS de sortie, puis Appliquer)".to_string()),
+                };
+                ui.label(RichText::new(txt).color(col)).on_hover_text(tip);
+            }
+            let load = self.load.lock().map(|l| *l).unwrap_or_default();
+            let pct = |v: Option<f32>| v.map(|v| format!("{v:.0} %")).unwrap_or_else(|| "—".into());
+            let heat = |v: Option<f32>| match v {
+                Some(v) if v >= 90.0 => METER_HIGH,
+                Some(v) if v >= 70.0 => METER_MID,
+                _ => TEXT_DIM,
+            };
             ui.separator();
+            ui.label(RichText::new(format!("CPU {}", pct(load.cpu))).color(heat(load.cpu))).on_hover_text("Charge processeur de la machine");
+            ui.separator();
+            ui.label(RichText::new(format!("GPU {}", pct(load.gpu))).color(heat(load.gpu))).on_hover_text("Charge 3D de la carte graphique la plus sollicitée");
+        }
+        if let (true, Some(ms)) = (debug, s.go_latency_ms) {
+            if sep {
+                ui.separator();
+            }
+            sep = true;
             ui.label(RichText::new(format!("{} {ms:.0} ms", tr("GO → image :", "GO → picture:"))).color(TEXT_DIM))
                 .on_hover_text(tr("Temps entre le dernier GO et sa première image sur l'écran de sortie.", "Time from the last GO to its first picture on the output screen."));
         }
         if let Some(e) = &s.last_error {
-            ui.separator();
+            if sep {
+                ui.separator();
+            }
+            sep = true;
             ui.label(RichText::new(e).color(STOP)).on_hover_text(e);
         }
         if let Some(m) = &self.status {
-            ui.separator();
+            if sep {
+                ui.separator();
+            }
+            sep = true;
             ui.label(RichText::new(m).color(TEXT_DIM)).on_hover_text(m);
         }
-        ui.separator();
-        let dec = if s.hwdec.is_empty() || s.hwdec == "no" { "CPU".to_string() } else { format!("GPU ({})", s.hwdec) };
-        ui.label(RichText::new(format!("Décodage : {dec}")).color(TEXT_DIM));
+        if debug {
+            if sep {
+                ui.separator();
+            }
+            let dec = if s.hwdec.is_empty() || s.hwdec == "no" { "CPU".to_string() } else { format!("GPU ({})", s.hwdec) };
+            ui.label(RichText::new(format!("Décodage : {dec}")).color(TEXT_DIM));
+        }
         match (&s.mpv, &s.mpv_missing) {
-            (Some(v), _) => {
+            (Some(v), _) if debug => {
                 ui.separator();
                 ui.label(RichText::new(v).color(TEXT_DIM)).on_hover_text(v);
             }
             (None, Some(d)) => {
-                ui.separator();
+                if sep {
+                    ui.separator();
+                }
                 ui.label(RichText::new("libmpv absent : la sortie affiche la mire, la lecture est indisponible").color(METER_MID)).on_hover_text(d);
             }
             _ => {}
@@ -1218,6 +1400,7 @@ impl CueStarApp {
             return;
         }
         // Présentation (rendus, télécommande) et Cuelist, quel que soit l'onglet affiché.
+        self.resume_output();
         self.presentation.tick(ctx, &mut self.out);
         self.cuelist.tick(&mut self.out);
         self.track_changes();
@@ -1238,8 +1421,16 @@ impl CueStarApp {
         if ctx.input(|i| i.viewport().close_requested()) {
             self.modified = self.snapshot() != self.saved;
         }
+        // Projet sans modification : on demande quand même avant de quitter (la sortie s'arrête).
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quit_ok && !self.modified {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            self.confirm_quit = true;
+        }
+        self.confirm_quit_dialog(&ctx);
         let name = self.display_name().unwrap_or_default();
         if let Some(CloseAction::Save) = self.close.update(&ctx, self.modified, &name) {
+            // « Enregistrer » à la question de fermeture : c'est la confirmation.
+            self.quit_ok = true;
             self.save(&ctx);
         }
         let typing = ctx.egui_wants_keyboard_input();

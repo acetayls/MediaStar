@@ -585,6 +585,9 @@ pub struct Monitor {
     pub height: u32,
     pub refresh_hz: f64,
     pub primary: bool,
+    /// Fréquences que l'écran propose à sa définition actuelle (vide : inconnues, Wayland).
+    #[serde(default)]
+    pub modes: Vec<f64>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -610,6 +613,10 @@ pub enum Event {
     Idle,
     /// Position dans le diaporama (index à partir de 0). `count` = 0 : diaporama terminé.
     Slide { index: usize, count: usize, path: String },
+    /// Minutage du diaporama, envoyé à chaque changement (média, pause, réglages) : média
+    /// suivant (None : fin), passage manuel, et pour une photo minutée sa durée, son temps
+    /// restant à l'envoi et si le décompte tourne (faux : pause, ou photo en chargement).
+    SlideTimer { next: Option<String>, manual: bool, timer: Option<(f64, f64, bool)> },
     /// Sorties audio disponibles : (nom mpv, description).
     AudioDevices { list: Vec<(String, String)> },
     Error { message: String },

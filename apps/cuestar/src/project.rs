@@ -397,6 +397,7 @@ mod golden {
             language: star_core::i18n::Lang::En,
             escape_black: false,
             double_go_ms: 450,
+            log_levels: DEFAULT_LOG_LEVELS,
         };
         check("machine-0.1.1.json", serde_json::to_value(&m).unwrap());
         assert_eq!(serde_json::from_str::<MachinePrefs>(&fixture("machine-0.1.1.json")).unwrap(), m);

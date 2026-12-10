@@ -201,6 +201,17 @@ pub struct MachinePrefs {
     pub escape_black: bool,
     /// Anti double-GO : un second GO dans ce délai (ms) est ignoré (0 = désactivé).
     pub double_go_ms: u32,
+    /// Niveaux du journal cochés (Debug, Info, Alerte, Critique) : ils décident aussi de ce que
+    /// montre la barre du bas. Première installation : ni Info ni Debug.
+    #[serde(skip_serializing_if = "is_default_levels")]
+    pub log_levels: [bool; 4],
+}
+
+/// Niveaux du journal à la première installation : Alerte et Critique seulement.
+pub const DEFAULT_LOG_LEVELS: [bool; 4] = [false, false, true, true];
+
+fn is_default_levels(l: &[bool; 4]) -> bool {
+    *l == DEFAULT_LOG_LEVELS
 }
 
 /// Mapping 4 coins : position des coins de l'image (haut-gauche, haut-droit, bas-droit,
@@ -252,7 +263,7 @@ impl Default for Warp {
 
 impl Default for MachinePrefs {
     fn default() -> Self {
-        Self { decode: Decode::Auto, render: RenderApi::Auto, light: false, screen: None, windowed_if_single: true, cadence: Cadence::Blend, fps: None, interpolation: false, blend_offered: false, adapt_refresh: false, warp: Warp::default(), audio_device: None, volume: 100.0, audio_delay_ms: 0.0, audio_delay_unit: DelayUnit::Ms, prevent_sleep: true, language: star_core::i18n::Lang::Fr, escape_black: true, double_go_ms: 300 }
+        Self { decode: Decode::Auto, render: RenderApi::Auto, light: false, screen: None, windowed_if_single: true, cadence: Cadence::Blend, fps: None, interpolation: false, blend_offered: false, adapt_refresh: false, warp: Warp::default(), audio_device: None, volume: 100.0, audio_delay_ms: 0.0, audio_delay_unit: DelayUnit::Ms, prevent_sleep: true, language: star_core::i18n::Lang::Fr, escape_black: true, double_go_ms: 300, log_levels: DEFAULT_LOG_LEVELS }
     }
 }
 
@@ -273,6 +284,7 @@ impl MachinePrefs {
         a.language = o.language;
         a.escape_black = o.escape_black;
         a.double_go_ms = o.double_go_ms;
+        a.log_levels = o.log_levels;
         a.windowed_if_single = o.windowed_if_single;
         a == *o
     }

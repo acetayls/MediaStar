@@ -12,6 +12,7 @@ mod osc;
 mod output;
 mod prefs;
 mod preview;
+mod priority;
 mod project;
 mod protocol;
 mod remote;
@@ -38,21 +39,25 @@ pub fn run(args: &[String]) {
         star_core::log::install_panic_hook(&format!("Démarrage de la sortie de CueStar {}", env!("CARGO_PKG_VERSION")));
         let cfg = args.get(2).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
         let monitor_port = args.get(3).and_then(|s| s.parse().ok());
+        priority::apply(priority::Role::Output);
         output::run(cfg, monitor_port);
         return;
     }
     if args.get(1).map(String::as_str) == Some("--preview") {
         star_core::log::install_panic_hook("Démarrage de l'aperçu de CueStar");
+        priority::apply(priority::Role::Preview);
         preview::run();
         return;
     }
     if args.get(1).map(String::as_str) == Some("--info") {
+        priority::apply(priority::Role::Background);
         if let Some(media) = args.get(2) {
             media_info::run(media, args.get(3).map(String::as_str) == Some("complet"));
         }
         return;
     }
     if args.get(1).map(String::as_str) == Some("--thumb") {
+        priority::apply(priority::Role::Background);
         if let (Some(media), Some(dir)) = (args.get(2), args.get(3)) {
             thumb::extract(media, dir);
         }

@@ -52,6 +52,8 @@ pub struct OutputState {
     pub last_error: Option<String>,
     /// Diaporama en cours : (index, nombre, chemin).
     pub slide: Option<(usize, usize, String)>,
+    /// Minutage du diaporama en cours (aperçu NEXT, barre du temps restant).
+    pub slide_timer: Option<SlideTimer>,
     /// Compteur de fins de média (le Lecteur enchaîne quand il change).
     pub ended: u64,
     pub video_fps: f64,
@@ -68,6 +70,24 @@ pub struct OutputState {
     pub blackout: bool,
     /// La sortie a envoyé `Closing` : sa disparition est voulue.
     pub closing: bool,
+}
+
+/// Minutage du diaporama reçu de la sortie.
+#[derive(Clone, Debug)]
+pub struct SlideTimer {
+    /// Média suivant (None : fin du diaporama).
+    pub next: Option<String>,
+    pub manual: bool,
+    /// Photo minutée : (durée, temps restant à la réception, décompte en marche).
+    pub timer: Option<(f64, f64, bool)>,
+    pub at: Instant,
+}
+
+impl SlideTimer {
+    /// (durée, temps restant maintenant, décompte en marche) d'une photo minutée.
+    pub fn photo_left(&self) -> Option<(f64, f64, bool)> {
+        self.timer.map(|(total, left, run)| (total, if run { (left - self.at.elapsed().as_secs_f64()).max(0.0) } else { left }, run))
+    }
 }
 
 /// Silence au-delà duquel une sortie ouverte est tenue pour figée.
@@ -328,7 +348,13 @@ impl OutputLink {
                     s.video_fps = video;
                     s.display_fps = display;
                 }
-                Event::Slide { index, count, path } => s.slide = (count > 0).then_some((index, count, path)),
+                Event::Slide { index, count, path } => {
+                    if count == 0 {
+                        s.slide_timer = None;
+                    }
+                    s.slide = (count > 0).then_some((index, count, path));
+                }
+                Event::SlideTimer { next, manual, timer } => s.slide_timer = Some(SlideTimer { next, manual, timer, at: Instant::now() }),
                 Event::Key { key } => s.keys.push(key),
                 Event::Fullscreen { on } => s.fullscreen = on,
             }

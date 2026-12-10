@@ -10,6 +10,8 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
 
 const THUMB_W: u32 = 320;
+/// Fichier où le processus de vignette note la cadence de la vidéo.
+const FPS_FILE: &str = "fps.txt";
 
 /// Mode `--thumb` : écrit une image JPEG du média dans `out_dir`.
 pub fn extract(media: &str, out_dir: &str) {
@@ -39,6 +41,12 @@ pub fn extract(media: &str, out_dir: &str) {
     let deadline = Instant::now() + Duration::from_secs(10);
     while Instant::now() < deadline {
         match m.wait_event(0.5).map(|e| e.event_id) {
+            // Cadence du fichier, pour l'alerte de la Cuelist (pas un multiple de l'écran).
+            Some(mpv::EVENT_FILE_LOADED) => {
+                if let Some(fps) = m.get_property("container-fps").and_then(|s| s.trim().parse::<f64>().ok()).filter(|f| *f > 1.0) {
+                    let _ = std::fs::write(Path::new(out_dir).join(FPS_FILE), format!("{fps}"));
+                }
+            }
             Some(mpv::EVENT_END_FILE) | Some(mpv::EVENT_SHUTDOWN) => break,
             _ => {}
         }
@@ -54,14 +62,16 @@ enum Slot {
 /// Cache des vignettes côté régie, remplies en tâche de fond.
 pub struct Thumbs {
     slots: HashMap<PathBuf, Slot>,
-    tx: Sender<(PathBuf, Option<egui::ColorImage>)>,
-    rx: Receiver<(PathBuf, Option<egui::ColorImage>)>,
+    tx: Sender<(PathBuf, Option<egui::ColorImage>, Option<f64>)>,
+    rx: Receiver<(PathBuf, Option<egui::ColorImage>, Option<f64>)>,
+    /// Cadence des vidéos (images par seconde), lue en faisant la vignette.
+    fps: HashMap<PathBuf, f64>,
 }
 
 impl Default for Thumbs {
     fn default() -> Self {
         let (tx, rx) = channel();
-        Self { slots: HashMap::new(), tx, rx }
+        Self { slots: HashMap::new(), tx, rx, fps: HashMap::new() }
     }
 }
 
@@ -78,12 +88,17 @@ fn decode(file: &Path) -> Option<egui::ColorImage> {
     Some(egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
 }
 
-fn make(media: &Path) -> Option<egui::ColorImage> {
+fn make(media: &Path) -> (Option<egui::ColorImage>, Option<f64>) {
     if is_image(media) {
         if let Some(img) = decode(media) {
-            return Some(img);
+            return (Some(img), None);
         }
     }
+    make_video(media)
+}
+
+fn make_video(media: &Path) -> (Option<egui::ColorImage>, Option<f64>) {
+    let Ok(exe) = std::env::current_exe() else { return (None, None) };
     let dir = std::env::temp_dir().join(format!("cuestar-thumb-{}-{}", std::process::id(), {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -91,7 +106,7 @@ fn make(media: &Path) -> Option<egui::ColorImage> {
         h.finish()
     }));
     let _ = std::fs::create_dir_all(&dir);
-    let mut cmd = std::process::Command::new(std::env::current_exe().ok()?);
+    let mut cmd = std::process::Command::new(exe);
     cmd.arg("--thumb").arg(media).arg(&dir);
     cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
     #[cfg(windows)]
@@ -99,7 +114,7 @@ fn make(media: &Path) -> Option<egui::ColorImage> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    let mut child = cmd.spawn().ok()?;
+    let Ok(mut child) = cmd.spawn() else { return (None, None) };
     let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
         if let Ok(Some(_)) = child.try_wait() {
@@ -109,16 +124,20 @@ fn make(media: &Path) -> Option<egui::ColorImage> {
     }
     let _ = child.kill();
     let _ = child.wait();
-    let file = std::fs::read_dir(&dir).ok()?.filter_map(|e| e.ok()).map(|e| e.path()).find(|p| is_image(p));
+    let fps = std::fs::read_to_string(dir.join(FPS_FILE)).ok().and_then(|s| s.trim().parse::<f64>().ok());
+    let file = std::fs::read_dir(&dir).ok().and_then(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).find(|p| is_image(p)));
     let img = file.as_deref().and_then(decode);
     let _ = std::fs::remove_dir_all(&dir);
-    img
+    (img, fps)
 }
 
 impl Thumbs {
     /// Vignette du média, demandée en tâche de fond si besoin (None tant qu'elle n'est pas prête).
     pub fn get(&mut self, ctx: &egui::Context, media: &Path) -> Option<&egui::TextureHandle> {
-        while let Ok((p, img)) = self.rx.try_recv() {
+        while let Ok((p, img, fps)) = self.rx.try_recv() {
+            if let Some(f) = fps {
+                self.fps.insert(p.clone(), f);
+            }
             let slot = match img {
                 Some(img) => Slot::Ready(ctx.load_texture(format!("thumb:{}", p.display()), img, egui::TextureOptions::LINEAR)),
                 None => Slot::Failed,
@@ -131,8 +150,8 @@ impl Thumbs {
             std::thread::Builder::new()
                 .name("vignette".into())
                 .spawn(move || {
-                    let img = make(&p);
-                    let _ = tx.send((p, img));
+                    let (img, fps) = make(&p);
+                    let _ = tx.send((p, img, fps));
                     ctx.request_repaint();
                 })
                 .ok();
@@ -141,6 +160,11 @@ impl Thumbs {
             Some(Slot::Ready(t)) => Some(t),
             _ => None,
         }
+    }
+
+    /// Cadence de la vidéo, connue une fois sa vignette faite.
+    pub fn fps(&self, media: &Path) -> Option<f64> {
+        self.fps.get(media).copied()
     }
 
     pub fn failed(&self, media: &Path) -> bool {

@@ -54,7 +54,15 @@ TIFF, WebP) and sounds (MP3, WAV, FLAC, AAC/M4A, OGG). Decoding goes through lib
 - **Dropped / delayed frames**: frames the output could not show on time, added up over every
   media since the last reset. Hover for details. To start again from zero: the **↺** button, a
   right-click on the counter → **Reset**, the OSC address `output/drops/reset` or a remote.
-- Media frame rate, CPU and GPU load.
+- **Média**: frame rate of the file on screen (the Output FPS setting does not change it).
+  **Sortie**: refresh rate of the output screen; "demandé 25" when the screen runs at another
+  rate than the one chosen (a multiple such as 50 Hz, or a refused change: hover for details).
+- CPU and GPU load.
+
+What the bottom bar shows depends on the levels ticked in the **Log** tab of the Preferences:
+without Info or Debug (the default), the output state, messages and alerts (dropped frames as
+soon as there are some). **Info** adds dropped / delayed frames, frame rates and CPU / GPU
+load; **Debug** adds decoding, the mpv version and the GO → picture delay.
 
 ## The Cuelist
 
@@ -119,7 +127,8 @@ as a crossfade.
 
 The right-hand column shows **CURRENT** at the top (red frame): the picture actually going to the
 output, with the media name and its time left. It stays visible in the Cuelist, the Diaporama and
-the Présentation. In the Cuelist, **NEXT** (green frame) shows below it the cue the next GO will
+the Présentation. In the Diaporama, **NEXT** (green frame) shows the next media, with the bar of
+time left in between (see [The Slideshow](#the-slideshow)). In the Cuelist, **NEXT** (green frame) shows below it the cue the next GO will
 play, rotated as on the output. You can
 move around in it without touching the output: click or drag on the bar under the picture,
 **▶** plays the preview (silently), **⏮ / ⏭** step one frame back or forward (quick presses
@@ -145,7 +154,7 @@ that cue starts. After GO, these buttons therefore set the next cue. A cue with 
 | **Réglages…** | Opens the cue settings (see [Editing an item](#editing-an-item)) |
 | **File information…** | File details, like MediaInfo (see [File information](#file-information)) |
 | **Renommer…** | Renames the cue (Enter to confirm) |
-| **Retirer de la conduite** | Removes the cue |
+| **Retirer de la conduite** | Removes the cue (asks for confirmation for the cue being played) |
 
 A cue with settings (rotation, points, fades, sound) carries the **✎** mark.
 
@@ -214,6 +223,10 @@ Plays a folder of photos and videos.
   media to jump to it (unless shuffled).
 - **Space** plays or pauses, **← / →** go to the previous / next media.
 - **Aléatoire** reshuffles on every round, **Tout boucler** starts over.
+- **Preview** (right-hand column): **CURRENT** (red) what is on screen, **NEXT** (green) the
+  next media ("Fin du diaporama" on the last one, without loop), and in between a bar of the
+  time before the next one. Video: its time left. **Passage manuel**: no countdown, the bar is
+  hatched ("MANUEL : en attente de « suivant »"). When paused, the bar stops.
 
 Changes apply at once, without restarting the slideshow.
 
@@ -255,7 +268,9 @@ Mapping 4 coins):
 - **Output screen**: automatic (first secondary screen) or a given screen. Full screen is set
   with the **Plein écran** button in the top bar.
 - **Output FPS**: the output screen switches to this refresh rate when the output opens
-  (Windows, macOS, Linux X11). Under **Wayland** (KDE, GNOME…), the system does not let an
+  (Windows, macOS, Linux X11), after **Appliquer** (the output restarts, and what was playing
+  comes back on screen). The list only shows the rates the chosen screen offers (when known). In the Cuelist, a video whose frame rate does not fit the
+  screen shows its fps in orange. Under **Wayland** (KDE, GNOME…), the system does not let an
   application do this: set the rate in the system's display settings, or open an X11 session.
   The Preferences say so in place of the choice.
 - **Decoding**: automatic, GPU or CPU. **Fallback renderer** and **light rendering** for a small
@@ -275,7 +290,9 @@ Mapping 4 coins):
   each edge and in the centre (3 × 3 grid) to bend the picture, like Resolume's or MadMapper's
   mesh warp; moving a corner takes its points along. **Bord adouci** (soft edge) feathers the
   outline over a few pixels (3 by default): no more jaggies on slanted edges. The picture can
-  never flip or cross over: a move that would fold it is refused.
+  never flip or cross over: a move that would fold it is refused. Pixel positions, to the right
+  of the grid, are typed then applied with **Appliquer** (or Enter); **Réinitialiser…** asks
+  for confirmation.
 
 Changes that need the output to restart say so: the screen goes black for a moment.
 

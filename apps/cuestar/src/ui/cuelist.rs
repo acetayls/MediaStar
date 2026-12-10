@@ -52,6 +52,8 @@ pub struct Cuelist {
     thumbs: crate::thumb::Thumbs,
     /// Cue en cours de renommage : index, nom saisi, premier affichage (pour le focus).
     renaming: Option<(usize, String, bool)>,
+    /// Retrait du cue en cours de lecture, en attente de confirmation.
+    confirm_remove: Option<usize>,
     /// Cue dont la boucle vient de changer dans la liste (à transmettre s'il passe).
     clip_changed: Option<usize>,
     /// Boîtes de choix de fichiers, ouvertes sans bloquer la régie (sous Wayland, une boîte
@@ -231,6 +233,37 @@ impl Cuelist {
         self.running = Some(i);
         self.at_end = false;
         self.seen_end = out.state.ended;
+    }
+
+    /// Nouvelle sortie : son compteur de fins repart de zéro (ce n'est pas la fin du cue).
+    pub fn output_restarted(&mut self, out: &OutputLink) {
+        self.seen_end = out.state.ended;
+    }
+
+    /// Sortie relancée : le cue qui passait revient, à l'endroit où il en était, en pause s'il
+    /// l'était. Arrivé au bout, sa dernière image revient en pause (le GO lance le suivant).
+    pub fn resume_after_restart(&mut self, out: &mut OutputLink, time: f64, paused: bool) {
+        let Some(i) = self.running else { return };
+        let Some(c) = self.cues.get(i) else { return };
+        let Some(p) = &c.path else { return };
+        let at_end = self.at_end;
+        let mut clip = c.clip.clone();
+        if time > 0.0 {
+            clip.sound.start = if at_end { (time - 0.1).max(0.0) } else { time };
+            clip.sound.fade_in = 0.0;
+        }
+        out.send(Command::Load {
+            path: p.to_string_lossy().into_owned(),
+            paused: paused || at_end,
+            looping: c.clip.sound.looping,
+            clip,
+            hold: true,
+            signal_end: true,
+            transition: Default::default(),
+        });
+        out.claim(Owner::Cuelist);
+        self.seen_end = out.state.ended;
+        self.at_end = at_end;
     }
 
     /// GO : reprend si en pause, sinon lance le cue en attente et passe au suivant.
@@ -744,6 +777,29 @@ impl Cuelist {
         let len = self.cues.len();
         let mut moved: Option<(usize, usize)> = None;
         let mut action: Option<(usize, CueAction)> = None;
+        // Cadence des vidéos (lue avec la vignette, quelques-unes à la fois) : affichée quand
+        // elle ne tombe pas juste sur la fréquence de l'écran de sortie (saccades possibles).
+        let hz = s.monitor.as_ref().map(|m| m.refresh_hz).filter(|hz| *hz > 1.0).or((s.display_fps > 1.0).then_some(s.display_fps));
+        let ctx = ui.ctx().clone();
+        let mut pending = self.thumbs.pending();
+        let odd_fps: Vec<Option<f64>> = self
+            .cues
+            .iter()
+            .map(|c| {
+                let p = c.path.as_deref().filter(|p| !super::media_editor::is_image(p))?;
+                let hz = hz?;
+                if !self.thumbs.known(p) {
+                    if pending >= 4 {
+                        return None;
+                    }
+                    pending += 1;
+                    self.thumbs.get(&ctx, p);
+                }
+                let f = self.thumbs.fps(p)?;
+                let fits = crate::output::refresh::fits(f, hz) || crate::output::refresh::fits(hz, f);
+                (!fits).then_some(f)
+            })
+            .collect();
         egui::ScrollArea::vertical().id_salt("cl-list").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             let mut rows: Vec<Rect> = Vec::with_capacity(len);
@@ -814,6 +870,18 @@ impl Cuelist {
                     let g = p.layout_no_wrap(txt, FontId::proportional(11.0), TEXT_DIM);
                     p.galley(pos2(right - g.size().x, rect.center().y - g.size().y / 2.0), g.clone(), TEXT_DIM);
                     right -= g.size().x + 8.0;
+                }
+                if let (Some(f), Some(hz)) = (odd_fps.get(i).copied().flatten(), hz) {
+                    let txt = format!("{} i/s", fmt_fps(f));
+                    let g = p.layout_no_wrap(txt, FontId::proportional(11.0), METER_MID);
+                    let r = Rect::from_min_size(pos2(right - g.size().x, rect.center().y - g.size().y / 2.0), g.size());
+                    p.galley(r.min, g, METER_MID);
+                    ui.interact(r, ui.make_persistent_id(("cl-fps", i)), Sense::hover()).on_hover_text(format!(
+                        "Ce média est à {} i/s : pas un multiple de l'écran de sortie ({hz:.2} Hz). Le mouvement peut saccader ; \
+                         régler « FPS de sortie » (Préférences) sur une valeur qui tombe juste, ou garder la synchro « Mélange d'images ».",
+                        fmt_fps(f)
+                    ));
+                    right = r.left() - 8.0;
                 }
                 if is_running && b > a {
                     let g = p.layout_no_wrap(format!("-{}", fmt_time((b - s.time.max(a)).max(0.0))), FontId::monospace(11.0), GO);
@@ -921,14 +989,9 @@ impl Cuelist {
         match action {
             Some((i, CueAction::Standby)) => self.standby = i,
             Some((i, CueAction::Play)) => self.pending_play = Some(i),
-            Some((i, CueAction::Remove)) => {
-                self.cues.remove(i);
-                if self.standby > i {
-                    self.standby -= 1;
-                }
-                self.running = self.running.and_then(|r| if r == i { None } else if r > i { Some(r - 1) } else { Some(r) });
-                self.editor = self.editor.filter(|e| *e < i);
-            }
+            // Le cue en cours de lecture : confirmation d'abord.
+            Some((i, CueAction::Remove)) if running == Some(i) => self.confirm_remove = Some(i),
+            Some((i, CueAction::Remove)) => self.remove_cue(i),
             Some((i, CueAction::Follow(f))) => self.cues[i].follow = f,
             Some((i, CueAction::Loop(l))) => {
                 self.cues[i].clip.sound.looping = l;
@@ -953,6 +1016,49 @@ impl Cuelist {
     }
 
     /// Petite fenêtre « Renommer » (clic droit sur un cue) : Entrée valide, Échap annule.
+    fn remove_cue(&mut self, i: usize) {
+        if i >= self.cues.len() {
+            return;
+        }
+        self.cues.remove(i);
+        if self.standby > i {
+            self.standby -= 1;
+        }
+        self.running = self.running.and_then(|r| if r == i { None } else if r > i { Some(r - 1) } else { Some(r) });
+        self.editor = self.editor.filter(|e| *e < i);
+    }
+
+    /// Retirer le cue qui passe à l'écran : on demande avant.
+    fn confirm_remove_window(&mut self, ctx: &egui::Context) {
+        let Some(i) = self.confirm_remove else { return };
+        let Some(name) = self.cues.get(i).map(|c| c.name.clone()) else {
+            self.confirm_remove = None;
+            return;
+        };
+        let (mut yes, mut no) = (false, false);
+        let modal = egui::Modal::new(Id::new("cl-confirm-remove")).show(ctx, |ui| {
+            ui.set_width(400.0);
+            ui.label(RichText::new(format!("Retirer le cue {} « {name} » ?", i + 1)).strong().size(16.0));
+            ui.add_space(4.0);
+            ui.label("Il est en cours de lecture. Il continue à l'écran, mais n'est plus dans la conduite.");
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.add(egui::Button::new(RichText::new("Retirer").color(Color32::WHITE)).fill(STOP)).clicked() {
+                    yes = true;
+                }
+                if ui.button("Annuler").clicked() {
+                    no = true;
+                }
+            });
+        });
+        if yes {
+            self.confirm_remove = None;
+            self.remove_cue(i);
+        } else if no || modal.should_close() {
+            self.confirm_remove = None;
+        }
+    }
+
     fn rename_window(&mut self, ctx: &egui::Context) {
         let Some((i, name, first)) = self.renaming.as_mut() else { return };
         let i = *i;
@@ -1017,6 +1123,7 @@ impl Cuelist {
             w.show(ctx, slot)
         });
         self.rename_window(ctx);
+        self.confirm_remove_window(ctx);
         let Some(i) = self.editor else { return };
         let running = self.running == Some(i) && out.state.current.is_some();
         let Some(c) = self.cues.get_mut(i) else {
@@ -1112,6 +1219,11 @@ impl Cuelist {
 }
 
 /// Partie lue d'un cue dans son média (point d'entrée, point de sortie), en secondes.
+/// « 25 », « 29,97 ».
+fn fmt_fps(f: f64) -> String {
+    if (f - f.round()).abs() < 0.01 { format!("{:.0}", f) } else { format!("{:.2}", f).replace('.', ",") }
+}
+
 fn cue_span(c: &CueData, duration: f64) -> (f64, f64) {
     let (a, _, _, b) = c.clip.sound.markers(duration.max(0.0));
     (a, b)

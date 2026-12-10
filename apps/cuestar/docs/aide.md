@@ -56,7 +56,16 @@ GIF, TIFF, WebP) et sons (MP3, WAV, FLAC, AAC/M4A, OGG). Le décodage passe par 
   sur tous les médias depuis la dernière remise à zéro. Le détail s'affiche au survol. Pour
   repartir de zéro : le bouton **↺**, un clic droit sur le compteur → **Remettre à zéro**,
   l'adresse OSC `output/drops/reset` ou une télécommande.
-- Images par seconde du média, charge du processeur et du GPU.
+- **Média** : images par seconde du fichier affiché (le réglage « FPS de sortie » ne les change
+  pas). **Sortie** : fréquence de l'écran de sortie ; « demandé 25 » quand l'écran est sur une
+  autre valeur que celle choisie (un multiple comme 50 Hz, ou un changement refusé : survol).
+- Charge du processeur et du GPU.
+
+Ce que montre la barre du bas dépend des niveaux cochés dans l'onglet **Log** des Préférences :
+sans Info ni Debug (réglage d'origine), l'état de la sortie, les messages et les alertes
+(images perdues dès qu'il y en a). **Info** ajoute images perdues / retardées, images par
+seconde et charge CPU / GPU ; **Debug** ajoute le décodage, la version de mpv et le délai
+GO → image.
 
 ## La Cuelist
 
@@ -120,7 +129,9 @@ par le noir. Le son suit en fondu enchaîné.
 
 La colonne de droite montre en haut **CURRENT** (cadre rouge) : l'image qui part réellement sur
 la sortie, avec le nom du média et son temps restant. Elle reste affichée dans la Cuelist, le
-Diaporama et la Présentation. Dans la Cuelist, **NEXT** (cadre vert) montre en dessous le cue
+Diaporama et la Présentation. Dans le Diaporama, **NEXT** (cadre vert) montre le média suivant,
+avec entre les deux la barre du temps restant (voir [Le Diaporama](#le-diaporama)). Dans la
+Cuelist, **NEXT** (cadre vert) montre en dessous le cue
 qui partira au prochain GO, tourné comme sur la sortie. On s'y
 promène sans toucher à la sortie : cliquez ou glissez sur la barre sous l'image, **▶** lit
 l'aperçu (sans le son), **⏮ / ⏭** avancent ou reculent d'une image (les appuis rapides ne se
@@ -148,7 +159,7 @@ signalé à côté.
 | **Réglages…** | Ouvre les réglages du cue (voir [Éditer un élément](#éditer-un-élément)) |
 | **Informations sur le fichier…** | Détail du fichier, comme MediaInfo (voir [Informations sur le fichier](#informations-sur-le-fichier)) |
 | **Renommer…** | Change le nom du cue (Entrée pour valider) |
-| **Retirer de la conduite** | Enlève le cue |
+| **Retirer de la conduite** | Enlève le cue (confirmation demandée pour le cue en cours de lecture) |
 
 Un cue réglé (rotation, points, fondus, son) porte la marque **✎**.
 
@@ -222,6 +233,10 @@ Lit un dossier de photos et de vidéos.
   Double-clic sur un média pour y sauter (hors ordre aléatoire).
 - **Espace** lance ou met en pause, **← / →** passent au média précédent / suivant.
 - **Aléatoire** remélange à chaque tour, **Tout boucler** reprend au début.
+- **Aperçu** (colonne de droite) : **CURRENT** (rouge) ce qui est à l'écran, **NEXT** (vert) le
+  média suivant (« Fin du diaporama » sur le dernier, sans boucle), et entre les deux une barre
+  du temps avant le suivant. Vidéo : son temps restant. **Passage manuel** : pas de décompte,
+  la barre est hachurée (« MANUEL : en attente de « suivant » »). En pause, la barre s'arrête.
 
 Les changements s'appliquent tout de suite, sans relancer le diaporama.
 
@@ -264,7 +279,10 @@ test, Mapping 4 coins) :
 - **Écran de sortie** : automatique (premier écran secondaire) ou un écran précis. Le plein
   écran se règle avec le bouton **Plein écran** de la pastille Sortie, en haut à droite.
 - **FPS de sortie** : l'écran de sortie passe sur cette fréquence à l'ouverture de la sortie
-  (Windows, macOS, Linux X11). Sous **Wayland** (KDE, GNOME…), le système ne le permet pas à
+  (Windows, macOS, Linux X11), après **Appliquer** (la sortie se relance, et ce qui passait
+  revient à l'écran). La liste ne montre que les fréquences que l'écran choisi propose (si on
+  les connaît). Dans la Cuelist, une vidéo dont la cadence ne tombe pas
+  juste sur l'écran affiche ses images par seconde en orange. Sous **Wayland** (KDE, GNOME…), le système ne le permet pas à
   une application : la fréquence se règle dans les paramètres d'affichage du système, ou en
   ouvrant une session X11. Les Préférences le disent à la place du choix.
 - **Décodage** : automatique, GPU ou CPU. **Rendu de secours** et **Rendu léger** pour une
@@ -285,6 +303,8 @@ test, Mapping 4 coins) :
   de Resolume ou MadMapper ; un coin déplacé emmène ses points. **Bord adouci** fond le contour
   sur quelques pixels (3 par défaut) : plus de crénelage sur les bords en biais. L'image ne
   peut jamais se retourner ni se croiser : un déplacement qui la replierait est refusé.
+  Les positions en pixels, à droite du quadrillage, se tapent puis s'appliquent avec
+  **Appliquer** (ou Entrée) ; **Réinitialiser…** demande confirmation.
 
 Les changements qui demandent de relancer la sortie l'annoncent : l'écran passe au noir un
 instant.

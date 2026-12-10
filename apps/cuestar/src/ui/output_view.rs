@@ -47,13 +47,17 @@ pub struct OutputView {
     guides_sent: Option<WarpGuides>,
     /// Dernière modification refusée (image retournée), pour le message.
     refused: Option<Instant>,
+    /// « Réinitialiser » cliqué : la remise à plat attend la confirmation.
+    confirm_reset: bool,
+    /// Positions des poignées saisies en pixels, pas encore appliquées (bouton « Appliquer »).
+    px_draft: Option<Vec<[f32; 2]>>,
     log: super::log_view::LogView,
     six25: super::six25::Six25,
 }
 
 impl Default for OutputView {
     fn default() -> Self {
-        Self { open: false, draft: None, tab: Tab::Engine, selected: 0, last_warp_send: Instant::now(), warp_dirty: false, guide_grid: false, guides_sent: None, refused: None, log: Default::default(), six25: Default::default() }
+        Self { open: false, draft: None, tab: Tab::Engine, selected: 0, last_warp_send: Instant::now(), warp_dirty: false, guide_grid: false, guides_sent: None, refused: None, confirm_reset: false, px_draft: None, log: Default::default(), six25: Default::default() }
     }
 }
 
@@ -191,7 +195,9 @@ impl OutputView {
         ui.separator();
         if self.tab == Tab::Log {
             // Défilement propre au journal (collé en bas), pas celui des autres onglets.
-            self.log.ui(ui);
+            if self.log.ui(ui, &mut prefs.log_levels) {
+                prefs.save();
+            }
         } else {
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match self.tab {
                 Tab::Engine => {
@@ -257,13 +263,32 @@ impl OutputView {
                     // Sans choix enregistré, l'écran garde sa fréquence : c'est elle qui est affichée.
                     let shown = d.fps.or_else(|| s.monitor.as_ref().map(|m| m.refresh_hz.round()).filter(|hz| *hz > 0.0));
                     let text = shown.map(fps_label).unwrap_or_else(|| "—".into());
-                    egui::ComboBox::from_id_salt("fps").selected_text(text).width(80.0).show_ui(ui, |ui| {
-                        for f in FPS_CHOICES {
-                            ui.selectable_value(&mut d.fps, Some(f), fps_label(f));
+ui.horizontal(|ui| {
+                        // Seulement les fréquences que l'écran choisi propose (liste fixe si on ne
+                        // les connaît pas).
+                        let screen = d.screen.as_ref().and_then(|n| s.monitors.iter().find(|m| &m.name == n)).or(s.monitor.as_ref());
+                        let mut choices: Vec<f64> = screen.map(|m| m.modes.iter().map(|h| h.round()).filter(|h| *h >= 20.0).collect()).unwrap_or_default();
+                        let known = !choices.is_empty();
+                        if !known {
+                            choices = FPS_CHOICES.to_vec();
                         }
-                    })
-                    .response
-                    .on_hover_text("Images par seconde de la sortie : l'écran de sortie est passé sur cette fréquence (en Hz) à l'ouverture de la sortie, et la retrouve en quittant CueStar. Windows, macOS, Linux X11 (pas sous Wayland). Noir un instant au changement.");
+                        choices.sort_by(f64::total_cmp);
+                        choices.dedup();
+                        egui::ComboBox::from_id_salt("fps").selected_text(text).width(80.0).show_ui(ui, |ui| {
+                            for f in &choices {
+                                ui.selectable_value(&mut d.fps, Some(*f), fps_label(*f));
+                            }
+                            // Valeur enregistrée que cet écran ne propose pas : gardée, signalée.
+                            if let Some(f) = d.fps.filter(|f| known && !choices.iter().any(|c| (c - f).abs() < 0.5)) {
+                                ui.selectable_value(&mut d.fps, Some(f), format!("{} (pas proposé)", fps_label(f)));
+                            }
+                        })
+                        .response
+                        .on_hover_text("Images par seconde de la sortie : l'écran de sortie est passé sur cette fréquence (en Hz) à l'ouverture de la sortie, et la retrouve en quittant CueStar. Windows, macOS, Linux X11 (pas sous Wayland). Noir un instant au changement.");
+                        if d.fps != prefs.fps {
+                            ui.label(RichText::new("pas encore appliqué : « Appliquer » en bas (relance la sortie, l'image revient)").small().color(ACCENT));
+                        }
+                    });
                 }
                 ui.end_row();
 
@@ -332,6 +357,7 @@ impl OutputView {
                         prevent_sleep: prefs.prevent_sleep,
                         escape_black: prefs.escape_black,
                         double_go_ms: prefs.double_go_ms,
+                        log_levels: prefs.log_levels,
                         ..d.clone()
                     };
                     prefs.save();
@@ -484,9 +510,18 @@ impl OutputView {
         section(ui, "Mapping 4 coins", |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut prefs.warp.enabled, "Activer");
-                if ui.button("Réinitialiser").on_hover_text("Image droite : coins aux coins de l'écran, points intermédiaires à leur place").clicked() {
-                    prefs.warp.corners = Warp::IDENTITY;
-                    prefs.warp.mesh_offsets = [[0.0; 2]; 5];
+                if self.confirm_reset {
+                    ui.label(RichText::new("Remettre l'image droite et perdre ce réglage ?").color(METER_MID));
+                    if ui.button(RichText::new("Oui, réinitialiser").color(METER_MID)).clicked() {
+                        prefs.warp.corners = Warp::IDENTITY;
+                        prefs.warp.mesh_offsets = [[0.0; 2]; 5];
+                        self.confirm_reset = false;
+                    }
+                    if ui.button("Annuler").clicked() {
+                        self.confirm_reset = false;
+                    }
+                } else if ui.button("Réinitialiser…").on_hover_text("Image droite : coins aux coins de l'écran, points intermédiaires à leur place (demande confirmation)").clicked() {
+                    self.confirm_reset = true;
                 }
                 ui.checkbox(&mut prefs.warp.mesh, "Points intermédiaires")
                     .on_hover_text("Ajoute un point au milieu de chaque bord et au centre (grille 3 × 3) pour courber l'image, comme le mesh warp de Resolume ou MadMapper");
@@ -516,9 +551,32 @@ impl OutputView {
             ui.add_space(6.0);
 
             let (mw, mh) = out.state.monitor.as_ref().map(|m| (m.width.max(1) as f32, m.height.max(1) as f32)).unwrap_or((1920.0, 1080.0));
-            let width = ui.available_width().min(720.0);
-            let (rect, _) = ui.allocate_exact_size(vec2(width, width * mh / mw), Sense::hover());
-            self.editor(ui, rect, &mut prefs.warp);
+            // Quadrillage à gauche, positions en pixels à droite (en dessous si la fenêtre est étroite).
+            const TABLE_W: f32 = 270.0;
+            let side = ui.available_width() >= 420.0 + TABLE_W;
+            let width = if side { ui.available_width() - TABLE_W - 12.0 } else { ui.available_width() }.min(720.0);
+            let mut drag_moved = false;
+            let table = |ui: &mut egui::Ui, this: &mut Self, warp: &mut Warp| this.pixel_table(ui, warp, handles, mw, mh);
+            if side {
+                ui.horizontal_top(|ui| {
+                    let (rect, _) = ui.allocate_exact_size(vec2(width, width * mh / mw), Sense::hover());
+                    let w0 = prefs.warp;
+                    self.editor(ui, rect, &mut prefs.warp);
+                    drag_moved = prefs.warp != w0;
+                    ui.add_space(12.0);
+                    ui.vertical(|ui| {
+                        ui.set_width(TABLE_W);
+                        table(ui, self, &mut prefs.warp);
+                    });
+                });
+            } else {
+                let (rect, _) = ui.allocate_exact_size(vec2(width, width * mh / mw), Sense::hover());
+                let w0 = prefs.warp;
+                self.editor(ui, rect, &mut prefs.warp);
+                drag_moved = prefs.warp != w0;
+                ui.add_space(6.0);
+                table(ui, self, &mut prefs.warp);
+            }
 
             // Ajustement fin au clavier de la poignée choisie.
             if !typing {
@@ -541,26 +599,14 @@ impl OutputView {
                 if dx != 0.0 || dy != 0.0 {
                     let k = if shift { 10.0 } else { 1.0 };
                     Self::move_handle(&mut prefs.warp, self.selected, dx * k / mw, dy * k / mh);
+                    drag_moved = true;
                 }
             }
+            // Une poignée glissée ou déplacée au clavier : la saisie en attente ne vaut plus.
+            if drag_moved {
+                self.px_draft = None;
+            }
 
-            ui.add_space(6.0);
-            egui::Grid::new("corners").num_columns(3).spacing([12.0, 6.0]).show(ui, |ui| {
-                for i in 0..handles {
-                    let name = if i < 4 { CORNER_NAMES[i] } else { MID_NAMES[i - 4] };
-                    if ui.selectable_label(self.selected == i, format!("{}  {name}", i + 1)).clicked() {
-                        self.selected = i;
-                    }
-                    let p = Self::handle_pos(&prefs.warp, i);
-                    let (mut x, mut y) = (p[0] * mw, p[1] * mh);
-                    let cx = ui.add(egui::DragValue::new(&mut x).range(0.0..=mw).speed(1.0).prefix("x ").suffix(" px")).changed();
-                    let cy = ui.add(egui::DragValue::new(&mut y).range(0.0..=mh).speed(1.0).prefix("y ").suffix(" px")).changed();
-                    if cx || cy {
-                        Self::move_handle(&mut prefs.warp, i, x / mw - p[0], y / mh - p[1]);
-                    }
-                    ui.end_row();
-                }
-            });
         });
         if prefs.warp != before {
             // Jamais d'image retournée ou croisée : la modification est refusée.
@@ -575,6 +621,62 @@ impl OutputView {
             }
             prefs.save();
             self.warp_dirty = true;
+        }
+    }
+
+    /// Positions des poignées en pixels de l'écran de sortie. La saisie attend « Appliquer »
+    /// (ou Entrée) : une valeur tapée chiffre par chiffre ne déforme pas l'image en route.
+    fn pixel_table(&mut self, ui: &mut egui::Ui, warp: &mut Warp, handles: usize, mw: f32, mh: f32) {
+        let current: Vec<[f32; 2]> = (0..handles).map(|i| Self::handle_pos(warp, i)).map(|p| [(p[0] * mw).round(), (p[1] * mh).round()]).collect();
+        if self.px_draft.as_ref().is_some_and(|d| d.len() != handles) {
+            self.px_draft = None;
+        }
+        let mut draft = self.px_draft.clone().unwrap_or_else(|| current.clone());
+        let mut edited = false;
+        let mut enter = false;
+        ui.label(RichText::new(format!("Positions en pixels ({} × {})", mw as u32, mh as u32)).strong());
+        egui::Grid::new("corners").num_columns(3).spacing([10.0, 6.0]).show(ui, |ui| {
+            for i in 0..handles {
+                let name = if i < 4 { CORNER_NAMES[i] } else { MID_NAMES[i - 4] };
+                if ui.selectable_label(self.selected == i, format!("{}  {name}", i + 1)).clicked() {
+                    self.selected = i;
+                }
+                let changed = draft[i] != current[i];
+                let col = if changed { ACCENT } else { TEXT };
+                for (k, (pre, max)) in [("x ", mw), ("y ", mh)].into_iter().enumerate() {
+                    let r = ui.add(egui::DragValue::new(&mut draft[i][k]).range(0.0..=max).speed(1.0).max_decimals(0).prefix(pre).suffix(" px").custom_formatter(|v, _| format!("{v:.0}")))
+                        .on_hover_text("Tape la valeur puis « Appliquer » (ou Entrée)");
+                    if changed {
+                        ui.painter().rect_stroke(r.rect, 2, Stroke::new(1.0, col), egui::StrokeKind::Outside);
+                    }
+                    edited |= r.changed();
+                    enter |= r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                }
+                ui.end_row();
+            }
+        });
+        let pending = draft != current;
+        ui.add_space(4.0);
+        let mut apply = enter && pending;
+        ui.horizontal(|ui| {
+            apply |= ui.add_enabled(pending, egui::Button::new(RichText::new("Appliquer").strong())).on_hover_text("Place les poignées aux positions saisies").clicked();
+            if ui.add_enabled(pending, egui::Button::new("Annuler")).on_hover_text("Revenir aux positions actuelles").clicked() {
+                self.px_draft = None;
+                draft = current.clone();
+                edited = false;
+            }
+        });
+        if pending && !apply {
+            ui.label(RichText::new("Valeurs modifiées : pas encore appliquées").small().color(ACCENT));
+        }
+        if apply {
+            for (i, d) in draft.iter().enumerate() {
+                let p = Self::handle_pos(warp, i);
+                Self::move_handle(warp, i, d[0] / mw - p[0], d[1] / mh - p[1]);
+            }
+            self.px_draft = None;
+        } else if edited || self.px_draft.is_some() {
+            self.px_draft = pending.then_some(draft);
         }
     }
 

@@ -2,6 +2,56 @@
 
 ## 0.0.5 (non publiée)
 
+- **Diaporama : CURRENT, NEXT et temps restant** : l'aperçu de droite montre aussi **NEXT**
+  (cadre vert), le média qui passera ensuite, même au changement de tour en ordre aléatoire.
+  Entre CURRENT et NEXT, une barre montre le temps avant le suivant (« AVANT LA FIN » sur le
+  dernier média). Une vidéo y montre son temps restant. En **passage manuel**, il n'y a pas de
+  décompte : la barre est hachurée et indique « MANUEL : en attente de « suivant » ». En pause,
+  elle s'arrête et passe en orange. Diaporama arrêté : NEXT montre le premier média (ou
+  « Ordre aléatoire : tiré au lancement »).
+- **Sortie relancée : l'image revient** : après **Relancer la sortie**, un **Appliquer** des
+  réglages du moteur (FPS de sortie…) ou une sortie relancée après un plantage, ce qui passait
+  revient à l'écran au lieu du noir : le cue de la Cuelist à l'endroit où il en était (en pause
+  s'il l'était), le Diaporama sur le même média, la diapositive de la Présentation, et le NOIR
+  s'il était mis.
+- **FPS plus clairs** : la barre du bas sépare **Média** (images par seconde du fichier, que le
+  réglage ne change pas) et **Sortie** (fréquence de l'écran de sortie, qui suit « FPS de
+  sortie »). Si l'écran n'a pas pu passer sur la valeur demandée, ou est passé sur un multiple
+  (50 Hz pour 25), c'est indiqué (« demandé 25 »). Dans les Préférences, un FPS choisi mais pas
+  encore appliqué est signalé.
+- **Cuelist : cadence des vidéos** : une vidéo dont les images par seconde ne tombent pas juste
+  sur la fréquence de l'écran de sortie (ni multiple ni diviseur, par exemple 29,97 i/s sur
+  50 Hz) affiche sa cadence en orange dans la conduite, avec une explication au survol.
+- **Barre du bas selon les niveaux du journal** : les niveaux cochés dans l'onglet Log sont
+  gardés et règlent aussi la barre du bas. Sans Info ni Debug (réglage d'origine, y compris à
+  la première installation) : l'état de la sortie, les messages et les alertes seulement
+  (images perdues dès qu'il y en a, erreurs, libmpv absent). **Info** ajoute images perdues /
+  retardées, images par seconde (média et sortie) et charge CPU / GPU ; **Debug** ajoute le
+  décodage, la version de mpv et le délai GO → image.
+- **Cuelist : retirer le cue qui passe** : « Retirer de la conduite » sur le cue en cours de
+  lecture demande confirmation (il continue à l'écran, mais sort de la conduite).
+- **La lecture passe en premier** : le moteur de sortie tourne avec une priorité au-dessus de
+  la normale (Windows ; macOS et Linux quand le système le permet), et les tâches de fond
+  (vignettes, informations sur un fichier) passent en priorité basse, processeur et disque,
+  l'aperçu muet juste en dessous de la normale. Importer un dossier ou parcourir des médias
+  pendant la lecture ne lui prend plus de ressources.
+- **FPS de sortie : seulement ce que l'écran propose** : la liste ne montre que les fréquences
+  que l'écran de sortie choisi accepte à sa définition actuelle (Windows, macOS, Linux X11). Si
+  on ne les connaît pas, la liste habituelle reste. Une valeur enregistrée que l'écran ne
+  propose pas est marquée « pas proposé ». Sous Wayland, rien ne change : la fréquence se règle
+  dans le système.
+- **Confirmation avant de quitter** : fermer CueStar demande « Quitter CueStar ? » (en
+  précisant si un média passe à l'écran). Avec des modifications non enregistrées, la question
+  « Enregistrer les modifications ? » sert de confirmation.
+- **`cargo run --release` retrouve libmpv** : depuis la 0.0.4, un build release lancé depuis
+  `target/` ne cherchait plus le dossier `mpv/` du projet (« libmpv absent », mire à la place
+  de la lecture). Il le retrouve, seulement quand l'exe est dans le `target/` d'un projet
+  Cargo ; une version livrée cherche toujours libmpv à côté de l'exe seulement.
+- **Mapping 4 coins** : **Réinitialiser…** demande confirmation avant de remettre l'image droite.
+  Les positions des poignées en pixels sont à droite du quadrillage (en dessous si la fenêtre
+  est étroite) ; une valeur tapée ne déforme plus l'image chiffre par chiffre : elle s'applique
+  avec **Appliquer** (ou Entrée), **Annuler** revient aux positions actuelles. Glisser une
+  poignée ou les flèches restent immédiats.
 - **Aide** : le texte suit la largeur de la fenêtre (il était coupé à droite en la rétrécissant,
   et limité à une colonne étroite en l'agrandissant).
 

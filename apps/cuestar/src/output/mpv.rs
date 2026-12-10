@@ -189,9 +189,15 @@ pub fn library_candidates(names: &[&str]) -> Vec<PathBuf> {
             }
         }
         // En développement seulement : dossier `mpv/` à la racine du projet, quelques niveaux
-        // au-dessus de `target/…`. Une version livrée ne charge pas une libmpv posée par
-        // n'importe qui dans un dossier parent (C:\mpv\…).
-        for root in dir.ancestors().skip(1).take(if cfg!(debug_assertions) { 4 } else { 0 }) {
+        // au-dessus de `target/…` (aussi pour `cargo run --release`). Une version livrée ne
+        // charge pas une libmpv posée par n'importe qui dans un dossier parent (C:\mpv\…) :
+        // hors build de mise au point, il faut que l'exe soit dans un `target/` d'un projet Cargo.
+        let in_target = dir.ancestors().any(|a| a.file_name().is_some_and(|n| n == "target"));
+        for root in dir.ancestors().skip(1).take(4) {
+            let dev_root = cfg!(debug_assertions) || (in_target && root.join("Cargo.toml").is_file());
+            if !dev_root {
+                continue;
+            }
             for n in names {
                 out.push(root.join("mpv").join(n));
             }
