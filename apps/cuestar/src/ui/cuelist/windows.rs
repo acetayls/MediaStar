@@ -1,0 +1,238 @@
+//! Cuelist : fenêtres Supprimer, Renommer et éditeur de cue.
+
+use crate::link::OutputLink;
+use crate::project::CueFollow;
+use crate::protocol::Command;
+use star_core::i18n::tr;
+use egui::{vec2, Id, Key, RichText};
+use star_ui::theme::*;
+
+use super::{media_filter, Cuelist, FilePick};
+
+impl Cuelist {
+    /// Petite fenêtre « Renommer » (clic droit sur un cue) : Entrée valide, Échap annule.
+    pub(super) fn remove_cue(&mut self, i: usize) {
+        if i >= self.cues.len() {
+            return;
+        }
+        self.cues.remove(i);
+        if self.standby > i {
+            self.standby -= 1;
+        }
+        self.running = self.running.and_then(|r| if r == i { None } else if r > i { Some(r - 1) } else { Some(r) });
+        self.editor = self.editor.filter(|e| *e < i);
+    }
+
+    /// Retirer le cue qui passe à l'écran : on demande avant.
+    fn confirm_remove_window(&mut self, ctx: &egui::Context) {
+        let Some(i) = self.confirm_remove else { return };
+        let Some(name) = self.cues.get(i).map(|c| c.name.clone()) else {
+            self.confirm_remove = None;
+            return;
+        };
+        let title = trf!("Retirer le cue {} « {name} » ?", "Remove cue {} “{name}”?", i + 1);
+        let body = tr("Il est en cours de lecture. Il continue à l'écran, mais n'est plus dans la conduite.", "It is playing. It stays on screen, but is no longer in the cuelist.");
+        match super::preview::confirm(ctx, "cl-confirm-remove", 400.0, &title, body, tr("Retirer", "Remove"), tr("Annuler", "Cancel")) {
+            Some(true) => {
+                self.confirm_remove = None;
+                self.remove_cue(i);
+            }
+            Some(false) => self.confirm_remove = None,
+            None => {}
+        }
+    }
+
+    fn rename_window(&mut self, ctx: &egui::Context) {
+        let Some((i, name, first)) = self.renaming.as_mut() else { return };
+        let i = *i;
+        let (mut ok, mut cancel) = (false, false);
+        egui::Window::new(trf!("Renommer le cue {}", "Rename cue {}", i + 1))
+            .id(Id::unique("cl-rename"))
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+            .show(ctx, |ui| {
+                let r = ui.add(egui::TextEdit::singleline(name).desired_width(320.0));
+                if std::mem::take(first) {
+                    r.request_focus();
+                }
+                if r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter)) {
+                    ok = true;
+                }
+                ui.horizontal(|ui| {
+                    if ui.button(tr("Renommer", "Rename")).clicked() {
+                        ok = true;
+                    }
+                    if ui.button(tr("Annuler", "Cancel")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                        cancel = true;
+                    }
+                });
+            });
+        if ok {
+            if let Some((i, name, _)) = self.renaming.take() {
+                let name = name.trim().to_string();
+                if let Some(c) = self.cues.get_mut(i).filter(|_| !name.is_empty()) {
+                    c.name = name;
+                }
+            }
+        } else if cancel || i >= self.cues.len() {
+            self.renaming = None;
+        }
+    }
+
+    /// Réglages d'un cue : nom, fichier, boucle, transition, suite à donner.
+    pub(super) fn editor_window(&mut self, ctx: &egui::Context, out: &mut OutputLink) {
+        if let Some(i) = self.pending_play.take() {
+            self.play(i, out);
+        }
+        if std::mem::take(&mut self.pending_go) {
+            self.go(out);
+        }
+        self.preview.poll();
+        self.preview.settle(ctx);
+        if let Some((pick, files)) = self.dialogs.take() {
+            match pick {
+                FilePick::AddFiles | FilePick::AddFolder => self.add(files, None),
+                FilePick::TextBackground(i) => {
+                    if let Some(f) = files.into_iter().next() {
+                        if let Some(t) = self.cues.get_mut(i).and_then(|c| c.text.as_mut()) {
+                            t.background = Some(f);
+                            self.text_dirty = Some((i, std::time::Instant::now()));
+                        }
+                    }
+                }
+                FilePick::Change(i) => {
+                    if let (Some(c), Some(f)) = (self.cues.get_mut(i), files.into_iter().next()) {
+                        c.path = Some(f);
+                    }
+                }
+            }
+        }
+        let mut slot = 0;
+        self.infos.retain_mut(|w| {
+            slot += 1;
+            w.show(ctx, slot)
+        });
+        self.rename_window(ctx);
+        self.confirm_remove_window(ctx);
+        let Some(i) = self.editor else { return };
+        let running = self.running == Some(i) && out.state.current.is_some();
+        let Some(c) = self.cues.get_mut(i) else {
+            self.editor = None;
+            return;
+        };
+        let clip_before = c.clip.clone();
+        let mut text_ask = super::text_cue::EditorAsk::default();
+        let mut text_changed = false;
+        let mut open = true;
+        let mut done = false;
+        let preview = &mut self.preview;
+        // Vraie fenêtre du système : elle peut sortir de la régie (autre écran, par exemple).
+        let vp = egui::ViewportBuilder::default()
+            .with_title(trf!("CueStar — Cue {} : {}", "CueStar — Cue {}: {}", i + 1, c.name))
+            .with_inner_size([700.0, 760.0])
+            .with_min_inner_size([420.0, 300.0]);
+        let vp = star_ui::floating::placed(ctx, "editeur-cue", vp);
+        let editor_id = egui::ViewportId::from_hash_of("cl-editor");
+        if std::mem::take(&mut self.raise_editor) {
+            star_ui::floating::raise(ctx, editor_id);
+        }
+        ctx.show_viewport_immediate(editor_id, vp, |ui, _| {
+            star_ui::floating::track(ui.ctx(), "editeur-cue");
+            if ui.ctx().input(|i| i.viewport().close_requested()) {
+                open = false;
+            }
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(10)).show(ui, |ui| {
+            egui::ScrollArea::vertical().id_salt("cl-editor-scroll").auto_shrink([false, true]).show(ui, |ui| {
+            egui::Grid::new("cl-fields").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                ui.label(tr("Nom", "Name"));
+                ui.text_edit_singleline(&mut c.name);
+                ui.end_row();
+                ui.label(tr("Remarques", "Notes"));
+                ui.add(egui::TextEdit::multiline(&mut c.comment).hint_text(tr("Commentaire pour la régie (n'apparaît pas à l'antenne)", "Comment for the operator (never shown on air)")).desired_rows(2).desired_width(f32::INFINITY));
+                ui.end_row();
+                if c.text.is_some() {
+                    ui.label(tr("Média", "Media"));
+                    ui.label(RichText::new(tr("Texte, dessiné par CueStar à la définition de la sortie", "Text, drawn by CueStar at the output resolution")).color(TEXT_DIM).small());
+                } else {
+                ui.label(tr("Média", "Media"));
+                ui.horizontal(|ui| {
+                    let txt = c.path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| tr("Noir (pas de média)", "Black (no media)").into());
+                    ui.label(RichText::new(txt).color(TEXT_DIM).small());
+                    if ui.add_enabled(self.dialogs.open.is_none(), egui::Button::new(tr("Changer…", "Change…"))).clicked() {
+                        self.dialogs.show(ui.ctx(), FilePick::Change(i), star_ui::dialogs::Kind::Open(media_filter()));
+                    }
+                });
+                }
+                ui.end_row();
+                ui.label(tr("Transition d'entrée", "Entry transition")).on_hover_text(tr("Jouée au lancement de ce cue", "Played when this cue starts"));
+                super::transition::picker(ui, ("cue-edit", i), &mut c.transition, crate::project::TRANSITION_MAX_SECS);
+                ui.end_row();
+                if c.path.as_deref().is_some_and(|p| !super::media_editor::is_image(p)) {
+                    ui.label(tr("Lecture", "Playback"));
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut c.clip.sound.looping, false, tr("Une fois", "Once"));
+                        ui.radio_value(&mut c.clip.sound.looping, true, tr("En boucle", "Loop"));
+                    });
+                    ui.end_row();
+                }
+                ui.label(tr("À la fin", "At the end"));
+                ui.horizontal(|ui| {
+                    ui.radio_value(&mut c.follow, CueFollow::Stop, tr("Arrêter (attendre le GO)", "Stop (wait for GO)"));
+                    ui.radio_value(&mut c.follow, CueFollow::Continue, tr("Enchaîner sur le cue suivant", "Chain to the next cue"));
+                });
+                ui.end_row();
+                if c.follow == CueFollow::Stop {
+                    ui.label("");
+                    ui.horizontal(|ui| {
+                        ui.radio_value(&mut c.end_black, false, tr("Garder la dernière image", "Hold the last frame")).on_hover_text(tr("La dernière image reste à l'écran jusqu'au prochain GO", "The last frame stays on screen until the next GO"));
+                        ui.radio_value(&mut c.end_black, true, tr("Passer au noir", "Go to black")).on_hover_text(tr("La sortie passe au noir à la fin du cue", "The output goes to black at the end of the cue"));
+                    });
+                    ui.end_row();
+                }
+            });
+            // Cue Texte : le texte et sa mise en forme.
+            if let Some(t) = c.text.as_mut() {
+                ui.add_space(6.0);
+                ui.separator();
+                let old = super::text_cue::first_line(&t.text);
+                if super::text_cue::editor(ui, ("cl-texte", i), t, self.dialogs.open.is_none(), &mut text_ask) {
+                    text_changed = true;
+                    // Nom du cue qui suivait le texte : il continue de le suivre.
+                    let new = super::text_cue::first_line(&t.text);
+                    if (c.name == old || c.name == tr("Texte", "Text")) && !new.is_empty() {
+                        c.name = new;
+                    }
+                }
+            }
+            // Réglages du média (rotation, points, boucle, fondus, son), comme un jingle de JingleStar.
+            if let Some(path) = c.path.clone() {
+                ui.add_space(6.0);
+                ui.separator();
+                super::media_editor::clip_editor(ui, ("cl", i), &path, &mut c.clip, preview);
+            }
+            ui.add_space(6.0);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(tr("✓ Terminé", "✓ Done")).clicked() {
+                    done = true;
+                }
+            });
+            });
+            });
+        });
+        if text_changed {
+            self.text_dirty = Some((i, std::time::Instant::now()));
+        }
+        if text_ask.pick_background {
+            let images = star_ui::dialogs::Filter::new(tr("Images", "Images"), &["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp"]);
+            self.dialogs.show(ctx, FilePick::TextBackground(i), star_ui::dialogs::Kind::Open(images));
+        }
+        // Cue à l'antenne : volume, EQ et fondus suivent tout de suite.
+        if running && c.clip != clip_before {
+            out.send(Command::SetClip { clip: c.clip.clone() });
+        }
+        if !open || done {
+            self.editor = None;
+        }
+    }
+}
