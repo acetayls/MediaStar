@@ -1,6 +1,7 @@
 //! Messages entre la régie et le moteur de sortie : une ligne JSON par message,
 //! sur l'entrée standard (commandes) et la sortie standard (événements) du moteur.
 
+use star_core::i18n::tr;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -61,7 +62,22 @@ pub enum Command {
         video_sound: bool,
         #[serde(default)]
         transition: Transition,
+        /// Cadrage propre à chaque média (None : celui du diaporama), dans l'ordre de `items`.
+        #[serde(default)]
+        framings: Vec<Option<Framing>>,
+        /// Position de départ dans la lecture (double-clic sur un média, sortie relancée).
+        #[serde(default)]
+        start: usize,
     },
+    /// Nouvelle liste du diaporama en cours (média masqué ou réaffiché, cadrage changé) : le
+    /// média affiché reste, sauf s'il n'y est plus (on passe alors au suivant).
+    SlideshowItems {
+        items: Vec<String>,
+        #[serde(default)]
+        framings: Vec<Option<Framing>>,
+    },
+    /// Cadrage de l'image affichée, changé à chaud (None : aucun).
+    SetFraming { framing: Option<Framing> },
     /// Réglages du diaporama en cours, appliqués à chaud (sans recharger le média affiché).
     SlideshowSettings {
         photo_seconds: f64,
@@ -101,6 +117,46 @@ pub struct Clip {
     /// Rotation de l'image en degrés, dans le sens des aiguilles d'une montre (0, 90, 180, 270).
     #[serde(skip_serializing_if = "is_zero")]
     pub rotate: u16,
+    /// Cadrage de l'image (Présentation) : ajustement, taille, position, rognage.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub framing: Option<Framing>,
+}
+
+/// Cadrage d'une image sur la sortie : ajustement, taille, position et rognage.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Framing {
+    /// Ajustement propre (None : celui du module).
+    pub fit: Option<Fit>,
+    /// Taille (1 : normale).
+    pub scale: f32,
+    /// Décalage horizontal et vertical, en fraction de la taille de l'image (0 : centrée).
+    pub pan: [f32; 2],
+    /// Rognage à gauche, en haut, à droite, en bas, en fraction de l'image.
+    pub crop: [f32; 4],
+}
+
+impl Default for Framing {
+    fn default() -> Self {
+        Self { fit: None, scale: 1.0, pan: [0.0; 2], crop: [0.0; 4] }
+    }
+}
+
+impl Framing {
+    /// Rognage borné : il reste toujours au moins 10 % de l'image dans chaque sens.
+    pub fn crop_clamped(&self) -> [f32; 4] {
+        let c = self.crop.map(|v| if v.is_finite() { v.clamp(0.0, 0.45) } else { 0.0 });
+        c
+    }
+
+    pub fn has_crop(&self) -> bool {
+        self.crop_clamped().iter().any(|v| *v > 0.0005)
+    }
+
+    /// Ni taille, ni position, ni rognage (l'ajustement seul peut être choisi).
+    pub fn is_neutral(&self) -> bool {
+        (self.scale - 1.0).abs() < 0.001 && self.pan == [0.0; 2] && !self.has_crop()
+    }
 }
 
 fn is_zero(v: &u16) -> bool {
@@ -268,14 +324,14 @@ impl TransitionKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            TransitionKind::Cut => "Coupe",
-            TransitionKind::Black => "Fondu au noir",
-            TransitionKind::Crossfade => "Fondu enchaîné",
-            TransitionKind::Dip => "Fondu par une couleur",
-            TransitionKind::Push => "Pousser",
-            TransitionKind::Cover => "Couvrir",
-            TransitionKind::Uncover => "Découvrir",
-            TransitionKind::Wipe => "Volet",
+            TransitionKind::Cut => tr("Coupe", "Cut"),
+            TransitionKind::Black => tr("Fondu au noir", "Fade to black"),
+            TransitionKind::Crossfade => tr("Fondu enchaîné", "Crossfade"),
+            TransitionKind::Dip => tr("Fondu par une couleur", "Dip to colour"),
+            TransitionKind::Push => tr("Pousser", "Push"),
+            TransitionKind::Cover => tr("Couvrir", "Cover"),
+            TransitionKind::Uncover => tr("Découvrir", "Uncover"),
+            TransitionKind::Wipe => tr("Volet", "Wipe"),
             TransitionKind::Iris => "Iris",
             TransitionKind::Zoom => "Zoom",
         }
@@ -283,16 +339,16 @@ impl TransitionKind {
 
     pub fn hint(self) -> &'static str {
         match self {
-            TransitionKind::Cut => "Passage direct au média suivant",
-            TransitionKind::Black => "Fondu au noir, puis fondu d'ouverture (le média suivant démarre au noir)",
-            TransitionKind::Crossfade => "Le média suivant apparaît pendant que le précédent disparaît",
-            TransitionKind::Dip => "L'image passe par une couleur (blanc, noir…), puis le média suivant en sort",
-            TransitionKind::Push => "Le média suivant pousse le précédent hors de l'écran",
-            TransitionKind::Cover => "Le média suivant glisse par-dessus le précédent",
-            TransitionKind::Uncover => "Le média précédent glisse hors de l'écran et découvre le suivant",
-            TransitionKind::Wipe => "Un bord adouci balaie l'écran",
-            TransitionKind::Iris => "Un cercle s'ouvre depuis le centre",
-            TransitionKind::Zoom => "Le média précédent avance en s'effaçant, le suivant arrive derrière",
+            TransitionKind::Cut => tr("Passage direct au média suivant", "Straight to the next media"),
+            TransitionKind::Black => tr("Fondu au noir, puis fondu d'ouverture (le média suivant démarre au noir)", "Fade to black, then fade in (the next media starts from black)"),
+            TransitionKind::Crossfade => tr("Le média suivant apparaît pendant que le précédent disparaît", "The next media appears while the previous one fades out"),
+            TransitionKind::Dip => tr("L'image passe par une couleur (blanc, noir…), puis le média suivant en sort", "The picture dips to a colour (white, black…), then the next media comes out of it"),
+            TransitionKind::Push => tr("Le média suivant pousse le précédent hors de l'écran", "The next media pushes the previous one off the screen"),
+            TransitionKind::Cover => tr("Le média suivant glisse par-dessus le précédent", "The next media slides over the previous one"),
+            TransitionKind::Uncover => tr("Le média précédent glisse hors de l'écran et découvre le suivant", "The previous media slides off the screen and reveals the next one"),
+            TransitionKind::Wipe => tr("Un bord adouci balaie l'écran", "A soft edge sweeps across the screen"),
+            TransitionKind::Iris => tr("Un cercle s'ouvre depuis le centre", "A circle opens from the centre"),
+            TransitionKind::Zoom => tr("Le média précédent avance en s'effaçant, le suivant arrive derrière", "The previous media moves forward as it fades, the next one arrives behind"),
         }
     }
 
@@ -340,10 +396,10 @@ impl Direction {
 
     pub fn label(self) -> &'static str {
         match self {
-            Direction::Left => "Vers la gauche",
-            Direction::Right => "Vers la droite",
-            Direction::Up => "Vers le haut",
-            Direction::Down => "Vers le bas",
+            Direction::Left => tr("Vers la gauche", "To the left"),
+            Direction::Right => tr("Vers la droite", "To the right"),
+            Direction::Up => tr("Vers le haut", "Upwards"),
+            Direction::Down => tr("Vers le bas", "Downwards"),
         }
     }
 
@@ -404,18 +460,18 @@ impl PatternKind {
     ];
     pub fn label(self) -> &'static str {
         match self {
-            PatternKind::Bars => "Barres SMPTE",
-            PatternKind::Moving => "Mire animée",
-            PatternKind::Sync25 => "Synchro 25 i/s",
-            PatternKind::Sync50 => "Synchro 50 i/s",
-            PatternKind::Sync60 => "Synchro 60 i/s",
-            PatternKind::Grid => "Grille",
-            PatternKind::White => "Blanc",
-            PatternKind::Grey => "Gris 50 %",
-            PatternKind::Black => "Noir",
-            PatternKind::Red => "Rouge",
-            PatternKind::Green => "Vert",
-            PatternKind::Blue => "Bleu",
+            PatternKind::Bars => tr("Barres SMPTE", "SMPTE bars"),
+            PatternKind::Moving => tr("Mire animée", "Moving pattern"),
+            PatternKind::Sync25 => tr("Synchro 25 i/s", "Sync 25 fps"),
+            PatternKind::Sync50 => tr("Synchro 50 i/s", "Sync 50 fps"),
+            PatternKind::Sync60 => tr("Synchro 60 i/s", "Sync 60 fps"),
+            PatternKind::Grid => tr("Grille", "Grid"),
+            PatternKind::White => tr("Blanc", "White"),
+            PatternKind::Grey => tr("Gris 50 %", "Grey 50 %"),
+            PatternKind::Black => tr("Noir", "Black"),
+            PatternKind::Red => tr("Rouge", "Red"),
+            PatternKind::Green => tr("Vert", "Green"),
+            PatternKind::Blue => tr("Bleu", "Blue"),
         }
     }
     /// Source mpv (filtre lavfi) à la taille de la sortie.
@@ -571,9 +627,9 @@ impl Fit {
     pub const ALL: [Fit; 3] = [Fit::Contain, Fit::Cover, Fit::Auto];
     pub fn label(self) -> &'static str {
         match self {
-            Fit::Contain => "Image entière (bandes noires)",
-            Fit::Cover => "Remplir l'écran (recadrer)",
-            Fit::Auto => "Automatique",
+            Fit::Contain => tr("Image entière (bandes noires)", "Whole picture (black bars)"),
+            Fit::Cover => tr("Remplir l'écran (recadrer)", "Fill the screen (crop)"),
+            Fit::Auto => tr("Automatique", "Automatic"),
         }
     }
 }
@@ -600,8 +656,14 @@ pub enum Event {
     Paused { paused: bool },
     /// Décodeur réellement utilisé (« d3d11va », « no »…).
     Hwdec { name: String },
-    /// Images perdues ou retardées par le moteur de rendu.
-    Drops { dropped: i64, delayed: i64 },
+    /// Images perdues ou retardées par le moteur de rendu. `busy` : ce que le moteur faisait en
+    /// même temps (transition, chargement, préparation du suivant…), pour le journal.
+    Drops {
+        dropped: i64,
+        delayed: i64,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        busy: String,
+    },
     /// Images par seconde : vidéo affichée et rafraîchissement de l'écran.
     Fps { video: f64, display: f64 },
     /// La première image du média chargé vient d'être affichée sur l'écran de sortie.

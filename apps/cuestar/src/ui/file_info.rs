@@ -39,7 +39,7 @@ impl FileInfo {
                 Err(_) => ctx.request_repaint_after(std::time::Duration::from_millis(100)),
             }
         }
-        let name = self.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = super::preview::file_name(&self.path);
         let mut open = true;
         // Vraie fenêtre du système : elle peut sortir de la régie (autre écran, par exemple).
         let vp = egui::ViewportBuilder::default()

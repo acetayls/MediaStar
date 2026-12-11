@@ -1,5 +1,6 @@
 //! Fenêtre Préférences, en onglets : écran et moteur de la sortie, audio, mires de test, mapping 4 coins, journal.
 
+use star_core::i18n::tr;
 use crate::link::OutputLink;
 use crate::output::warp;
 use crate::prefs::{fps_label, Cadence, Decode, DelayUnit, MachinePrefs, RenderApi, Warp, FPS_CHOICES};
@@ -8,8 +9,12 @@ use egui::{pos2, vec2, Color32, Key, Pos2, Rect, RichText, Sense, Stroke};
 use star_ui::theme::*;
 use std::time::{Duration, Instant};
 
-const CORNER_NAMES: [&str; 4] = ["Haut gauche", "Haut droit", "Bas droit", "Bas gauche"];
-const MID_NAMES: [&str; 5] = ["Milieu haut", "Milieu droit", "Milieu bas", "Milieu gauche", "Centre"];
+fn corner_names() -> [&'static str; 4] {
+    [tr("Haut gauche", "Top left"), tr("Haut droit", "Top right"), tr("Bas droit", "Bottom right"), tr("Bas gauche", "Bottom left")]
+}
+fn mid_names() -> [&'static str; 5] {
+    [tr("Milieu haut", "Top middle"), tr("Milieu droit", "Right middle"), tr("Milieu bas", "Bottom middle"), tr("Milieu gauche", "Left middle"), tr("Centre", "Centre")]
+}
 
 /// Onglets de la fenêtre Préférences.
 #[derive(Default, Clone, Copy, PartialEq)]
@@ -23,14 +28,16 @@ enum Tab {
     Log,
 }
 
-const TABS: [(Tab, &str); 6] = [
-    (Tab::Engine, "Vidéo"),
-    (Tab::Audio, "Audio"),
-    (Tab::Patterns, "Mires de test"),
-    (Tab::Mapping, "Mapping 4 coins"),
-    (Tab::System, "Système"),
-    (Tab::Log, "Log"),
-];
+fn tabs() -> [(Tab, &'static str); 6] {
+    [
+        (Tab::Engine, tr("Vidéo", "Video")),
+        (Tab::Audio, "Audio"),
+        (Tab::Patterns, tr("Mires de test", "Test patterns")),
+        (Tab::Mapping, tr("Mapping 4 coins", "4-corner mapping")),
+        (Tab::System, tr("Système", "System")),
+        (Tab::Log, tr("Journal", "Log")),
+    ]
+}
 
 pub struct OutputView {
     /// Fenêtre flottante ouverte.
@@ -94,19 +101,27 @@ fn open_display_settings() -> Result<(), String> {
             return Ok(());
         }
     }
-    Err("réglages d'affichage introuvables".into())
+    Err(tr("réglages d'affichage introuvables", "display settings not found").into())
 }
 
 /// Onglet Système, comme celui de JingleStar : appliqué tout de suite, sans relancer la sortie.
 fn system(ui: &mut egui::Ui, prefs: &mut MachinePrefs) {
     use star_core::i18n::{tr, Lang};
-    section(ui, "Système", |ui| {
+    section(ui, tr("Système", "System"), |ui| {
         let before = prefs.clone();
         egui::Grid::new("system").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
             ui.label(tr("Langue", "Language"));
             ui.horizontal(|ui| {
                 ui.selectable_value(&mut prefs.language, Lang::Fr, "Français");
                 ui.selectable_value(&mut prefs.language, Lang::En, "English");
+            });
+            ui.end_row();
+
+            ui.label(tr("Affichage des temps", "Time display"));
+            ui.horizontal(|ui| {
+                ui.selectable_value(&mut prefs.timecode, false, tr("min:s", "min:s")).on_hover_text(tr("Minutes et secondes : 1:23", "Minutes and seconds: 1:23"));
+                ui.selectable_value(&mut prefs.timecode, true, "HH:MM:SS:FF")
+                    .on_hover_text(tr("Timecode : heures, minutes, secondes et image, à la cadence du média", "Timecode: hours, minutes, seconds and frame, at the media frame rate"));
             });
             ui.end_row();
 
@@ -131,6 +146,7 @@ fn system(ui: &mut egui::Ui, prefs: &mut MachinePrefs) {
             if prefs.language != before.language {
                 star_core::i18n::set_lang(prefs.language);
             }
+            super::timefmt::set_timecode(prefs.timecode);
             prefs.save();
         }
         ui.add_space(6.0);
@@ -158,13 +174,22 @@ pub fn viewport_id() -> egui::ViewportId {
 }
 
 impl OutputView {
+    /// Bouton « Préférences » : ouvre la fenêtre, ou la referme si elle est déjà ouverte (comme
+    /// sa croix : réglages moteur pas appliqués abandonnés).
+    pub fn toggle(&mut self) {
+        self.open = !self.open;
+        if !self.open {
+            self.draft = None;
+        }
+    }
+
     /// Fenêtre flottante du système (peut sortir de la régie).
     pub fn show(&mut self, ctx: &egui::Context, prefs: &mut MachinePrefs, out: &mut OutputLink, pattern: &mut Option<PatternKind>) -> Action {
         if !self.open {
             self.sync_guides(prefs, out, false);
             return Action::None;
         }
-        let vp = egui::ViewportBuilder::default().with_title("CueStar — Préférences").with_inner_size([1040.0, 660.0]).with_min_inner_size([600.0, 400.0]);
+        let vp = egui::ViewportBuilder::default().with_title(tr("CueStar — Préférences", "CueStar — Preferences")).with_inner_size([1040.0, 660.0]).with_min_inner_size([600.0, 400.0]);
         let vp = star_ui::floating::placed(ctx, "preferences", vp);
         let mut close = false;
         let action = ctx.show_viewport_immediate(viewport_id(), vp, |ui, _| {
@@ -188,7 +213,7 @@ impl OutputView {
     fn ui(&mut self, ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink, pattern: &mut Option<PatternKind>, typing: bool) -> Action {
         let mut action = Action::None;
         ui.horizontal_wrapped(|ui| {
-            for (tab, label) in TABS {
+            for (tab, label) in tabs() {
                 ui.selectable_value(&mut self.tab, tab, RichText::new(label).size(15.0));
             }
         });
@@ -219,26 +244,26 @@ impl OutputView {
     fn engine(&mut self, ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &OutputLink) -> bool {
         let mut restart = false;
         let d = self.draft.get_or_insert_with(|| prefs.clone());
-        section(ui, "Vidéo", |ui| {
+        section(ui, tr("Vidéo", "Video"), |ui| {
             let s = &out.state;
             if let Some(m) = &s.monitor {
-                let mode = if s.fullscreen { "plein écran" } else { "dans une fenêtre" };
-                ui.label(RichText::new(format!("Actuellement : {} — {}×{} @ {:.2} Hz, {mode}", crate::display_names::label(&m.name), m.width, m.height, m.refresh_hz)).color(TEXT_DIM));
+                let mode = if s.fullscreen { tr("plein écran", "full screen") } else { tr("dans une fenêtre", "in a window") };
+                ui.label(RichText::new(trf!("Actuellement : {} — {}×{} @ {:.2} Hz, {mode}", "Currently: {} — {}×{} @ {:.2} Hz, {mode}", crate::display_names::label(&m.name), m.width, m.height, m.refresh_hz)).color(TEXT_DIM));
             }
             egui::Grid::new("engine").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-                ui.label("Écran de sortie");
-                let auto = "Auto (premier écran secondaire)";
+                ui.label(tr("Écran de sortie", "Output screen"));
+                let auto = tr("Auto (premier écran secondaire)", "Auto (first secondary screen)");
                 let current = d.screen.as_deref().map(crate::display_names::label).unwrap_or_else(|| auto.into());
                 egui::ComboBox::from_id_salt("screen").selected_text(current).width(320.0).show_ui(ui, |ui| {
                     ui.selectable_value(&mut d.screen, None, auto);
                     for m in &s.monitors {
-                        let txt = format!("{}  {}×{} @ {:.2} Hz{}", crate::display_names::label(&m.name), m.width, m.height, m.refresh_hz, if m.primary { " (principal)" } else { "" });
+                        let txt = format!("{}  {}×{} @ {:.2} Hz{}", crate::display_names::label(&m.name), m.width, m.height, m.refresh_hz, if m.primary { tr(" (principal)", " (primary)") } else { "" });
                         ui.selectable_value(&mut d.screen, Some(m.name.clone()), txt).on_hover_text(&m.name);
                     }
                 });
                 ui.end_row();
 
-                ui.label("FPS de sortie");
+                ui.label(tr("FPS de sortie", "Output FPS"));
                 if wayland_session() {
                     // Wayland ne laisse pas une application changer la fréquence de l'écran : le
                     // choix est retiré, et on dit où la régler.
@@ -246,14 +271,19 @@ impl OutputView {
                     ui.vertical(|ui| {
                         let hz = s.monitor.as_ref().map(|m| m.refresh_hz).filter(|hz| *hz > 0.0);
                         ui.label(RichText::new(match hz {
-                            Some(hz) => format!("Celle de l'écran ({hz:.2} Hz)"),
-                            None => "Celle de l'écran".to_string(),
+                            Some(hz) => trf!("Celle de l'écran ({hz:.2} Hz)", "The screen's ({hz:.2} Hz)"),
+                            None => tr("Celle de l'écran", "The screen's").to_string(),
                         }));
                         ui.label(
                             RichText::new(
-                                "Sous Wayland, le système ne laisse pas CueStar changer la fréquence de l'écran. Réglez-la dans les paramètres d'affichage \
-                                 (KDE : Configuration du système > Affichage et écran ; GNOME : Paramètres > Écrans), avec le bouton ci-dessous, \
-                                 ou ouvrez une session X11 pour que CueStar la change lui-même.",
+                                tr(
+                                    "Sous Wayland, le système ne laisse pas CueStar changer la fréquence de l'écran. Réglez-la dans les paramètres d'affichage \
+                                     (KDE : Configuration du système > Affichage et écran ; GNOME : Paramètres > Écrans), avec le bouton ci-dessous, \
+                                     ou ouvrez une session X11 pour que CueStar la change lui-même.",
+                                    "Under Wayland, the system does not let CueStar change the screen refresh rate. Set it in the display settings \
+                                     (KDE: System Settings > Display and Monitor; GNOME: Settings > Displays), with the button below, \
+                                     or open an X11 session so that CueStar can change it itself.",
+                                ),
                             )
                             .small()
                             .color(METER_MID),
@@ -280,19 +310,29 @@ ui.horizontal(|ui| {
                             }
                             // Valeur enregistrée que cet écran ne propose pas : gardée, signalée.
                             if let Some(f) = d.fps.filter(|f| known && !choices.iter().any(|c| (c - f).abs() < 0.5)) {
-                                ui.selectable_value(&mut d.fps, Some(f), format!("{} (pas proposé)", fps_label(f)));
+                                ui.selectable_value(&mut d.fps, Some(f), trf!("{} (pas proposé)", "{} (not offered)", fps_label(f)));
                             }
                         })
                         .response
-                        .on_hover_text("Images par seconde de la sortie : l'écran de sortie est passé sur cette fréquence (en Hz) à l'ouverture de la sortie, et la retrouve en quittant CueStar. Windows, macOS, Linux X11 (pas sous Wayland). Noir un instant au changement.");
+                        .on_hover_text(tr("Images par seconde de la sortie : l'écran de sortie est passé sur cette fréquence (en Hz) à l'ouverture de la sortie, et la retrouve en quittant CueStar. Windows, macOS, Linux X11 (pas sous Wayland). Noir un instant au changement.", "Output frames per second: the output screen switches to this refresh rate (in Hz) when the output opens, and gets its own back when CueStar quits. Windows, macOS, Linux X11 (not under Wayland). Black for a moment on change."));
                         if d.fps != prefs.fps {
-                            ui.label(RichText::new("pas encore appliqué : « Appliquer » en bas (relance la sortie, l'image revient)").small().color(ACCENT));
+                            ui.label(RichText::new(tr("pas encore appliqué : « Appliquer » en bas (relance la sortie, l'image revient)", "not applied yet: “Apply” at the bottom (restarts the output, the picture comes back)")).small().color(ACCENT));
                         }
                     });
                 }
                 ui.end_row();
 
-                ui.label("Décodage");
+                if !wayland_session() {
+                    ui.label("");
+                    ui.checkbox(&mut d.keep_refresh, tr("Garder cette fréquence en fermant la sortie", "Keep this refresh rate when closing the output"))
+                        .on_hover_text(tr("L'écran reste sur le FPS de sortie quand la sortie se ferme : pas de noir de resynchronisation (2 à 4 s selon l'écran). Décoché : l'écran retrouve sa fréquence d'origine.", "The screen stays at the output FPS when the output closes: no black resync (2 to 4 s depending on the screen). Unchecked: the screen gets its original refresh rate back."));
+                    ui.end_row();
+                }
+            });
+            ui.add_space(6.0);
+            egui::CollapsingHeader::new(tr("Avancé", "Advanced")).id_salt("engine-advanced").show(ui, |ui| {
+            egui::Grid::new("engine-adv").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+                ui.label(tr("Décodage", "Decoding"));
                 egui::ComboBox::from_id_salt("decode").selected_text(d.decode.label()).width(320.0).show_ui(ui, |ui| {
                     for v in Decode::ALL {
                         ui.selectable_value(&mut d.decode, v, v.label());
@@ -300,7 +340,7 @@ ui.horizontal(|ui| {
                 });
                 ui.end_row();
 
-                ui.label("Rendu de secours");
+                ui.label(tr("Rendu de secours", "Fallback rendering"));
                 egui::ComboBox::from_id_salt("render").selected_text(d.render.label()).width(320.0).show_ui(ui, |ui| {
                     for v in RenderApi::available() {
                         ui.selectable_value(&mut d.render, *v, v.label());
@@ -308,11 +348,11 @@ ui.horizontal(|ui| {
                 });
                 ui.end_row();
 
-                ui.label("Petite machine");
-                ui.checkbox(&mut d.light, "Rendu léger");
+                ui.label(tr("Petite machine", "Low-power machine"));
+                ui.checkbox(&mut d.light, tr("Rendu léger", "Light rendering"));
                 ui.end_row();
 
-                ui.label("Synchro de l'image");
+                ui.label(tr("Synchro de l'image", "Picture sync"));
                 egui::ComboBox::from_id_salt("cadence").selected_text(d.cadence.label()).width(320.0).show_ui(ui, |ui| {
                     for v in Cadence::ALL {
                         ui.selectable_value(&mut d.cadence, v, v.label()).on_hover_text(v.help());
@@ -323,16 +363,25 @@ ui.horizontal(|ui| {
                 ui.end_row();
 
                 ui.label("");
-                ui.checkbox(&mut d.interpolation, "Interpolation (lisse le rythme, ex. 24 i/s sur 60 Hz)")
-                    .on_hover_text("Fond deux images voisines quand la cadence ne tombe pas juste. Demande un peu de GPU.");
+                ui.checkbox(&mut d.interpolation, tr("Interpolation (lisse le rythme, ex. 24 i/s sur 60 Hz)", "Interpolation (smooths the motion, e.g. 24 fps on 60 Hz)"))
+                    .on_hover_text(tr("Fond deux images voisines quand la cadence ne tombe pas juste. Demande un peu de GPU.", "Blends two neighbouring frames when the frame rate does not match. Uses a little GPU."));
                 ui.end_row();
             });
-            ui.label(RichText::new(d.cadence.help()).small().color(TEXT_DIM));
             let dec = if s.hwdec.is_empty() || s.hwdec == "no" { "CPU".to_string() } else { format!("GPU ({})", s.hwdec) };
-            ui.label(RichText::new(format!("Décodeur en cours : {dec}")).color(TEXT_DIM));
+            ui.label(RichText::new(trf!("Décodeur en cours : {dec}", "Current decoder: {dec}")).color(TEXT_DIM));
+            let def = MachinePrefs::default();
+            let is_def = (d.decode, d.render, d.light, d.cadence, d.interpolation) == (def.decode, def.render, def.light, def.cadence, def.interpolation);
+            if ui.add_enabled(!is_def, egui::Button::new(tr("Par défaut", "Default"))).on_hover_text(tr("Remet décodage, rendu, synchro et interpolation aux réglages conseillés (« Appliquer » ensuite)", "Resets decoding, rendering, sync and interpolation to the recommended settings (then “Apply”)")).clicked() {
+                d.decode = def.decode;
+                d.render = def.render;
+                d.light = def.light;
+                d.cadence = def.cadence;
+                d.interpolation = def.interpolation;
+            }
+            });
             if ui
-                .button("Réglages d'affichage du système…")
-                .on_hover_text("Ouvre les réglages d'écrans du système : résolution, fréquence, disposition, écran étendu")
+                .button(tr("Réglages d'affichage du système…", "System display settings…"))
+                .on_hover_text(tr("Ouvre les réglages d'écrans du système : résolution, fréquence, disposition, écran étendu", "Opens the system display settings: resolution, refresh rate, arrangement, extended display"))
                 .clicked()
             {
                 if let Err(e) = open_display_settings() {
@@ -342,7 +391,7 @@ ui.horizontal(|ui| {
             let changed = !d.same_engine(prefs);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                let b = egui::Button::new(RichText::new("Appliquer").color(if changed { PLAYING_INK } else { TEXT_DIM })).fill(if changed { ACCENT } else { PANEL_HI });
+                let b = egui::Button::new(RichText::new(tr("Appliquer", "Apply")).color(if changed { PLAYING_INK } else { TEXT_DIM })).fill(if changed { ACCENT } else { PANEL_HI });
                 if ui.add_enabled(changed, b).clicked() {
                     // La langue, le mapping, l'audio, l'onglet Système et le plein écran (bouton
                     // de la barre du haut) se règlent à chaud : le brouillon ne les remplace pas.
@@ -364,10 +413,10 @@ ui.horizontal(|ui| {
                     restart = true;
                 }
                 if changed {
-                    if ui.button("Annuler").clicked() {
+                    if ui.button(tr("Annuler", "Cancel")).clicked() {
                         *d = prefs.clone();
                     }
-                    ui.label(RichText::new("Relance la sortie : noir un instant").color(METER_MID));
+                    ui.label(RichText::new(tr("Relance la sortie : noir un instant", "Restarts the output: black for a moment")).color(METER_MID));
                 }
             });
         });
@@ -380,8 +429,8 @@ ui.horizontal(|ui| {
             let before = (prefs.audio_device.clone(), prefs.volume);
             let before_delay = (prefs.audio_delay_ms, prefs.audio_delay_unit);
             egui::Grid::new("audio").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-                ui.label("Sortie audio");
-                let auto = "Par défaut du système";
+                ui.label(tr("Sortie audio", "Audio output"));
+                let auto = tr("Par défaut du système", "System default");
                 let current = prefs
                     .audio_device
                     .as_ref()
@@ -401,7 +450,7 @@ ui.horizontal(|ui| {
                 ui.label("Volume");
                 ui.add(egui::Slider::new(&mut prefs.volume, 0.0..=100.0).suffix(" %").step_by(1.0));
                 ui.end_row();
-                ui.label("Délai de sortie");
+                ui.label(tr("Délai de sortie", "Output delay"));
                 ui.horizontal(|ui| {
                     // Les trois unités côte à côte : celle qu'on modifie recalcule les deux autres.
                     let fps = prefs.fps.or_else(|| out.state.monitor.as_ref().map(|m| m.refresh_hz.round()).filter(|hz| *hz > 0.0)).unwrap_or(25.0);
@@ -414,7 +463,7 @@ ui.horizontal(|ui| {
                         };
                         let suffix = match unit {
                             DelayUnit::Ms => " ms".to_string(),
-                            DelayUnit::Frames => format!(" images (à {fps:.0} i/s)"),
+                            DelayUnit::Frames => trf!(" images (à {fps:.0} i/s)", " frames (at {fps:.0} fps)"),
                             DelayUnit::Meters => " m".to_string(),
                         };
                         if ui.add(egui::DragValue::new(&mut v).range(0.0..=max).speed(speed).max_decimals(decimals).suffix(suffix)).changed() {
@@ -424,13 +473,13 @@ ui.horizontal(|ui| {
                     }
                 })
                 .response
-                .on_hover_text("Retarde le son par rapport à l'image : pour caler un vidéoprojecteur lent, ou des enceintes loin de la scène (343 m/s)");
+                .on_hover_text(tr("Retarde le son par rapport à l'image : pour caler un vidéoprojecteur lent, ou des enceintes loin de la scène (343 m/s)", "Delays the sound relative to the picture: to match a slow projector, or speakers far from the stage (343 m/s)"));
                 ui.end_row();
             });
             if out.state.audio_devices.is_empty() {
-                ui.label(RichText::new("La liste des sorties apparaît quand la sortie vidéo est prête.").color(TEXT_DIM));
+                ui.label(RichText::new(tr("La liste des sorties apparaît quand la sortie vidéo est prête.", "The list of outputs appears once the video output is ready.")).color(TEXT_DIM));
             }
-            ui.label(RichText::new("Carte son, HDMI de l'écran de sortie, interface Dante… S'applique tout de suite.").color(TEXT_DIM));
+            ui.label(RichText::new(tr("Carte son, HDMI de l'écran de sortie, interface Dante… S'applique tout de suite.", "Sound card, output screen HDMI, Dante interface… Applies at once.")).color(TEXT_DIM));
             if (prefs.audio_device.clone(), prefs.volume) != before {
                 if prefs.audio_device != before.0 {
                     out.send(Command::AudioDevice { name: prefs.audio_device.clone() });
@@ -450,8 +499,8 @@ ui.horizontal(|ui| {
     }
 
     fn patterns(&mut self, ui: &mut egui::Ui, out: &mut OutputLink, pattern: &mut Option<PatternKind>) {
-        section(ui, "Mires six25", |ui| self.six25.ui(ui, out, pattern));
-        section(ui, "Mires générées", |ui| {
+        section(ui, tr("Mires six25", "six25 patterns"), |ui| self.six25.ui(ui, out, pattern));
+        section(ui, tr("Mires générées", "Generated patterns"), |ui| {
             ui.horizontal_wrapped(|ui| {
                 for k in PatternKind::ALL {
                     let sel = *pattern == Some(k);
@@ -465,7 +514,7 @@ ui.horizontal(|ui| {
                 }
             });
             ui.add_space(4.0);
-            if ui.add_enabled(pattern.is_some() || self.six25.playing.is_some(), egui::Button::new("Retirer la mire")).clicked() {
+            if ui.add_enabled(pattern.is_some() || self.six25.playing.is_some(), egui::Button::new(tr("Retirer la mire", "Remove the pattern"))).clicked() {
                 if pattern.is_some() {
                     *pattern = None;
                     out.send(Command::Pattern { kind: None });
@@ -507,46 +556,46 @@ ui.horizontal(|ui| {
         if self.selected >= handles {
             self.selected = 0;
         }
-        section(ui, "Mapping 4 coins", |ui| {
+        section(ui, tr("Mapping 4 coins", "4-corner mapping"), |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut prefs.warp.enabled, "Activer");
+                ui.checkbox(&mut prefs.warp.enabled, tr("Activer", "Enable"));
                 if self.confirm_reset {
-                    ui.label(RichText::new("Remettre l'image droite et perdre ce réglage ?").color(METER_MID));
-                    if ui.button(RichText::new("Oui, réinitialiser").color(METER_MID)).clicked() {
+                    ui.label(RichText::new(tr("Remettre l'image droite et perdre ce réglage ?", "Straighten the picture and lose this setting?")).color(METER_MID));
+                    if ui.button(RichText::new(tr("Oui, réinitialiser", "Yes, reset")).color(METER_MID)).clicked() {
                         prefs.warp.corners = Warp::IDENTITY;
                         prefs.warp.mesh_offsets = [[0.0; 2]; 5];
                         self.confirm_reset = false;
                     }
-                    if ui.button("Annuler").clicked() {
+                    if ui.button(tr("Annuler", "Cancel")).clicked() {
                         self.confirm_reset = false;
                     }
-                } else if ui.button("Réinitialiser…").on_hover_text("Image droite : coins aux coins de l'écran, points intermédiaires à leur place (demande confirmation)").clicked() {
+                } else if ui.button(tr("Réinitialiser…", "Reset…")).on_hover_text(tr("Image droite : coins aux coins de l'écran, points intermédiaires à leur place (demande confirmation)", "Straight picture: corners at the screen corners, intermediate points in place (asks for confirmation)")).clicked() {
                     self.confirm_reset = true;
                 }
-                ui.checkbox(&mut prefs.warp.mesh, "Points intermédiaires")
-                    .on_hover_text("Ajoute un point au milieu de chaque bord et au centre (grille 3 × 3) pour courber l'image, comme le mesh warp de Resolume ou MadMapper");
-                if prefs.warp.mesh && prefs.warp.mesh_offsets != [[0.0; 2]; 5] && ui.small_button("Remettre les points au milieu").clicked() {
+                ui.checkbox(&mut prefs.warp.mesh, tr("Points intermédiaires", "Intermediate points"))
+                    .on_hover_text(tr("Ajoute un point au milieu de chaque bord et au centre (grille 3 × 3) pour courber l'image, comme le mesh warp de Resolume ou MadMapper", "Adds a point in the middle of each edge and in the centre (3 × 3 grid) to bend the picture, like the mesh warp in Resolume or MadMapper"));
+                if prefs.warp.mesh && prefs.warp.mesh_offsets != [[0.0; 2]; 5] && ui.small_button(tr("Remettre les points au milieu", "Put the points back in the middle")).clicked() {
                     prefs.warp.mesh_offsets = [[0.0; 2]; 5];
                 }
             });
             ui.horizontal_wrapped(|ui| {
-                ui.label("Bord adouci");
+                ui.label(tr("Bord adouci", "Soft edge"));
                 ui.add(egui::DragValue::new(&mut prefs.warp.feather).range(0.0..=16.0).speed(0.05).suffix(" px").max_decimals(1))
-                    .on_hover_text("Fondu du contour de l'image déformée sur quelques pixels : plus de crénelage sur les bords en biais (0 : bord net)");
+                    .on_hover_text(tr("Fondu du contour de l'image déformée sur quelques pixels : plus de crénelage sur les bords en biais (0 : bord net)", "Feathers the edge of the warped picture over a few pixels: no more jaggies on slanted edges (0: sharp edge)"));
                 ui.separator();
-                ui.checkbox(&mut self.guide_grid, "Grille sur la sortie").on_hover_text("Avec les poignées, une grille 8 × 8 suit la déformation de l'image sur la sortie");
+                ui.checkbox(&mut self.guide_grid, tr("Grille sur la sortie", "Grid on the output")).on_hover_text(tr("Avec les poignées, une grille 8 × 8 suit la déformation de l'image sur la sortie", "With the handles, an 8 × 8 grid follows the picture warp on the output"));
                 let grid = *pattern == Some(PatternKind::Grid);
-                if ui.selectable_label(grid, "Mire grille").on_hover_text("Remplace l'image par la mire grille pendant le réglage").clicked() {
+                if ui.selectable_label(grid, tr("Mire grille", "Grid pattern")).on_hover_text(tr("Remplace l'image par la mire grille pendant le réglage", "Replaces the picture with the grid pattern while adjusting")).clicked() {
                     *pattern = if grid { None } else { Some(PatternKind::Grid) };
                     out.send(Command::Pattern { kind: *pattern });
                 }
             });
             ui.label(
-                RichText::new("Les poignées numérotées s'affichent sur la sortie tant que cet onglet est ouvert. Glisse-les ; flèches = 1 pixel, Maj + flèches = 10 pixels sur la poignée choisie. L'image ne peut pas se retourner ni se croiser.")
+                RichText::new(tr("Les poignées numérotées s'affichent sur la sortie tant que cet onglet est ouvert. Glisse-les ; flèches = 1 pixel, Maj + flèches = 10 pixels sur la poignée choisie. L'image ne peut pas se retourner ni se croiser.", "The numbered handles show on the output while this tab is open. Drag them; arrows = 1 pixel, Shift + arrows = 10 pixels on the selected handle. The picture cannot flip or cross over."))
                     .color(TEXT_DIM),
             );
             if self.refused.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
-                ui.label(RichText::new("Position refusée : l'image se retournerait ou se croiserait.").color(METER_MID));
+                ui.label(RichText::new(tr("Position refusée : l'image se retournerait ou se croiserait.", "Position refused: the picture would flip or cross over.")).color(METER_MID));
             }
             ui.add_space(6.0);
 
@@ -634,10 +683,10 @@ ui.horizontal(|ui| {
         let mut draft = self.px_draft.clone().unwrap_or_else(|| current.clone());
         let mut edited = false;
         let mut enter = false;
-        ui.label(RichText::new(format!("Positions en pixels ({} × {})", mw as u32, mh as u32)).strong());
+        ui.label(RichText::new(trf!("Positions en pixels ({} × {})", "Positions in pixels ({} × {})", mw as u32, mh as u32)).strong());
         egui::Grid::new("corners").num_columns(3).spacing([10.0, 6.0]).show(ui, |ui| {
             for i in 0..handles {
-                let name = if i < 4 { CORNER_NAMES[i] } else { MID_NAMES[i - 4] };
+                let name = if i < 4 { corner_names()[i] } else { mid_names()[i - 4] };
                 if ui.selectable_label(self.selected == i, format!("{}  {name}", i + 1)).clicked() {
                     self.selected = i;
                 }
@@ -645,7 +694,7 @@ ui.horizontal(|ui| {
                 let col = if changed { ACCENT } else { TEXT };
                 for (k, (pre, max)) in [("x ", mw), ("y ", mh)].into_iter().enumerate() {
                     let r = ui.add(egui::DragValue::new(&mut draft[i][k]).range(0.0..=max).speed(1.0).max_decimals(0).prefix(pre).suffix(" px").custom_formatter(|v, _| format!("{v:.0}")))
-                        .on_hover_text("Tape la valeur puis « Appliquer » (ou Entrée)");
+                        .on_hover_text(tr("Tape la valeur puis « Appliquer » (ou Entrée)", "Type the value then “Apply” (or Enter)"));
                     if changed {
                         ui.painter().rect_stroke(r.rect, 2, Stroke::new(1.0, col), egui::StrokeKind::Outside);
                     }
@@ -659,15 +708,15 @@ ui.horizontal(|ui| {
         ui.add_space(4.0);
         let mut apply = enter && pending;
         ui.horizontal(|ui| {
-            apply |= ui.add_enabled(pending, egui::Button::new(RichText::new("Appliquer").strong())).on_hover_text("Place les poignées aux positions saisies").clicked();
-            if ui.add_enabled(pending, egui::Button::new("Annuler")).on_hover_text("Revenir aux positions actuelles").clicked() {
+            apply |= ui.add_enabled(pending, egui::Button::new(RichText::new(tr("Appliquer", "Apply")).strong())).on_hover_text(tr("Place les poignées aux positions saisies", "Moves the handles to the positions entered")).clicked();
+            if ui.add_enabled(pending, egui::Button::new(tr("Annuler", "Cancel"))).on_hover_text(tr("Revenir aux positions actuelles", "Go back to the current positions")).clicked() {
                 self.px_draft = None;
                 draft = current.clone();
                 edited = false;
             }
         });
         if pending && !apply {
-            ui.label(RichText::new("Valeurs modifiées : pas encore appliquées").small().color(ACCENT));
+            ui.label(RichText::new(tr("Valeurs modifiées : pas encore appliquées", "Values changed: not applied yet")).small().color(ACCENT));
         }
         if apply {
             for (i, d) in draft.iter().enumerate() {

@@ -1,6 +1,7 @@
 //! Onglet « Log » des Préférences : le journal `cuestar.log` (régie et sortie), relu quand il
 //! change. Les messages de la barre d'état y sont aussi inscrits, pour les relire en entier.
 
+use star_core::i18n::tr;
 use egui::{RichText, TextStyle};
 use star_core::log::Level;
 use star_ui::theme::*;
@@ -58,7 +59,7 @@ impl LogView {
                 self.seen = Some(stamp);
                 self.error = None;
             }
-            Err(e) => self.error = Some(format!("Lecture du journal impossible : {e}")),
+            Err(e) => self.error = Some(trf!("Lecture du journal impossible : {e}", "Cannot read the log: {e}")),
         }
     }
 
@@ -70,7 +71,7 @@ impl LogView {
             self.shown = filter(&self.text, self.levels);
         }
         let Some(path) = star_core::log::log_path() else {
-            ui.label(RichText::new("Pas de journal pour cette session.").color(TEXT_DIM));
+            ui.label(RichText::new(tr("Pas de journal pour cette session.", "No log for this session.")).color(TEXT_DIM));
             return false;
         };
         self.refresh(&path, false);
@@ -79,31 +80,31 @@ impl LogView {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(path.display().to_string()).color(TEXT_DIM));
             ui.separator();
-            ui.checkbox(&mut self.follow, "Suivre la fin").on_hover_text("Descendre automatiquement aux dernières lignes");
-            if ui.button("Copier").on_hover_text("Copier les lignes affichées").clicked() {
+            ui.checkbox(&mut self.follow, tr("Suivre la fin", "Follow the end")).on_hover_text(tr("Descendre automatiquement aux dernières lignes", "Scroll down to the latest lines automatically"));
+            if ui.button(tr("Copier", "Copy")).on_hover_text(tr("Copier les lignes affichées", "Copy the lines shown")).clicked() {
                 ui.ctx().copy_text(self.shown.clone());
             }
-            if ui.button("Ouvrir le dossier").on_hover_text("Dossier du journal (cuestar.log, cuestar.old.log)").clicked() {
+            if ui.button(tr("Ouvrir le dossier", "Open the folder")).on_hover_text(tr("Dossier du journal (cuestar.log, cuestar.old.log)", "Log folder (cuestar.log, cuestar.old.log)")).clicked() {
                 if let Some(dir) = path.parent() {
                     if let Err(e) = open_path(dir) {
                         self.error = Some(e);
                     }
                 }
             }
-            if ui.button("Actualiser").clicked() {
+            if ui.button(tr("Actualiser", "Refresh")).clicked() {
                 self.refresh(&path, true);
             }
         });
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Niveaux").color(TEXT_DIM))
-                .on_hover_text("Lignes affichées ici, et détails de la barre du bas : Info y ajoute images perdues, images par seconde et charge CPU / GPU ; Debug ajoute le décodage, la version de mpv et le délai GO → image");
+            ui.label(RichText::new(tr("Niveaux", "Levels")).color(TEXT_DIM))
+                .on_hover_text(tr("Lignes affichées ici, et détails de la barre du bas : Info y ajoute images perdues, images par seconde et charge CPU / GPU ; Debug ajoute le décodage, la version de mpv et le délai GO → image", "Lines shown here, and details in the bottom bar: Info adds dropped frames, frames per second and CPU / GPU load; Debug adds decoding, the mpv version and the GO → picture delay"));
             for (i, l) in Level::ALL.into_iter().enumerate() {
                 let (name, color, tip) = match l {
-                    Level::Debug => ("Debug", TEXT_DIM, "Détails de mise au point"),
-                    Level::Info => ("Info", TEXT, "Déroulement normal : démarrage, projet ouvert, enregistré…"),
-                    Level::Warning => ("Alerte", METER_MID, "Problème dont CueStar se remet : fichier illisible, erreur de sortie…"),
-                    Level::Critical => ("Critique", STOP, "Panne grave : plantage, arrêt sur erreur"),
+                    Level::Debug => ("Debug", TEXT_DIM, tr("Détails de mise au point", "Troubleshooting details")),
+                    Level::Info => ("Info", TEXT, tr("Déroulement normal : démarrage, projet ouvert, enregistré…", "Normal operation: start-up, project opened, saved…")),
+                    Level::Warning => (tr("Alerte", "Warning"), METER_MID, tr("Problème dont CueStar se remet : fichier illisible, erreur de sortie…", "A problem CueStar recovers from: unreadable file, output error…")),
+                    Level::Critical => (tr("Critique", "Critical"), STOP, tr("Panne grave : plantage, arrêt sur erreur", "Serious failure: crash, stop on error")),
                 };
                 let on = self.levels[i];
                 let b = egui::Button::new(RichText::new(name).color(if on { color } else { TEXT_DIM })).fill(if on { PANEL_HI } else { BG }).selected(on);
@@ -125,11 +126,11 @@ impl LogView {
         ui.separator();
 
         if self.text.is_empty() {
-            ui.label(RichText::new("Journal vide.").color(TEXT_DIM));
+            ui.label(RichText::new(tr("Journal vide.", "Empty log.")).color(TEXT_DIM));
             return changed;
         }
         if self.shown.is_empty() {
-            ui.label(RichText::new("Aucune ligne à ces niveaux.").color(TEXT_DIM));
+            ui.label(RichText::new(tr("Aucune ligne à ces niveaux.", "No lines at these levels.")).color(TEXT_DIM));
             return changed;
         }
         egui::ScrollArea::both().auto_shrink(false).stick_to_bottom(self.follow).show(ui, |ui| {
@@ -186,7 +187,7 @@ fn open_path(p: &Path) -> Result<(), String> {
     let r = std::process::Command::new("open").arg(&p).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
     let r = std::process::Command::new("xdg-open").arg(&p).spawn();
-    r.map(|_| ()).map_err(|e| format!("Ouverture du dossier impossible : {e}"))
+    r.map(|_| ()).map_err(|e| trf!("Ouverture du dossier impossible : {e}", "Cannot open the folder: {e}"))
 }
 
 #[cfg(test)]

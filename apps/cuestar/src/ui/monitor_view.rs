@@ -1,12 +1,11 @@
 //! Fenêtre flottante de monitoring : retour de l'image envoyée sur la sortie, à la cadence
 //! de la vidéo, dans un cadre noir au format de l'écran de sortie.
 
+use star_core::i18n::tr;
 use crate::link::OutputLink;
 use crate::protocol::Command;
 use egui::{pos2, vec2, Color32, Rect, RichText};
 use star_ui::theme::*;
-use star_ui::widgets::fmt_time;
-use std::path::Path;
 
 /// Fenêtre du système du monitoring.
 fn viewport_id() -> egui::ViewportId {
@@ -23,15 +22,16 @@ pub struct MonitorView {
     inline: bool,
     /// Posé par la Cuelist à chaque image où elle dessine la vignette CURRENT.
     pub inline_frame: bool,
+    /// Fenêtre de monitoring : image montrée avec le mapping 4 coins de la sortie (le retour
+    /// image arrive toujours droit ; la déformation est refaite ici). CURRENT reste droit.
+    pub mapped: bool,
 }
 
 impl MonitorView {
-    /// Bouton « Monitoring » : ouvre la fenêtre, ou la ramène au premier plan si elle est déjà
-    /// ouverte (passée derrière la régie).
-    pub fn open_or_raise(&mut self, ctx: &egui::Context, out: &mut OutputLink) {
-        if star_ui::floating::open_or_raise(ctx, &mut self.open, viewport_id()) {
-            self.sync(out);
-        }
+    /// Bouton « Monitoring » : ouvre la fenêtre, ou la referme si elle est déjà ouverte.
+    pub fn toggle(&mut self, out: &mut OutputLink) {
+        self.open = !self.open;
+        self.sync(out);
     }
 
     /// Dit à la sortie s'il faut envoyer des images (aussi après une relance de la sortie).
@@ -63,6 +63,11 @@ impl MonitorView {
     }
 
     /// Hauteur sur largeur de l'écran de sortie (16/9 par défaut).
+    /// Taille de l'écran de sortie en pixels (1920 × 1080 tant qu'il n'est pas connu).
+    pub fn screen_px(out: &OutputLink) -> egui::Vec2 {
+        out.state.monitor.as_ref().filter(|m| m.width > 0 && m.height > 0).map(|m| vec2(m.width as f32, m.height as f32)).unwrap_or(vec2(1920.0, 1080.0))
+    }
+
     pub fn screen_ratio(out: &OutputLink) -> f32 {
         out.state.monitor.as_ref().filter(|m| m.width > 0 && m.height > 0).map(|m| m.height as f32 / m.width as f32).unwrap_or(9.0 / 16.0)
     }
@@ -79,7 +84,8 @@ impl MonitorView {
         }
     }
 
-    pub fn show(&mut self, ctx: &egui::Context, out: &mut OutputLink) {
+    /// `warp` : mapping 4 coins en service sur la sortie (None : aucun).
+    pub fn show(&mut self, ctx: &egui::Context, out: &mut OutputLink, warp: Option<crate::protocol::WarpGeom>) {
         if !self.open {
             return;
         }
@@ -107,21 +113,28 @@ impl MonitorView {
                     let ts = t.size_vec2();
                     let k = (frame.width() / ts.x).min(frame.height() / ts.y);
                     let r = Rect::from_center_size(frame.center(), ts * k);
-                    ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                    match warp.filter(|_| self.mapped) {
+                        Some(g) => ui.painter().add(warped_mesh(t, frame, &g)),
+                        None => ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE),
+                    };
                 }
                 ui.allocate_rect(area, egui::Sense::hover());
                 ui.horizontal(|ui| {
+                    ui.add_enabled(warp.is_some(), egui::Checkbox::new(&mut self.mapped, tr("Mapping actif", "Mapping on")))
+                        .on_hover_text(tr("Montre la sortie telle qu'elle part à l'écran, avec le mapping 4 coins (l'aperçu CURRENT reste toujours droit)", "Shows the output as it goes to the screen, with the 4-corner mapping (the CURRENT preview always stays straight)"))
+                        .on_disabled_hover_text(tr("Aucun mapping 4 coins en service sur la sortie", "No 4-corner mapping in use on the output"));
+                    ui.separator();
                     let name = s
                         .current
                         .as_ref()
                         .filter(|p| !p.starts_with("av://"))
-                        .and_then(|p| Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()))
+                        .map(super::preview::file_name)
                         .unwrap_or_else(|| "—".into());
                     let col = if s.current.is_some() { if s.paused { ACCENT } else { GO } } else { TEXT_DIM };
                     ui.label(RichText::new("●").color(col));
                     ui.add(egui::Label::new(name).truncate());
                     if s.duration > 0.0 {
-                        ui.label(RichText::new(format!("{} / {}", fmt_time(s.time), fmt_time(s.duration))).monospace().color(TEXT_DIM));
+                        ui.label(RichText::new(format!("{} / {}", super::timefmt::fmt(s.time, s.video_fps), super::timefmt::fmt(s.duration, s.video_fps))).monospace().color(TEXT_DIM));
                     }
                 });
             });
@@ -131,4 +144,25 @@ impl MonitorView {
             self.sync(out);
         }
     }
+}
+
+/// Image déformée comme sur la sortie : grille de petits quadrilatères placés par le mapping.
+fn warped_mesh(t: &egui::TextureHandle, frame: Rect, g: &crate::protocol::WarpGeom) -> egui::Shape {
+    const N: u32 = 24;
+    let mut mesh = egui::Mesh::with_texture(t.id());
+    for j in 0..=N {
+        for i in 0..=N {
+            let (u, v) = (i as f32 / N as f32, j as f32 / N as f32);
+            let [x, y] = crate::output::warp::forward(g, u, v);
+            mesh.vertices.push(egui::epaint::Vertex { pos: frame.min + vec2(x * frame.width(), y * frame.height()), uv: pos2(u, v), color: Color32::WHITE });
+        }
+    }
+    for j in 0..N {
+        for i in 0..N {
+            let a = j * (N + 1) + i;
+            let (b, c, d) = (a + 1, a + N + 1, a + N + 2);
+            mesh.indices.extend_from_slice(&[a, b, d, a, d, c]);
+        }
+    }
+    egui::Shape::mesh(mesh)
 }

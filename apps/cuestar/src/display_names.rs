@@ -29,7 +29,7 @@ pub fn label(system_name: &str) -> String {
 /// rien sous macOS (`Monitor #…` n'apprend rien).
 fn short_name(system_name: &str) -> String {
     if let Some(n) = system_name.strip_prefix(r"\\.\DISPLAY") {
-        return format!("écran {n}");
+        return trf!("écran {n}", "display {n}");
     }
     if system_name.starts_with("Monitor #") {
         return String::new();
@@ -79,7 +79,7 @@ fn read_names() -> HashMap<String, String> {
             let mut name = wide(&tgt.monitorFriendlyDeviceName);
             // Dalle d'un portable : souvent sans nom.
             if name.is_empty() && tgt.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INTERNAL {
-                name = "Écran intégré".into();
+                name = star_core::i18n::tr("Écran intégré", "Built-in display").into();
             }
             if !name.is_empty() {
                 out.entry(wide(&src.viewGdiDeviceName)).or_insert(name);

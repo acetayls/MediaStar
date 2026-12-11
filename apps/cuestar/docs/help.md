@@ -41,7 +41,7 @@ TIFF, WebP) and sounds (MP3, WAV, FLAC, AAC/M4A, OGG). Decoding goes through lib
 | **Cuelist**, **Diaporama**, **Présentation** | Switches module; a hidden module keeps playing |
 | **? Help** | Opens this help (**F1**) |
 | **Préférences** | Tabbed window: output screen and engine, audio, test patterns, 4-corner mapping |
-| **Monitoring** | Floating window showing the picture sent to the output |
+| **Monitoring** | Floating window showing the picture sent to the output; **Mapping actif** shows it warped as on the screen (CURRENT always stays straight) |
 | **Télécommandes** | OSC, MIDI, Yamaha and Midas consoles, mappings, shortcuts |
 | **NOIR** | Black over the picture, playback goes on underneath; click again to bring the picture back (the button blinks while black is on). **Esc** stops playback |
 
@@ -62,7 +62,8 @@ TIFF, WebP) and sounds (MP3, WAV, FLAC, AAC/M4A, OGG). Decoding goes through lib
 What the bottom bar shows depends on the levels ticked in the **Log** tab of the Preferences:
 without Info or Debug (the default), the output state, messages and alerts (dropped frames as
 soon as there are some). **Info** adds dropped / delayed frames, frame rates and CPU / GPU
-load; **Debug** adds decoding, the mpv version and the GO → picture delay.
+load; **Debug** adds decoding, the mpv version and the GO → picture delay. The log always
+records (Debug level) each dropped or delayed frame, with the media and where it was.
 
 ## The Cuelist
 
@@ -127,7 +128,8 @@ as a crossfade.
 
 The right-hand column shows **CURRENT** at the top (red frame): the picture actually going to the
 output, with the media name and its time left. It stays visible in the Cuelist, the Diaporama and
-the Présentation. In the Diaporama, **NEXT** (green frame) shows the next media, with the bar of
+the Présentation. In the Présentation, **NEXT** shows the slide "next" will display. In the
+Diaporama, **NEXT** (green frame) shows the next media, with the bar of
 time left in between (see [The Slideshow](#the-slideshow)). In the Cuelist, **NEXT** (green frame) shows below it the cue the next GO will
 play, rotated as on the output. You can
 move around in it without touching the output: click or drag on the bar under the picture,
@@ -215,13 +217,20 @@ Plays a folder of photos and videos.
 - **Dossier** (folder): the folder to play; **Relire** picks up added or removed files.
 - **Include subfolders**, **photo duration** (or **Passage manuel**, manual advance: each photo
   stays until "next"), **fit** (whole picture with black bars, fill the
-  screen by cropping, or automatic) and **videos with sound** (played in full).
+  screen by cropping, automatic, or **Personnalisé…**: size, position and crop shared by all
+  media) and **videos with sound** (played in full).
 - **Transition**: how a photo makes way for the next media, picked from the menu (see
   [Transitions](#transitions)), up to half the photo duration. After a video, the change stays
   a cut. A project from before (« Fondu entre photos ») keeps its crossfade.
 - **Liste / Vignettes** (above the media): the file list, or their thumbnails. Double-click a
   media to jump to it (unless shuffled).
 - **Space** plays or pauses, **← / →** go to the previous / next media.
+- **Right-click** a media → **Masquer la diapositive** (hide): it stays in the list (struck
+  through, "masqué") but is not played; **Réafficher la diapositive** brings it back. Takes
+  effect at once, even while playing. The same menu sets the media's **Cadrage** (framing:
+  whole picture, fill, automatic, or as the slideshow) and **Taille, position, rognage…** (size,
+  position, crop): a window to enlarge or shrink the picture (25 to 400 %), shift it and crop
+  its edges (at most 45 % per side). It applies at once if the media is on screen.
 - **Aléatoire** reshuffles on every round, **Tout boucler** starts over.
 - **Preview** (right-hand column): **CURRENT** (red) what is on screen, **NEXT** (green) the
   next media ("Fin du diaporama" on the last one, without loop), and in between a bar of the
@@ -236,7 +245,8 @@ Shows a **PDF** on the output, one page per slide: CueStar draws each page itsel
 resolution. A PowerPoint presentation can be exported to PDF (in PowerPoint: File > Export >
 PDF); PowerPoint files are no longer read directly.
 
-- **Choisir…** (choose) or drop a PDF; **Relire** reloads the file after a change.
+- **Choisir…** (choose) or drop a PDF; **Relire** reloads the file after a change. The PDF
+  and the selected slide are saved with the project and come back when it is opened.
 - The **thumbnails** show every slide: click to select, double-click to show it on the output.
   **Taille** (size: slider, **+ / −**, or **Ctrl + wheel** over the list) makes them bigger to
   read them better.
@@ -247,6 +257,10 @@ PDF); PowerPoint files are no longer read directly.
   [Transitions](#transitions)). It is saved with the project.
 - **Image noire à la fin** (black at the end): after the last slide, **SUIVANTE** goes to black
   (with the transition) instead of staying on the last page; **←** goes back to it.
+- **Ajustement** (fit): whole picture, fill, auto, or **Personnalisé…** (custom: shared size,
+  position, crop), as in the slideshow. **Right-click** a thumbnail: the slide's own framing
+  (fit, **Taille, position, rognage…**). Applied at once to the slide on screen and saved with
+  the project.
 - **Esc** goes to black; **LANCER** shows the slide again.
 - **B** or **period**: black screen, then back to the slide. **F5** starts from the first slide,
   **Shift+F5** from the selected slide; **Home** and **End** go to the first and last.
@@ -258,7 +272,9 @@ the output window has focus.
 ## The Text panel
 
 The written running order, at the far right of the window (after the preview). Its cross closes it; the « ◀ TEXTE » tab on the right edge brings it back: bold, italic, underline, strikethrough,
-colours, size. **Importer…** brings in an existing text. It is saved with the project.
+colours, size. **Importer…** brings in an existing text. Each tab (Cuelist, Diaporama,
+Présentation) has its own text: the panel shows the one of the tab on screen (its name is next
+to « TEXTE »). All three are saved with the project.
 
 ## Video and sound output
 
@@ -273,6 +289,11 @@ Mapping 4 coins):
   screen shows its fps in orange. Under **Wayland** (KDE, GNOME…), the system does not let an
   application do this: set the rate in the system's display settings, or open an X11 session.
   The Preferences say so in place of the choice.
+- **Garder cette fréquence en fermant la sortie** (keep this rate when closing the output,
+  unchecked by default): the screen stays on the output FPS when the output closes, without the
+  black resync (2 to 4 s depending on the screen).
+- **Avancé** (advanced, collapsible): decoding, rendering, picture sync and interpolation.
+  **Par défaut** puts them back to the recommended values.
 - **Decoding**: automatic, GPU or CPU. **Fallback renderer** and **light rendering** for a small
   machine.
 - **Picture sync**: **Mélange d'images** (frame blending, recommended and chosen by default)

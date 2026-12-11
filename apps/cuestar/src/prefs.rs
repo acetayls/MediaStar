@@ -1,6 +1,7 @@
 //! Préférences propres à cette machine (moteur de décodage, rendu, écran de sortie).
 //! Elles ne voyagent pas avec le spectacle : un même projet tourne sur deux PC réglés différemment.
 
+use star_core::i18n::tr;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -19,9 +20,9 @@ impl Decode {
     pub const ALL: [Decode; 3] = [Decode::Auto, Decode::Gpu, Decode::Cpu];
     pub fn label(self) -> &'static str {
         match self {
-            Decode::Auto => "Auto (GPU, repli CPU)",
-            Decode::Gpu => "GPU forcé",
-            Decode::Cpu => "CPU seul",
+            Decode::Auto => tr("Auto (GPU, repli CPU)", "Auto (GPU, CPU fallback)"),
+            Decode::Gpu => tr("GPU forcé", "GPU forced"),
+            Decode::Cpu => tr("CPU seul", "CPU only"),
         }
     }
     /// Valeur de l'option `hwdec` de mpv.
@@ -140,19 +141,19 @@ impl Cadence {
     pub const ALL: [Cadence; 4] = [Cadence::Blend, Cadence::Auto, Cadence::Audio, Cadence::Resample];
     pub fn label(self) -> &'static str {
         match self {
-            Cadence::Blend => "Mélange d'images (conseillé)",
-            Cadence::Auto => "Automatique, sans mélange",
-            Cadence::Audio => "Sur le son",
-            Cadence::Resample => "Sur l'écran (vitesse ajustée)",
+            Cadence::Blend => tr("Mélange d'images (conseillé)", "Frame blending (recommended)"),
+            Cadence::Auto => tr("Automatique, sans mélange", "Automatic, no blending"),
+            Cadence::Audio => tr("Sur le son", "On the sound"),
+            Cadence::Resample => tr("Sur l'écran (vitesse ajustée)", "On the screen (speed adjusted)"),
         }
     }
     /// Explication affichée sous le choix.
     pub fn help(self) -> &'static str {
         match self {
-            Cadence::Blend => "Mélange d'images : comme Automatique, et quand la cadence de la vidéo ne tombe pas juste sur l'écran (24 i/s sur 60 Hz), CueStar fond les deux images voisines au lieu d'en répéter une. Sans effet quand les cadences correspondent, et jamais sur les mires de test.",
-            Cadence::Auto => "Automatique : CueStar choisit pour chaque vidéo entre « Sur le son » et « Sur l'écran », selon sa cadence et la fréquence de l'écran.",
-            Cadence::Audio => "Sur le son : la vidéo suit l'horloge du son, à sa vitesse exacte. Si la cadence ne tombe pas juste sur l'écran (24 i/s sur 60 Hz), une image reste de temps en temps un peu plus longtemps.",
-            Cadence::Resample => "Sur l'écran : la vidéo est très légèrement accélérée ou ralentie (moins de 1 %) pour que chaque image tombe juste sur un rafraîchissement de l'écran. Mouvements plus réguliers, son recalé.",
+            Cadence::Blend => tr("Mélange d'images : comme Automatique, et quand la cadence de la vidéo ne tombe pas juste sur l'écran (24 i/s sur 60 Hz), CueStar fond les deux images voisines au lieu d'en répéter une. Sans effet quand les cadences correspondent, et jamais sur les mires de test.", "Frame blending: like Automatic, and when the video frame rate does not match the screen (24 fps on 60 Hz), CueStar blends the two neighbouring frames instead of repeating one. No effect when the rates match, and never on test patterns."),
+            Cadence::Auto => tr("Automatique : CueStar choisit pour chaque vidéo entre « Sur le son » et « Sur l'écran », selon sa cadence et la fréquence de l'écran.", "Automatic: CueStar picks “On the sound” or “On the screen” for each video, from its frame rate and the screen refresh rate."),
+            Cadence::Audio => tr("Sur le son : la vidéo suit l'horloge du son, à sa vitesse exacte. Si la cadence ne tombe pas juste sur l'écran (24 i/s sur 60 Hz), une image reste de temps en temps un peu plus longtemps.", "On the sound: the video follows the audio clock, at its exact speed. If the frame rate does not match the screen (24 fps on 60 Hz), a frame now and then stays a little longer."),
+            Cadence::Resample => tr("Sur l'écran : la vidéo est très légèrement accélérée ou ralentie (moins de 1 %) pour que chaque image tombe juste sur un rafraîchissement de l'écran. Mouvements plus réguliers, son recalé.", "On the screen: the video is very slightly sped up or slowed down (less than 1 %) so that each frame lands exactly on a screen refresh. Smoother motion, sound resampled."),
         }
     }
 }
@@ -174,6 +175,9 @@ pub struct MachinePrefs {
     /// FPS de sortie : l'écran de sortie est forcé sur cette fréquence à l'ouverture de la sortie
     /// (rétablie en quittant). None = pas encore choisi : l'écran garde sa fréquence.
     pub fps: Option<f64>,
+    /// L'écran reste sur le FPS de sortie quand la sortie se ferme (pas de resynchronisation).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub keep_refresh: bool,
     /// Interpolation : fond deux images voisines pour lisser un rythme irrégulier (24 i/s sur 60 Hz…).
     pub interpolation: bool,
     /// Le mélange d'images a déjà été proposé : il remplace une seule fois l'ancien choix
@@ -201,6 +205,9 @@ pub struct MachinePrefs {
     pub escape_black: bool,
     /// Anti double-GO : un second GO dans ce délai (ms) est ignoré (0 = désactivé).
     pub double_go_ms: u32,
+    /// Temps affichés en timecode HH:MM:SS:FF au lieu de minutes:secondes.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub timecode: bool,
     /// Niveaux du journal cochés (Debug, Info, Alerte, Critique) : ils décident aussi de ce que
     /// montre la barre du bas. Première installation : ni Info ni Debug.
     #[serde(skip_serializing_if = "is_default_levels")]
@@ -263,7 +270,7 @@ impl Default for Warp {
 
 impl Default for MachinePrefs {
     fn default() -> Self {
-        Self { decode: Decode::Auto, render: RenderApi::Auto, light: false, screen: None, windowed_if_single: true, cadence: Cadence::Blend, fps: None, interpolation: false, blend_offered: false, adapt_refresh: false, warp: Warp::default(), audio_device: None, volume: 100.0, audio_delay_ms: 0.0, audio_delay_unit: DelayUnit::Ms, prevent_sleep: true, language: star_core::i18n::Lang::Fr, escape_black: true, double_go_ms: 300, log_levels: DEFAULT_LOG_LEVELS }
+        Self { decode: Decode::Auto, render: RenderApi::Auto, light: false, screen: None, windowed_if_single: true, cadence: Cadence::Blend, fps: None, keep_refresh: false, interpolation: false, blend_offered: false, adapt_refresh: false, warp: Warp::default(), audio_device: None, volume: 100.0, audio_delay_ms: 0.0, audio_delay_unit: DelayUnit::Ms, prevent_sleep: true, language: star_core::i18n::Lang::Fr, escape_black: true, double_go_ms: 300, timecode: false, log_levels: DEFAULT_LOG_LEVELS }
     }
 }
 

@@ -24,7 +24,7 @@ mod slideshow;
 pub mod warp;
 
 use crate::prefs::{Cadence, MachinePrefs};
-use crate::protocol::{Clip, Command, Event, Fit, Monitor, RemoteKey, Transition, TransitionKind};
+use crate::protocol::{Clip, Command, Event, Fit, Framing, Monitor, RemoteKey, Transition, TransitionKind};
 use mpv::Mpv;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use slideshow::Show;
@@ -230,7 +230,78 @@ fn apply_clip(m: &Mpv, clip: Option<&Clip>, looping: bool) -> Vec<audio_filter::
     let _ = m.set_property("image-display-duration", &image);
     let _ = m.set_property("af", &audio_filter::af_value(&stages));
     let _ = m.set_property("video-rotate", &clip.map_or(0, |c| c.rotation()).to_string());
+    let framing = clip.and_then(|c| c.framing);
+    set_framing(m, framing.as_ref());
+    if let Some(f) = framing.and_then(|f| f.fit) {
+        let _ = m.set_property("panscan", if f == Fit::Cover { "1" } else { "0" });
+    }
     stages
+}
+
+/// Taille et position de l'image (le rognage attend la taille de l'image : `set_crop`).
+fn set_framing(m: &Mpv, f: Option<&Framing>) {
+    let f = f.copied().unwrap_or_default();
+    let scale = if f.scale.is_finite() { f.scale.clamp(0.1, 10.0) } else { 1.0 } as f64;
+    let _ = m.set_property("video-zoom", &format!("{:.4}", scale.log2()));
+    let pan = f.pan.map(|v| if v.is_finite() { v.clamp(-2.0, 2.0) } else { 0.0 });
+    let _ = m.set_property("video-pan-x", &format!("{:.4}", pan[0]));
+    let _ = m.set_property("video-pan-y", &format!("{:.4}", pan[1]));
+}
+
+/// Rognage de l'image chargée. `video-crop` (mpv 0.38) rogne sur la carte graphique ; plus
+/// ancien : filtre `crop`, en proportions (il ne dépend pas de la taille). `last` : rognage déjà
+/// posé sur ce lecteur ; on ne repose pas le même (un changement relance la chaîne vidéo, ce qui
+/// redemandait le rognage en boucle, et le filtre se recalculait sur l'image déjà rognée).
+/// `size_known` : faux juste au chargement, la taille lue serait celle du média précédent.
+fn set_crop(m: &Mpv, f: Option<&Framing>, last: &mut String, size_known: bool) {
+    let want = match f.filter(|f| f.has_crop()) {
+        None => String::new(),
+        Some(f) => {
+            let [l, t, r, b] = f.crop_clamped();
+            // Taille décodée (avant tout filtre ou rognage) ; arrondi au pixel pair (chroma 4:2:0).
+            let dim = |k: &str| m.get_property(k).and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0);
+            let even = |v: f64| ((v / 2.0).round() * 2.0) as i64;
+            let size = if size_known { dim("video-dec-params/w").zip(dim("video-dec-params/h")).or(dim("video-params/w").zip(dim("video-params/h"))) } else { None };
+            match size {
+                Some((w, h)) => {
+                    let (x, y) = (even(w * l as f64), even(h * t as f64));
+                    let (cw, ch) = (even(w * (1.0 - l - r) as f64).max(2), even(h * (1.0 - t - b) as f64).max(2));
+                    format!("crop:{cw}x{ch}+{x}+{y}")
+                }
+                None if size_known => format!("vf:crop=w=iw*{:.4}:h=ih*{:.4}:x=iw*{:.4}:y=ih*{:.4}", 1.0 - l - r, 1.0 - t - b, l, t),
+                // Taille pas encore connue : le rognage sera posé à l'arrivée de l'image.
+                None => return,
+            }
+        }
+    };
+    if *last == want {
+        return;
+    }
+    match want.split_once(':') {
+        Some(("crop", c)) => {
+            if m.set_property("video-crop", c).is_err() {
+                // Pas de `video-crop` (mpv ancien) : filtre en proportions.
+                if let Some(f) = f {
+                    let [l, t, r, b] = f.crop_clamped();
+                    let vf = format!("crop=w=iw*{:.4}:h=ih*{:.4}:x=iw*{:.4}:y=ih*{:.4}", 1.0 - l - r, 1.0 - t - b, l, t);
+                    let _ = m.set_property("vf", &vf);
+                }
+            } else if last.starts_with("vf:") {
+                let _ = m.set_property("vf", "");
+            }
+        }
+        Some(("vf", vf)) => {
+            let _ = m.set_property("video-crop", "");
+            let _ = m.set_property("vf", vf);
+        }
+        _ => {
+            let _ = m.set_property("video-crop", "");
+            if !last.is_empty() {
+                let _ = m.set_property("vf", "");
+            }
+        }
+    }
+    *last = want;
 }
 
 /// Boucle cochée ou décochée pendant la lecture : posée tout de suite sur le lecteur.
@@ -285,6 +356,10 @@ struct OutputApp {
     surface: Option<softbuffer::Surface<Arc<Window>, Arc<Window>>>,
     pattern_on: bool,
     show: Option<Show>,
+    /// Cadrage du média chargé sur le lecteur actif (rognage posé une fois sa taille connue).
+    framing: Option<Framing>,
+    /// Rognage posé sur chaque lecteur (voir `set_crop`).
+    crop_set: [String; 2],
     warp: Option<crate::protocol::WarpGeom>,
     /// Repères du réglage du mapping, affichés sur la sortie.
     warp_guides: Option<crate::protocol::WarpGuides>,
@@ -332,6 +407,8 @@ struct OutputApp {
     /// Monitoring par capture (affichage de secours seulement).
     monitor_every: Option<Duration>,
     monitor_next: Instant,
+    /// Retour image demandé par la régie (CURRENT, Monitoring).
+    monitor_on: bool,
     duration: f64,
     last_pos: Instant,
     drops: (i64, i64),
@@ -688,6 +765,8 @@ impl OutputApp {
         // Les réveils pointent vers des boîtes gardées dans `self.wakes`.
         let raw: Vec<*const Mpv> = (0..n).map(|i| out.deck(i) as *const Mpv).collect();
         self.out = Some(out);
+        // Lecteurs neufs : aucun rognage posé.
+        self.crop_set = Default::default();
         for (i, m) in raw.into_iter().enumerate() {
             self.watch(unsafe { &*m }, i);
         }
@@ -998,7 +1077,7 @@ impl OutputApp {
                     self.m().set_property("volume", &format!("{value:.1}"))
                 }
             }
-            Command::Slideshow { items, photo_seconds, looping, shuffle, fit, video_sound, transition } => {
+            Command::Slideshow { items, photo_seconds, looping, shuffle, fit, video_sound, transition, framings, start } => {
                 if items.is_empty() {
                     Err("diaporama vide : aucun média dans le dossier".into())
                 } else {
@@ -1015,10 +1094,48 @@ impl OutputApp {
                         }
                     }
                     let _ = self.m().set_property("pause", "no");
-                    self.show = Some(Show::new(items, photo_seconds, looping, shuffle, fit, video_sound, transition));
+                    let mut show = Show::new(items, photo_seconds, looping, shuffle, fit, video_sound, transition);
+                    show.framings = framings;
+                    if start > 0 && !shuffle {
+                        show.goto(start);
+                    }
+                    self.show = Some(show);
                     self.show_current();
                     Ok(())
                 }
+            }
+            Command::SetFraming { framing } => {
+                self.framing = framing;
+                if let Some(s) = &mut self.show {
+                    s.set_current_framing(framing);
+                }
+                set_framing(self.m(), framing.as_ref());
+                self.apply_crop(true);
+                self.apply_fit();
+                Ok(())
+            }
+            Command::SlideshowItems { items, framings } => {
+                if items.is_empty() {
+                    if self.show.is_some() {
+                        self.end_show();
+                        emit(&Event::Ended);
+                    }
+                } else if let Some(s) = &mut self.show {
+                    if s.set_items(items, framings) {
+                        self.show_current();
+                    } else {
+                        let (pos, len, path) = (s.pos, s.len(), s.current().unwrap_or_default().to_string());
+                        // Cadrage du média affiché peut-être changé.
+                        let framing = s.current_framing();
+                        emit(&Event::Slide { index: pos, count: len, path });
+                        self.emit_slide_timer();
+                        self.framing = framing;
+                        set_framing(self.m(), framing.as_ref());
+                        self.apply_crop(true);
+                        self.apply_fit();
+                    }
+                }
+                Ok(())
             }
             Command::SlideshowSettings { photo_seconds, looping, shuffle, video_sound, transition } => {
                 if let Some(s) = &mut self.show {
@@ -1101,6 +1218,56 @@ impl OutputApp {
     }
 
     /// Lecteur à l'antenne.
+    /// Ce que le moteur fait en ce moment, en plus d'afficher le média (journal des pertes d'images).
+    fn busy_note(&self) -> String {
+        let mut v: Vec<String> = Vec::new();
+        if self.xfade.is_some() || self.xfade_after.is_some() {
+            v.push("fondu enchaîné / transition".into());
+        }
+        if self.anim.is_some() {
+            v.push("fondu au noir".into());
+        }
+        if self.pending.is_some() {
+            v.push("chargement en attente du fondu".into());
+        }
+        let a = self.active.min(self.entry.len().saturating_sub(1));
+        if self.entry.get(a).is_some_and(|e| e.get() != 0 && self.started.get(a).is_some_and(|s| *s != e.get())) {
+            v.push("média en cours de chargement".into());
+        }
+        if self.outgoing.is_some() {
+            v.push("deux lecteurs à l'écran".into());
+        }
+        match &self.prepared {
+            Some(p) if !p.ready => v.push("préparation du média suivant".into()),
+            Some(_) => v.push("média suivant prêt sur l'autre lecteur".into()),
+            None if self.prepare_after.is_some() => v.push("préparation du suivant demandée".into()),
+            None => {}
+        }
+        if !self.warming.is_empty() {
+            v.push("préchauffage d'un lecteur".into());
+        }
+        if self.monitor_every.is_some() {
+            v.push("capture du retour image (affichage de secours, bloque mpv quelques ms)".into());
+        } else if self.monitor_on {
+            v.push("retour image (CURRENT / Monitoring)".into());
+        }
+        if self.show.is_some() {
+            v.push("diaporama".into());
+        }
+        v.join(", ")
+    }
+
+    /// Rognage du cadrage en cours sur le lecteur actif (`size_known` : voir `set_crop`).
+    fn apply_crop(&mut self, size_known: bool) {
+        if self.out.is_none() {
+            return;
+        }
+        let i = self.active.min(1);
+        let mut last = std::mem::take(&mut self.crop_set[i]);
+        set_crop(self.m(), self.framing.as_ref(), &mut last, size_known);
+        self.crop_set[i] = last;
+    }
+
     fn m(&self) -> &Mpv {
         self.out().deck(self.active)
     }
@@ -1129,6 +1296,7 @@ impl OutputApp {
         }
         let _ = m.set_property("pause", if l.paused { "yes" } else { "no" });
         let filters = apply_clip(m, Some(&l.clip), l.looping);
+        let m_framing = l.clip.framing;
         // Fondu d'entrée de l'élément : le son part du silence avec l'image.
         if self.fade_in_audio {
             let _ = m.set_property("volume", "0");
@@ -1140,6 +1308,8 @@ impl OutputApp {
         // plus anciennes (paquets Linux) attendent les options juste après « replace ».
         let r = if m.api_at_least(2, 3) { self.load_on(a, &[&l.path, "replace", "-1", pause_opt]) } else { self.load_on(a, &[&l.path, "replace", pause_opt]) };
         let a = a.min(1);
+        self.framing = m_framing;
+        self.apply_crop(false);
         self.clips[a] = l.clip;
         self.filters[a] = filters;
         self.out_fade_started = false;
@@ -1351,6 +1521,7 @@ impl OutputApp {
     }
 
     fn set_monitor(&mut self, on: bool) {
+        self.monitor_on = on;
         if on && !self.feed.as_ref().is_some_and(|f| f.alive()) {
             self.feed = self.monitor_port.map(monitor::MonitorFeed::connect);
         }
@@ -1499,6 +1670,10 @@ impl OutputApp {
         let _ = m.set_property("pause", if paused { "yes" } else { "no" });
         let _ = m.set_property("mute", if video && !sound { "yes" } else { "no" });
         apply_clip(m, None, false);
+        let framing = self.show.as_ref().and_then(|s| s.current_framing());
+        set_framing(self.m(), framing.as_ref());
+        self.framing = framing;
+        self.apply_crop(false);
         let r = self.load_on(a, &[&path, "replace"]);
         self.out().reveal(a);
         self.current = Some(path.clone());
@@ -1510,10 +1685,20 @@ impl OutputApp {
     }
 
     /// Ajustement de l'image courante (panscan 1 = remplir en recadrant).
+    /// Ajustement de l'image : celui du diaporama, ou celui du cadrage de l'élément (Présentation).
     fn apply_fit(&self) {
-        let (Some(_), Some(s)) = (&self.out, &self.show) else { return };
+        if self.out.is_none() {
+            return;
+        }
+        let fit = match &self.show {
+            Some(s) => s.current_fit(),
+            None => match self.framing.and_then(|f| f.fit) {
+                Some(f) => f,
+                None => return,
+            },
+        };
         let m = self.m();
-        let fill = match s.fit {
+        let fill = match fit {
             Fit::Contain => false,
             Fit::Cover => true,
             Fit::Auto => {
@@ -1662,6 +1847,8 @@ impl OutputApp {
         }
         let paused = mine && out.deck(deck).get_property("pause").as_deref() == Some("yes");
         self.out = Some(out);
+        // Lecteurs neufs : aucun rognage posé.
+        self.crop_set = Default::default();
         // Contrôles liés à la position : faits ici, la sortie étant de nouveau en place (pendant
         // la lecture des événements elle est retirée, et ces contrôles ne pouvaient rien faire).
         if let Some(t) = self.time_seen.take() {
@@ -1720,6 +1907,7 @@ impl OutputApp {
         }
         if refit {
             self.apply_fit();
+            self.apply_crop(true);
         }
         if show_dead {
             emit(&Event::Error { message: "diaporama arrêté : aucun média n'est lisible".into() });
@@ -1870,7 +2058,7 @@ impl OutputApp {
                     } else {
                         self.drops.1 = v;
                     }
-                    emit(&Event::Drops { dropped: self.drops.0, delayed: self.drops.1 });
+                    emit(&Event::Drops { dropped: self.drops.0, delayed: self.drops.1, busy: self.busy_note() });
                 }
             }
             _ => {}
@@ -1881,6 +2069,11 @@ impl OutputApp {
 impl OutputApp {
     /// L'écran retrouve sa fréquence d'origine (une seule fois).
     fn restore_refresh(&mut self) {
+        // Option « Garder cette fréquence en fermant la sortie » : l'écran reste tel quel.
+        if self.prefs.keep_refresh {
+            self.refresh_changed = false;
+            return;
+        }
         if std::mem::take(&mut self.refresh_changed) {
             if let Some(d) = &self.device {
                 refresh::restore(d);
@@ -2116,6 +2309,9 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
         surface: None,
         pattern_on: false,
         show: None,
+        framing: None,
+        crop_set: Default::default(),
+        monitor_on: false,
         warp: None,
         warp_guides: None,
         active: 0,

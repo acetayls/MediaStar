@@ -7,6 +7,25 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 - JingleStar : ordre des morceaux d'une playlist modifiable par glisser ; vumètres plus fluides, retombée réglable ;
   le GO de la Cuelist ne change plus de place.
 - Aide de JingleStar, CueStar et OldStar : le texte suit la largeur de la fenêtre.
+- CueStar :
+  - Aperçu NEXT dans le Diaporama et la Présentation ; CURRENT toujours montré droit, sans le
+    mapping 4 coins ; fenêtre Monitoring avec la case « Mapping actif » et image plus nette.
+  - Cadrage : par média dans le Diaporama, par diapositive dans la Présentation (clic droit),
+    ajustement global « Personnalisé… » (taille, position, rognage), réglage en % ou en pixels,
+    aperçu en direct ; rognage plus régulier.
+  - Diaporama : masquer un média (clic droit) ; le double-clic sur un média lance le diaporama
+    même si la Cuelist avait la sortie.
+  - La présentation (PDF, diapositive) est enregistrée avec le projet ; le panneau Texte a un
+    contenu propre à chaque onglet.
+  - Temps en min:s ou en timecode HH:MM:SS:FF (Préférences > Système) ; barres de lecture
+    fluides ; défilement plus fluide (vignettes fabriquées quelques-unes à la fois).
+  - Préférences > Vidéo : section « Avancé » avec bouton « Par défaut » ; option « Garder cette
+    fréquence en fermant la sortie » (décochée).
+  - Journal : images perdues / retardées avec ce qui se passait en même temps ; interface
+    anglaise complète ; Préférences, Aide, Télécommandes et Monitoring se referment d'un second
+    clic sur leur bouton.
+  - Aussi : après une relance de la sortie, l'image revient ; FPS du média et de la sortie
+    séparés dans la barre du bas ; la lecture passe en priorité ; confirmation avant de quitter.
 - Schéma d'installation d'OldStar (réseau Dante, adaptateur vers la console, Wi-Fi du PC), dans
   le README et dans l'aide d'OldStar (français et anglais).
 

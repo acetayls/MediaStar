@@ -185,6 +185,14 @@ uniform vec4 fxc;
 ";
 
 const FRAG_MAIN: &str = "
+// Vignette du retour image (wx[5].z = 1) : quatre lectures réparties sur la place d'un point,
+// pour une image réduite nette plutôt que crénelée. L'image de la sortie lit une seule fois.
+vec3 samp(sampler2D t, vec2 uv, vec2 dx, vec2 dy) {
+    if (wx[5].z < 0.5) return texture(t, clamp(uv, 0.0, 1.0)).rgb;
+    dx *= 0.25; dy *= 0.25;
+    return 0.25 * (texture(t, clamp(uv + dx + dy, 0.0, 1.0)).rgb + texture(t, clamp(uv - dx + dy, 0.0, 1.0)).rgb
+                 + texture(t, clamp(uv + dx - dy, 0.0, 1.0)).rgb + texture(t, clamp(uv - dx - dy, 0.0, 1.0)).rgb);
+}
 void main() {
     vec2 p = uv;
     float w = h2.x * p.x + h2.y * p.y + h2.z;
@@ -193,8 +201,11 @@ void main() {
     bool in1 = fx.w > 0.5;
     float pr = in1 ? misc.x : 1.0 - misc.x;
     vec4 q = tcoords(t, pr);
-    vec3 c0 = texture(tex0, clamp(in1 ? q.xy : q.zw, 0.0, 1.0)).rgb * misc.z;
-    vec3 c1 = texture(tex1, clamp(in1 ? q.zw : q.xy, 0.0, 1.0)).rgb * misc.w;
+    vec2 u0 = in1 ? q.xy : q.zw;
+    vec2 u1 = in1 ? q.zw : q.xy;
+    vec2 dx0 = dFdx(u0), dy0 = dFdy(u0), dx1 = dFdx(u1), dy1 = dFdy(u1);
+    vec3 c0 = samp(tex0, u0, dx0, dy0) * misc.z;
+    vec3 c1 = samp(tex1, u1, dx1, dy1) * misc.w;
     vec3 mixed = in1 ? tcombine(t, pr, q, c0, c1) : tcombine(t, pr, q, c1, c0);
     vec3 col = cov > 0.0 ? mixed * misc.y * cov : vec3(0.0, 0.0, 0.0);
     vec4 gd = wguides(p, t, cov);

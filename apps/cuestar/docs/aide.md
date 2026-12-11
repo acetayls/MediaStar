@@ -43,7 +43,7 @@ GIF, TIFF, WebP) et sons (MP3, WAV, FLAC, AAC/M4A, OGG). Le décodage passe par 
 | **Cuelist**, **Diaporama**, **Présentation** | Change de module ; celui qui ne s'affiche plus continue de jouer |
 | **? Aide** | Ouvre cette aide (**F1**) |
 | **Préférences** | Fenêtre en onglets : écran et moteur de sortie, audio, mires de test, mapping 4 coins |
-| **Monitoring** | Fenêtre flottante qui montre l'image envoyée sur la sortie |
+| **Monitoring** | Fenêtre flottante qui montre l'image envoyée sur la sortie ; **Mapping actif** la montre déformée comme sur l'écran (CURRENT reste toujours droit) |
 | **Télécommandes** | OSC, MIDI, consoles Yamaha et Midas, correspondances, raccourcis |
 | **NOIR** | Noir par-dessus l'image, la lecture continue dessous ; recliquer fait revenir l'image (le bouton clignote tant que le noir est posé). **Échap** arrête la lecture |
 
@@ -65,7 +65,8 @@ Ce que montre la barre du bas dépend des niveaux cochés dans l'onglet **Log** 
 sans Info ni Debug (réglage d'origine), l'état de la sortie, les messages et les alertes
 (images perdues dès qu'il y en a). **Info** ajoute images perdues / retardées, images par
 seconde et charge CPU / GPU ; **Debug** ajoute le décodage, la version de mpv et le délai
-GO → image.
+GO → image. Le journal note toujours (niveau Debug) chaque perte ou retard d'image, avec le
+média et l'endroit où il en était.
 
 ## La Cuelist
 
@@ -129,7 +130,8 @@ par le noir. Le son suit en fondu enchaîné.
 
 La colonne de droite montre en haut **CURRENT** (cadre rouge) : l'image qui part réellement sur
 la sortie, avec le nom du média et son temps restant. Elle reste affichée dans la Cuelist, le
-Diaporama et la Présentation. Dans le Diaporama, **NEXT** (cadre vert) montre le média suivant,
+Diaporama et la Présentation. Dans la Présentation, **NEXT** montre la diapositive que
+« suivante » affichera. Dans le Diaporama, **NEXT** (cadre vert) montre le média suivant,
 avec entre les deux la barre du temps restant (voir [Le Diaporama](#le-diaporama)). Dans la
 Cuelist, **NEXT** (cadre vert) montre en dessous le cue
 qui partira au prochain GO, tourné comme sur la sortie. On s'y
@@ -224,7 +226,8 @@ Lit un dossier de photos et de vidéos.
 - **Dossier** : le dossier à lire ; **Relire** prend en compte les fichiers ajoutés ou retirés.
 - **Inclure les sous-dossiers**, **Durée des photos** (ou **Passage manuel** : chaque photo
   reste jusqu'à « suivant »), **Ajustement** (image entière avec bandes
-  noires, remplir l'écran en recadrant, ou automatique) et **Vidéos avec le son** (lues en
+  noires, remplir l'écran en recadrant, automatique, ou **Personnalisé…** : taille, position
+  et rognage communs à tous les médias) et **Vidéos avec le son** (lues en
   entier).
 - **Transition** : passage d'une photo au média suivant, choisie dans le menu (voir
   [Transitions](#transitions)), jusqu'à la moitié de la durée des photos. Après une vidéo, le
@@ -232,6 +235,12 @@ Lit un dossier de photos et de vidéos.
 - **Liste / Vignettes** (au-dessus des médias) : la liste des fichiers, ou leurs vignettes.
   Double-clic sur un média pour y sauter (hors ordre aléatoire).
 - **Espace** lance ou met en pause, **← / →** passent au média précédent / suivant.
+- **Clic droit** sur un média → **Masquer la diapositive** : il reste dans la liste (barré,
+  « masqué ») mais n'est pas lu ; **Réafficher la diapositive** le remet. Effet immédiat,
+  même pendant la lecture. Le même menu donne le **Cadrage** du média (image entière, remplir,
+  automatique, ou comme le diaporama) et **Taille, position, rognage…** : une fenêtre pour
+  agrandir ou réduire l'image (25 à 400 %), la décaler et rogner ses bords (45 % au plus de
+  chaque côté). Le réglage s'applique tout de suite si le média est à l'écran.
 - **Aléatoire** remélange à chaque tour, **Tout boucler** reprend au début.
 - **Aperçu** (colonne de droite) : **CURRENT** (rouge) ce qui est à l'écran, **NEXT** (vert) le
   média suivant (« Fin du diaporama » sur le dernier, sans boucle), et entre les deux une barre
@@ -246,7 +255,9 @@ Diffuse un **PDF** sur la sortie, une page par diapositive : CueStar dessine lui
 page à la résolution de la sortie. Une présentation PowerPoint s'exporte en PDF (dans
 PowerPoint : Fichier > Exporter > PDF) ; les fichiers PowerPoint ne sont plus lus directement.
 
-- **Choisir…** ou glissez un PDF ; **Relire** reprend le fichier après une modification.
+- **Choisir…** ou glissez un PDF ; **Relire** reprend le fichier après une modification. Le
+  PDF et la diapositive sélectionnée sont enregistrés avec le projet et reviennent à son
+  ouverture.
 - Les **vignettes** montrent toutes les diapositives : clic pour sélectionner, double-clic pour
   l'afficher sur la sortie. **Taille** (curseur, **+ / −**, ou **Ctrl + molette** sur la liste)
   les agrandit pour mieux les lire.
@@ -257,6 +268,10 @@ PowerPoint : Fichier > Exporter > PDF) ; les fichiers PowerPoint ne sont plus lu
   [Transitions](#transitions)). Elle est enregistrée avec le projet.
 - **Image noire à la fin** : après la dernière diapositive, **SUIVANTE** passe au noir (avec la
   transition) au lieu de rester sur la dernière page ; **←** y revient.
+- **Ajustement** : image entière, remplir, auto, ou **Personnalisé…** (taille, position,
+  rognage communs), comme dans le Diaporama. **Clic droit** sur une vignette : cadrage propre à
+  la diapositive (ajustement, **Taille, position, rognage…**). Appliqué tout de suite à la
+  diapositive à l'écran et enregistré avec le projet.
 - **Échap** met au noir ; **LANCER** réaffiche la diapositive.
 - **B** ou **point** : écran noir, puis retour à la diapositive. **F5** lance depuis la première
   diapositive, **Maj+F5** depuis la diapositive sélectionnée ; **Début** et **Fin** vont à la
@@ -269,7 +284,9 @@ onglets dès qu'une présentation est à l'écran, et aussi quand la fenêtre de
 ## Le panneau Texte
 
 La conduite écrite, tout à droite de la fenêtre (après l'aperçu). Sa croix le ferme ; la languette « ◀ TEXTE » au bord droit le rouvre : gras, italique, souligné, barré, couleurs,
-taille. **Importer…** reprend un texte existant. Il est enregistré avec le projet.
+taille. **Importer…** reprend un texte existant. Chaque onglet (Cuelist, Diaporama,
+Présentation) a son propre texte : le panneau montre celui de l'onglet affiché (son nom est à
+côté de « TEXTE »). Les trois sont enregistrés avec le projet.
 
 ## Sortie vidéo et son
 
@@ -285,6 +302,10 @@ test, Mapping 4 coins) :
   juste sur l'écran affiche ses images par seconde en orange. Sous **Wayland** (KDE, GNOME…), le système ne le permet pas à
   une application : la fréquence se règle dans les paramètres d'affichage du système, ou en
   ouvrant une session X11. Les Préférences le disent à la place du choix.
+- **Garder cette fréquence en fermant la sortie** (décoché d'origine) : l'écran reste sur le FPS
+  de sortie quand la sortie se ferme, sans le noir de resynchronisation (2 à 4 s selon l'écran).
+- **Avancé** (section repliable) : décodage, rendu, synchro de l'image et interpolation.
+  **Par défaut** remet ces réglages aux valeurs conseillées.
 - **Décodage** : automatique, GPU ou CPU. **Rendu de secours** et **Rendu léger** pour une
   petite machine.
 - **Synchro de l'image** : **Mélange d'images** (conseillé, choisi d'office) fait comme

@@ -9,7 +9,7 @@ use egui::{pos2, vec2, Align, Color32, CornerRadius, Layout, Rect, RichText, Sen
 use star_core::i18n::tr;
 use star_core::sound::SoundSettings;
 use star_ui::theme::*;
-use star_ui::widgets::{fmt_time, waveform_editor, Markers, WaveView};
+use star_ui::widgets::{waveform_editor, Markers, WaveView};
 use std::path::Path;
 
 /// Vignettes de la frise.
@@ -30,9 +30,7 @@ pub fn is_readable(p: &Path) -> bool {
     f.read_exact(&mut head).is_ok() && head != [0x00, 0x05, 0x16, 0x07]
 }
 
-pub fn is_image(p: &Path) -> bool {
-    p.extension().map(|e| ["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp"].contains(&e.to_string_lossy().to_lowercase().as_str())).unwrap_or(false)
-}
+pub use crate::thumb::is_image;
 
 pub fn is_audio(p: &Path) -> bool {
     p.extension().map(|e| ["mp3", "wav", "flac", "aac", "m4a", "ogg"].contains(&e.to_string_lossy().to_lowercase().as_str())).unwrap_or(false)
@@ -264,7 +262,7 @@ pub fn scrub_bar(ui: &mut Ui, id: impl std::hash::Hash, preview: &mut Preview, p
         ui.label(RichText::new(fmt_tc(t - a, fps)).monospace().color(TEXT))
             .on_hover_text(if fps > 1.0 { format!("{} {fps:.3} {}", tr("heures:minutes:secondes:image, à", "hours:minutes:seconds:frame, at"), tr("images/s", "fps")) } else { tr("Cadence inconnue : temps au centième", "Unknown frame rate: time in hundredths").to_string() });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(RichText::new(format!("-{}", fmt_time((b - t).max(0.0)))).monospace().color(TEXT_DIM));
+            ui.label(RichText::new(format!("-{}", super::timefmt::fmt((b - t).max(0.0), fps))).monospace().color(TEXT_DIM));
         });
     });
     let _ = id;

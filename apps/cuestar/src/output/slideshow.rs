@@ -1,7 +1,7 @@
 //! Déroulé du diaporama, tenu par le moteur de sortie : le minutage des photos ne dépend
 //! pas de la régie.
 
-use crate::protocol::{Fit, Transition};
+use crate::protocol::{Fit, Framing, Transition};
 use std::time::{Duration, Instant};
 
 const VIDEO_EXT: &[&str] = &["mp4", "mov", "mkv", "avi", "webm", "m4v", "mxf", "mpg", "mpeg", "ts", "wmv", "gif"];
@@ -36,6 +36,8 @@ pub struct Show {
     pub looping: bool,
     pub shuffle: bool,
     pub fit: Fit,
+    /// Cadrage propre à chaque média (None : `fit` et rien d'autre), dans l'ordre de `items`.
+    pub framings: Vec<Option<Framing>>,
     pub video_sound: bool,
     /// Passage d'une photo au média suivant.
     pub transition: Transition,
@@ -66,6 +68,7 @@ impl Show {
             looping,
             shuffle,
             fit,
+            framings: Vec::new(),
             video_sound,
             transition: clamped(transition),
             deadline: None,
@@ -95,6 +98,26 @@ impl Show {
             let j = (self.rand() % (i as u64 + 1)) as usize;
             self.order.swap(i, j);
         }
+    }
+
+    /// Cadrage du média affiché : le sien, sinon celui du diaporama.
+    pub fn current_fit(&self) -> Fit {
+        self.current_framing().and_then(|f| f.fit).unwrap_or(self.fit)
+    }
+
+    /// Cadrage propre au média affiché.
+    /// Cadrage du média affiché changé en direct (réglage en cours dans la régie).
+    pub fn set_current_framing(&mut self, f: Option<Framing>) {
+        if let Some(i) = self.order.get(self.pos).copied() {
+            if self.framings.len() <= i {
+                self.framings.resize(i + 1, None);
+            }
+            self.framings[i] = f;
+        }
+    }
+
+    pub fn current_framing(&self) -> Option<Framing> {
+        self.order.get(self.pos).and_then(|i| self.framings.get(*i).copied().flatten())
     }
 
     pub fn len(&self) -> usize {
@@ -193,6 +216,37 @@ impl Show {
         }
     }
 
+    /// Liste remplacée pendant la lecture. Vrai si le média affiché en a été retiré : la
+    /// position est alors sur le média qui le suivait (à afficher tout de suite).
+    pub fn set_items(&mut self, items: Vec<String>, framings: Vec<Option<Framing>>) -> bool {
+        self.framings = framings;
+        let cur = self.current().map(str::to_string);
+        // Ce qui suivait le média affiché, dans l'ordre en cours (pour un média retiré).
+        let after: Vec<String> = self.order.iter().skip(self.pos + 1).map(|i| self.items[*i].clone()).collect();
+        self.items = items;
+        self.order = (0..self.items.len()).collect();
+        self.next_order = None;
+        let found = cur.as_ref().and_then(|c| self.items.iter().position(|p| p == c));
+        if self.shuffle {
+            self.reshuffle();
+            // Le média affiché en tête du nouvel ordre ; la suite est mélangée.
+            if let Some(i) = found {
+                let k = self.order.iter().position(|x| *x == i).unwrap_or(0);
+                self.order.swap(0, k);
+            }
+            self.pos = 0;
+        } else {
+            self.pos = found.unwrap_or(0);
+        }
+        if found.is_some() || cur.is_none() {
+            return false;
+        }
+        if !self.shuffle {
+            self.pos = after.iter().find_map(|a| self.items.iter().position(|p| p == a)).unwrap_or(0);
+        }
+        true
+    }
+
     /// Réglages modifiés pendant la lecture : le média affiché reste à l'écran.
     pub fn update(&mut self, photo_seconds: f64, looping: bool, shuffle: bool, video_sound: bool, transition: Transition) {
         self.transition = clamped(transition);
@@ -270,6 +324,35 @@ mod tests {
         let mut s = show(3, 5.0, true, false);
         s.goto(2);
         assert_eq!(s.peek_next().as_deref(), Some("p0.jpg"));
+    }
+
+    #[test]
+    fn hiding_media_while_playing_keeps_or_skips_the_current_one() {
+        let mut s = show(4, 5.0, true, false);
+        s.goto(1);
+        // Un autre média masqué : le média affiché reste.
+        assert!(!s.set_items(vec!["p0.jpg".into(), "p1.jpg".into(), "p3.jpg".into()], Vec::new()));
+        assert_eq!(s.current(), Some("p1.jpg"));
+        assert_eq!(s.peek_next().as_deref(), Some("p3.jpg"));
+        // Le média affiché masqué : on passe à celui qui le suivait.
+        assert!(s.set_items(vec!["p0.jpg".into(), "p3.jpg".into()], vec![None, Some(Framing { fit: Some(Fit::Cover), ..Default::default() })]));
+        assert_eq!(s.current(), Some("p3.jpg"));
+        assert_eq!(s.current_fit(), Fit::Cover);
+        let mut s = show(4, 5.0, true, true);
+        let cur = s.current().unwrap().to_string();
+        assert!(!s.set_items((0..4).map(|i| format!("p{i}.jpg")).filter(|p| *p != "p9.jpg").collect(), Vec::new()));
+        assert_eq!(s.current(), Some(cur.as_str()));
+    }
+
+    #[test]
+    fn live_framing_applies_to_the_current_media_only() {
+        let mut s = show(3, 5.0, true, false);
+        s.goto(1);
+        let f = Framing { scale: 1.5, crop: [0.1, 0.0, 0.0, 0.0], ..Default::default() };
+        s.set_current_framing(Some(f));
+        assert_eq!(s.current_framing(), Some(f));
+        assert!(s.advance());
+        assert_eq!(s.current_framing(), None);
     }
 
     #[test]

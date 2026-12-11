@@ -2,7 +2,7 @@
 //! enregistrement sûr (fichier temporaire forcé sur le disque puis renommé), session
 //! restaurée au lancement avec copie de secours, copies datées, projet déplacé retrouvé.
 
-use crate::protocol::{Clip, Fit, Transition, TransitionKind};
+use crate::protocol::{Clip, Fit, Framing, Transition, TransitionKind};
 use serde::{Deserialize, Serialize};
 use star_core::document::{self, Document};
 use std::path::{Path, PathBuf};
@@ -19,11 +19,17 @@ pub struct Project {
     pub lecteur: LecteurData,
     pub diaporama: DiaporamaData,
     pub cuelist: CuelistData,
-    /// Réglages du module Présentation (transition entre pages, noir à la fin).
+    /// Réglages du module Présentation (PDF, diapositive, transition, noir à la fin, cadrage).
     #[serde(skip_serializing_if = "PresentationData::is_default")]
     pub presentation: PresentationData,
-    /// Module Texte : la conduite écrite (balisage léger de JingleStar).
+    /// Panneau Texte de l'onglet Cuelist : la conduite écrite (balisage léger de JingleStar).
     pub notes: String,
+    /// Panneau Texte de l'onglet Diaporama.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub notes_diaporama: String,
+    /// Panneau Texte de l'onglet Présentation.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub notes_presentation: String,
 }
 
 /// Suite à donner à la fin d'un cue.
@@ -116,13 +122,22 @@ pub struct DiaporamaData {
     /// Liste des médias affichée en vignettes plutôt qu'en lignes.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub thumbnails: bool,
+    /// Médias masqués (clic droit) : restent dans la liste, sautés à la lecture.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hidden: Vec<PathBuf>,
+    /// Ajustement « Personnalisé » : taille, position et rognage de tous les médias sans cadrage propre.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom: Option<Framing>,
+    /// Cadrage propre à certains médias (clic droit) : ajustement, taille, position, rognage.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub framings: Vec<(PathBuf, Framing)>,
 }
 
 fn is_default_transition(t: &Transition) -> bool {
     *t == Transition::default()
 }
 
-/// Réglages du module Présentation enregistrés dans le projet (le PDF, lui, ne l'est pas).
+/// Réglages du module Présentation enregistrés dans le projet, avec le PDF ouvert et la diapositive sélectionnée.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct PresentationData {
@@ -131,11 +146,29 @@ pub struct PresentationData {
     /// Après la dernière page, « suivante » passe au noir (avec la transition) au lieu de
     /// rester sur la dernière page.
     pub end_black: bool,
+    /// Ajustement de toutes les diapositives (comme celui du Diaporama).
+    pub fit: Fit,
+    /// Ajustement « Personnalisé » : taille, position et rognage communs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub custom: Option<Framing>,
+    /// Cadrage propre à certaines diapositives (clic droit), par numéro de page (à partir de 0).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub slide_framings: Vec<(usize, Framing)>,
+    /// PDF ouvert, rouvert avec le projet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pdf: Option<PathBuf>,
+    /// Diapositive sélectionnée (à partir de 0).
+    #[serde(skip_serializing_if = "is_zero_usize")]
+    pub page: usize,
+}
+
+fn is_zero_usize(v: &usize) -> bool {
+    *v == 0
 }
 
 impl Default for PresentationData {
     fn default() -> Self {
-        Self { transition: Transition::new(TransitionKind::Cut, 0.5), end_black: false }
+        Self { transition: Transition::new(TransitionKind::Cut, 0.5), end_black: false, fit: Fit::Contain, custom: None, slide_framings: Vec::new(), pdf: None, page: 0 }
     }
 }
 
@@ -150,7 +183,7 @@ pub const TRANSITION_MAX_SECS: f64 = 10.0;
 
 impl Default for DiaporamaData {
     fn default() -> Self {
-        Self { folder: None, extra: Vec::new(), recursive: true, shuffle: false, looping: true, photo_seconds: 5.0, manual: false, fit: Fit::Auto, video_sound: false, transition: Transition::default(), fade: 0.0, thumbnails: false }
+        Self { folder: None, extra: Vec::new(), recursive: true, shuffle: false, looping: true, photo_seconds: 5.0, manual: false, fit: Fit::Auto, video_sound: false, transition: Transition::default(), fade: 0.0, thumbnails: false, hidden: Vec::new(), custom: None, framings: Vec::new() }
     }
 }
 
@@ -222,6 +255,7 @@ impl Document for Project {
             .map(|i| &mut i.path)
             .chain(self.diaporama.folder.iter_mut())
             .chain(self.cuelist.cues.iter_mut().filter_map(|c| c.path.as_mut()))
+            .chain(self.presentation.pdf.iter_mut())
             .collect()
     }
 }
@@ -281,7 +315,7 @@ mod golden {
     }
 
     fn looped(on: bool) -> Clip {
-        Clip { sound: star_core::sound::SoundSettings { looping: on, ..Default::default() }, image_secs: None, rotate: 0 }
+        Clip { sound: star_core::sound::SoundSettings { looping: on, ..Default::default() }, image_secs: None, rotate: 0, framing: None }
     }
 
     /// Projet de la 0.0.1, d'avant l'éditeur d'élément.
@@ -295,7 +329,7 @@ mod golden {
                 shuffle: true,
                 transition: fade,
             },
-            diaporama: DiaporamaData { folder: Some("/photos".into()), extra: Vec::new(), recursive: false, shuffle: true, looping: false, photo_seconds: 7.5, manual: false, fit: Fit::Cover, video_sound: true, transition: Transition::default(), fade: 0.0, thumbnails: false },
+            diaporama: DiaporamaData { folder: Some("/photos".into()), extra: Vec::new(), recursive: false, shuffle: true, looping: false, photo_seconds: 7.5, manual: false, fit: Fit::Cover, video_sound: true, transition: Transition::default(), fade: 0.0, thumbnails: false, hidden: Vec::new(), custom: None, framings: Vec::new() },
             cuelist: CuelistData {
                 cues: vec![
                     CueData { name: "Ouverture".into(), path: Some("/v/ouverture.mov".into()), clip: looped(false), transition: fade, follow: CueFollow::Continue, end_black: false, comment: String::new() },
@@ -305,6 +339,8 @@ mod golden {
             },
             presentation: PresentationData::default(),
             notes: "**Acte 1**\nTop vidéo".into(),
+            notes_diaporama: String::new(),
+            notes_presentation: String::new(),
         }
     }
 
@@ -368,7 +404,10 @@ mod golden {
         // Nouvelles transitions et Présentation : relues à l'identique.
         let mut p = p;
         p.diaporama.transition = Transition { kind: TransitionKind::Push, secs: 0.8, direction: crate::protocol::Direction::Up, color: [255, 255, 255] };
-        p.presentation = PresentationData { transition: Transition { kind: TransitionKind::Dip, secs: 1.2, direction: Default::default(), color: [0, 0, 128] }, end_black: true };
+        p.presentation = PresentationData { transition: Transition { kind: TransitionKind::Dip, secs: 1.2, direction: Default::default(), color: [0, 0, 128] }, end_black: true, fit: Fit::Cover, custom: Some(Framing { scale: 1.5, pan: [0.1, -0.2], crop: [0.1, 0.0, 0.05, 0.0], ..Default::default() }), slide_framings: vec![(2, Framing { fit: Some(Fit::Contain), scale: 0.8, ..Default::default() })], pdf: Some("/decks/show.pdf".into()), page: 3 };
+        p.diaporama.custom = Some(Framing { scale: 1.2, ..Default::default() });
+        p.notes_diaporama = "Photos : *musique 2*".into();
+        p.notes_presentation = "Diapo 3 : vidéo".into();
         p.save(&f).unwrap();
         assert_eq!(Project::load(&f).unwrap(), p);
         let _ = std::fs::remove_dir_all(dir);
@@ -384,6 +423,7 @@ mod golden {
             screen: Some("DELL U2720Q".into()),
             windowed_if_single: false,
             cadence: Cadence::Resample,
+            keep_refresh: false,
             fps: Some(50.0),
             interpolation: true,
             blend_offered: false,
@@ -397,6 +437,7 @@ mod golden {
             language: star_core::i18n::Lang::En,
             escape_black: false,
             double_go_ms: 450,
+            timecode: false,
             log_levels: DEFAULT_LOG_LEVELS,
         };
         check("machine-0.1.1.json", serde_json::to_value(&m).unwrap());
@@ -454,7 +495,7 @@ mod tests {
         let f = dir.join("p.cuestar");
         let mut p = Project::default();
         p.name = "Spectacle".into();
-        p.lecteur.items.push(LecteurItem { path: "/v/a.mp4".into(), clip: Clip { sound: star_core::sound::SoundSettings { looping: true, ..Default::default() }, image_secs: None, rotate: 0 } });
+        p.lecteur.items.push(LecteurItem { path: "/v/a.mp4".into(), clip: Clip { sound: star_core::sound::SoundSettings { looping: true, ..Default::default() }, image_secs: None, rotate: 0, framing: None } });
         p.cuelist.loop_all = true;
         p.cuelist.cues.push(CueData { name: "Portrait".into(), path: Some("/v/b.mp4".into()), clip: Clip { rotate: 90, ..Default::default() }, ..Default::default() });
         p.lecteur.shuffle = true;

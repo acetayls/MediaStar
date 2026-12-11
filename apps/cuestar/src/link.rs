@@ -7,7 +7,7 @@ use std::process::{Child, ChildStdin, Stdio};
 use std::net::TcpListener;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 /// Vignette de monitoring : largeur, hauteur, pixels RGBA, numéro d'image.
 #[derive(Default)]
@@ -42,6 +42,10 @@ pub struct OutputState {
     pub time: f64,
     pub duration: f64,
     pub paused: bool,
+    /// Dernière position reçue de la sortie (elle l'envoie toutes les 100 ms) et son heure
+    /// d'arrivée : entre deux, `time` avance à l'horloge pour que les barres de lecture glissent.
+    pos_raw: f64,
+    pos_at: Option<Instant>,
     pub hwdec: String,
     /// Images perdues et retardées depuis la dernière remise à zéro, tous médias confondus.
     pub dropped: i64,
@@ -49,6 +53,14 @@ pub struct OutputState {
     /// Compteurs bruts de mpv pour le média en cours (repartent de zéro à chaque fichier).
     pub media_dropped: i64,
     pub media_delayed: i64,
+    /// Images perdues / retardées pas encore notées au journal (Debug), et heure de la dernière note.
+    drops_unlogged: (i64, i64),
+    drops_logged_at: Option<std::time::Instant>,
+    /// Ce que faisait le moteur à la dernière perte, et charge de la machine (posée par la régie).
+    drops_busy: String,
+    pub machine_load: (Option<f32>, Option<f32>),
+    /// Ce que fait la régie en parallèle (vignettes, rendu du PDF…), posé quand il y a des pertes à noter.
+    pub regie_busy: String,
     pub last_error: Option<String>,
     /// Diaporama en cours : (index, nombre, chemin).
     pub slide: Option<(usize, usize, String)>,
@@ -114,6 +126,32 @@ pub struct OutputLink {
     pub sent: Vec<Command>,
 }
 
+impl OutputState {
+    /// Position lissée entre deux envois de la sortie : dernière position + temps écoulé
+    /// (0,3 s au plus, si la sortie tarde), sans dépasser la durée. Un léger recul (l'horloge
+    /// de la régie en avance de quelques ms) est ignoré pour que la barre ne tremble pas ; un vrai
+    /// saut (point d'entrée, boucle) passe tel quel.
+    fn interpolate_time(&mut self) {
+        let Some(at) = self.pos_at else { return };
+        if self.paused || self.current.is_none() {
+            return;
+        }
+        let mut t = self.pos_raw + at.elapsed().as_secs_f64().min(0.3);
+        if self.duration > 0.0 {
+            t = t.min(self.duration);
+        }
+        if !(t < self.time && self.time - t < 0.15) {
+            self.time = t;
+        }
+    }
+
+    /// Un média avance à l'écran : la régie se redessine à chaque image pour que les barres de
+    /// lecture glissent.
+    pub fn playing(&self) -> bool {
+        self.current.is_some() && !self.paused && self.duration > 0.0 && self.pos_at.is_some()
+    }
+}
+
 impl OutputLink {
     pub fn new() -> Self {
         Self { child: None, stdin: None, rx: None, load_sent: None, last_seen: None, crashed: false, generation: 0, state: OutputState::default(), monitor: Arc::new(Mutex::new(MonitorFrame::default())),
@@ -129,7 +167,7 @@ impl OutputLink {
         let exe = match std::env::current_exe() {
             Ok(e) => e,
             Err(e) => {
-                self.state.last_error = Some(format!("exécutable introuvable : {e}"));
+                self.state.last_error = Some(trf!("exécutable introuvable : {e}", "executable not found: {e}"));
                 return;
             }
         };
@@ -277,7 +315,7 @@ impl OutputLink {
         let mut line = match serde_json::to_string(&cmd) {
             Ok(l) => l,
             Err(e) => {
-                self.state.last_error = Some(format!("commande pour la sortie impossible à écrire ({e})"));
+                self.state.last_error = Some(trf!("commande pour la sortie impossible à écrire ({e})", "cannot write the command to the output ({e})"));
                 return;
             }
         };
@@ -289,6 +327,7 @@ impl OutputLink {
 
     /// Lit les événements reçus depuis la dernière image.
     pub fn poll(&mut self) {
+        self.log_drops();
         let Some(rx) = &self.rx else { return };
         let mut closed = false;
         while let Ok(msg) = rx.try_recv() {
@@ -317,19 +356,33 @@ impl OutputLink {
                 Event::Loaded { path } => {
                     s.current = Some(path);
                     s.time = 0.0;
+                    s.pos_at = None;
                 }
                 Event::Position { time, duration } => {
-                    s.time = time;
+                    if s.pos_at.is_none() || s.paused {
+                        s.time = time;
+                    }
+                    s.pos_raw = time;
+                    s.pos_at = Some(at);
                     s.duration = duration;
                 }
-                Event::Paused { paused } => s.paused = paused,
+                Event::Paused { paused } => {
+                    s.paused = paused;
+                    // Reprise : on repart de la position affichée, à l'heure de la reprise.
+                    s.pos_raw = s.time;
+                    s.pos_at = Some(at);
+                }
                 Event::Hwdec { name } => s.hwdec = name,
-                Event::Drops { dropped, delayed } => {
+                Event::Drops { dropped, delayed, busy } => {
+                    s.drops_busy = busy;
                     // mpv repart de zéro à chaque fichier (et chaque lecteur a ses compteurs) :
                     // un compteur qui baisse est un nouveau départ, sa valeur s'ajoute entière.
-                    let add = |total: &mut i64, last: i64, now: i64| *total += if now >= last { now - last } else { now.max(0) };
-                    add(&mut s.dropped, s.media_dropped, dropped);
-                    add(&mut s.delayed, s.media_delayed, delayed);
+                    let step = |last: i64, now: i64| if now >= last { now - last } else { now.max(0) };
+                    let (d0, d1) = (step(s.media_dropped, dropped), step(s.media_delayed, delayed));
+                    s.dropped += d0;
+                    s.delayed += d1;
+                    s.drops_unlogged.0 += d0;
+                    s.drops_unlogged.1 += d1;
                     s.media_dropped = dropped;
                     s.media_delayed = delayed;
                 }
@@ -341,6 +394,7 @@ impl OutputLink {
                     s.current = None;
                     s.time = 0.0;
                     s.duration = 0.0;
+                    s.pos_at = None;
                 }
                 Event::Error { message } => s.last_error = Some(message),
                 Event::AudioDevices { list } => s.audio_devices = list,
@@ -359,6 +413,7 @@ impl OutputLink {
                 Event::Fullscreen { on } => s.fullscreen = on,
             }
         }
+        self.state.interpolate_time();
         if closed {
             self.rx = None;
             self.stdin = None;
@@ -405,6 +460,44 @@ fn read_monitor(mut s: std::net::TcpStream, frame: &Mutex<MonitorFrame>, repaint
     }
 }
 
+impl OutputLink {
+    /// Des pertes d'images attendent d'être notées au journal (la régie dit alors ce qu'elle fait).
+    pub fn drops_to_log(&self) -> bool {
+        self.state.drops_unlogged != (0, 0)
+    }
+
+    /// Journal (niveau Debug) des images perdues ou retardées, avec le média et l'endroit où il
+    /// en était : une ligne par seconde au plus, regroupant ce qui est arrivé entre-temps.
+    fn log_drops(&mut self) {
+        let s = &mut self.state;
+        if s.drops_unlogged == (0, 0) || s.drops_logged_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+            return;
+        }
+        let (d, l) = std::mem::take(&mut s.drops_unlogged);
+        s.drops_logged_at = Some(Instant::now());
+        let media = s.current.as_deref().filter(|p| !p.starts_with("av://")).map(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).unwrap_or_else(|| "—".into());
+        let mut parts = Vec::new();
+        if d > 0 {
+            parts.push(format!("{d} image{} perdue{}", if d > 1 { "s" } else { "" }, if d > 1 { "s" } else { "" }));
+        }
+        if l > 0 {
+            parts.push(format!("{l} image{} retardée{}", if l > 1 { "s" } else { "" }, if l > 1 { "s" } else { "" }));
+        }
+        let pct = |v: Option<f32>| v.map(|v| format!("{v:.0} %")).unwrap_or_else(|| "—".into());
+        let busy = [s.drops_busy.as_str(), s.regie_busy.as_str()].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join(", ");
+        let busy = if busy.is_empty() { "rien d'autre".to_string() } else { busy };
+        star_core::log::debug(&format!(
+            "Sortie : {} — {media} à {} (total {} perdues, {} retardées) · en même temps : {busy} · CPU {}, GPU {}",
+            parts.join(", "),
+            star_ui::widgets::fmt_time(s.time),
+            s.dropped,
+            s.delayed,
+            pct(s.machine_load.0),
+            pct(s.machine_load.1)
+        ));
+    }
+}
+
 impl Drop for OutputLink {
     fn drop(&mut self) {
         self.stop();
@@ -414,6 +507,22 @@ impl Drop for OutputLink {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn position_glides_between_updates() {
+        let mut s = OutputState { current: Some("a.mp4".into()), duration: 10.0, pos_raw: 2.0, time: 2.0, pos_at: Some(Instant::now() - Duration::from_millis(80)), ..Default::default() };
+        s.interpolate_time();
+        assert!(s.time > 2.07 && s.time < 2.2, "{}", s.time);
+        // Sortie muette : pas plus de 0,3 s d'avance.
+        s.pos_at = Some(Instant::now() - Duration::from_secs(5));
+        s.interpolate_time();
+        assert!(s.time <= 2.3 + 1e-9, "{}", s.time);
+        // En pause, la position reste celle reçue.
+        s.paused = true;
+        s.time = 2.0;
+        s.interpolate_time();
+        assert_eq!(s.time, 2.0);
+    }
     use std::time::Duration;
 
     fn link_with(events: Vec<Option<Event>>) -> OutputLink {

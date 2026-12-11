@@ -4,6 +4,7 @@
 //! premier clic (curl, présent sur Windows 10+, macOS et la plupart des Linux), rangé dans le
 //! dossier de cache de CueStar, puis joué en boucle sur la sortie, avec son son.
 
+use star_core::i18n::tr;
 use crate::link::{OutputLink, Owner};
 use crate::protocol::{Clip, Command, Transition};
 use egui::{vec2, RichText};
@@ -21,6 +22,15 @@ struct Mire {
     size: u64,
     /// Image fixe : affichée sans boucle.
     still: bool,
+}
+
+impl Mire {
+    fn name(&self) -> &'static str {
+        if self.still { tr("six25 image fixe", "six25 still image") } else { self.label }
+    }
+    fn info(&self) -> String {
+        if star_core::i18n::is_en() { self.detail.replace(" Mo", " MB") } else { self.detail.to_string() }
+    }
 }
 
 const MIRES: [Mire; 4] = [
@@ -67,7 +77,7 @@ impl Six25 {
     fn start_download(&mut self, index: usize) {
         let m = &MIRES[index];
         let Some(dest) = path(m) else {
-            self.error = Some("dossier de cache introuvable".into());
+            self.error = Some(tr("dossier de cache introuvable", "cache folder not found").into());
             return;
         };
         if let Some(d) = dest.parent() {
@@ -88,7 +98,7 @@ impl Six25 {
                 self.download = Some(Download { index, child, part, play: true });
                 star_core::log::write(&format!("mires six25 : téléchargement de {}", url(m)));
             }
-            Err(e) => self.error = Some(format!("curl introuvable ({e}) : télécharge la mire depuis {PAGE} et place-la dans {}", dest.display())),
+            Err(e) => self.error = Some(trf!("curl introuvable ({e}) : télécharge la mire depuis {PAGE} et place-la dans {}", "curl not found ({e}): download the pattern from {PAGE} and put it in {}", dest.display())),
         }
     }
 
@@ -121,7 +131,7 @@ impl Six25 {
                     Err(e) => e,
                     Ok(_) => stderr.trim().to_string(),
                 };
-                let msg = format!("téléchargement de {} impossible : {why}", m.file);
+                let msg = trf!("téléchargement de {} impossible : {why}", "cannot download {}: {why}", m.file);
                 star_core::log::warn(&format!("mires six25 : {msg}"));
                 self.error = Some(msg);
             }
@@ -165,17 +175,17 @@ impl Six25 {
                 let text = if loading {
                     let got = std::fs::metadata(&self.download.as_ref().unwrap().part).map(|md| md.len()).unwrap_or(0);
                     if m.size > 0 {
-                        format!("{} : {} %", m.label, got * 100 / m.size)
+                        trf!("{} : {} %", "{}: {} %", m.name(), got * 100 / m.size)
                     } else {
-                        format!("{} : {} Mo", m.label, got / 1_000_000)
+                        trf!("{} : {} Mo", "{}: {} MB", m.name(), got / 1_000_000)
                     }
                 } else {
-                    m.label.to_string()
+                    m.name().to_string()
                 };
                 let b = egui::Button::new(RichText::new(text).color(if sel { PLAYING_INK } else if have { TEXT } else { TEXT_DIM }))
                     .fill(if sel { ACCENT } else { PANEL_HI })
                     .min_size(vec2(150.0, 30.0));
-                let hover = if have { format!("{} : jouée en boucle avec son son", m.detail) } else { format!("{} : téléchargée au premier clic depuis media.six25.fr", m.detail) };
+                let hover = if have { trf!("{} : jouée en boucle avec son son", "{}: looped with its sound", m.info()) } else { trf!("{} : téléchargée au premier clic depuis media.six25.fr", "{}: downloaded from media.six25.fr on first click", m.info()) };
                 if ui.add_enabled(self.download.is_none() || loading, b).on_hover_text(hover).clicked() && !loading {
                     if sel {
                         self.stop(out);
@@ -189,7 +199,7 @@ impl Six25 {
         });
         if self.download.is_some() {
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
-            if ui.button("Annuler le téléchargement").clicked() {
+            if ui.button(tr("Annuler le téléchargement", "Cancel the download")).clicked() {
                 if let Some(mut d) = self.download.take() {
                     let _ = d.child.kill();
                     let _ = d.child.wait();
@@ -201,7 +211,7 @@ impl Six25 {
             ui.label(RichText::new(e).color(METER_MID));
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label(RichText::new("Mire de test six25 (barres SMPTE HD, flèches de recadrage, safe zones EBU, TC, son 440 Hz, bips 1 kHz d'une image, cercles 1/2 à 1/5), d'après").color(TEXT_DIM));
+            ui.label(RichText::new(tr("Mire de test six25 (barres SMPTE HD, flèches de recadrage, safe zones EBU, TC, son 440 Hz, bips 1 kHz d'une image, cercles 1/2 à 1/5), d'après", "six25 test pattern (HD SMPTE bars, framing arrows, EBU safe zones, TC, 440 Hz tone, one-frame 1 kHz beeps, 1/2 to 1/5 circles), from")).color(TEXT_DIM));
             ui.hyperlink_to("six25.fr", PAGE);
         });
     }

@@ -5,6 +5,13 @@
 //!
 //! Bibliothèque : `run` est appelée par l'exe `cuestar` et par l'exe `mediastar`.
 
+/// `format!` dans la langue de l'interface : `trf!("fr {x}", "en {x}", args…)`.
+macro_rules! trf {
+    ($fr:literal, $en:literal $(, $a:expr)* $(,)?) => {
+        if star_core::i18n::is_en() { format!($en $(, $a)*) } else { format!($fr $(, $a)*) }
+    };
+}
+
 mod display_names;
 mod link;
 mod media_info;

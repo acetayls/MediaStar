@@ -63,6 +63,14 @@ VsOut vs(uint id : SV_VertexID) {
     o.uv = t;
     return o;
 }
+// Vignette du retour image (wx[5].z = 1) : quatre lectures réparties sur la place d'un point,
+// pour une image réduite nette plutôt que crénelée. L'image de la sortie lit une seule fois.
+float3 samp(Texture2D t, float2 uv, float2 dx, float2 dy) {
+    if (wx[5].z < 0.5) return t.Sample(smp, clamp(uv, 0.0, 1.0)).rgb;
+    dx *= 0.25; dy *= 0.25;
+    return 0.25 * (t.Sample(smp, clamp(uv + dx + dy, 0.0, 1.0)).rgb + t.Sample(smp, clamp(uv - dx + dy, 0.0, 1.0)).rgb
+                 + t.Sample(smp, clamp(uv + dx - dy, 0.0, 1.0)).rgb + t.Sample(smp, clamp(uv - dx - dy, 0.0, 1.0)).rgb);
+}
 float4 ps(VsOut i) : SV_Target {
     float2 p = i.uv;
     float w = h2.x * p.x + h2.y * p.y + h2.z;
@@ -71,8 +79,11 @@ float4 ps(VsOut i) : SV_Target {
     bool in1 = fx.w > 0.5;
     float pr = in1 ? misc.x : 1.0 - misc.x;
     float4 q = tcoords(t, pr);
-    float3 c0 = tex0.Sample(smp, clamp(in1 ? q.xy : q.zw, 0.0, 1.0)).rgb * misc.z;
-    float3 c1 = tex1.Sample(smp, clamp(in1 ? q.zw : q.xy, 0.0, 1.0)).rgb * misc.w;
+    float2 u0 = in1 ? q.xy : q.zw;
+    float2 u1 = in1 ? q.zw : q.xy;
+    float2 dx0 = ddx(u0), dy0 = ddy(u0), dx1 = ddx(u1), dy1 = ddy(u1);
+    float3 c0 = samp(tex0, u0, dx0, dy0) * misc.z;
+    float3 c1 = samp(tex1, u1, dx1, dy1) * misc.w;
     float3 mixed = in1 ? tcombine(t, pr, q, c0, c1) : tcombine(t, pr, q, c1, c0);
     float3 col = cov > 0.0 ? mixed * misc.y * cov : float3(0.0, 0.0, 0.0);
     float4 gd = wguides(p, t, cov);

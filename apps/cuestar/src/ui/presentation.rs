@@ -12,9 +12,10 @@
 //! noir, F5) sont reconnues dans la fenêtre de CueStar quel que soit l'onglet, et dans la
 //! fenêtre de sortie quand elle a le focus.
 
+use star_core::i18n::tr;
 use crate::link::{OutputLink, Owner};
 use crate::project::PresentationData;
-use crate::protocol::{Clip, Command, RemoteKey};
+use crate::protocol::{Clip, Command, Framing, RemoteKey};
 use egui::{vec2, Color32, Key, Rect, RichText, Sense, Stroke, StrokeKind};
 use star_ui::theme::*;
 use star_ui::widgets::{pressed, transport_button, TransportIcon};
@@ -38,7 +39,12 @@ enum Action {
 const PDF_EXT: &[&str] = &["pdf"];
 /// Fichiers PowerPoint : refusés avec un message (à exporter en PDF).
 const PPTX_EXT: &[&str] = &["pptx", "ppsx", "potx", "pptm", "ppsm", "potm", "ppt", "pps", "key", "odp"];
-const PPTX_REFUSED: &str = "PowerPoint n'est plus pris en charge : exportez la présentation en PDF (dans PowerPoint : Fichier > Exporter > PDF), puis ouvrez le PDF.";
+fn pptx_refused() -> &'static str {
+    tr(
+        "PowerPoint n'est plus pris en charge : exportez la présentation en PDF (dans PowerPoint : Fichier > Exporter > PDF), puis ouvrez le PDF.",
+        "PowerPoint is no longer supported: export the presentation to PDF (in PowerPoint: File > Export > PDF), then open the PDF.",
+    )
+}
 
 fn ext_in(p: &Path, list: &[&str]) -> bool {
     p.extension().map(|e| e.to_string_lossy().to_lowercase()).is_some_and(|e| list.contains(&e.as_str()))
@@ -58,7 +64,7 @@ struct Deck(star_pdf::Document);
 impl Deck {
     fn open(path: &Path) -> Result<Deck, String> {
         if is_powerpoint(path) {
-            return Err(PPTX_REFUSED.into());
+            return Err(pptx_refused().into());
         }
         star_pdf::Document::open(path).map(Deck).map_err(|e| e.to_string())
     }
@@ -185,7 +191,7 @@ fn worker_loop(queue: Arc<(Mutex<Queue>, Condvar)>, tx: Sender<Done>, ctx: egui:
             Ok(None) => continue,
             Err(_) => {
                 deck = None;
-                Done::Failed { gen: job_gen, message: "ce fichier fait échouer le rendu (erreur interne)".into() }
+                Done::Failed { gen: job_gen, message: tr("ce fichier fait échouer le rendu (erreur interne)", "this file makes rendering fail (internal error)").into() }
             }
         };
         if tx.send(done).is_err() {
@@ -268,7 +274,7 @@ fn render_to_file(p: &Deck, dir: &Path, index: usize, w: u32, h: u32) -> Result<
         return Ok(file);
     }
     let img = p.render(index, w, h)?;
-    std::fs::create_dir_all(dir).map_err(|e| format!("dossier temporaire : {e}"))?;
+    std::fs::create_dir_all(dir).map_err(|e| trf!("dossier temporaire : {e}", "temporary folder: {e}"))?;
     // Écrit à côté puis renomme : la sortie ne lit jamais une image à moitié écrite.
     let tmp = file.with_extension("tmp");
     let out = std::fs::File::create(&tmp).map_err(|e| format!("{}: {e}", tmp.display()))?;
@@ -306,6 +312,16 @@ pub struct Presentation {
     thumb_got: HashMap<usize, u32>,
     /// Choix du fichier, sans bloquer la régie.
     dialogs: star_ui::dialogs::Dialogs<()>,
+    /// Fenêtre « Personnalisé » de l'ajustement global ouverte.
+    framing_open: bool,
+    /// Diapositive dont le cadrage est en réglage (fenêtre ouverte).
+    slide_edit: Option<usize>,
+    /// Choix du clic droit sur une vignette, appliqué après la liste.
+    menu_pick: Option<(usize, super::framing::Pick)>,
+    /// Projet ouvert : PDF à rouvrir (au prochain passage, il faut le contexte egui) et
+    /// diapositive à resélectionner une fois le PDF lu.
+    reopen: Option<PathBuf>,
+    restore_page: Option<usize>,
 }
 
 impl Default for Presentation {
@@ -328,15 +344,28 @@ impl Default for Presentation {
             thumb_px: THUMB_STEPS[0],
             thumb_got: HashMap::new(),
             dialogs: Default::default(),
+            framing_open: false,
+            slide_edit: None,
+            menu_pick: None,
+            reopen: None,
+            restore_page: None,
         }
     }
+}
+
+/// Taille en pixels d'une diapositive envoyée à la sortie : la page est dessinée à la taille de
+/// l'écran, en gardant ses proportions (celles de la vignette).
+fn slide_px(thumb: &egui::TextureHandle, screen: egui::Vec2) -> egui::Vec2 {
+    let t = thumb.size_vec2();
+    let k = (screen.x / t.x.max(1.0)).min(screen.y / t.y.max(1.0));
+    (t * k).round()
 }
 
 /// Image noire de fin de présentation (petite : la sortie l'agrandit, tout reste noir).
 fn black_file(dir: &Path) -> Result<PathBuf, String> {
     let file = dir.join("fin-noir.png");
     if !file.is_file() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("dossier temporaire : {e}"))?;
+        std::fs::create_dir_all(dir).map_err(|e| trf!("dossier temporaire : {e}", "temporary folder: {e}"))?;
         let img = image::RgbaImage::from_pixel(64, 36, image::Rgba([0, 0, 0, 255]));
         let tmp = file.with_extension("tmp");
         img.save_with_format(&tmp, image::ImageFormat::Png).map_err(|e| format!("{}: {e}", tmp.display()))?;
@@ -347,12 +376,48 @@ fn black_file(dir: &Path) -> Result<PathBuf, String> {
 
 impl Presentation {
     pub fn to_data(&self) -> PresentationData {
-        self.s.clone()
+        // PDF en attente de réouverture : gardé tel quel, même s'il n'est pas encore lu.
+        let pdf = self.reopen.clone().or_else(|| self.path.clone());
+        let page = self.restore_page.unwrap_or(self.selected);
+        PresentationData { pdf, page, ..self.s.clone() }
     }
 
-    /// Projet ouvert : réglages remplacés (le PDF ouvert reste).
+    /// Projet ouvert : réglages remplacés, PDF du projet rouvert sur sa diapositive.
     pub fn load_data(&mut self, d: &PresentationData) {
         self.s = d.clone();
+        if d.pdf != self.path {
+            self.reopen = d.pdf.clone();
+            if d.pdf.is_none() {
+                self.close();
+            }
+        }
+        self.restore_page = d.pdf.is_some().then_some(d.page);
+        if d.pdf.is_some() && d.pdf == self.path && !self.loading {
+            self.apply_restore_page();
+        }
+    }
+
+    /// PDF fermé (projet sans présentation).
+    fn close(&mut self) {
+        self.gen += 1;
+        self.path = None;
+        self.loading = false;
+        self.error = None;
+        self.slides.clear();
+        self.thumbs.clear();
+        self.thumb_got.clear();
+        self.rendered.clear();
+        self.requested.clear();
+        self.want = None;
+        self.selected = 0;
+    }
+
+    fn apply_restore_page(&mut self) {
+        if let Some(p) = self.restore_page.take() {
+            if p < self.slides.len() {
+                self.selected = p;
+            }
+        }
     }
 
     /// Le noir de fin est à l'antenne (ou demandé) : indice juste après la dernière page.
@@ -370,6 +435,15 @@ impl Presentation {
             }
             Err(e) => self.error = Some(e),
         }
+    }
+
+    /// Autre PDF choisi ou déposé : les cadrages par diapositive de l'ancien ne valent plus.
+    fn open_new(&mut self, ctx: &egui::Context, path: PathBuf) {
+        if self.path.as_ref() != Some(&path) {
+            self.s.slide_framings.clear();
+            self.slide_edit = None;
+        }
+        self.open(ctx, path);
     }
 
     fn open(&mut self, ctx: &egui::Context, path: PathBuf) {
@@ -440,7 +514,7 @@ impl Presentation {
     fn send(&mut self, index: usize, path: PathBuf, out: &mut OutputLink) {
         self.want = None;
         let p = path.to_string_lossy().into_owned();
-        out.send(Command::Load { path: p, paused: false, looping: false, hold: true, transition: self.s.transition, clip: Clip::default(), signal_end: false });
+        out.send(Command::Load { path: p, paused: false, looping: false, hold: true, transition: self.s.transition, clip: Clip { framing: self.effective(index), ..Clip::default() }, signal_end: false });
         out.claim(Owner::Presentation);
         self.shown = Some((index, path));
     }
@@ -449,6 +523,88 @@ impl Presentation {
     pub fn resume_after_restart(&mut self, out: &mut OutputLink) {
         if let Some((i, p)) = self.shown.clone() {
             self.send(i, p, out);
+        }
+    }
+
+    /// Fenêtre « Cadrage » : réglage en direct sur la diapositive à l'antenne.
+    fn framing_window(&mut self, ctx: &egui::Context, out: &mut OutputLink) {
+        if !self.framing_open {
+            return;
+        }
+        let hint = tr("Pour toutes les diapositives qui n'ont pas leur propre cadrage (clic droit). Appliqué tout de suite.", "For every slide without its own framing (right-click). Applied at once.");
+        // Aperçu : la diapositive à l'écran, sinon celle sélectionnée.
+        let i = self.on_air(out).unwrap_or(self.selected);
+        let screen = super::monitor_view::MonitorView::screen_px(out);
+        let tex = self.thumbs.get(&i).cloned().map(|t| {
+            let px = slide_px(&t, screen);
+            (t, Some(px))
+        });
+        let (changed, open) = super::framing::global_window(ctx, "pres-framing", tr("Ajustement personnalisé de la présentation", "Custom presentation fit"), &mut self.s.fit, &mut self.s.custom, hint, tex, screen);
+        if changed {
+            self.refresh_on_air(out);
+        }
+        self.framing_open = open;
+    }
+
+    /// Fenêtre « Cadrage » d'une diapositive.
+    fn slide_window(&mut self, ctx: &egui::Context, out: &mut OutputLink) {
+        let Some(i) = self.slide_edit else { return };
+        let mut f = self.slide_framing(i).unwrap_or_default();
+        let live = self.on_air(out) == Some(i);
+        let hint = if live { tr("Diapositive à l'antenne : les réglages s'appliquent tout de suite.", "Slide on air: settings apply at once.") } else { tr("S'appliquera quand cette diapositive passera à l'antenne.", "Will apply when this slide goes on air.") };
+        let screen_px = super::monitor_view::MonitorView::screen_px(out);
+        let preview = self.thumbs.get(&i).cloned().map(|tex| super::framing::Preview { image_px: Some(slide_px(&tex, screen_px)), tex, ratio: screen_px.y / screen_px.x, module_fit: self.s.fit, custom: self.s.custom, screen_px });
+        let (changed, open) = super::framing::window(ctx, "pres-slide-framing", trf!("Cadrage · diapositive {}", "Framing · slide {}", i + 1), &mut f, Some((tr("la présentation", "the presentation"), self.s.fit.label())), hint, preview);
+        if changed {
+            self.set_slide_framing(i, Some(f));
+            self.refresh_on_air(out);
+        }
+        if !open {
+            self.slide_edit = None;
+        }
+    }
+
+    /// Pages du PDF en cours de rendu (ouverture, diapositive demandée).
+    pub fn rendering(&self) -> bool {
+        self.loading || self.want.is_some()
+    }
+
+    fn slide_framing(&self, i: usize) -> Option<Framing> {
+        self.s.slide_framings.iter().find(|(k, _)| *k == i).map(|(_, f)| *f)
+    }
+
+    fn set_slide_framing(&mut self, i: usize, f: Option<Framing>) {
+        self.s.slide_framings.retain(|(k, _)| *k != i);
+        if let Some(f) = f.and_then(super::framing::keep) {
+            self.s.slide_framings.push((i, f));
+            self.s.slide_framings.sort_by_key(|(k, _)| *k);
+        }
+    }
+
+    /// Cadrage envoyé à la sortie pour la diapositive `i` : le sien, complété par l'ajustement global.
+    fn effective(&self, i: usize) -> Option<Framing> {
+        let own = self.slide_framing(i);
+        let geom = super::framing::combine(own, self.s.custom).unwrap_or_default();
+        Some(Framing { fit: Some(own.and_then(|o| o.fit).unwrap_or(self.s.fit)), ..geom })
+    }
+
+    /// Cadrage changé : la diapositive à l'antenne le prend tout de suite.
+    fn refresh_on_air(&self, out: &mut OutputLink) {
+        if let Some(i) = self.on_air(out) {
+            out.send(Command::SetFraming { framing: self.effective(i) });
+        }
+    }
+
+    /// Choix du clic droit sur une vignette.
+    fn apply_menu_pick(&mut self, out: &mut OutputLink) {
+        match self.menu_pick.take() {
+            Some((i, super::framing::Pick::Fit(fit))) => {
+                let f = Framing { fit, ..self.slide_framing(i).unwrap_or_default() };
+                self.set_slide_framing(i, Some(f));
+                self.refresh_on_air(out);
+            }
+            Some((i, super::framing::Pick::Custom)) => self.slide_edit = Some(i),
+            None => {}
         }
     }
 
@@ -477,6 +633,33 @@ impl Presentation {
         }
     }
 
+    /// NEXT, dans la colonne d'aperçu : la diapositive que « suivante » affichera (cadre vert).
+    pub fn next_preview(&mut self, ui: &mut egui::Ui, img: egui::Vec2, out: &OutputLink) {
+        let from = self.on_air(out).or(self.shown.as_ref().map(|s| s.0));
+        let next = match from {
+            None => (self.selected < self.slides.len()).then_some(self.selected),
+            Some(_) => self.next_visible(from),
+        };
+        let end_black = next.is_none() && self.s.end_black && from.is_some_and(|i| i < self.end_index());
+        super::preview::next_header(ui, next.map(|i| self.label(i)));
+        let rect = super::preview::next_frame(ui, img);
+        let note = match next {
+            Some(i) => match self.thumbs.get(&i) {
+                Some(t) => {
+                    super::media_editor::paint_texture(ui.painter(), t, rect, 0);
+                    None
+                }
+                None => Some("…"),
+            },
+            None if end_black => Some(tr("■ Noir de fin", "■ End black")),
+            None if self.slides.is_empty() => Some(tr("Aucune présentation", "No presentation")),
+            None => Some(tr("Fin de la présentation", "End of the presentation")),
+        };
+        if let Some(n) = note {
+            super::preview::note(ui, rect, n);
+        }
+    }
+
     fn prev(&mut self, out: &mut OutputLink) {
         if let Some((i, _)) = &self.shown {
             if let Some(p) = self.prev_visible(*i) {
@@ -494,8 +677,9 @@ impl Presentation {
                     self.loading = false;
                     self.slides = slides;
                     self.selected = self.next_visible(None).unwrap_or(0);
+                    self.apply_restore_page();
                     if self.slides.is_empty() {
-                        self.error = Some("cette présentation ne contient aucune diapositive".into());
+                        self.error = Some(tr("cette présentation ne contient aucune diapositive", "this presentation has no slides").into());
                     }
                     // Première diapositive prête tout de suite, puis les vignettes.
                     let size = Self::target(out);
@@ -521,7 +705,7 @@ impl Presentation {
                     if self.want == Some(index) {
                         self.want = None;
                     }
-                    self.error = Some(format!("diapositive {} : {message}", index + 1));
+                    self.error = Some(trf!("diapositive {} : {message}", "slide {}: {message}", index + 1));
                 }
                 // Une vignette plus petite arrivée après une plus grande ne la remplace pas.
                 Done::Thumb { gen, index, w, image } if gen == self.gen && self.thumb_got.get(&index).is_none_or(|g| *g <= w) => {
@@ -579,6 +763,16 @@ impl Presentation {
     /// À appeler à chaque image, quel que soit l'onglet affiché, même fenêtre réduite : rendus
     /// terminés, touches de la télécommande reçues par la fenêtre de sortie.
     pub fn tick(&mut self, ctx: &egui::Context, out: &mut OutputLink) {
+        if let Some(p) = self.reopen.take() {
+            if p.is_file() {
+                self.open(ctx, p);
+            } else {
+                // Introuvable : gardé dans le projet (bandeau « média introuvable », Relocaliser).
+                self.close();
+                self.error = Some(trf!("PDF du projet introuvable : {}", "Project PDF not found: {}", p.display()));
+                self.path = Some(p);
+            }
+        }
         self.poll(ctx, out);
         let keys = std::mem::take(&mut out.state.keys);
         let actions: Vec<Action> = keys
@@ -691,9 +885,11 @@ impl Presentation {
 
     pub fn ui(&mut self, ui: &mut egui::Ui, out: &mut OutputLink, typing: bool) {
         let ctx = ui.ctx().clone();
+        self.framing_window(&ctx, out);
+        self.slide_window(&ctx, out);
         if let Some(((), files)) = self.dialogs.take() {
             if let Some(p) = files.into_iter().next() {
-                self.open(&ctx, p);
+                self.open_new(&ctx, p);
             }
         }
         // Un PDF glissé sur l'onglet est ouvert ; un PowerPoint est refusé avec un message.
@@ -701,9 +897,9 @@ impl Presentation {
         // Les fichiers cachés (`._…` de macOS) et illisibles sont écartés.
         let dropped: Vec<PathBuf> = dropped.into_iter().filter(|p| !super::media_editor::is_hidden(p) && super::media_editor::is_readable(p)).collect();
         if let Some(p) = dropped.iter().find(|p| is_deck_file(p)) {
-            self.open(&ctx, p.clone());
+            self.open_new(&ctx, p.clone());
         } else if dropped.iter().any(|p| is_powerpoint(p)) {
-            self.error = Some(PPTX_REFUSED.into());
+            self.error = Some(pptx_refused().into());
         }
         let on_air = self.on_air(out);
         let ready = !self.slides.is_empty();
@@ -742,21 +938,21 @@ impl Presentation {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if self.want.is_some() {
-                        ui.label(RichText::new("PRÉPARATION…").strong().small().color(ACCENT));
+                        ui.label(RichText::new(tr("PRÉPARATION…", "PREPARING…")).strong().small().color(ACCENT));
                     }
                     let count = match (on_air.or(self.shown.as_ref().map(|s| s.0)), self.slides.len()) {
                         (_, 0) => String::new(),
-                        (Some(i), n) if i >= n => format!("fin / {n}"),
+                        (Some(i), n) if i >= n => trf!("fin / {n}", "end / {n}"),
                         (Some(i), n) => format!("{} / {}", i + 1, n),
-                        (None, n) => format!("{n} diapositives"),
+                        (None, n) => trf!("{n} diapositives", "{n} slides"),
                     };
                     ui.label(RichText::new(count).monospace().color(TEXT_DIM));
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         let (name, col) = match on_air {
                             Some(i) => (self.label(i), GO),
-                            None if self.loading => ("Ouverture de la présentation…".into(), TEXT_DIM),
-                            None if ready => ("Présentation prête, pas à l'antenne".into(), TEXT_DIM),
-                            None => ("Aucune présentation".into(), TEXT_DIM),
+                            None if self.loading => (tr("Ouverture de la présentation…", "Opening the presentation…").into(), TEXT_DIM),
+                            None if ready => (tr("Présentation prête, pas à l'antenne", "Presentation ready, not on air").into(), TEXT_DIM),
+                            None => (tr("Aucune présentation", "No presentation").into(), TEXT_DIM),
                         };
                         ui.add(egui::Label::new(RichText::new(name).strong().size(15.0).color(col)).truncate());
                     });
@@ -777,12 +973,12 @@ impl Presentation {
         };
         let (prev_r, go_r, stop_r, next_r) = (cell(side), cell(go_w), cell(side), cell(side));
         let fg = if ready { TEXT } else { TEXT_DIM };
-        if transport_button(ui, prev_r, "pptx-prev", TransportIcon::Prev, None, PANEL_HI, fg).on_hover_text("Diapositive précédente (←)").clicked() && ready {
+        if transport_button(ui, prev_r, "pptx-prev", TransportIcon::Prev, None, PANEL_HI, fg).on_hover_text(tr("Diapositive précédente (←)", "Previous slide (←)")).clicked() && ready {
             self.prev(out);
         }
-        let go_label = if on_air.is_some() { "SUIVANTE" } else { "LANCER" };
+        let go_label = if on_air.is_some() { tr("SUIVANTE", "NEXT") } else { tr("LANCER", "START") };
         let go = transport_button(ui, go_r, "pptx-go", TransportIcon::Play, Some(go_label), GO, Color32::from_rgb(0x0c, 0x1a, 0x0e))
-            .on_hover_text(if on_air.is_some() { "Diapositive suivante (Espace, →)" } else { "Afficher la diapositive sélectionnée sur la sortie (Espace)" });
+            .on_hover_text(if on_air.is_some() { tr("Diapositive suivante (Espace, →)", "Next slide (Space, →)") } else { tr("Afficher la diapositive sélectionnée sur la sortie (Espace)", "Show the selected slide on the output (Space)") });
         if pressed(ui, &go) && ready {
             if on_air.is_some() {
                 self.next(out);
@@ -791,11 +987,11 @@ impl Presentation {
                 self.go(i, out);
             }
         }
-        let stop = transport_button(ui, stop_r, "pptx-stop", TransportIcon::Stop, None, STOP.gamma_multiply(0.75), Color32::WHITE).on_hover_text("Noir (Échap, B ou point) : B ou point réaffiche la diapositive");
+        let stop = transport_button(ui, stop_r, "pptx-stop", TransportIcon::Stop, None, STOP.gamma_multiply(0.75), Color32::WHITE).on_hover_text(tr("Noir (Échap, B ou point) : B ou point réaffiche la diapositive", "Black (Esc, B or period): B or period shows the slide again"));
         if pressed(ui, &stop) {
             out.stop_if(Owner::Presentation);
         }
-        if transport_button(ui, next_r, "pptx-next", TransportIcon::Next, None, PANEL_HI, fg).on_hover_text("Diapositive suivante (→)").clicked() && ready {
+        if transport_button(ui, next_r, "pptx-next", TransportIcon::Next, None, PANEL_HI, fg).on_hover_text(tr("Diapositive suivante (→)", "Next slide (→)")).clicked() && ready {
             self.next(out);
         }
         ui.add_space(10.0);
@@ -804,19 +1000,19 @@ impl Presentation {
         egui::Frame::new().fill(PANEL).corner_radius(4).inner_margin(12).show(ui, |ui| {
             ui.set_width(ui.available_width());
             egui::Grid::new("pptx").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-                ui.label("Fichier");
+                ui.label(tr("Fichier", "File"));
                 ui.horizontal(|ui| {
                     let txt = self.path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "aucun".into());
                     ui.add(egui::Label::new(RichText::new(txt).color(if self.path.is_some() { TEXT } else { TEXT_DIM })).truncate());
                     let picking = self.dialogs.open.is_some();
                     if ui
-                        .add_enabled(!picking, egui::Button::new(if picking { "Choix en cours…" } else { "Choisir…" }))
-                        .on_hover_text("Ouvrir un PDF, ou le glisser ici")
+                        .add_enabled(!picking, egui::Button::new(if picking { tr("Choix en cours…", "Choosing…") } else { tr("Choisir…", "Choose…") }))
+                        .on_hover_text(tr("Ouvrir un PDF, ou le glisser ici", "Open a PDF, or drop it here"))
                         .clicked()
                     {
                         self.pick_file(&ctx);
                     }
-                    if self.path.is_some() && ui.button("Relire").on_hover_text("Relit le fichier (après une modification du PDF)").clicked() {
+                    if self.path.is_some() && ui.button(tr("Relire", "Reload")).on_hover_text(tr("Relit le fichier (après une modification du PDF)", "Reloads the file (after the PDF was changed)")).clicked() {
                         if let Some(p) = self.path.clone() {
                             self.open(&ctx, p);
                         }
@@ -824,7 +1020,7 @@ impl Presentation {
                 });
                 ui.end_row();
 
-                ui.label("Aller à");
+                ui.label(tr("Aller à", "Go to"));
                 ui.horizontal(|ui| {
                     let n = self.slides.len().max(1);
                     let mut num = self.selected.min(n - 1) + 1;
@@ -832,20 +1028,32 @@ impl Presentation {
                         self.selected = num - 1;
                     }
                     ui.label(RichText::new(format!("/ {}", self.slides.len())).color(TEXT_DIM));
-                    if ui.add_enabled(ready, egui::Button::new("Afficher")).on_hover_text("Met cette diapositive à l'antenne (double-clic sur une vignette : pareil)").clicked() {
+                    if ui.add_enabled(ready, egui::Button::new(tr("Afficher", "Show"))).on_hover_text(tr("Met cette diapositive à l'antenne (double-clic sur une vignette : pareil)", "Puts this slide on air (double-click on a thumbnail: same)")).clicked() {
                         let i = self.selected;
                         self.go(i, out);
                     }
                 });
                 ui.end_row();
 
-                ui.label("Transition").on_hover_text("Passage d'une diapositive à la suivante");
+                ui.label("Transition").on_hover_text(tr("Passage d'une diapositive à la suivante", "From one slide to the next"));
                 super::transition::picker(ui, "presentation", &mut self.s.transition, 5.0);
                 ui.end_row();
 
-                ui.label("Fin");
-                ui.checkbox(&mut self.s.end_black, "Image noire à la fin")
-                    .on_hover_text("Après la dernière diapositive, « suivante » passe au noir (avec la transition) ; « précédente » revient à la dernière");
+                ui.label(tr("Fin", "End"));
+                ui.checkbox(&mut self.s.end_black, tr("Image noire à la fin", "Black at the end"))
+                    .on_hover_text(tr("Après la dernière diapositive, « suivante » passe au noir (avec la transition) ; « précédente » revient à la dernière", "After the last slide, “next” goes to black (with the transition); “previous” goes back to the last one"));
+                ui.end_row();
+
+                ui.label(tr("Ajustement", "Fit")).on_hover_text(tr("Cadrage de toutes les diapositives (clic droit sur une vignette : cadrage propre)", "Framing of every slide (right-click on a thumbnail: own framing)"));
+                match super::framing::global_combo(ui, "pres-fit", self.s.fit, self.s.custom.as_ref()) {
+                    Some(super::framing::Pick::Fit(Some(f))) => {
+                        self.s.fit = f;
+                        self.s.custom = None;
+                        self.refresh_on_air(out);
+                    }
+                    Some(super::framing::Pick::Custom) => self.framing_open = true,
+                    _ => {}
+                }
                 ui.end_row();
             });
             if let Some(e) = &self.error {
@@ -853,25 +1061,25 @@ impl Presentation {
                 ui.label(RichText::new(e).color(STOP));
             }
             ui.add_space(4.0);
-            ui.label(RichText::new("Une page du PDF = une diapositive. PowerPoint : exportez la présentation en PDF.").color(TEXT_DIM));
-            ui.label(RichText::new("Télécommande : Page suivante / précédente, B ou point pour le noir, F5 depuis le début, Maj+F5 depuis la sélection. Elle marche dans tous les onglets, et dans la fenêtre de sortie.").color(TEXT_DIM));
+            ui.label(RichText::new(tr("Une page du PDF = une diapositive. PowerPoint : exportez la présentation en PDF.", "One PDF page = one slide. PowerPoint: export the presentation to PDF.")).color(TEXT_DIM));
+            ui.label(RichText::new(tr("Télécommande : Page suivante / précédente, B ou point pour le noir, F5 depuis le début, Maj+F5 depuis la sélection. Elle marche dans tous les onglets, et dans la fenêtre de sortie.", "Clicker: Page down / up, B or period for black, F5 from the start, Shift+F5 from the selection. It works in every tab, and in the output window.")).color(TEXT_DIM));
         });
 
         ui.add_space(10.0);
         let ppp = ctx.pixels_per_point();
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Diapositives ({})", self.slides.len())).strong());
+            ui.label(RichText::new(trf!("Diapositives ({})", "Slides ({})", self.slides.len())).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let mut w = self.thumb_w;
-                if ui.small_button("+").on_hover_text("Vignettes plus grandes (Ctrl + molette)").clicked() {
+                if ui.small_button("+").on_hover_text(tr("Vignettes plus grandes (Ctrl + molette)", "Larger thumbnails (Ctrl + wheel)")).clicked() {
                     w *= 1.25;
                 }
                 ui.add(egui::Slider::new(&mut w, THUMB_MIN..=THUMB_MAX).show_value(false).logarithmic(true))
-                    .on_hover_text("Taille des vignettes (Ctrl + molette sur la liste)");
-                if ui.small_button("−").on_hover_text("Vignettes plus petites (Ctrl + molette)").clicked() {
+                    .on_hover_text(tr("Taille des vignettes (Ctrl + molette sur la liste)", "Thumbnail size (Ctrl + wheel on the list)"));
+                if ui.small_button("−").on_hover_text(tr("Vignettes plus petites (Ctrl + molette)", "Smaller thumbnails (Ctrl + wheel)")).clicked() {
                     w /= 1.25;
                 }
-                ui.label(RichText::new("Taille").color(TEXT_DIM));
+                ui.label(RichText::new(tr("Taille", "Size")).color(TEXT_DIM));
                 if w != self.thumb_w {
                     self.set_thumb_width(w, ppp);
                 }
@@ -881,7 +1089,7 @@ impl Presentation {
             ui.set_min_size(ui.available_size());
             if self.slides.is_empty() {
                 ui.centered_and_justified(|ui| {
-                    let msg = if self.loading { "Ouverture…" } else { "Choisis un PDF, ou glisse-le ici" };
+                    let msg = if self.loading { tr("Ouverture…", "Opening…") } else { tr("Choisis un PDF, ou glisse-le ici", "Choose a PDF, or drop it here") };
                     ui.label(RichText::new(msg).color(TEXT_DIM));
                 });
                 return;
@@ -896,6 +1104,7 @@ impl Presentation {
                     }
                 });
             });
+            self.apply_menu_pick(out);
         });
         // Ctrl + molette sur la liste : zoom des vignettes.
         if frame.response.contains_pointer() {
@@ -908,11 +1117,11 @@ impl Presentation {
 
     fn label(&self, i: usize) -> String {
         if i == self.end_index() {
-            return "Noir de fin".into();
+            return tr("Noir de fin", "End black").into();
         }
         match self.slides.get(i).and_then(|s| s.title.clone()) {
             Some(t) => format!("{} — {t}", i + 1),
-            None => format!("Diapositive {}", i + 1),
+            None => trf!("Diapositive {}", "Slide {}", i + 1),
         }
     }
 
@@ -954,15 +1163,26 @@ impl Presentation {
         if width > 0.0 {
             p.rect_stroke(img_r, 3, Stroke::new(width, stroke), StrokeKind::Outside);
         }
-        let caption = format!("{}{}{}", i + 1, if hidden { " (masquée)" } else { "" }, self.slides[i].title.as_ref().map(|t| format!(" · {t}")).unwrap_or_default());
+        let own = self.slide_framing(i);
+        if let Some(t) = own.as_ref().and_then(super::framing::short) {
+            // Cadrage propre à la diapositive : rappelé sur la vignette.
+            p.text(img_r.left_bottom() + vec2(5.0, -4.0), egui::Align2::LEFT_BOTTOM, t, egui::FontId::proportional(11.0), ACCENT);
+        }
+        let caption = format!("{}{}{}", i + 1, if hidden { tr(" (masquée)", " (hidden)") } else { "" }, self.slides[i].title.as_ref().map(|t| format!(" · {t}")).unwrap_or_default());
         let col = if on_air == Some(i) { GO } else if hidden { TEXT_DIM } else { TEXT };
         let galley = ui.painter().layout(caption, egui::FontId::proportional(12.0), col, tw);
         let clip = Rect::from_min_size(egui::pos2(rect.left(), img_r.bottom() + 3.0), vec2(tw, 16.0));
         ui.painter().with_clip_rect(clip).galley(clip.min, galley, col);
-        let resp = resp.on_hover_text("Clic : sélectionner · double-clic : afficher sur la sortie");
+        let resp = resp.on_hover_text(tr("Clic : sélectionner · double-clic : afficher sur la sortie · clic droit : cadrage", "Click: select · double-click: show on the output · right-click: framing"));
         if resp.clicked() {
             self.selected = i;
         }
+        let (cur, fit) = (own.and_then(|o| o.fit), self.s.fit);
+        resp.context_menu(|ui| {
+            if let Some(pick) = super::framing::item_menu(ui, cur, tr("la présentation", "the presentation"), fit) {
+                self.menu_pick = Some((i, pick));
+            }
+        });
         resp.double_clicked()
     }
 }

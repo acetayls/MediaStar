@@ -5,8 +5,9 @@
 //! Le minutage et l'enchaînement tournent dans le moteur de sortie.
 //! Transitions entre photos : voir `ui::transition`. À venir : Ken Burns, fond flou, musique de fond, commandes OSC.
 
+use star_core::i18n::tr;
 use crate::link::{OutputLink, Owner};
-use crate::protocol::{Command, Fit, TransitionKind};
+use crate::protocol::{Command, Fit, Framing, TransitionKind};
 use egui::{vec2, Color32, Key, Rect, RichText, Sense};
 use star_ui::theme::*;
 use star_ui::widgets::{mode_chip, pressed, transport_button, TransportIcon};
@@ -19,6 +20,16 @@ const MEDIA_EXT: &[&str] = &[
 
 type Settings = crate::project::DiaporamaData;
 
+/// Choix du clic droit sur un média.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum MediaAction {
+    ToggleHidden,
+    /// Ajustement propre (None : celui du diaporama).
+    Fit(Option<Fit>),
+    /// Fenêtre « Taille, position, rognage ».
+    EditFraming,
+}
+
 pub struct Diaporama {
     s: Settings,
     files: Vec<PathBuf>,
@@ -29,11 +40,17 @@ pub struct Diaporama {
     dialogs: star_ui::dialogs::Dialogs<()>,
     /// Vignettes de la vue en vignettes.
     thumbs: crate::thumb::Thumbs,
+    /// Média dont le cadrage est en réglage (fenêtre ouverte).
+    framing_edit: Option<PathBuf>,
+    /// Cadrage changé pendant un glissé : la liste est renvoyée à la sortie au relâché.
+    framing_dirty: bool,
+    /// Fenêtre « Personnalisé » de l'ajustement global ouverte.
+    global_edit: bool,
 }
 
 impl Default for Diaporama {
     fn default() -> Self {
-        Self { s: Settings::default(), files: Vec::new(), drop_note: None, dialogs: Default::default(), thumbs: Default::default() }
+        Self { s: Settings::default(), files: Vec::new(), drop_note: None, dialogs: Default::default(), thumbs: Default::default(), framing_edit: None, framing_dirty: false, global_edit: false }
     }
 }
 
@@ -52,7 +69,12 @@ fn is_media(p: &Path) -> bool {
 }
 
 /// « 1 média ajouté », « 3 médias ajoutés ».
-fn plural(n: usize, word: &str, tail: &str) -> String {
+/// « 3 médias ajoutés » / « 3 media added » : `word` et `tail` = (français, anglais singulier, anglais pluriel).
+fn plural(n: usize, word: (&str, &str, &str), tail: (&str, &str)) -> String {
+    if star_core::i18n::is_en() {
+        return format!("{n} {} {}", if n > 1 { word.2 } else { word.1 }, tail.1).trim_end().to_string();
+    }
+    let (word, tail) = (word.0, tail.0);
     let s = if n > 1 { "s" } else { "" };
     format!("{n} {word}{s}{}", if tail.is_empty() { String::new() } else { format!(" {tail}{s}") })
 }
@@ -107,7 +129,7 @@ impl Diaporama {
             "prev" => out.send(Command::Prev),
             "goto" => {
                 if let Some(i) = m.f64().filter(|v| *v >= 1.0) {
-                    out.send(Command::Goto { index: i as usize - 1 });
+                    self.jump(out, i as usize - 1);
                 }
             }
             "settings/shuffle" => self.s.shuffle = m.flag(),
@@ -204,36 +226,191 @@ impl Diaporama {
         self.rescan();
         let mut parts = Vec::new();
         if kept > 0 {
-            parts.push(plural(self.files.len().saturating_sub(before), "média", "ajouté"));
+            parts.push(plural(self.files.len().saturating_sub(before), ("média", "media", "media"), ("ajouté", "added")));
         }
         if decks > 0 {
-            parts.push("PDF : à déposer dans l'onglet Présentation (PowerPoint : exporté en PDF)".into());
+            parts.push(tr("PDF : à déposer dans l'onglet Présentation (PowerPoint : exporté en PDF)", "PDF: drop it in the Presentation tab (PowerPoint: export it to PDF)").into());
         }
         if ignored > 0 {
-            parts.push(format!("{} (format non pris en charge, fichier caché ou illisible)", plural(ignored, "fichier", "ignoré")));
+            parts.push(trf!("{} (format non pris en charge, fichier caché ou illisible)", "{} (unsupported format, hidden or unreadable file)", plural(ignored, ("fichier", "file", "files"), ("ignoré", "ignored"))));
         }
         self.drop_note = (!parts.is_empty()).then(|| parts.join(" · "));
     }
 
+    /// Vignettes en cours de fabrication (journal des pertes d'images).
+    pub fn thumbs_pending(&self) -> usize {
+        self.thumbs.pending()
+    }
+
+    fn is_hidden(&self, p: &Path) -> bool {
+        self.s.hidden.iter().any(|h| h == p)
+    }
+
+    /// Médias lus : ceux de la liste, sauf les masqués.
+    fn items(&self) -> Vec<String> {
+        self.files.iter().filter(|p| !self.is_hidden(p)).map(|p| p.to_string_lossy().into_owned()).collect()
+    }
+
+    /// Cadrage propre au média (None : celui du diaporama).
+    fn framing_of(&self, p: &Path) -> Option<Framing> {
+        self.s.framings.iter().find(|(q, _)| q == p).map(|(_, f)| *f)
+    }
+
+    /// Cadrages propres aux médias lus, dans l'ordre de `items`.
+    fn item_framings(&self) -> Vec<Option<Framing>> {
+        self.files.iter().filter(|p| !self.is_hidden(p)).map(|p| self.effective(p)).collect()
+    }
+
+    /// Cadrage envoyé à la sortie pour ce média : le sien, complété par le réglage « Personnalisé ».
+    fn effective(&self, p: &Path) -> Option<Framing> {
+        super::framing::combine(self.framing_of(p), self.s.custom)
+    }
+
+    fn store_framing(&mut self, p: &Path, f: Option<Framing>) {
+        self.s.framings.retain(|(q, _)| q != p);
+        if let Some(f) = f.and_then(super::framing::keep) {
+            self.s.framings.push((p.to_path_buf(), f));
+        }
+    }
+
+    /// Liste et cadrages renvoyés au diaporama en cours.
+    fn send_items(&self, out: &mut OutputLink) {
+        if out.state.slide.is_some() {
+            out.send(Command::SlideshowItems { items: self.items(), framings: self.item_framings() });
+        }
+    }
+
+    /// Clic droit « Ajustement » : propre au média, ou celui du diaporama (None).
+    fn set_fit(&mut self, p: &Path, fit: Option<Fit>, out: &mut OutputLink) {
+        let f = Framing { fit, ..self.framing_of(p).unwrap_or_default() };
+        self.store_framing(p, Some(f));
+        self.send_items(out);
+    }
+
+    /// Fenêtre « Cadrage » d'un média : réglage en direct s'il est à l'antenne.
+    fn framing_window(&mut self, ctx: &egui::Context, out: &mut OutputLink) {
+        if self.global_edit {
+            let fit = self.s.fit;
+            let hint = tr("Pour tous les médias qui n'ont pas leur propre cadrage (clic droit). Appliqué tout de suite.", "For every media without its own framing (right-click). Applied at once.");
+            // Aperçu : le média à l'écran, sinon le premier de la liste.
+            let shown = out.state.current.clone().map(PathBuf::from).filter(|p| self.files.contains(p)).or_else(|| self.files.iter().find(|p| !self.is_hidden(p)).cloned());
+            let tex = shown.and_then(|p| Some((self.thumbs.get(ctx, &p).cloned()?, self.thumbs.size(&p).map(|[w, h]| vec2(w as f32, h as f32)))));
+            let screen = super::monitor_view::MonitorView::screen_px(out);
+            let (changed, open) = super::framing::global_window(ctx, "dia-global-framing", tr("Ajustement personnalisé du diaporama", "Custom slideshow fit"), &mut self.s.fit, &mut self.s.custom, hint, tex, screen);
+            if changed && out.state.slide.is_some() {
+                if self.s.fit != fit {
+                    out.send(Command::SetFit { fit: self.s.fit });
+                }
+                if let Some(cur) = out.state.current.clone() {
+                    out.send(Command::SetFraming { framing: self.effective(Path::new(&cur)) });
+                }
+                self.framing_dirty = true;
+            }
+            self.global_edit = open;
+        }
+        if let Some(p) = self.framing_edit.clone() {
+            let mut f = self.framing_of(&p).unwrap_or_default();
+            let live = out.state.current.as_deref() == Some(&*p.to_string_lossy());
+            let hint = if live { tr("Média à l'antenne : les réglages s'appliquent tout de suite.", "Media on air: settings apply at once.") } else { tr("S'appliquera quand ce média passera à l'antenne.", "Will apply when this media goes on air.") };
+            let title = trf!("Cadrage · {}", "Framing · {}", super::preview::file_name(&p));
+            let screen_px = super::monitor_view::MonitorView::screen_px(out);
+            let image_px = self.thumbs.size(&p).map(|[w, h]| vec2(w as f32, h as f32));
+            let preview = self.thumbs.get(ctx, &p).cloned().map(|tex| super::framing::Preview { tex, ratio: screen_px.y / screen_px.x, module_fit: self.s.fit, custom: self.s.custom, image_px, screen_px });
+            let (changed, open) = super::framing::window(ctx, "dia-framing", title, &mut f, Some((tr("le diaporama", "the slideshow"), self.s.fit.label())), hint, preview);
+            if changed {
+                self.store_framing(&p, Some(f));
+                if live {
+                    out.send(Command::SetFraming { framing: self.effective(&p) });
+                }
+                self.framing_dirty = true;
+            }
+            if !open {
+                self.framing_edit = None;
+            }
+        }
+        // La liste entière n'est renvoyée qu'au relâché du curseur.
+        if self.framing_dirty && !ctx.input(|i| i.pointer.any_down()) {
+            self.framing_dirty = false;
+            self.send_items(out);
+        }
+    }
+
+    /// Menu du clic droit sur un média : masquer / réafficher, cadrage.
+    fn media_menu(&self, ui: &mut egui::Ui, p: &Path, action: &mut Option<(PathBuf, MediaAction)>) {
+        let masked = self.is_hidden(p);
+        if ui.button(if masked { tr("Réafficher la diapositive", "Show the slide again") } else { tr("Masquer la diapositive", "Hide the slide") }).clicked() {
+            *action = Some((p.to_path_buf(), MediaAction::ToggleHidden));
+            ui.close();
+        }
+        ui.separator();
+        let cur = self.framing_of(p).and_then(|f| f.fit);
+        match super::framing::item_menu(ui, cur, tr("le diaporama", "the slideshow"), self.s.fit) {
+            Some(super::framing::Pick::Fit(f)) => *action = Some((p.to_path_buf(), MediaAction::Fit(f))),
+            Some(super::framing::Pick::Custom) => *action = Some((p.to_path_buf(), MediaAction::EditFraming)),
+            None => {}
+        }
+    }
+
+    fn do_media_action(&mut self, a: Option<(PathBuf, MediaAction)>, out: &mut OutputLink) {
+        match a {
+            Some((p, MediaAction::ToggleHidden)) => self.toggle_hidden(&p, out),
+            Some((p, MediaAction::Fit(f))) => self.set_fit(&p, f, out),
+            Some((p, MediaAction::EditFraming)) => self.framing_edit = Some(p),
+            None => {}
+        }
+    }
+
+    /// Position d'un média parmi ceux qui sont lus (None : masqué).
+    fn play_index(&self, i: usize) -> Option<usize> {
+        let p = self.files.get(i)?;
+        (!self.is_hidden(p)).then(|| self.files[..i].iter().filter(|q| !self.is_hidden(q)).count())
+    }
+
+    /// Clic droit « Masquer » / « Réafficher » : appliqué tout de suite au diaporama en cours.
+    fn toggle_hidden(&mut self, p: &Path, out: &mut OutputLink) {
+        if self.is_hidden(p) {
+            self.s.hidden.retain(|h| h != p);
+        } else {
+            self.s.hidden.push(p.to_path_buf());
+        }
+        if out.state.slide.is_some() {
+        }
+        self.send_items(out);
+    }
+
     fn start(&self, out: &mut OutputLink) {
+        self.start_at(out, 0);
+    }
+
+    /// Lance le diaporama sur la sortie, à la position `start` de la lecture (hors aléatoire).
+    fn start_at(&self, out: &mut OutputLink, start: usize) {
         out.claim(Owner::Diaporama);
         out.send(Command::Slideshow {
-            items: self.files.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
+            items: self.items(),
             photo_seconds: self.photo_seconds(),
             looping: self.s.looping,
             shuffle: self.s.shuffle,
             fit: self.s.fit,
             video_sound: self.s.video_sound,
             transition: self.s.transition,
+            framings: self.item_framings(),
+            start,
         });
+    }
+
+    /// Saute à la position `k` de la lecture : directement si le diaporama tourne, sinon en le
+    /// lançant à cette position (la Cuelist ou la Présentation pouvaient avoir la sortie).
+    fn jump(&self, out: &mut OutputLink, k: usize) {
+        if out.state.slide.is_some() {
+            out.send(Command::Goto { index: k });
+        } else {
+            self.start_at(out, k);
+        }
     }
 
     /// Sortie relancée : le diaporama repart sur le média où il en était (en pause s'il l'était).
     pub fn resume_after_restart(&self, out: &mut OutputLink, index: usize, paused: bool) {
-        self.start(out);
-        if index > 0 && !self.s.shuffle {
-            out.send(Command::Goto { index });
-        }
+        self.start_at(out, if self.s.shuffle { 0 } else { index });
         if paused {
             out.send(Command::Pause);
         }
@@ -262,6 +439,7 @@ impl Diaporama {
     pub fn ui(&mut self, ui: &mut egui::Ui, out: &mut OutputLink, typing: bool) {
         let ctx = ui.ctx().clone();
         self.handle_drops(&ctx);
+        self.framing_window(&ctx, out);
         if let Some(((), files)) = self.dialogs.take() {
             if let Some(d) = files.into_iter().next() {
                 self.s.folder = Some(d);
@@ -295,22 +473,36 @@ impl Diaporama {
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if paused {
-                        ui.label(RichText::new("EN PAUSE").strong().small().color(ACCENT));
+                        ui.label(RichText::new(tr("EN PAUSE", "PAUSED")).strong().small().color(ACCENT));
                     }
                     let count = match &out.state.slide {
                         Some((i, n, _)) => format!("{} / {}", i + 1, n),
-                        None => format!("{} médias", self.files.len()),
+                        None => trf!("{} médias", "{} media", self.files.len() - self.files.iter().filter(|p| self.is_hidden(p)).count()),
                     };
                     ui.label(RichText::new(count).monospace().color(TEXT_DIM));
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         let name = match &out.state.slide {
                             Some((_, _, p)) => Path::new(p).file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default(),
-                            None => "Diaporama arrêté".into(),
+                            None => tr("Diaporama arrêté", "Slideshow stopped").into(),
                         };
                         ui.add(egui::Label::new(RichText::new(name).strong().size(15.0).color(col)).truncate());
                     });
                 });
             });
+            // Suivant, aussi dans l'onglet (l'aperçu NEXT de droite peut être masqué).
+            let next = match (&out.state.slide, out.state.slide_timer.as_ref()) {
+                (Some(_), Some(t)) => Some(match &t.next {
+                    Some(p) => super::preview::file_name(p),
+                    None => tr("fin du diaporama", "end of the slideshow").into(),
+                }),
+                _ => None,
+            };
+            if let Some(n) = next {
+                ui.horizontal(|ui| {
+                    ui.label(RichText::new("NEXT").small().strong().color(GO));
+                    ui.add(egui::Label::new(RichText::new(n).color(TEXT_DIM)).truncate());
+                });
+            }
         });
         let (row, _) = ui.allocate_exact_size(vec2(width, 38.0), Sense::hover());
         let gap = 4.0;
@@ -324,12 +516,12 @@ impl Diaporama {
             r
         };
         let (prev_r, go_r, pause_r, stop_r, next_r) = (cell(side), cell(go_w), cell(stop_w), cell(stop_w), cell(side));
-        if transport_button(ui, prev_r, "dia-prev", TransportIcon::Prev, None, PANEL_HI, TEXT).on_hover_text("Média précédent (←)").clicked() && running {
+        if transport_button(ui, prev_r, "dia-prev", TransportIcon::Prev, None, PANEL_HI, TEXT).on_hover_text(tr("Média précédent (←)", "Previous media (←)")).clicked() && running {
             out.send(Command::Prev);
         }
-        let go_label = if paused { "REPRENDRE" } else if running { "RELANCER" } else { "LANCER" };
+        let go_label = if paused { tr("REPRENDRE", "RESUME") } else if running { tr("RELANCER", "RESTART") } else { tr("LANCER", "START") };
         let go = transport_button(ui, go_r, "dia-go", TransportIcon::Play, Some(go_label), GO, Color32::from_rgb(0x0c, 0x1a, 0x0e))
-            .on_hover_text(if paused { "Reprendre le diaporama" } else if running { "Relancer le diaporama depuis le début" } else { "Lancer le diaporama sur la sortie (Espace)" });
+            .on_hover_text(if paused { tr("Reprendre le diaporama", "Resume the slideshow") } else if running { tr("Relancer le diaporama depuis le début", "Restart the slideshow from the beginning") } else { tr("Lancer le diaporama sur la sortie (Espace)", "Start the slideshow on the output (Space)") });
         if pressed(ui, &go) {
             if paused {
                 out.send(Command::Play);
@@ -338,15 +530,15 @@ impl Diaporama {
             }
         }
         let (pause_fill, pause_fg) = if paused { (ACCENT, Color32::BLACK) } else { (PANEL_HI, if running { TEXT } else { TEXT_DIM }) };
-        let pause = transport_button(ui, pause_r, "dia-pause", TransportIcon::Pause, None, pause_fill, pause_fg).on_hover_text("Pause / reprise (Espace)");
+        let pause = transport_button(ui, pause_r, "dia-pause", TransportIcon::Pause, None, pause_fill, pause_fg).on_hover_text(tr("Pause / reprise (Espace)", "Pause / resume (Space)"));
         if pressed(ui, &pause) && running {
             out.send(if paused { Command::Play } else { Command::Pause });
         }
-        let stop = transport_button(ui, stop_r, "dia-stop", TransportIcon::Stop, None, STOP.gamma_multiply(0.75), Color32::WHITE).on_hover_text("Arrêter le diaporama : écran noir (Échap)");
+        let stop = transport_button(ui, stop_r, "dia-stop", TransportIcon::Stop, None, STOP.gamma_multiply(0.75), Color32::WHITE).on_hover_text(tr("Arrêter le diaporama : écran noir (Échap)", "Stop the slideshow: black screen (Esc)"));
         if pressed(ui, &stop) {
             out.stop_if(Owner::Diaporama);
         }
-        if transport_button(ui, next_r, "dia-next", TransportIcon::Next, None, PANEL_HI, TEXT).on_hover_text("Média suivant (→)").clicked() && running {
+        if transport_button(ui, next_r, "dia-next", TransportIcon::Next, None, PANEL_HI, TEXT).on_hover_text(tr("Média suivant (→)", "Next media (→)")).clicked() && running {
             out.send(Command::Next);
         }
         // Modes, comme dans le Lecteur : aléatoire et boucle.
@@ -355,11 +547,11 @@ impl Diaporama {
         let shuffle_r = Rect::from_min_size(row.min, vec2(half, row.height()));
         let loop_r = Rect::from_min_size(egui::pos2(row.left() + half + 4.0, row.top()), vec2(half, row.height()));
         let mut modes_changed = false;
-        if mode_chip(ui, shuffle_r, "dia-shuffle", self.s.shuffle, "Aléatoire").on_hover_text("Ordre aléatoire, remélangé à chaque tour").clicked() {
+        if mode_chip(ui, shuffle_r, "dia-shuffle", self.s.shuffle, tr("Aléatoire", "Shuffle")).on_hover_text(tr("Ordre aléatoire, remélangé à chaque tour", "Random order, reshuffled on every loop")).clicked() {
             self.s.shuffle = !self.s.shuffle;
             modes_changed = true;
         }
-        if mode_chip(ui, loop_r, "dia-loop", self.s.looping, "Tout boucler").on_hover_text("Reprendre au début à la fin du dossier").clicked() {
+        if mode_chip(ui, loop_r, "dia-loop", self.s.looping, tr("Tout boucler", "Loop all")).on_hover_text(tr("Reprendre au début à la fin du dossier", "Start again at the end of the folder")).clicked() {
             self.s.looping = !self.s.looping;
             modes_changed = true;
         }
@@ -371,35 +563,35 @@ impl Diaporama {
         egui::Frame::new().fill(PANEL).corner_radius(4).inner_margin(12).show(ui, |ui| {
             ui.set_width(ui.available_width());
             egui::Grid::new("diapo").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-                ui.label("Dossier");
+                ui.label(tr("Dossier", "Folder"));
                 ui.horizontal(|ui| {
                     let txt = self.s.folder.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "aucun".into());
                     ui.label(RichText::new(txt).color(if self.s.folder.is_some() { TEXT } else { TEXT_DIM }));
                     let picking = self.dialogs.open.is_some();
-                    if ui.add_enabled(!picking, egui::Button::new(if picking { "Choix en cours…" } else { "Choisir…" })).clicked() {
+                    if ui.add_enabled(!picking, egui::Button::new(if picking { tr("Choix en cours…", "Choosing…") } else { tr("Choisir…", "Choose…") })).clicked() {
                         self.dialogs.show(ui.ctx(), (), star_ui::dialogs::Kind::Folder);
                     }
-                    if ui.button("Relire").on_hover_text("Relit les dossiers (fichiers ajoutés ou retirés)").clicked() {
+                    if ui.button(tr("Relire", "Reload")).on_hover_text(tr("Relit les dossiers (fichiers ajoutés ou retirés)", "Rescans the folders (files added or removed)")).clicked() {
                         self.rescan();
                     }
                 });
                 ui.end_row();
 
                 if !self.s.extra.is_empty() {
-                    ui.label("Ajoutés");
+                    ui.label(tr("Ajoutés", "Added"));
                     ui.horizontal(|ui| {
                         let dirs = self.s.extra.iter().filter(|p| p.is_dir()).count();
                         let files = self.s.extra.len() - dirs;
                         let mut parts = Vec::new();
                         if dirs > 0 {
-                            parts.push(plural(dirs, "dossier", ""));
+                            parts.push(plural(dirs, ("dossier", "folder", "folders"), ("", "")));
                         }
                         if files > 0 {
-                            parts.push(plural(files, "fichier", ""));
+                            parts.push(plural(files, ("fichier", "file", "files"), ("", "")));
                         }
                         let list = self.s.extra.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join("\n");
                         ui.label(parts.join(", ")).on_hover_text(list);
-                        if ui.button("Retirer").on_hover_text("Retire les dossiers et fichiers glissés (le dossier principal reste)").clicked() {
+                        if ui.button(tr("Retirer", "Remove")).on_hover_text(tr("Retire les dossiers et fichiers glissés (le dossier principal reste)", "Removes the dropped folders and files (the main folder stays)")).clicked() {
                             self.s.extra.clear();
                             self.drop_note = None;
                             self.rescan();
@@ -408,41 +600,50 @@ impl Diaporama {
                     ui.end_row();
                 }
 
-                ui.label("Lecture");
+                ui.label(tr("Lecture", "Playback"));
                 ui.horizontal(|ui| {
-                    if ui.checkbox(&mut self.s.recursive, "Inclure les sous-dossiers").changed() {
+                    if ui.checkbox(&mut self.s.recursive, tr("Inclure les sous-dossiers", "Include subfolders")).changed() {
                         self.rescan();
                     }
                 });
                 ui.end_row();
 
-                ui.label("Durée des photos");
+                ui.label(tr("Durée des photos", "Photo duration"));
                 ui.horizontal(|ui| {
                     ui.add_enabled(!self.s.manual, egui::Slider::new(&mut self.s.photo_seconds, 1.0..=60.0).suffix(" s").step_by(0.5));
-                    ui.checkbox(&mut self.s.manual, "Passage manuel").on_hover_text("Chaque photo reste affichée jusqu'à « suivant » (bouton, →, télécommande ou OSC). Les vidéos vont toujours jusqu'au bout.");
+                    ui.checkbox(&mut self.s.manual, tr("Passage manuel", "Manual advance")).on_hover_text(tr("Chaque photo reste affichée jusqu'à « suivant » (bouton, →, télécommande ou OSC). Les vidéos vont toujours jusqu'au bout.", "Each photo stays on screen until “next” (button, →, remote or OSC). Videos always play to the end."));
                 });
                 ui.end_row();
 
-                ui.label("Transition").on_hover_text("Passage d'une photo au média suivant (après une vidéo : coupe)");
+                ui.label("Transition").on_hover_text(tr("Passage d'une photo au média suivant (après une vidéo : coupe)", "From a photo to the next media (after a video: cut)"));
                 let max = (self.s.photo_seconds / 2.0).clamp(0.2, 5.0);
                 super::transition::picker(ui, "diaporama", &mut self.s.transition, max);
                 self.s.transition.secs = self.s.transition.secs.min(max);
                 ui.end_row();
 
-                ui.label("Ajustement");
-                egui::ComboBox::from_id_salt("fit").selected_text(self.s.fit.label()).width(260.0).show_ui(ui, |ui| {
-                    for f in Fit::ALL {
-                        ui.selectable_value(&mut self.s.fit, f, f.label());
+                ui.label(tr("Ajustement", "Fit"));
+                match super::framing::global_combo(ui, "fit", self.s.fit, self.s.custom.as_ref()) {
+                    Some(super::framing::Pick::Fit(Some(f))) => {
+                        self.s.fit = f;
+                        if self.s.custom.take().is_some() {
+                            // Plus de réglage personnalisé : cadrages renvoyés, média affiché compris.
+                            self.framing_dirty = true;
+                            if let Some(cur) = out.state.current.clone().filter(|_| running) {
+                                out.send(Command::SetFraming { framing: self.effective(Path::new(&cur)) });
+                            }
+                        }
                     }
-                });
+                    Some(super::framing::Pick::Custom) => self.global_edit = true,
+                    _ => {}
+                }
                 ui.end_row();
 
-                ui.label("Vidéos");
-                ui.checkbox(&mut self.s.video_sound, "Avec le son (lues en entier)");
+                ui.label(tr("Vidéos", "Videos"));
+                ui.checkbox(&mut self.s.video_sound, tr("Avec le son (lues en entier)", "With sound (played in full)"));
                 ui.end_row();
             });
             ui.add_space(4.0);
-            ui.label(RichText::new("Les changements s'appliquent tout de suite, sans relancer le diaporama.").color(TEXT_DIM));
+            ui.label(RichText::new(tr("Les changements s'appliquent tout de suite, sans relancer le diaporama.", "Changes apply at once, without restarting the slideshow.")).color(TEXT_DIM));
         });
         if self.s.fit != before.1 && running {
             out.send(Command::SetFit { fit: self.s.fit });
@@ -455,36 +656,44 @@ impl Diaporama {
 
         ui.add_space(10.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("Médias ({})", self.files.len())).strong());
+            let hidden = self.files.iter().filter(|p| self.is_hidden(p)).count();
+            ui.label(RichText::new(trf!("Médias ({})", "Media ({})", self.files.len())).strong());
+            if hidden > 0 {
+                ui.label(RichText::new(if star_core::i18n::is_en() { format!("{hidden} hidden") } else { format!("{} masqué{}", hidden, if hidden > 1 { "s" } else { "" }) }).small().color(TEXT_DIM))
+                    .on_hover_text(tr("Clic droit sur un média pour le masquer ou le réafficher : un média masqué est sauté à la lecture", "Right-click a media to hide or show it: hidden media are skipped during playback"));
+            }
             if let Some(n) = &self.drop_note {
                 ui.label(RichText::new(n).small().color(TEXT_DIM));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.selectable_value(&mut self.s.thumbnails, true, "Vignettes").on_hover_text("Afficher les médias en vignettes");
-                ui.selectable_value(&mut self.s.thumbnails, false, "Liste").on_hover_text("Afficher les médias en liste");
+                ui.selectable_value(&mut self.s.thumbnails, true, tr("Vignettes", "Thumbnails")).on_hover_text(tr("Afficher les médias en vignettes", "Show media as thumbnails"));
+                ui.selectable_value(&mut self.s.thumbnails, false, tr("Liste", "List")).on_hover_text(tr("Afficher les médias en liste", "Show media as a list"));
             });
         });
         let list = egui::Frame::new().fill(SLOT_EMPTY).corner_radius(4).inner_margin(6).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             if self.files.is_empty() {
                 ui.centered_and_justified(|ui| {
-                    ui.label(RichText::new("Choisis un dossier, ou glisse ici des photos, des vidéos ou des dossiers").color(TEXT_DIM));
+                    ui.label(RichText::new(tr("Choisis un dossier, ou glisse ici des photos, des vidéos ou des dossiers", "Choose a folder, or drop photos, videos or folders here")).color(TEXT_DIM));
                 });
                 return;
             }
             let current = out.state.slide.as_ref().map(|s| s.2.clone());
             if self.s.thumbnails {
-                self.thumb_grid(ui, current.as_deref(), running, out);
+                self.thumb_grid(ui, current.as_deref(), out);
                 return;
             }
             let row_h = 22.0;
             let font = egui::FontId::proportional(14.0);
             let mono = egui::FontId::monospace(12.0);
+            let mut action: Option<(PathBuf, MediaAction)> = None;
+            let mut goto = None;
             egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, row_h, self.files.len(), |ui, range| {
                 for i in range {
                     let p = &self.files[i];
+                    let masked = self.is_hidden(p);
                     let live = current.as_deref() == Some(&*p.to_string_lossy());
-                    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let name = super::preview::file_name(p);
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::click());
                     let painter = ui.painter_at(r);
                     // Média à l'antenne : fond teinté et filet vert à gauche, sans pictogramme sur le nom.
@@ -496,13 +705,30 @@ impl Diaporama {
                     }
                     let mid = r.center().y;
                     painter.text(egui::pos2(r.left() + 40.0, mid), egui::Align2::RIGHT_CENTER, (i + 1).to_string(), mono.clone(), if live { GO } else { TEXT_DIM });
-                    painter.text(egui::pos2(r.left() + 52.0, mid), egui::Align2::LEFT_CENTER, name, font.clone(), if live { GO } else { TEXT });
-                    // Hors ordre aléatoire, un double-clic saute directement à ce média.
-                    if resp.double_clicked() && running && !self.s.shuffle {
-                        out.send(Command::Goto { index: i });
+                    let col = if live { GO } else if masked { TEXT_DIM.gamma_multiply(0.6) } else { TEXT };
+                    let g = painter.text(egui::pos2(r.left() + 52.0, mid), egui::Align2::LEFT_CENTER, name, font.clone(), col);
+                    if masked {
+                        // Média masqué : nom barré et grisé, mention à droite.
+                        painter.line_segment([egui::pos2(g.left(), mid), egui::pos2(g.right(), mid)], egui::Stroke::new(1.0, col));
+                        painter.text(egui::pos2(r.right() - 8.0, mid), egui::Align2::RIGHT_CENTER, tr("masqué", "hidden"), egui::FontId::proportional(12.0), TEXT_DIM);
+                    } else if let Some(t) = self.framing_of(p).as_ref().and_then(super::framing::short) {
+                        // Cadrage propre au média : rappelé à droite.
+                        painter.text(egui::pos2(r.right() - 8.0, mid), egui::Align2::RIGHT_CENTER, t, egui::FontId::proportional(12.0), ACCENT);
                     }
+                    // Hors ordre aléatoire, un double-clic saute directement à ce média (et lance
+                    // le diaporama s'il ne tournait pas, même si la Cuelist avait la sortie).
+                    if resp.double_clicked() && !self.s.shuffle {
+                        if let Some(k) = self.play_index(i) {
+                            goto = Some(k);
+                        }
+                    }
+                    resp.context_menu(|ui| self.media_menu(ui, p, &mut action));
                 }
             });
+            if let Some(k) = goto {
+                self.jump(out, k);
+            }
+            self.do_media_action(action, out);
         });
         // Fichiers survolés depuis l'Explorateur : la liste s'encadre pour inviter au dépôt.
         if hovering {
@@ -510,7 +736,7 @@ impl Diaporama {
             let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("dia-drop")));
             painter.rect_filled(r, 4.0, Color32::from_black_alpha(170));
             painter.rect_stroke(r.shrink(2.0), 4.0, egui::Stroke::new(2.0, ACCENT), egui::StrokeKind::Inside);
-            painter.text(r.center(), egui::Align2::CENTER_CENTER, "Déposer pour ajouter au diaporama", egui::FontId::proportional(18.0), ACCENT);
+            painter.text(r.center(), egui::Align2::CENTER_CENTER, tr("Déposer pour ajouter au diaporama", "Drop to add to the slideshow"), egui::FontId::proportional(18.0), ACCENT);
         }
     }
 
@@ -520,7 +746,7 @@ impl Diaporama {
         let st = &out.state;
         let w = ui.available_width();
         let Some((_, _, cur)) = &st.slide else {
-            ui.label(RichText::new("Diaporama arrêté").small().color(TEXT_DIM));
+            ui.label(RichText::new(tr("Diaporama arrêté", "Slideshow stopped")).small().color(TEXT_DIM));
             return;
         };
         let timer = st.slide_timer.as_ref();
@@ -530,24 +756,24 @@ impl Diaporama {
         let (part, text, col): (Option<f32>, String, Color32) = if is_video(Path::new(cur)) {
             if st.duration > 0.0 {
                 let left = (st.duration - st.time).max(0.0);
-                (Some((st.time / st.duration).clamp(0.0, 1.0) as f32), format!("Vidéo : encore {}", star_ui::widgets::fmt_time(left)), if paused { ACCENT } else { GO })
+                (Some((st.time / st.duration).clamp(0.0, 1.0) as f32), trf!("Vidéo : encore {}", "Video: {} left", super::timefmt::fmt(left, st.video_fps)), if paused { ACCENT } else { GO })
             } else {
-                (Some(0.0), "Vidéo".into(), TEXT_DIM)
+                (Some(0.0), tr("Vidéo", "Video").into(), TEXT_DIM)
             }
         } else if timer.is_some_and(|t| t.manual) {
-            (None, "MANUEL : en attente de « suivant » (→)".into(), ACCENT)
+            (None, tr("MANUEL : en attente de « suivant » (→)", "MANUAL: waiting for “next” (→)").into(), ACCENT)
         } else if let Some((total, left, _)) = timer.and_then(|t| t.photo_left()) {
             let part = if total > 0.0 { (1.0 - left / total).clamp(0.0, 1.0) as f32 } else { 0.0 };
             (Some(part), format!("{:.1} s", left).replace('.', ","), if paused { ACCENT } else { GO })
         } else {
-            (Some(0.0), "Chargement…".into(), TEXT_DIM)
+            (Some(0.0), tr("Chargement…", "Loading…").into(), TEXT_DIM)
         };
         ui.horizontal(|ui| {
-            let head = if last { "AVANT LA FIN" } else { "AVANT LE SUIVANT" };
+            let head = if last { tr("AVANT LA FIN", "BEFORE THE END") } else { tr("AVANT LE SUIVANT", "BEFORE THE NEXT") };
             ui.label(RichText::new(head).small().strong().color(TEXT_DIM));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if paused {
-                    ui.label(RichText::new("EN PAUSE").small().strong().color(ACCENT));
+                    ui.label(RichText::new(tr("EN PAUSE", "PAUSED")).small().strong().color(ACCENT));
                 }
                 ui.label(RichText::new(text).monospace().small().color(col));
             });
@@ -578,65 +804,45 @@ impl Diaporama {
 
     /// NEXT, sous la barre : le média qui passera au prochain « suivant » (cadre vert).
     pub fn next_preview(&mut self, ui: &mut egui::Ui, img: egui::Vec2, out: &OutputLink) {
-        let w = ui.available_width();
         let running = out.state.slide.is_some();
         // Arrêté : le premier média du dossier (hors aléatoire, l'ordre n'est tiré qu'au lancement).
         let (next, note): (Option<PathBuf>, &str) = if running {
             match out.state.slide_timer.as_ref() {
                 Some(t) => match &t.next {
                     Some(p) => (Some(PathBuf::from(p)), ""),
-                    None => (None, "Fin du diaporama"),
+                    None => (None, tr("Fin du diaporama", "End of the slideshow")),
                 },
                 None => (None, "…"),
             }
         } else if self.files.is_empty() {
-            (None, "Aucun média")
+            (None, tr("Aucun média", "No media"))
         } else if self.s.shuffle {
-            (None, "Ordre aléatoire : tiré au lancement")
+            (None, tr("Ordre aléatoire : tiré au lancement", "Random order: drawn at start"))
         } else {
-            (self.files.first().cloned(), "")
-        };
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("NEXT").strong().color(GO));
-            if let Some(p) = &next {
-                let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(egui::Label::new(RichText::new(name).small().color(TEXT_DIM)).truncate());
-                });
+            match self.files.iter().find(|p| !self.is_hidden(p)) {
+                Some(p) => (Some(p.clone()), ""),
+                None => (None, tr("Tous les médias sont masqués", "All media are hidden")),
             }
-        });
-        let (outer, _) = ui.allocate_exact_size(vec2(w, img.y), Sense::hover());
-        let rect = Rect::from_center_size(outer.center(), img);
-        let painter = ui.painter();
-        painter.rect_filled(rect, 3.0, Color32::BLACK);
-        painter.rect_stroke(rect.expand(1.0), 3.0, egui::Stroke::new(2.0, GO), egui::StrokeKind::Outside);
+        };
+        super::preview::next_header(ui, next.as_ref().map(super::preview::file_name));
+        let rect = super::preview::next_frame(ui, img);
         match &next {
             Some(p) => {
                 let ctx = ui.ctx().clone();
                 match self.thumbs.get(&ctx, p).cloned() {
-                    Some(t) => {
-                        let [tw, th] = t.size();
-                        let k = (rect.width() / tw.max(1) as f32).min(rect.height() / th.max(1) as f32);
-                        let r = Rect::from_center_size(rect.center(), vec2(tw as f32 * k, th as f32 * k));
-                        ui.painter().image(t.id(), r, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
-                    }
-                    None => {
-                        let txt = if self.thumbs.failed(p) { "pas d'aperçu" } else { "…" };
-                        ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, txt, egui::FontId::proportional(14.0), TEXT_DIM);
-                    }
+                    Some(t) => super::media_editor::paint_texture(ui.painter(), &t, rect, 0),
+                    None => super::preview::note(ui, rect, if self.thumbs.failed(p) { tr("pas d'aperçu", "no preview") } else { "…" }),
                 }
                 if is_video(p) {
-                    ui.painter().text(rect.right_bottom() + vec2(-6.0, -5.0), egui::Align2::RIGHT_BOTTOM, "▶ vidéo", egui::FontId::proportional(12.0), Color32::WHITE);
+                    ui.painter().text(rect.right_bottom() + vec2(-6.0, -5.0), egui::Align2::RIGHT_BOTTOM, tr("▶ vidéo", "▶ video"), egui::FontId::proportional(12.0), Color32::WHITE);
                 }
             }
-            None => {
-                painter.text(rect.center(), egui::Align2::CENTER_CENTER, note, egui::FontId::proportional(14.0), TEXT_DIM);
-            }
+            None => super::preview::note(ui, rect, note),
         }
     }
 
     /// Médias en vignettes : clic droit / survol pour le nom, double-clic pour y sauter.
-    fn thumb_grid(&mut self, ui: &mut egui::Ui, current: Option<&str>, running: bool, out: &mut OutputLink) {
+    fn thumb_grid(&mut self, ui: &mut egui::Ui, current: Option<&str>, out: &mut OutputLink) {
         let ctx = ui.ctx().clone();
         let gap = 8.0;
         let (tw, th) = (THUMB_W, THUMB_W * 9.0 / 16.0);
@@ -645,6 +851,7 @@ impl Diaporama {
         let rows = self.files.len().div_ceil(cols);
         let mut pending = self.thumbs.pending();
         let mut goto = None;
+        let mut action: Option<(PathBuf, MediaAction)> = None;
         egui::ScrollArea::vertical().auto_shrink(false).show_rows(ui, cell_h + gap, rows, |ui, range| {
             for row in range {
                 let (line, _) = ui.allocate_exact_size(vec2(ui.available_width(), cell_h + gap), Sense::hover());
@@ -667,14 +874,9 @@ impl Diaporama {
                         None
                     };
                     match tex {
-                        Some(t) => {
-                            let [w, h] = t.size();
-                            let k = (tw / w.max(1) as f32).min(th / h.max(1) as f32);
-                            let r = Rect::from_center_size(img_r.center(), vec2(w as f32 * k, h as f32 * k));
-                            painter.image(t.id(), r, Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), Color32::WHITE);
-                        }
+                        Some(t) => super::media_editor::paint_texture(&painter, &t, img_r, 0),
                         None => {
-                            let txt = if self.thumbs.failed(p) { "pas d'aperçu" } else { "…" };
+                            let txt = if self.thumbs.failed(p) { tr("pas d'aperçu", "no preview") } else { "…" };
                             painter.text(img_r.center(), egui::Align2::CENTER_CENTER, txt, egui::FontId::proportional(13.0), TEXT_DIM);
                         }
                     }
@@ -685,21 +887,31 @@ impl Diaporama {
                     if width > 0.0 {
                         painter.rect_stroke(img_r, 3.0, egui::Stroke::new(width, stroke), egui::StrokeKind::Outside);
                     }
-                    let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                    let name = super::preview::file_name(p);
                     let col = if live { GO } else { TEXT };
                     let mut job = egui::text::LayoutJob::simple_singleline(format!("{}  {name}", i + 1), egui::FontId::proportional(12.0), col);
                     job.wrap = egui::text::TextWrapping::truncate_at_width(tw);
                     let g = painter.layout_job(job);
                     painter.galley(egui::pos2(cell.left(), img_r.bottom() + 3.0), g, col);
-                    let resp = resp.on_hover_text(format!("{name}\nDouble-clic : afficher ce média (hors ordre aléatoire)"));
-                    if resp.double_clicked() && running && !self.s.shuffle {
-                        goto = Some(i);
+                    let masked = self.is_hidden(p);
+                    if masked {
+                        // Média masqué : vignette assombrie, mention au centre.
+                        painter.rect_filled(img_r, 3.0, Color32::from_black_alpha(170));
+                        painter.text(img_r.center(), egui::Align2::CENTER_CENTER, tr("masqué", "hidden"), egui::FontId::proportional(14.0), TEXT);
+                    } else if let Some(t) = self.framing_of(p).as_ref().and_then(super::framing::short) {
+                        painter.text(img_r.left_bottom() + vec2(5.0, -4.0), egui::Align2::LEFT_BOTTOM, t, egui::FontId::proportional(11.0), ACCENT);
                     }
+                    let resp = resp.on_hover_text(trf!("{name}\nDouble-clic : afficher ce média (hors ordre aléatoire)\nClic droit : masquer, cadrage", "{name}\nDouble-click: show this media (outside the random order)\nRight-click: hide, framing"));
+                    if resp.double_clicked() && !self.s.shuffle {
+                        goto = self.play_index(i);
+                    }
+                    resp.context_menu(|ui| self.media_menu(ui, p, &mut action));
                 }
             }
         });
-        if let Some(i) = goto {
-            out.send(Command::Goto { index: i });
+        if let Some(k) = goto {
+            self.jump(out, k);
         }
+        self.do_media_action(action, out);
     }
 }

@@ -9,7 +9,7 @@ use crate::protocol::{Command, TransitionKind};
 use star_core::i18n::tr;
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Id, Key, Rect, RichText, Sense, Stroke, StrokeKind};
 use star_ui::theme::*;
-use star_ui::widgets::{add_button, cue_progress_back, cue_progress_front, fmt_time, loop_icon, mode_chip, transport_button, TransportIcon};
+use star_ui::widgets::{add_button, cue_progress_back, cue_progress_front, loop_icon, mode_chip, transport_button, TransportIcon};
 use std::path::{Path, PathBuf};
 
 const ROW_H: f32 = 26.0;
@@ -71,7 +71,7 @@ enum FilePick {
 }
 
 fn media_filter() -> star_ui::dialogs::Filter {
-    star_ui::dialogs::Filter::new("Médias", EXTENSIONS)
+    star_ui::dialogs::Filter::new(tr("Médias", "Media"), EXTENSIONS)
 }
 
 fn stem(p: &Path) -> String {
@@ -97,7 +97,7 @@ fn go_button(ui: &mut egui::Ui, rect: Rect, id: Id, enabled: bool) -> egui::Resp
     let fg = if enabled { Color32::from_rgb(0x0c, 0x1a, 0x0e) } else { TEXT_DIM };
     let size = (rect.height() * 0.36).clamp(16.0, 32.0);
     p.text(rect.center() - vec2(0.0, 7.0), Align2::CENTER_CENTER, "GO", FontId::proportional(size), fg);
-    p.text(rect.center() + vec2(0.0, size * 0.5 + 4.0), Align2::CENTER_CENTER, "Espace", FontId::proportional(11.0), fg.gamma_multiply(0.7));
+    p.text(rect.center() + vec2(0.0, size * 0.5 + 4.0), Align2::CENTER_CENTER, tr("Espace", "Space"), FontId::proportional(11.0), fg.gamma_multiply(0.7));
     resp
 }
 
@@ -474,28 +474,28 @@ impl Cuelist {
             ui.set_width(width);
             ui.set_min_height(area.height() - 16.0);
             ui.horizontal(|ui| {
-                let add = add_button(ui, "Ajouter des médias", true);
+                let add = add_button(ui, tr("Ajouter des médias", "Add media"), true);
                 egui::Popup::menu(&add).show(|ui| {
                     let free = self.dialogs.open.is_none();
-                    if ui.add_enabled(free, egui::Button::new("Des fichiers…")).clicked() {
+                    if ui.add_enabled(free, egui::Button::new(tr("Des fichiers…", "Files…"))).clicked() {
                         ui.close();
                         self.dialogs.show(ui.ctx(), FilePick::AddFiles, star_ui::dialogs::Kind::OpenMany(media_filter()));
                     }
-                    if ui.add_enabled(free, egui::Button::new("Un dossier…")).clicked() {
+                    if ui.add_enabled(free, egui::Button::new(tr("Un dossier…", "A folder…"))).clicked() {
                         ui.close();
                         self.dialogs.show(ui.ctx(), FilePick::AddFolder, star_ui::dialogs::Kind::Folder);
                     }
                     ui.separator();
-                    if ui.button("Un cue Noir").on_hover_text("Coupe l'image (avec la transition du cue)").clicked() {
+                    if ui.button(tr("Un cue Noir", "A Black cue")).on_hover_text(tr("Coupe l'image (avec la transition du cue)", "Cuts the picture (with the cue's transition)")).clicked() {
                         ui.close();
                         self.cues.push(CueData::black());
                     }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.selectable_label(!self.hide_preview, "Aperçu").on_hover_text("Afficher ou masquer l'aperçu (CURRENT, NEXT)").clicked() {
+                    if ui.selectable_label(!self.hide_preview, tr("Aperçu", "Preview")).on_hover_text(tr("Afficher ou masquer l'aperçu (CURRENT, NEXT)", "Show or hide the preview (CURRENT, NEXT)")).clicked() {
                         self.hide_preview = !self.hide_preview;
                     }
-                    let count = if len == 1 { "1 cue".to_string() } else { format!("{len} cues") };
+                    let count = if len == 1 { tr("1 cue", "1 cue").to_string() } else { format!("{len} cues") };
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         ui.label(RichText::new(count).color(TEXT_DIM));
                     });
@@ -512,13 +512,13 @@ impl Cuelist {
                 (TEXT_DIM, idle_fill)
             };
             let run_title = if paused {
-                "EN PAUSE"
+                tr("EN PAUSE", "PAUSED")
             } else if at_end {
-                "FIN DU MÉDIA"
+                tr("FIN DU MÉDIA", "END OF MEDIA")
             } else if running.is_some() {
-                "EN COURS"
+                tr("EN COURS", "PLAYING")
             } else {
-                "À L'ANTENNE"
+                tr("À L'ANTENNE", "ON AIR")
             };
             let cur = running.and_then(|i| self.cues.get(i).map(|c| (i, c.name.clone(), c.clip.sound.looping)));
             // Cue coupé : temps et barre comptés entre ses points d'entrée et de sortie.
@@ -530,9 +530,9 @@ impl Cuelist {
                 ui.horizontal(|ui| {
                     ui.label(RichText::new(run_title).small().strong().color(run_col));
                     if paused {
-                        ui.label(RichText::new("P ou GO pour reprendre").small().color(TEXT_DIM));
+                        ui.label(RichText::new(tr("P ou GO pour reprendre", "P or GO to resume")).small().color(TEXT_DIM));
                     } else if at_end {
-                        ui.label(RichText::new("dernière image à l'écran, GO pour la suite").small().color(TEXT_DIM));
+                        ui.label(RichText::new(tr("dernière image à l'écran, GO pour la suite", "last frame on screen, GO for the next one")).small().color(TEXT_DIM));
                     }
                     if cur.as_ref().is_some_and(|c| c.2) {
                         let (r, _) = ui.allocate_exact_size(vec2(18.0, 10.0), Sense::hover());
@@ -541,18 +541,18 @@ impl Cuelist {
                     // Temps écoulé et restant sur la ligne du titre : la carte tient en deux lignes et la barre.
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let rest = if dur > 0.0 {
-                            format!("-{}", fmt_time((dur - t).max(0.0)))
+                            format!("-{}", super::timefmt::fmt((dur - t).max(0.0), s.video_fps))
                         } else if cur.is_some() {
                             "∞".into()
                         } else {
-                            "-0:00".into()
+                            format!("-{}", super::timefmt::fmt(0.0, 0.0))
                         };
-                        let tip = if dur > 0.0 { format!("Durée {}", fmt_time(dur)) } else if cur.is_some() { "Image fixe".into() } else { "Rien à l'antenne".into() };
+                        let tip = if dur > 0.0 { trf!("Durée {}", "Duration {}", super::timefmt::fmt(dur, s.video_fps)) } else if cur.is_some() { tr("Image fixe", "Still image").into() } else { tr("Rien à l'antenne", "Nothing on air").into() };
                         ui.label(RichText::new(rest).monospace().size(15.0).strong().color(if cur.is_some() { Color32::WHITE } else { TEXT_DIM })).on_hover_text(&tip);
-                        ui.label(RichText::new(format!("{} /", fmt_time(t))).monospace().size(15.0).color(TEXT_DIM)).on_hover_text(tip);
+                        ui.label(RichText::new(format!("{} /", super::timefmt::fmt(t, s.video_fps))).monospace().size(15.0).color(TEXT_DIM)).on_hover_text(tip);
                     });
                 });
-                let name = cur.as_ref().map(|(i, n, _)| format!("{}  {}", i + 1, n)).unwrap_or_else(|| "Rien".into());
+                let name = cur.as_ref().map(|(i, n, _)| format!("{}  {}", i + 1, n)).unwrap_or_else(|| tr("Rien", "Nothing").into());
                 ui.add(egui::Label::new(RichText::new(name).strong().size(15.0).color(run_col)).truncate());
                 // Barre de lecture : un clic ou un glisser (appliqué au relâché) déplace la lecture.
                 let (hit, bar) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::click_and_drag());
@@ -592,7 +592,7 @@ impl Cuelist {
             // GO à droite du cue en attente : on voit ce qui part et on appuie au même endroit.
             let go_w = (width * 0.28).clamp(110.0, 170.0);
             let ready = paused || standby < len;
-            let go_tip = if paused { "Reprend le cue en pause" } else { "Lance le cue en attente et passe au suivant (barre d'espace)" };
+            let go_tip = if paused { tr("Reprend le cue en pause", "Resumes the paused cue") } else { tr("Lance le cue en attente et passe au suivant (barre d'espace)", "Plays the standby cue and moves to the next one (space bar)") };
             ui.horizontal(|ui| {
                 let card = egui::Frame::new()
                     .fill(idle_fill)
@@ -604,27 +604,27 @@ impl Cuelist {
                         ui.set_min_height(96.0 - 18.0);
                         // La rangée est horizontale : la carte, elle, s'empile de haut en bas.
                         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                            let title = if chained_from.is_some() { "ENCHAÎNÉ" } else { "SUIVANT" };
+                            let title = if chained_from.is_some() { tr("ENCHAÎNÉ", "CHAINED") } else { tr("SUIVANT", "NEXT") };
                             ui.horizontal(|ui| {
                                 ui.label(RichText::new(title).small().strong().color(if standby < len { ACCENT } else { TEXT_DIM }));
                                 if let Some(p) = chained_from {
-                                    ui.label(RichText::new(format!("part seul à la fin du cue {}", p + 1)).small().color(TEXT_DIM));
+                                    ui.label(RichText::new(trf!("part seul à la fin du cue {}", "starts by itself at the end of cue {}", p + 1)).small().color(TEXT_DIM));
                                 }
                             });
                             match self.cues.get(standby) {
                                 Some(c) => {
                                     ui.add(egui::Label::new(RichText::new(format!("{}  {}", standby + 1, c.name)).strong().size(18.0).color(ACCENT)).truncate());
                                     let next = match &next_name {
-                                        Some((n, name)) if *n == 0 && standby + 1 == len => format!("Ensuite : retour au début, {}  {}", n + 1, name),
-                                        Some((n, name)) => format!("Ensuite : {}  {}", n + 1, name),
-                                        None => "Dernier cue de la conduite".into(),
+                                        Some((n, name)) if *n == 0 && standby + 1 == len => trf!("Ensuite : retour au début, {}  {}", "Then: back to the start, {}  {}", n + 1, name),
+                                        Some((n, name)) => trf!("Ensuite : {}  {}", "Then: {}  {}", n + 1, name),
+                                        None => tr("Dernier cue de la conduite", "Last cue of the cuelist").into(),
                                     };
                                     ui.add(egui::Label::new(RichText::new(next).small().color(TEXT_DIM)).truncate());
                                 }
                                 None => {
-                                    let txt = if len == 0 { "Ajoutez des médias à la conduite" } else { "Fin de la conduite" };
+                                    let txt = if len == 0 { tr("Ajoutez des médias à la conduite", "Add media to the cuelist") } else { tr("Fin de la conduite", "End of the cuelist") };
                                     ui.label(RichText::new(txt).size(18.0).color(TEXT_DIM));
-                                    ui.label(RichText::new("Cliquez sur un cue pour le mettre en attente").small().color(TEXT_DIM));
+                                    ui.label(RichText::new(tr("Cliquez sur un cue pour le mettre en attente", "Click a cue to put it on standby")).small().color(TEXT_DIM));
                                 }
                             }
                         });
@@ -642,28 +642,28 @@ impl Cuelist {
             let labels = w >= 100.0;
             let label = |t: &'static str| labels.then_some(t);
             let cell = |k: f32| Rect::from_min_size(pos2(row.left() + k * (w + gap), row.top()), vec2(w, row.height()));
-            if transport_button(ui, cell(0.0), "cl-prev", TransportIcon::Prev, label("Précédent"), PANEL_HI, TEXT)
-                .on_hover_text("Précédent : met le cue précédent en attente, sans le lancer (flèche Haut)")
+            if transport_button(ui, cell(0.0), "cl-prev", TransportIcon::Prev, label(tr("Précédent", "Previous")), PANEL_HI, TEXT)
+                .on_hover_text(tr("Précédent : met le cue précédent en attente, sans le lancer (flèche Haut)", "Previous: puts the previous cue on standby without playing it (Up arrow)"))
                 .clicked()
             {
                 self.step(-1);
             }
             let (picon, plabel, pfill, pfg) = if paused {
-                (TransportIcon::Play, "Reprendre", ACCENT.gamma_multiply(0.85), Color32::BLACK)
+                (TransportIcon::Play, tr("Reprendre", "Resume"), ACCENT.gamma_multiply(0.85), Color32::BLACK)
             } else {
                 (TransportIcon::Pause, "Pause", PANEL_HI, if running.is_some() { TEXT } else { TEXT_DIM })
             };
-            if transport_button(ui, cell(1.0), "cl-pause", picon, label(plabel), pfill, pfg).on_hover_text("Pause / reprise (P)").clicked() {
+            if transport_button(ui, cell(1.0), "cl-pause", picon, label(plabel), pfill, pfg).on_hover_text(tr("Pause / reprise (P)", "Pause / resume (P)")).clicked() {
                 self.toggle_pause(out);
             }
-            if transport_button(ui, cell(2.0), "cl-stop", TransportIcon::Stop, label("Arrêter"), STOP.gamma_multiply(0.75), Color32::WHITE)
-                .on_hover_text("Arrêter : écran noir")
+            if transport_button(ui, cell(2.0), "cl-stop", TransportIcon::Stop, label(tr("Arrêter", "Stop")), STOP.gamma_multiply(0.75), Color32::WHITE)
+                .on_hover_text(tr("Arrêter : écran noir", "Stop: black screen"))
                 .clicked()
             {
                 self.stop(out);
             }
-            if transport_button(ui, cell(3.0), "cl-next", TransportIcon::Next, label("Suivant"), PANEL_HI, TEXT)
-                .on_hover_text("Suivant : met le cue suivant en attente, sans le lancer (flèche Bas)")
+            if transport_button(ui, cell(3.0), "cl-next", TransportIcon::Next, label(tr("Suivant", "Next")), PANEL_HI, TEXT)
+                .on_hover_text(tr("Suivant : met le cue suivant en attente, sans le lancer (flèche Bas)", "Next: puts the next cue on standby without playing it (Down arrow)"))
                 .clicked()
             {
                 self.step(1);
@@ -671,7 +671,7 @@ impl Cuelist {
 
             // Bouclage de la conduite.
             let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 26.0), Sense::hover());
-            if mode_chip(ui, row, "cl-loop-all", self.loop_all, "Boucler la conduite").on_hover_text("Après le dernier cue, reprendre au premier").clicked() {
+            if mode_chip(ui, row, "cl-loop-all", self.loop_all, tr("Boucler la conduite", "Loop the cuelist")).on_hover_text(tr("Après le dernier cue, reprendre au premier", "After the last cue, start again from the first")).clicked() {
                 self.loop_all = !self.loop_all;
             }
 
@@ -680,20 +680,20 @@ impl Cuelist {
             ui.horizontal_wrapped(|ui| {
                 match self.cues.get_mut(standby) {
                     Some(c) => {
-                        ui.label(RichText::new(format!("Entrée du cue {}", standby + 1)).color(TEXT_DIM))
-                            .on_hover_text("Transition jouée au lancement de ce cue (le cue en attente). Chaque cue garde la sienne : après le GO, ces boutons règlent le cue suivant.");
+                        ui.label(RichText::new(trf!("Entrée du cue {}", "Cue {} entry", standby + 1)).color(TEXT_DIM))
+                            .on_hover_text(tr("Transition jouée au lancement de ce cue (le cue en attente). Chaque cue garde la sienne : après le GO, ces boutons règlent le cue suivant.", "Transition played when this cue starts (the standby cue). Each cue keeps its own: after GO, these buttons set the next cue."));
                         super::transition::picker(ui, "cue-standby", &mut c.transition, crate::project::TRANSITION_MAX_SECS);
-                        if ui.small_button("À tous").on_hover_text("Donner cette transition à tous les cues de la conduite").clicked() {
+                        if ui.small_button(tr("À tous", "To all")).on_hover_text(tr("Donner cette transition à tous les cues de la conduite", "Give this transition to every cue in the cuelist")).clicked() {
                             to_all = Some(c.transition);
                         }
                         // Le fondu d'entrée réglé dans le cue l'emporte : il part toujours du noir.
                         if c.clip.sound.fade_in > 0.0 && c.path.is_some() {
-                            ui.label(RichText::new(format!("(fondu d'entrée du cue {:.1} s : part du noir)", c.clip.sound.fade_in)).small().color(METER_MID))
-                                .on_hover_text("Ce cue a un fondu d'entrée (Réglages du cue) : il part du noir quelle que soit la transition choisie ici. Mettez son fondu d'entrée à 0 pour utiliser la transition choisie ici.");
+                            ui.label(RichText::new(trf!("(fondu d'entrée du cue {:.1} s : part du noir)", "(cue fade-in {:.1} s: starts from black)", c.clip.sound.fade_in)).small().color(METER_MID))
+                                .on_hover_text(tr("Ce cue a un fondu d'entrée (Réglages du cue) : il part du noir quelle que soit la transition choisie ici. Mettez son fondu d'entrée à 0 pour utiliser la transition choisie ici.", "This cue has a fade-in (Cue settings): it starts from black whatever transition is chosen here. Set its fade-in to 0 to use the transition chosen here."));
                         }
                     }
                     None => {
-                        ui.label(RichText::new("Transition : mettez un cue en attente pour la régler").color(TEXT_DIM));
+                        ui.label(RichText::new(tr("Transition : mettez un cue en attente pour la régler", "Transition: put a cue on standby to set it")).color(TEXT_DIM));
                     }
                 }
             });
@@ -710,15 +710,21 @@ impl Cuelist {
 
     /// NEXT, dans la colonne d'aperçu : le cue que le prochain GO (ou le prochain enchaînement)
     /// va lancer, cadre vert, avec son nom et ses remarques.
+    /// Vignettes en cours de fabrication (journal des pertes d'images).
+    pub fn thumbs_pending(&self) -> usize {
+        self.thumbs.pending()
+    }
+
+    /// L'aperçu NEXT lit le cue en attente (petit lecteur à part).
+    pub fn previewing(&self) -> bool {
+        self.preview.state.missing.is_none() && self.cues.get(self.standby).is_some_and(|c| c.path.is_some())
+    }
+
     pub fn next_preview(&mut self, ui: &mut egui::Ui, img: egui::Vec2) {
         let next = self.cues.get(self.standby).map(|c| (c.path.clone(), c.name.clone(), c.clip.clone()));
-        let w = ui.available_width();
         {
             ui.label(RichText::new("NEXT").strong().color(GO));
-            let (outer, _) = ui.allocate_exact_size(vec2(w, img.y), Sense::hover());
-            let rect = Rect::from_center_size(outer.center(), img);
-            ui.painter().rect_filled(rect, 3, Color32::BLACK);
-            ui.painter().rect_stroke(rect.expand(1.0), 3, Stroke::new(2.0, GO), StrokeKind::Outside);
+            let rect = super::preview::next_frame(ui, img);
             match &next {
                 Some((Some(p), name, clip)) => {
                     let ctx = ui.ctx().clone();
@@ -731,7 +737,7 @@ impl Cuelist {
                         super::media_editor::preview_image(ui, &mut self.preview, p, rect, thumb.as_ref(), clip.rotation());
                     } else {
                         let txt = if self.thumbs.failed(p) { tr("pas d'aperçu", "no preview") } else { "…" };
-                        ui.painter().text(rect.center(), Align2::CENTER_CENTER, txt, FontId::proportional(14.0), TEXT_DIM);
+                        super::preview::note(ui, rect, txt);
                     }
                     if self.preview.state.missing.is_none() && !super::media_editor::is_image(p) && self.editor.is_none() {
                         // Barre de la partie jouée du cue (de son entrée à sa sortie).
@@ -745,25 +751,25 @@ impl Cuelist {
                         ui.add(egui::Label::new(RichText::new(format!("{}  {}", self.standby + 1, name)).strong().size(15.0)).truncate());
                     });
                     if clip.rotation() != 0 {
-                        ui.label(RichText::new(format!("Rotation {}°", clip.rotation())).small().color(TEXT_DIM));
+                        ui.label(RichText::new(trf!("Rotation {}°", "Rotation {}°", clip.rotation())).small().color(TEXT_DIM));
                     }
                 }
                 Some((None, name, _)) => {
-                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, "■ Noir", FontId::proportional(16.0), TEXT_DIM);
+                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, tr("■ Noir", "■ Black"), FontId::proportional(16.0), TEXT_DIM);
                     ui.label(RichText::new(format!("{}  {}", self.standby + 1, name)).strong().size(15.0));
                 }
                 None => {
-                    ui.label(RichText::new("Fin de la conduite").color(TEXT_DIM));
+                    ui.label(RichText::new(tr("Fin de la conduite", "End of the cuelist")).color(TEXT_DIM));
                 }
             }
             // Volet des remarques du cue en attente : la régie les a sous les yeux avant le GO.
             if let Some(c) = self.cues.get_mut(self.standby) {
                 ui.add_space(4.0);
-                ui.label(RichText::new("REMARQUES").small().strong().color(TEXT_DIM));
+                ui.label(RichText::new(tr("REMARQUES", "NOTES")).small().strong().color(TEXT_DIM));
                 ui.add(
                     egui::TextEdit::multiline(&mut c.comment)
                         .id_salt("cl-standby-comment")
-                        .hint_text("Remarques sur ce cue (top, consigne, réglage…)")
+                        .hint_text(tr("Remarques sur ce cue (top, consigne, réglage…)", "Notes on this cue (cue point, instruction, setting…)"))
                         .desired_rows(3)
                         .desired_width(f32::INFINITY),
                 );
@@ -811,7 +817,7 @@ impl Cuelist {
                 let grip = ui
                     .interact(grip_r, ui.make_persistent_id(("cl-grip", i)), Sense::click_and_drag())
                     .on_hover_cursor(egui::CursorIcon::Grab)
-                    .on_hover_text("Glisser pour déplacer ce cue");
+                    .on_hover_text(tr("Glisser pour déplacer ce cue", "Drag to move this cue"));
                 let grip_hovered = grip.hovered();
                 let resp = row.union(grip);
                 let resp = if c.comment.trim().is_empty() { resp } else { resp.on_hover_text(c.comment.trim()) };
@@ -847,9 +853,9 @@ impl Cuelist {
                 let chained = c.follow == CueFollow::Continue;
                 follow_icon(&p, follow_r, chained, fresp.hovered());
                 let tip = if chained {
-                    "Enchaîner : à la fin, le cue suivant part tout seul (clic : arrêter)"
+                    tr("Enchaîner : à la fin, le cue suivant part tout seul (clic : arrêter)", "Chain: at the end, the next cue starts by itself (click: stop)")
                 } else {
-                    "Arrêter : à la fin, on attend le prochain GO (clic : enchaîner)"
+                    tr("Arrêter : à la fin, on attend le prochain GO (clic : enchaîner)", "Stop: at the end, wait for the next GO (click: chain)")
                 };
                 if fresp.on_hover_text(tip).clicked() {
                     action = Some((i, CueAction::Follow(if chained { CueFollow::Stop } else { CueFollow::Continue })));
@@ -861,7 +867,7 @@ impl Cuelist {
                 let lresp = ui.interact(lr, ui.make_persistent_id(("cl-loop", i)), Sense::click());
                 let lc = if c.clip.sound.looping { ACCENT } else if lresp.hovered() || resp.hovered() { TEXT_DIM } else { BORDER };
                 loop_icon(&p, Rect::from_center_size(lr.center(), vec2(16.0, 9.0)), lc);
-                if lresp.on_hover_text(if c.clip.sound.looping { "En boucle (clic : une seule fois)" } else { "Lire ce cue en boucle" }).clicked() {
+                if lresp.on_hover_text(if c.clip.sound.looping { tr("En boucle (clic : une seule fois)", "Looping (click: play once)") } else { tr("Lire ce cue en boucle", "Loop this cue") }).clicked() {
                     action = Some((i, CueAction::Loop(!c.clip.sound.looping)));
                 }
                 right = lr.left() - 6.0;
@@ -876,15 +882,17 @@ impl Cuelist {
                     let g = p.layout_no_wrap(txt, FontId::proportional(11.0), METER_MID);
                     let r = Rect::from_min_size(pos2(right - g.size().x, rect.center().y - g.size().y / 2.0), g.size());
                     p.galley(r.min, g, METER_MID);
-                    ui.interact(r, ui.make_persistent_id(("cl-fps", i)), Sense::hover()).on_hover_text(format!(
+                    ui.interact(r, ui.make_persistent_id(("cl-fps", i)), Sense::hover()).on_hover_text(trf!(
                         "Ce média est à {} i/s : pas un multiple de l'écran de sortie ({hz:.2} Hz). Le mouvement peut saccader ; \
                          régler « FPS de sortie » (Préférences) sur une valeur qui tombe juste, ou garder la synchro « Mélange d'images ».",
+                        "This media runs at {} fps: not a multiple of the output screen ({hz:.2} Hz). Motion may judder; \
+                         set “Output FPS” (Preferences) to a value that matches, or keep the “Frame blending” sync.",
                         fmt_fps(f)
                     ));
                     right = r.left() - 8.0;
                 }
                 if is_running && b > a {
-                    let g = p.layout_no_wrap(format!("-{}", fmt_time((b - s.time.max(a)).max(0.0))), FontId::monospace(11.0), GO);
+                    let g = p.layout_no_wrap(format!("-{}", super::timefmt::fmt((b - s.time.max(a)).max(0.0), s.video_fps)), FontId::monospace(11.0), GO);
                     p.galley(pos2(right - g.size().x, rect.center().y - g.size().y / 2.0), g.clone(), GO);
                     right -= g.size().x + 8.0;
                 }
@@ -910,15 +918,15 @@ impl Cuelist {
                 }
                 resp.dnd_set_drag_payload(CuePayload { index: i, name: c.name.clone() });
                 resp.context_menu(|ui| {
-                    if ui.button("Lancer maintenant").clicked() {
+                    if ui.button(tr("Lancer maintenant", "Play now")).clicked() {
                         action = Some((i, CueAction::Play));
                         ui.close();
                     }
-                    if ui.button("Renommer…").clicked() {
+                    if ui.button(tr("Renommer…", "Rename…")).clicked() {
                         action = Some((i, CueAction::Rename));
                         ui.close();
                     }
-                    if ui.button("Réglages…").clicked() {
+                    if ui.button(tr("Réglages…", "Settings…")).clicked() {
                         action = Some((i, CueAction::Edit));
                         ui.close();
                     }
@@ -926,7 +934,7 @@ impl Cuelist {
                         action = Some((i, CueAction::Info));
                         ui.close();
                     }
-                    if ui.button("Retirer de la conduite").clicked() {
+                    if ui.button(tr("Retirer de la conduite", "Remove from the cuelist")).clicked() {
                         action = Some((i, CueAction::Remove));
                         ui.close();
                     }
@@ -971,7 +979,7 @@ impl Cuelist {
                 ui.data_mut(|d| d.insert_temp(seen_id, standby));
             }
             if len == 0 {
-                ui.painter().text(rest.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, "Glissez ici des fichiers ou des dossiers.", FontId::proportional(13.0), TEXT_DIM);
+                ui.painter().text(rest.left_top() + vec2(6.0, 6.0), Align2::LEFT_TOP, tr("Glissez ici des fichiers ou des dossiers.", "Drop files or folders here."), FontId::proportional(13.0), TEXT_DIM);
             }
         });
 
@@ -1035,27 +1043,15 @@ impl Cuelist {
             self.confirm_remove = None;
             return;
         };
-        let (mut yes, mut no) = (false, false);
-        let modal = egui::Modal::new(Id::new("cl-confirm-remove")).show(ctx, |ui| {
-            ui.set_width(400.0);
-            ui.label(RichText::new(format!("Retirer le cue {} « {name} » ?", i + 1)).strong().size(16.0));
-            ui.add_space(4.0);
-            ui.label("Il est en cours de lecture. Il continue à l'écran, mais n'est plus dans la conduite.");
-            ui.add_space(8.0);
-            ui.horizontal(|ui| {
-                if ui.add(egui::Button::new(RichText::new("Retirer").color(Color32::WHITE)).fill(STOP)).clicked() {
-                    yes = true;
-                }
-                if ui.button("Annuler").clicked() {
-                    no = true;
-                }
-            });
-        });
-        if yes {
-            self.confirm_remove = None;
-            self.remove_cue(i);
-        } else if no || modal.should_close() {
-            self.confirm_remove = None;
+        let title = trf!("Retirer le cue {} « {name} » ?", "Remove cue {} “{name}”?", i + 1);
+        let body = tr("Il est en cours de lecture. Il continue à l'écran, mais n'est plus dans la conduite.", "It is playing. It stays on screen, but is no longer in the cuelist.");
+        match super::preview::confirm(ctx, "cl-confirm-remove", 400.0, &title, body, tr("Retirer", "Remove"), tr("Annuler", "Cancel")) {
+            Some(true) => {
+                self.confirm_remove = None;
+                self.remove_cue(i);
+            }
+            Some(false) => self.confirm_remove = None,
+            None => {}
         }
     }
 
@@ -1063,7 +1059,7 @@ impl Cuelist {
         let Some((i, name, first)) = self.renaming.as_mut() else { return };
         let i = *i;
         let (mut ok, mut cancel) = (false, false);
-        egui::Window::new(format!("Renommer le cue {}", i + 1))
+        egui::Window::new(trf!("Renommer le cue {}", "Rename cue {}", i + 1))
             .id(Id::unique("cl-rename"))
             .collapsible(false)
             .resizable(false)
@@ -1077,10 +1073,10 @@ impl Cuelist {
                     ok = true;
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("Renommer").clicked() {
+                    if ui.button(tr("Renommer", "Rename")).clicked() {
                         ok = true;
                     }
-                    if ui.button("Annuler").clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(tr("Annuler", "Cancel")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
                         cancel = true;
                     }
                 });
@@ -1136,7 +1132,7 @@ impl Cuelist {
         let preview = &mut self.preview;
         // Vraie fenêtre du système : elle peut sortir de la régie (autre écran, par exemple).
         let vp = egui::ViewportBuilder::default()
-            .with_title(format!("CueStar — Cue {} : {}", i + 1, c.name))
+            .with_title(trf!("CueStar — Cue {} : {}", "CueStar — Cue {}: {}", i + 1, c.name))
             .with_inner_size([700.0, 760.0])
             .with_min_inner_size([420.0, 300.0]);
         let vp = star_ui::floating::placed(ctx, "editeur-cue", vp);
@@ -1152,22 +1148,22 @@ impl Cuelist {
             egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(10)).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("cl-editor-scroll").auto_shrink([false, true]).show(ui, |ui| {
             egui::Grid::new("cl-fields").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-                ui.label("Nom");
+                ui.label(tr("Nom", "Name"));
                 ui.text_edit_singleline(&mut c.name);
                 ui.end_row();
-                ui.label("Remarques");
-                ui.add(egui::TextEdit::multiline(&mut c.comment).hint_text("Commentaire pour la régie (n'apparaît pas à l'antenne)").desired_rows(2).desired_width(f32::INFINITY));
+                ui.label(tr("Remarques", "Notes"));
+                ui.add(egui::TextEdit::multiline(&mut c.comment).hint_text(tr("Commentaire pour la régie (n'apparaît pas à l'antenne)", "Comment for the operator (never shown on air)")).desired_rows(2).desired_width(f32::INFINITY));
                 ui.end_row();
-                ui.label("Média");
+                ui.label(tr("Média", "Media"));
                 ui.horizontal(|ui| {
-                    let txt = c.path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "Noir (pas de média)".into());
+                    let txt = c.path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| tr("Noir (pas de média)", "Black (no media)").into());
                     ui.label(RichText::new(txt).color(TEXT_DIM).small());
-                    if ui.add_enabled(self.dialogs.open.is_none(), egui::Button::new("Changer…")).clicked() {
+                    if ui.add_enabled(self.dialogs.open.is_none(), egui::Button::new(tr("Changer…", "Change…"))).clicked() {
                         self.dialogs.show(ui.ctx(), FilePick::Change(i), star_ui::dialogs::Kind::Open(media_filter()));
                     }
                 });
                 ui.end_row();
-                ui.label("Transition d'entrée").on_hover_text("Jouée au lancement de ce cue");
+                ui.label(tr("Transition d'entrée", "Entry transition")).on_hover_text(tr("Jouée au lancement de ce cue", "Played when this cue starts"));
                 super::transition::picker(ui, ("cue-edit", i), &mut c.transition, crate::project::TRANSITION_MAX_SECS);
                 ui.end_row();
                 if c.path.as_deref().is_some_and(|p| !super::media_editor::is_image(p)) {
@@ -1178,17 +1174,17 @@ impl Cuelist {
                     });
                     ui.end_row();
                 }
-                ui.label("À la fin");
+                ui.label(tr("À la fin", "At the end"));
                 ui.horizontal(|ui| {
-                    ui.radio_value(&mut c.follow, CueFollow::Stop, "Arrêter (attendre le GO)");
-                    ui.radio_value(&mut c.follow, CueFollow::Continue, "Enchaîner sur le cue suivant");
+                    ui.radio_value(&mut c.follow, CueFollow::Stop, tr("Arrêter (attendre le GO)", "Stop (wait for GO)"));
+                    ui.radio_value(&mut c.follow, CueFollow::Continue, tr("Enchaîner sur le cue suivant", "Chain to the next cue"));
                 });
                 ui.end_row();
                 if c.follow == CueFollow::Stop {
                     ui.label("");
                     ui.horizontal(|ui| {
-                        ui.radio_value(&mut c.end_black, false, "Garder la dernière image").on_hover_text("La dernière image reste à l'écran jusqu'au prochain GO");
-                        ui.radio_value(&mut c.end_black, true, "Passer au noir").on_hover_text("La sortie passe au noir à la fin du cue");
+                        ui.radio_value(&mut c.end_black, false, tr("Garder la dernière image", "Hold the last frame")).on_hover_text(tr("La dernière image reste à l'écran jusqu'au prochain GO", "The last frame stays on screen until the next GO"));
+                        ui.radio_value(&mut c.end_black, true, tr("Passer au noir", "Go to black")).on_hover_text(tr("La sortie passe au noir à la fin du cue", "The output goes to black at the end of the cue"));
                     });
                     ui.end_row();
                 }
@@ -1239,7 +1235,7 @@ impl CueData {
         Self { name: stem(&path), path: Some(path), ..Default::default() }
     }
     pub fn black() -> Self {
-        Self { name: "Noir".into(), path: None, ..Default::default() }
+        Self { name: tr("Noir", "Black").into(), path: None, ..Default::default() }
     }
 }
 

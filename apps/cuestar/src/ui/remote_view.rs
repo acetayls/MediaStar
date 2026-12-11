@@ -189,25 +189,25 @@ impl MappingRows for Remotes {
 
 /// Raccourcis clavier de la régie.
 pub fn shortcuts(ui: &mut Ui) {
-    ui.heading("Raccourcis clavier");
+    ui.heading(tr("Raccourcis clavier", "Keyboard shortcuts"));
     let rows: &[(&str, &str)] = &[
-        ("Espace", "GO de la Cuelist ; lancer / pause du Diaporama"),
-        ("P", "Cuelist : pause / reprise"),
-        ("↑ / ↓", "Cuelist : cue précédent / suivant en attente"),
-        ("← / →", "Diaporama : média précédent / suivant"),
-        ("Échap", "Noir : coupe la sortie ; sur la fenêtre de sortie, quitte seulement le plein écran"),
-        ("F", "Sortie en plein écran ou dans une fenêtre (la lecture continue)"),
-        ("F1", "Ouvrir ou fermer l'aide"),
-        ("Ctrl+S", "Enregistrer le projet"),
-        ("Ctrl+Maj+S", "Enregistrer sous…"),
-        ("Ctrl+O", "Ouvrir un projet"),
-        ("Ctrl+N", "Nouveau projet"),
-        ("Ctrl+B / I / U", "Texte : gras / italique / souligné"),
-        ("← / →", "Réglages d'un cue : image précédente / suivante de l'aperçu"),
-        ("Maj+← / →", "Réglages d'un cue : une seconde avant / après"),
-        ("K", "Réglages d'un cue : lecture / pause de l'aperçu"),
-        ("I / O", "Réglages d'un cue : point d'entrée / de sortie sur l'image affichée"),
-        ("Ctrl+molette", "Présentation : taille des vignettes"),
+        (tr("Espace", "Space"), tr("GO de la Cuelist ; lancer / pause du Diaporama", "Cuelist GO; Slideshow start / pause")),
+        ("P", tr("Cuelist : pause / reprise", "Cuelist: pause / resume")),
+        ("↑ / ↓", tr("Cuelist : cue précédent / suivant en attente", "Cuelist: previous / next cue on standby")),
+        ("← / →", tr("Diaporama : média précédent / suivant", "Slideshow: previous / next media")),
+        (tr("Échap", "Esc"), tr("Noir : coupe la sortie ; sur la fenêtre de sortie, quitte seulement le plein écran", "Black: cuts the output; on the output window, only leaves full screen")),
+        ("F", tr("Sortie en plein écran ou dans une fenêtre (la lecture continue)", "Output full screen or in a window (playback goes on)")),
+        ("F1", tr("Ouvrir ou fermer l'aide", "Open or close the help")),
+        ("Ctrl+S", tr("Enregistrer le projet", "Save the project")),
+        (tr("Ctrl+Maj+S", "Ctrl+Shift+S"), tr("Enregistrer sous…", "Save as…")),
+        ("Ctrl+O", tr("Ouvrir un projet", "Open a project")),
+        ("Ctrl+N", tr("Nouveau projet", "New project")),
+        ("Ctrl+B / I / U", tr("Texte : gras / italique / souligné", "Text: bold / italic / underline")),
+        ("← / →", tr("Réglages d'un cue : image précédente / suivante de l'aperçu", "Cue settings: previous / next preview frame")),
+        (tr("Maj+← / →", "Shift+← / →"), tr("Réglages d'un cue : une seconde avant / après", "Cue settings: one second back / forward")),
+        ("K", tr("Réglages d'un cue : lecture / pause de l'aperçu", "Cue settings: preview play / pause")),
+        ("I / O", tr("Réglages d'un cue : point d'entrée / de sortie sur l'image affichée", "Cue settings: in / out point on the frame shown")),
+        (tr("Ctrl+molette", "Ctrl+wheel"), tr("Présentation : taille des vignettes", "Presentation: thumbnail size")),
     ];
     egui::Grid::new("shortcuts").num_columns(2).spacing([16.0, 6.0]).striped(true).show(ui, |ui| {
         for (k, d) in rows {

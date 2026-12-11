@@ -375,8 +375,7 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 if thumb_late {
                     let t = Instant::now();
                     if t >= next_thumb {
-                        let mut p = params;
-                        p.wx[11][2] = 0.0;
+                        let p = thumb_params(&params);
                         if g.compose_thumb(&p) {
                             next_thumb = t + *every;
                             thumb_late = false;
@@ -428,9 +427,8 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
         g.compose(&params);
         if let Some((_, every)) = &monitor {
             if Instant::now() >= next_thumb {
-                // Les repères du réglage ne vont pas dans le retour image.
-                let mut p = params;
-                p.wx[11][2] = 0.0;
+                // Ni le mapping ni ses repères ne vont dans le retour image.
+                let p = thumb_params(&params);
                 // Vignette sautée (lectures encore en cours) : refaite dès que possible, sinon
                 // le monitoring pourrait rester sur une image dépassée.
                 thumb_late = !g.compose_thumb(&p);
@@ -467,4 +465,40 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
         unsafe { (d.api.free)(d.rc) };
     }
     drop(g);
+}
+
+/// Paramètres du retour image (CURRENT, Monitoring) : l'image droite, sans le mapping 4 coins
+/// ni ses repères (seule la taille de l'écran est gardée).
+fn thumb_params(p: &Params) -> Params {
+    let mut t = *p;
+    let (w, h) = (t.wx[12][2], t.wx[12][3]);
+    // Homographie écran → image remise à plat : sinon l'aperçu reste déformé par les 4 coins.
+    t.h = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
+    t.wx = super::warp::params(None, None);
+    t.wx[12][2] = w;
+    t.wx[12][3] = h;
+    // Lecture adoucie de la vignette (voir `samp` dans les shaders).
+    t.wx[5][2] = 1.0;
+    t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn monitoring_thumbnail_is_never_mapped() {
+        let corners = [[0.1, 0.05], [0.9, 0.0], [1.0, 1.0], [0.0, 0.9]];
+        let w = super::super::warp::inverse(Some(corners));
+        let mut p = Params { h: [[w[0][0], w[0][1], w[0][2], 0.0], [w[1][0], w[1][1], w[1][2], 0.0], [w[2][0], w[2][1], w[2][2], 0.0]], ..Default::default() };
+        p.wx[12][2] = 1920.0;
+        p.wx[12][3] = 1080.0;
+        let t = thumb_params(&p);
+        assert_eq!(t.h, [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]);
+        let mut neutral = super::super::warp::params(None, None);
+        neutral[12][2] = 1920.0;
+        neutral[12][3] = 1080.0;
+        neutral[5][2] = 1.0;
+        assert_eq!(t.wx, neutral);
+    }
 }

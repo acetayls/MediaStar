@@ -371,8 +371,9 @@ impl Mpv {
     /// Copie RGBA de ce que mpv montre dans sa fenêtre (`screenshot-raw window`) : (largeur,
     /// hauteur, pas, pixels). La fenêtre et non la vidéo source : le retour image doit montrer
     /// la rotation, les fondus et le mapping tels qu'ils sont à l'écran.
-    pub fn screenshot_rgba(&self) -> Option<(usize, usize, usize, Vec<u8>)> {
-        let owned: Vec<CString> = ["screenshot-raw", "window", "rgba"].iter().map(|a| cstr(a)).collect();
+    /// `window` : l'image telle qu'à l'écran (shaders compris) ; `video` : la vidéo seule.
+    pub fn screenshot_rgba(&self, window: bool) -> Option<(usize, usize, usize, Vec<u8>)> {
+        let owned: Vec<CString> = ["screenshot-raw", if window { "window" } else { "video" }, "rgba"].iter().map(|a| cstr(a)).collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
         ptrs.push(std::ptr::null());
         let mut node = Node { u: 0, format: 0 };

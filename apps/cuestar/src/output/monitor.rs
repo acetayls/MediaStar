@@ -122,13 +122,27 @@ impl MonitorFeed {
         let mut buf = Vec::with_capacity(8 + tw * th * 4);
         buf.extend_from_slice(&(tw as u32).to_le_bytes());
         buf.extend_from_slice(&(th as u32).to_le_bytes());
+        // Moyenne des pixels que couvre chaque point (au plus 4 × 4 lectures) : une image
+        // réduite nette, sans le crénelage d'une lecture d'un pixel sur trois.
         for y in 0..th {
-            let sy = y * h / th;
-            let row = &rgba[sy * stride..];
+            let (y0, y1) = (y * h / th, ((y + 1) * h / th).max(y * h / th + 1).min(h));
+            let ys = (y1 - y0).div_ceil(4).max(1);
             for x in 0..tw {
-                let sx = x * w / tw;
-                let p = &row[sx * 4..sx * 4 + 4];
-                buf.extend_from_slice(&[p[0], p[1], p[2], 255]);
+                let (x0, x1) = (x * w / tw, ((x + 1) * w / tw).max(x * w / tw + 1).min(w));
+                let xs = (x1 - x0).div_ceil(4).max(1);
+                let (mut acc, mut n) = ([0u32; 3], 0u32);
+                for sy in (y0..y1).step_by(ys) {
+                    let row = &rgba[sy * stride..];
+                    for sx in (x0..x1).step_by(xs) {
+                        let p = &row[sx * 4..sx * 4 + 3];
+                        acc[0] += p[0] as u32;
+                        acc[1] += p[1] as u32;
+                        acc[2] += p[2] as u32;
+                        n += 1;
+                    }
+                }
+                let n = n.max(1);
+                buf.extend_from_slice(&[(acc[0] / n) as u8, (acc[1] / n) as u8, (acc[2] / n) as u8, 255]);
             }
         }
         self.post(Frame::Ready(buf));
