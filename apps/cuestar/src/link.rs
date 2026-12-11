@@ -487,11 +487,13 @@ impl OutputLink {
         let busy = [s.drops_busy.as_str(), s.regie_busy.as_str()].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join(", ");
         let busy = if busy.is_empty() { "rien d'autre".to_string() } else { busy };
         star_core::log::debug(&format!(
-            "Sortie : {} — {media} à {} (total {} perdues, {} retardées) · en même temps : {busy} · CPU {}, GPU {}",
+            "Sortie : {} — {media} à {} (total {} perdues, {} retardées) · média {} i/s, écran {} Hz · en même temps : {busy} · CPU {}, GPU {}",
             parts.join(", "),
             star_ui::widgets::fmt_time(s.time),
             s.dropped,
             s.delayed,
+            if s.video_fps > 0.0 { format!("{:.3}", s.video_fps) } else { "?".into() },
+            if s.display_fps > 0.0 { format!("{:.3}", s.display_fps) } else { "?".into() },
             pct(s.machine_load.0),
             pct(s.machine_load.1)
         ));

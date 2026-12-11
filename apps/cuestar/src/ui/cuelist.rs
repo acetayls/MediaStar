@@ -788,7 +788,8 @@ impl Cuelist {
         let hz = s.monitor.as_ref().map(|m| m.refresh_hz).filter(|hz| *hz > 1.0).or((s.display_fps > 1.0).then_some(s.display_fps));
         let ctx = ui.ctx().clone();
         let mut pending = self.thumbs.pending();
-        let odd_fps: Vec<Option<f64>> = self
+        // (cadence, rattrapée par un recalage de vitesse de moins de 1 %).
+        let odd_fps: Vec<Option<(f64, bool)>> = self
             .cues
             .iter()
             .map(|c| {
@@ -802,8 +803,11 @@ impl Cuelist {
                     self.thumbs.get(&ctx, p);
                 }
                 let f = self.thumbs.fps(p)?;
-                let fits = crate::output::refresh::fits(f, hz) || crate::output::refresh::fits(hz, f);
-                (!fits).then_some(f)
+                // Juste à 0,05 % près, sinon affichée : en orange si elle saccade, en gris si la
+                // sortie la recale (23,976 i/s sur 120 Hz : vitesse ajustée de 0,1 %).
+                use crate::output::refresh::{exact, fits};
+                let exactly = exact(f, hz) || exact(hz, f);
+                (!exactly).then_some((f, fits(f, hz) || fits(hz, f)))
             })
             .collect();
         egui::ScrollArea::vertical().id_salt("cl-list").auto_shrink([false, false]).show(ui, |ui| {
@@ -877,18 +881,34 @@ impl Cuelist {
                     p.galley(pos2(right - g.size().x, rect.center().y - g.size().y / 2.0), g.clone(), TEXT_DIM);
                     right -= g.size().x + 8.0;
                 }
-                if let (Some(f), Some(hz)) = (odd_fps.get(i).copied().flatten(), hz) {
-                    let txt = format!("{} i/s", fmt_fps(f));
-                    let g = p.layout_no_wrap(txt, FontId::proportional(11.0), METER_MID);
+                if let (Some((f, nearly)), Some(hz)) = (odd_fps.get(i).copied().flatten(), hz) {
+                    let txt = trf!("{} i/s", "{} fps", fmt_fps(f));
+                    let col = if nearly { TEXT_DIM } else { METER_MID };
+                    let g = p.layout_no_wrap(txt, FontId::proportional(11.0), col);
                     let r = Rect::from_min_size(pos2(right - g.size().x, rect.center().y - g.size().y / 2.0), g.size());
-                    p.galley(r.min, g, METER_MID);
-                    ui.interact(r, ui.make_persistent_id(("cl-fps", i)), Sense::hover()).on_hover_text(trf!(
-                        "Ce média est à {} i/s : pas un multiple de l'écran de sortie ({hz:.2} Hz). Le mouvement peut saccader ; \
-                         régler « FPS de sortie » (Préférences) sur une valeur qui tombe juste, ou garder la synchro « Mélange d'images ».",
-                        "This media runs at {} fps: not a multiple of the output screen ({hz:.2} Hz). Motion may judder; \
-                         set “Output FPS” (Preferences) to a value that matches, or keep the “Frame blending” sync.",
-                        fmt_fps(f)
-                    ));
+                    p.galley(r.min, g, col);
+                    let tip = if nearly {
+                        let k = (hz / f).max(f / hz);
+                        let pct = ((k / k.round()) - 1.0).abs() * 100.0;
+                        trf!(
+                            "Ce média est à {} i/s : presque un multiple de l'écran de sortie ({hz:.2} Hz). En synchro Automatique, \
+                             « Mélange d'images » ou « Sur l'écran », CueStar ajuste sa vitesse de {pct:.2} % pour que chaque image \
+                             tombe juste (jusqu'à la 1440p). En synchro « Sur le son », une image est doublée de temps en temps.",
+                            "This media runs at {} fps: nearly a multiple of the output screen ({hz:.2} Hz). With Automatic, \
+                             “Frame blending” or “On the screen” sync, CueStar adjusts its speed by {pct:.2} % so that every frame \
+                             lands exactly (up to 1440p). With “On the sound” sync, a frame is repeated now and then.",
+                            fmt_fps(f)
+                        )
+                    } else {
+                        trf!(
+                            "Ce média est à {} i/s : pas un multiple de l'écran de sortie ({hz:.2} Hz). Le mouvement peut saccader ; \
+                             régler « FPS de sortie » (Préférences) sur une valeur qui tombe juste, ou garder la synchro « Mélange d'images ».",
+                            "This media runs at {} fps: not a multiple of the output screen ({hz:.2} Hz). Motion may judder; \
+                             set “Output FPS” (Preferences) to a value that matches, or keep the “Frame blending” sync.",
+                            fmt_fps(f)
+                        )
+                    };
+                    ui.interact(r, ui.make_persistent_id(("cl-fps", i)), Sense::hover()).on_hover_text(tip);
                     right = r.left() - 8.0;
                 }
                 if is_running && b > a {

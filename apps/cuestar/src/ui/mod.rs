@@ -1379,13 +1379,13 @@ impl CueStarApp {
             let mut v = Vec::new();
             let thumbs = self.cuelist.thumbs_pending() + self.diaporama.thumbs_pending();
             if thumbs > 0 {
-                v.push(trf!("{thumbs} vignette(s) en fabrication", "{thumbs} thumbnail(s) being made"));
+                v.push(format!("{thumbs} vignette(s) en fabrication"));
             }
             if self.presentation.rendering() {
-                v.push(tr("rendu de pages du PDF", "rendering PDF pages").to_string());
+                v.push("rendu de pages du PDF".to_string());
             }
             if self.cuelist.previewing() {
-                v.push(tr("aperçu NEXT en lecture", "NEXT preview playing").to_string());
+                v.push("aperçu NEXT en lecture".to_string());
             }
             self.out.state.regie_busy = v.join(", ");
         }
