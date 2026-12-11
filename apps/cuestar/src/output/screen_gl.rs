@@ -5,6 +5,7 @@
 //! points à vérifier en premier — image à l'endroit, synchro de l'écran, décodage GPU actif.
 
 use super::monitor::MonitorFeed;
+use super::ndi::NdiOut;
 use super::mpv::{self, Handle, Mpv, RenderApi, RenderParam};
 use super::screen::{on_update, Backend, DeckRc, Params, Screen, Shared, THUMB_W};
 use glutin::config::{ConfigTemplateBuilder, GlConfig};
@@ -280,6 +281,47 @@ struct Gl {
     /// Lectures de vignettes en cours : (tampon, attente GPU).
     pbos: Vec<(u32, Option<gl::types::GLsync>)>,
     slot: usize,
+    /// Image pleine taille de la sortie NDI (None : pas de sortie NDI).
+    ndi: Option<Grab>,
+}
+
+/// Composition mise de côté pour être lue par le processeur : image et lectures en cours
+/// (tampon, attente GPU).
+struct Grab {
+    fb: Fb,
+    w: u32,
+    h: u32,
+    pbos: Vec<(u32, Option<gl::types::GLsync>)>,
+    slot: usize,
+}
+
+impl Grab {
+    unsafe fn new(w: u32, h: u32) -> Self {
+        unsafe {
+            let mut pbos = Vec::new();
+            for _ in 0..3 {
+                let mut b = 0;
+                gl::GenBuffers(1, &mut b);
+                gl::BindBuffer(gl::PIXEL_PACK_BUFFER, b);
+                gl::BufferData(gl::PIXEL_PACK_BUFFER, (w as usize * h as usize * 4) as isize, std::ptr::null(), gl::STREAM_READ);
+                pbos.push((b, None));
+            }
+            gl::BindBuffer(gl::PIXEL_PACK_BUFFER, 0);
+            Self { fb: framebuffer(w, h), w, h, pbos, slot: 0 }
+        }
+    }
+
+    unsafe fn free(&mut self) {
+        unsafe {
+            free_fb(&self.fb);
+            for (b, s) in self.pbos.drain(..) {
+                if let Some(s) = s {
+                    gl::DeleteSync(s);
+                }
+                gl::DeleteBuffers(1, &b);
+            }
+        }
+    }
 }
 
 unsafe fn setup(shared: &Arc<Shared>, parts: GlParts, links: &[(Handle, RenderApi)]) -> Result<(Gl, Vec<DeckRc>), String> {
@@ -369,6 +411,7 @@ unsafe fn setup(shared: &Arc<Shared>, parts: GlParts, links: &[(Handle, RenderAp
             thumb: (Fb { tex: 0, fbo: 0 }, 0, 0),
             pbos: Vec::new(),
             slot: 0,
+            ndi: None,
         };
         g.make_targets(decks.len());
         Ok((g, decks))
@@ -518,6 +561,72 @@ impl Backend for Gl {
         self.pbos.iter().any(|p| p.1.is_some())
     }
 
+    fn set_ndi_size(&mut self, size: Option<(u32, u32)>) -> Result<(), String> {
+        if size == self.ndi.as_ref().map(|g| (g.w, g.h)) {
+            return Ok(());
+        }
+        if let Some(mut g) = self.ndi.take() {
+            unsafe { g.free() };
+        }
+        if let Some((w, h)) = size {
+            self.ndi = Some(unsafe { Grab::new(w, h) });
+        }
+        Ok(())
+    }
+
+    fn compose_ndi(&mut self, p: &Params) -> bool {
+        let Some(g) = &self.ndi else { return true };
+        let slot = g.slot;
+        if g.pbos[slot].1.is_some() {
+            return false;
+        }
+        let (fbo, w, h, pbo) = (g.fb.fbo, g.w, g.h, g.pbos[slot].0);
+        let sync = unsafe {
+            self.draw(fbo, w, h, p);
+            gl::BindFramebuffer(gl::READ_FRAMEBUFFER, fbo);
+            gl::BindBuffer(gl::PIXEL_PACK_BUFFER, pbo);
+            gl::ReadPixels(0, 0, w as i32, h as i32, gl::RGBA, gl::UNSIGNED_BYTE, std::ptr::null_mut());
+            gl::BindBuffer(gl::PIXEL_PACK_BUFFER, 0);
+            gl::BindFramebuffer(gl::READ_FRAMEBUFFER, 0);
+            gl::FenceSync(gl::SYNC_GPU_COMMANDS_COMPLETE, 0)
+        };
+        if let Some(g) = &mut self.ndi {
+            g.pbos[slot].1 = Some(sync);
+            g.slot = (slot + 1) % g.pbos.len();
+        }
+        true
+    }
+
+    fn ndi_pending(&self) -> bool {
+        self.ndi.as_ref().is_some_and(|g| g.pbos.iter().any(|p| p.1.is_some()))
+    }
+
+    fn read_ndi(&mut self, out: &NdiOut) {
+        let Some(g) = &mut self.ndi else { return };
+        let (w, h) = (g.w as usize, g.h as usize);
+        let n = g.pbos.len();
+        for i in 0..n {
+            let k = (g.slot + i) % n;
+            let Some(sync) = g.pbos[k].1 else { continue };
+            unsafe {
+                let r = gl::ClientWaitSync(sync, 0, 0);
+                if r != gl::ALREADY_SIGNALED && r != gl::CONDITION_SATISFIED {
+                    continue;
+                }
+                gl::DeleteSync(sync);
+                g.pbos[k].1 = None;
+                gl::BindBuffer(gl::PIXEL_PACK_BUFFER, g.pbos[k].0);
+                let p = gl::MapBufferRange(gl::PIXEL_PACK_BUFFER, 0, (w * h * 4) as isize, gl::MAP_READ_BIT) as *const u8;
+                if !p.is_null() {
+                    // OpenGL lit de bas en haut : la copie remet l'image à l'endroit.
+                    out.send(w, h, w * 4, false, true, std::slice::from_raw_parts(p, w * h * 4));
+                    gl::UnmapBuffer(gl::PIXEL_PACK_BUFFER);
+                }
+                gl::BindBuffer(gl::PIXEL_PACK_BUFFER, 0);
+            }
+        }
+    }
+
     fn read_thumbs(&mut self, feed: &mut MonitorFeed) {
         let (w, h) = (self.thumb.1 as usize, self.thumb.2 as usize);
         let n = self.pbos.len();
@@ -552,6 +661,9 @@ impl Drop for Gl {
                 free_fb(t);
             }
             free_fb(&self.thumb.0);
+            if let Some(mut g) = self.ndi.take() {
+                g.free();
+            }
             for (b, s) in &self.pbos {
                 if let Some(s) = s {
                     gl::DeleteSync(*s);

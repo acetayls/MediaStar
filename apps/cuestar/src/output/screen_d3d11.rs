@@ -2,6 +2,7 @@
 //! latence), décodage GPU d3d11va sans copie. Voir `screen` pour l'ensemble.
 
 use super::monitor::MonitorFeed;
+use super::ndi::NdiOut;
 use super::mpv::{self, Handle, Mpv, RenderApi, RenderParam};
 use super::screen::{on_update, Backend, DeckRc, Params, Screen, Shared, THUMB_W};
 use std::ffi::{c_int, c_void, CString};
@@ -193,6 +194,31 @@ struct D3d {
     /// Copies des vignettes en attente de lecture (texture, en attente).
     staging: Vec<(ID3D11Texture2D, bool)>,
     slot: usize,
+    /// Image pleine taille de la sortie NDI (None : pas de sortie NDI).
+    ndi: Option<Grab>,
+}
+
+/// Composition mise de côté pour être lue par le processeur : cible de rendu et copies en
+/// attente de lecture (texture, en attente).
+struct Grab {
+    tex: ID3D11Texture2D,
+    rtv: ID3D11RenderTargetView,
+    w: u32,
+    h: u32,
+    staging: Vec<(ID3D11Texture2D, bool)>,
+    slot: usize,
+}
+
+unsafe fn make_grab(dev: &ID3D11Device, w: u32, h: u32) -> Result<Grab, String> {
+    unsafe {
+        let tex = texture(dev, &tex_desc(w, h, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0 as u32, 0))?;
+        let rtv = rtv(dev, &tex)?;
+        let mut staging = Vec::new();
+        for _ in 0..3 {
+            staging.push((texture(dev, &tex_desc(w, h, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32))?, false));
+        }
+        Ok(Grab { tex, rtv, w, h, staging, slot: 0 })
+    }
 }
 
 unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Handle, RenderApi)]) -> Result<(D3d, Vec<DeckRc>), String> {
@@ -322,6 +348,7 @@ unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Ha
             thumb,
             staging: Vec::new(),
             slot: 0,
+            ndi: None,
         };
         g.make_targets(decks.len())?;
         Ok((g, decks))
@@ -458,6 +485,60 @@ impl Backend for D3d {
 
     fn thumbs_pending(&self) -> bool {
         self.staging.iter().any(|s| s.1)
+    }
+
+    fn set_ndi_size(&mut self, size: Option<(u32, u32)>) -> Result<(), String> {
+        if size == self.ndi.as_ref().map(|g| (g.w, g.h)) {
+            return Ok(());
+        }
+        self.ndi = None;
+        if let Some((w, h)) = size {
+            self.ndi = Some(unsafe { make_grab(&self.dev, w, h) }?);
+        }
+        Ok(())
+    }
+
+    fn compose_ndi(&mut self, p: &Params) -> bool {
+        let Some(g) = &self.ndi else { return true };
+        let slot = g.slot;
+        if g.staging[slot].1 {
+            return false;
+        }
+        let (t, v, w, h, st) = (g.tex.clone(), g.rtv.clone(), g.w, g.h, g.staging[slot].0.clone());
+        unsafe {
+            self.draw(&v, w, h, p);
+            self.ctx.CopyResource(&st, &t);
+        }
+        if let Some(g) = &mut self.ndi {
+            g.staging[slot].1 = true;
+            g.slot = (slot + 1) % g.staging.len();
+        }
+        true
+    }
+
+    fn ndi_pending(&self) -> bool {
+        self.ndi.as_ref().is_some_and(|g| g.staging.iter().any(|s| s.1))
+    }
+
+    fn read_ndi(&mut self, out: &NdiOut) {
+        let Some(g) = &mut self.ndi else { return };
+        let (w, h) = (g.w as usize, g.h as usize);
+        let n = g.staging.len();
+        for i in 0..n {
+            let k = (g.slot + i) % n;
+            if !g.staging[k].1 {
+                continue;
+            }
+            let mut m = D3D11_MAPPED_SUBRESOURCE::default();
+            if unsafe { self.ctx.Map(&g.staging[k].0, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT.0 as u32, Some(&mut m)) }.is_err() {
+                continue;
+            }
+            let pitch = m.RowPitch as usize;
+            let data = unsafe { std::slice::from_raw_parts(m.pData as *const u8, pitch * h) };
+            out.send(w, h, pitch, true, false, data);
+            unsafe { self.ctx.Unmap(&g.staging[k].0, 0) };
+            g.staging[k].1 = false;
+        }
     }
 
     fn read_thumbs(&mut self, feed: &mut MonitorFeed) {

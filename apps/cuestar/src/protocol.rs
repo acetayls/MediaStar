@@ -102,6 +102,9 @@ pub enum Command {
     /// Fenêtre de sortie en plein écran ou dans une fenêtre (None : bascule), sans toucher à la lecture.
     Fullscreen { on: Option<bool> },
     Quit,
+    /// Sortie NDI (image de la sortie envoyée sur le réseau), à chaud : nom de la source et
+    /// hauteur maximale de l'image (0 : celle de l'écran de sortie).
+    Ndi { on: bool, name: String, max_height: u32 },
 }
 
 /// Réglages d'édition d'un cue, comme ceux d'un jingle de
@@ -691,6 +694,21 @@ pub enum Event {
     /// Fermeture voulue (demandée par la régie, ou fenêtre de sortie fermée). Une sortie qui
     /// disparaît sans l'avoir envoyé a planté : la régie la relance.
     Closing,
+    /// État de la sortie NDI, à chaque changement (et nombre de récepteurs).
+    Ndi { state: NdiState },
+}
+
+/// État de la sortie NDI vu par la régie.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum NdiState {
+    #[default]
+    Off,
+    /// Bibliothèque NDI introuvable ou source impossible à créer.
+    Missing { detail: String },
+    /// Affichage de secours (mpv dessine seul) : pas d'image à envoyer.
+    Unavailable,
+    /// Source sur le réseau : nom vu par les récepteurs, taille envoyée, récepteurs connectés.
+    On { source: String, version: String, width: u32, height: u32, connections: i32 },
 }
 
 /// Touches d'une télécommande de présentation (type télécommande PowerPoint), reçues par la

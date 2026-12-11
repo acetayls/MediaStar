@@ -2,6 +2,14 @@
 
 ## 0.0.5 (non publiée)
 
+- **Sortie NDI** : nouvel onglet **NDI** dans les Préférences. Cochez **Envoyer l'image de la
+  sortie en NDI** : l'image de la sortie part aussi sur le réseau local, et les mélangeurs, OBS,
+  vMix ou moniteurs NDI la voient comme une source (« MACHINE (CueStar) », nom modifiable). Taille
+  de l'image : celle de la sortie, ou 1080 / 720 lignes au plus. L'image est droite (sans le
+  mapping 4 coins) et sans le son. Elle n'est copiée que si un récepteur est connecté : sans
+  récepteur, la sortie ne travaille pas plus. Il faut la bibliothèque gratuite NDI (NDI Tools ou
+  NDI Runtime, sur ndi.video) ; sans elle, CueStar marche comme avant et l'onglet le dit. Pas
+  disponible avec l'affichage de secours. Windows, macOS et Linux.
 - **Cue Texte** : **Ajouter des médias → Un cue Texte** affiche un texte mis en forme (titre,
   nom d'un intervenant…) : police, taille en % de l'écran, gras, italique, couleur, contour,
   ombre, alignement, marge, interligne, fond de couleur ou image de fond, avec un aperçu dans

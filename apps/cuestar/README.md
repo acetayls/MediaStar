@@ -42,6 +42,19 @@ que libmpv. Sans elle, la fenêtre affiche ce que libmpv sait du fichier.
 - macOS : `brew install media-info`.
 - Linux : paquet `libmediainfo0v5` / `libmediainfo`.
 
+## NDI (facultatif)
+
+La sortie NDI (Préférences > NDI) charge au démarrage de la source la bibliothèque NDI du
+NDI SDK / NDI Runtime (gratuit, sans redevance) : `Processing.NDI.Lib.x64.dll` (Windows,
+`arm64` sur Windows ARM), `libndi.dylib` (macOS), `libndi.so.6` / `.5` (Linux). Elle est
+cherchée dans le dossier des variables `NDI_RUNTIME_DIR_V6` / `NDI_RUNTIME_DIR_V5` (posées par
+NDI Tools et le Runtime), aux mêmes endroits que libmpv, puis dans les dossiers d'installation
+du Runtime et du SDK. Sans elle, CueStar marche comme avant. Les paquets de release ne
+l'embarquent pas : l'utilisateur installe NDI Tools ou le Runtime (ndi.video). Pour la livrer
+à côté de l'exe, joindre la licence NDI du SDK. Mention exigée : « NDI® is a registered
+trademark of Vizrt NDI AB », avec un lien vers https://ndi.video là où NDI apparaît (onglet
+NDI, aide).
+
 ## Compiler
 
 ```

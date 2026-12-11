@@ -47,6 +47,8 @@ pub struct OutputState {
     pos_raw: f64,
     pos_at: Option<Instant>,
     pub hwdec: String,
+    /// Sortie NDI : état envoyé par le moteur de sortie.
+    pub ndi: crate::protocol::NdiState,
     /// Images perdues et retardées depuis la dernière remise à zéro, tous médias confondus.
     pub dropped: i64,
     pub delayed: i64,
@@ -411,6 +413,14 @@ impl OutputLink {
                 Event::SlideTimer { next, manual, timer } => s.slide_timer = Some(SlideTimer { next, manual, timer, at: Instant::now() }),
                 Event::Key { key } => s.keys.push(key),
                 Event::Fullscreen { on } => s.fullscreen = on,
+                Event::Ndi { state } => {
+                    if let (crate::protocol::NdiState::On { connections: a, .. }, crate::protocol::NdiState::On { connections: b, source, .. }) = (&s.ndi, &state) {
+                        if a != b {
+                            star_core::log::write(&format!("Sortie NDI « {source} » : {b} récepteur(s)"));
+                        }
+                    }
+                    s.ndi = state;
+                }
             }
         }
         self.state.interpolate_time();

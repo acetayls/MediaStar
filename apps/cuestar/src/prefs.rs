@@ -212,6 +212,41 @@ pub struct MachinePrefs {
     /// montre la barre du bas. Première installation : ni Info ni Debug.
     #[serde(skip_serializing_if = "is_default_levels")]
     pub log_levels: [bool; 4],
+    /// Sortie NDI : l'image de la sortie est aussi envoyée sur le réseau (réglée à chaud).
+    #[serde(skip_serializing_if = "NdiPrefs::is_default")]
+    pub ndi: NdiPrefs,
+}
+
+/// Réglages de la sortie NDI.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NdiPrefs {
+    pub enabled: bool,
+    /// Nom de la source sur le réseau (les récepteurs voient « MACHINE (nom) »).
+    pub name: String,
+    /// Hauteur maximale de l'image envoyée (0 : celle de l'écran de sortie).
+    pub max_height: u32,
+}
+
+impl Default for NdiPrefs {
+    fn default() -> Self {
+        Self { enabled: false, name: "CueStar".into(), max_height: 0 }
+    }
+}
+
+impl NdiPrefs {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// Demande au moteur de sortie : (nom, hauteur maximale), ou None si la sortie NDI est coupée.
+    pub fn request(&self) -> Option<(String, u32)> {
+        self.enabled.then(|| (self.name.clone(), self.max_height))
+    }
+
+    pub fn command(&self) -> crate::protocol::Command {
+        crate::protocol::Command::Ndi { on: self.enabled, name: self.name.clone(), max_height: self.max_height }
+    }
 }
 
 /// Niveaux du journal à la première installation : Alerte et Critique seulement.
@@ -270,7 +305,7 @@ impl Default for Warp {
 
 impl Default for MachinePrefs {
     fn default() -> Self {
-        Self { decode: Decode::Auto, render: RenderApi::Auto, light: false, screen: None, windowed_if_single: true, cadence: Cadence::Blend, fps: None, keep_refresh: false, interpolation: false, blend_offered: false, adapt_refresh: false, warp: Warp::default(), audio_device: None, volume: 100.0, audio_delay_ms: 0.0, audio_delay_unit: DelayUnit::Ms, prevent_sleep: true, language: star_core::i18n::Lang::Fr, escape_black: true, double_go_ms: 300, timecode: false, log_levels: DEFAULT_LOG_LEVELS }
+        Self { decode: Decode::Auto, render: RenderApi::Auto, light: false, screen: None, windowed_if_single: true, cadence: Cadence::Blend, fps: None, keep_refresh: false, interpolation: false, blend_offered: false, adapt_refresh: false, warp: Warp::default(), audio_device: None, volume: 100.0, audio_delay_ms: 0.0, audio_delay_unit: DelayUnit::Ms, prevent_sleep: true, language: star_core::i18n::Lang::Fr, escape_black: true, double_go_ms: 300, timecode: false, log_levels: DEFAULT_LOG_LEVELS, ndi: NdiPrefs::default() }
     }
 }
 
@@ -293,6 +328,7 @@ impl MachinePrefs {
         a.double_go_ms = o.double_go_ms;
         a.log_levels = o.log_levels;
         a.windowed_if_single = o.windowed_if_single;
+        a.ndi = o.ndi.clone();
         a == *o
     }
 

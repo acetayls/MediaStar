@@ -13,6 +13,7 @@
 //! `Screen` (réglages) et les instances mpv (lecture).
 
 use super::monitor::MonitorFeed;
+use super::ndi::NdiOut;
 use super::mpv::{self, FrameInfo, Handle, Mpv, RenderApi, RenderParam};
 use std::ffi::c_void;
 use std::sync::{mpsc, Arc, Condvar, Mutex};
@@ -48,6 +49,9 @@ pub(super) struct State {
     announce: [bool; DECKS],
     /// Nouveau réglage du monitoring à prendre en compte : None = arrêt.
     monitor: Option<Option<(MonitorFeed, Duration)>>,
+    /// Nouveau réglage de la sortie NDI (source, hauteur maximale de l'image, 0 : celle de
+    /// l'écran) : None = arrêt.
+    ndi: Option<Option<(NdiOut, u32)>>,
     /// Réglage changé : il faut recomposer l'image.
     dirty: bool,
     /// Un lecteur a signalé du nouveau.
@@ -124,6 +128,14 @@ pub(super) trait Backend {
     fn read_thumbs(&mut self, feed: &mut MonitorFeed);
     /// Des vignettes attendent encore d'être lues.
     fn thumbs_pending(&self) -> bool;
+    /// Taille de l'image NDI (None : pas de sortie NDI, rien n'est réservé sur la carte).
+    fn set_ndi_size(&mut self, size: Option<(u32, u32)>) -> Result<(), String>;
+    /// Composition pleine taille pour la sortie NDI, mise de côté pour être lue plus tard.
+    /// Faux si elle n'a pas pu l'être (lectures encore en cours).
+    fn compose_ndi(&mut self, p: &Params) -> bool;
+    /// Confie les images NDI prêtes à la source, sans jamais attendre la carte graphique.
+    fn read_ndi(&mut self, out: &NdiOut);
+    fn ndi_pending(&self) -> bool;
 }
 
 /// Pointeur passé au fil d'affichage (les objets qu'il désigne restent valides jusqu'à son arrêt).
@@ -169,6 +181,7 @@ impl Screen {
                 reveal: [false; DECKS],
                 announce: [false; DECKS],
                 monitor: None,
+                ndi: None,
                 dirty: true,
                 wake: false,
                 stop: false,
@@ -277,6 +290,11 @@ impl Screen {
     pub fn monitor(&self, feed: Option<(MonitorFeed, Duration)>) {
         self.with(|s| s.monitor = Some(feed));
     }
+
+    /// Sortie NDI : source et hauteur maximale de l'image (0 : celle de l'écran) ; None = arrêt.
+    pub fn ndi(&self, out: Option<(NdiOut, u32)>) {
+        self.with(|s| s.ndi = Some(out));
+    }
 }
 
 impl Drop for Screen {
@@ -303,10 +321,14 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
     // Une composition est partie à l'écran sans sa vignette (cadence du retour image dépassée).
     let mut thumb_late = false;
     let mut size = shared.st.lock().map(|s| s.size).unwrap_or((1, 1));
+    // Sortie NDI : source, hauteur maximale, dernière image envoyée, image à refaire.
+    let mut ndi: Option<(NdiOut, u32)> = None;
+    let mut ndi_sent = Instant::now();
+    let mut ndi_late = false;
 
     loop {
         // Réglages du moment.
-        let (mut params, new_size, reveal, stop, mon, dirty, vsync_us) = {
+        let ((mut params, new_size, reveal, stop, mon, dirty, vsync_us), new_ndi) = {
             let Ok(mut s) = shared.st.lock() else { break };
             let w = s.warp;
             let p = Params {
@@ -322,9 +344,10 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 fxc: s.fxc,
             };
             let r = (p, s.size, s.reveal, s.stop, s.monitor.take(), s.dirty, s.vsync_us);
+            let n = s.ndi.take();
             s.dirty = false;
             s.wake = false;
-            r
+            (r, n)
         };
         if stop {
             break;
@@ -341,6 +364,23 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 Ok(()) => size = new_size,
                 Err(e) => eprintln!("{e}"),
             }
+        }
+        if let Some(n) = new_ndi {
+            ndi = n;
+            ndi_late = true;
+            if let Err(e) = g.set_ndi_size(ndi.as_ref().map(|(_, max_h)| super::ndi::size_for(size, *max_h))) {
+                star_core::log::warn(&format!("Sortie NDI : {e}"));
+                ndi = None;
+            }
+        } else if resized {
+            if let Some((_, max_h)) = &ndi {
+                if let Err(e) = g.set_ndi_size(Some(super::ndi::size_for(size, *max_h))) {
+                    star_core::log::warn(&format!("Sortie NDI : {e}"));
+                    ndi = None;
+                    let _ = g.set_ndi_size(None);
+                }
+            }
+            ndi_late = true;
         }
 
         // Nouvelles images des lecteurs.
@@ -392,6 +432,26 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                     wait = wait.min(Duration::from_millis(4));
                 }
             }
+            // Sortie NDI au repos : une image quand un récepteur arrive (ou qu'une image a été
+            // sautée), puis une par seconde pour qu'un récepteur qui se connecte ait l'image.
+            if let Some((out, max_h)) = &ndi {
+                if out.connections() > 0 && (ndi_late || ndi_sent.elapsed() >= Duration::from_secs(1)) {
+                    if g.compose_ndi(&ndi_params(&params, size, *max_h)) {
+                        ndi_late = false;
+                        ndi_sent = Instant::now();
+                    } else {
+                        wait = wait.min(Duration::from_millis(4));
+                    }
+                } else if out.connections() == 0 {
+                    ndi_late = true;
+                }
+                g.read_ndi(out);
+                if g.ndi_pending() {
+                    wait = wait.min(Duration::from_millis(4));
+                }
+                // Récepteurs surveillés même sans image à faire.
+                wait = wait.min(Duration::from_millis(250));
+            }
             if let Ok(s) = shared.st.lock() {
                 let _ = shared.cv.wait_timeout_while(s, wait, |s| !s.wake && !s.dirty && !s.stop);
             }
@@ -437,6 +497,17 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 thumb_late = true;
             }
         }
+        // Sortie NDI : image droite (sans le mapping), copiée seulement si quelqu'un la reçoit.
+        if let Some((out, max_h)) = &ndi {
+            if out.connections() > 0 {
+                ndi_late = !g.compose_ndi(&ndi_params(&params, size, *max_h));
+                if !ndi_late {
+                    ndi_sent = Instant::now();
+                }
+            } else {
+                ndi_late = true;
+            }
+        }
         g.present();
         stat.3 += 1;
         // Première image d'un média lancé : elle est partie vers l'écran (lecteur visible et mélangé).
@@ -459,6 +530,9 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
         if let Some((feed, _)) = &mut monitor {
             g.read_thumbs(feed);
         }
+        if let Some((out, _)) = &ndi {
+            g.read_ndi(out);
+        }
     }
     // Les contextes de rendu sont libérés ici, tant que le moteur graphique existe encore.
     for d in &decks {
@@ -479,6 +553,16 @@ fn thumb_params(p: &Params) -> Params {
     t.wx[12][3] = h;
     // Lecture adoucie de la vignette (voir `samp` dans les shaders).
     t.wx[5][2] = 1.0;
+    t
+}
+
+/// Paramètres de la sortie NDI : l'image droite comme le retour image, lue adoucie seulement
+/// quand elle est réduite.
+fn ndi_params(p: &Params, size: (u32, u32), max_h: u32) -> Params {
+    let mut t = thumb_params(p);
+    if super::ndi::size_for(size, max_h).1 >= size.1 & !1 {
+        t.wx[5][2] = 0.0;
+    }
     t
 }
 

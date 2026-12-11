@@ -353,6 +353,30 @@ test, Mapping 4 coins) :
 Les changements qui demandent de relancer la sortie l'annoncent : l'écran passe au noir un
 instant.
 
+### Sortie NDI
+
+L'onglet **NDI** des Préférences envoie aussi l'image de la sortie sur le réseau local, en
+**NDI** : un mélangeur vidéo, OBS, vMix, un moniteur ou un autre ordinateur la reçoivent comme
+une source, sans câble vidéo.
+
+- **Envoyer l'image de la sortie en NDI** : la source apparaît sur le réseau sous le nom
+  « MACHINE (CueStar) ». Le réglage se fait à chaud, sans relancer la sortie.
+- **Nom de la source** : à changer s'il y a plusieurs CueStar sur le réseau.
+- **Taille de l'image** : celle de la sortie, ou 1080 / 720 lignes au plus (proportions
+  gardées) pour soulager le réseau et le processeur.
+- **État** : nom vu par les récepteurs, taille envoyée et nombre de récepteurs connectés.
+
+L'image envoyée est droite (sans le mapping 4 coins), comme CURRENT, et sans le son. Elle
+n'est copiée que lorsqu'un récepteur est connecté. La sortie NDI ne marche pas avec
+l'affichage de secours.
+
+NDI demande la bibliothèque gratuite NDI : installez **NDI Tools** ou le **NDI Runtime**
+depuis **ndi.video** (lien dans l'onglet NDI), ou posez la bibliothèque (`Processing.NDI.Lib.x64.dll`,
+`libndi.dylib`, `libndi.so.6`) à côté de CueStar, puis relancez CueStar. Sans elle, CueStar
+marche comme avant et l'onglet indique que NDI n'est pas installé.
+
+NDI® is a registered trademark of Vizrt NDI AB.
+
 ## Projets et sauvegarde
 
 - **Au lancement** : Ouvrir le dernier projet, Nouveau projet ou Ouvrir un projet… La session

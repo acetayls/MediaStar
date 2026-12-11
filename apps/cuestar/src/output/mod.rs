@@ -11,6 +11,7 @@
 mod audio_filter;
 mod embed;
 mod monitor;
+pub mod ndi;
 mod on_top;
 pub mod mpv;
 mod pattern;
@@ -409,6 +410,11 @@ struct OutputApp {
     monitor_next: Instant,
     /// Retour image demandé par la régie (CURRENT, Monitoring).
     monitor_on: bool,
+    /// Sortie NDI demandée (nom de la source, hauteur maximale) et source en service.
+    ndi_req: Option<(String, u32)>,
+    ndi: Option<ndi::NdiOut>,
+    /// Dernier état NDI envoyé à la régie.
+    ndi_sent: crate::protocol::NdiState,
     duration: f64,
     last_pos: Instant,
     drops: (i64, i64),
@@ -775,6 +781,7 @@ impl OutputApp {
         self.started = vec![0; n];
         self.warp = self.prefs.warp.active();
         self.apply_warp();
+        self.apply_ndi(true);
         self.prewarm();
         Ok(version)
     }
@@ -872,6 +879,14 @@ impl OutputApp {
         }
         if let Command::Monitor { on } = cmd {
             self.set_monitor(on);
+            return;
+        }
+        if let Command::Ndi { on, name, max_height } = cmd {
+            let req = on.then_some((name, max_height));
+            if req != self.ndi_req {
+                self.ndi_req = req;
+                self.apply_ndi(true);
+            }
             return;
         }
         if let Command::Fullscreen { on } = cmd {
@@ -1186,7 +1201,7 @@ impl OutputApp {
                 }
                 Ok(())
             }
-            Command::Pattern { .. } | Command::Warp { .. } | Command::Monitor { .. } | Command::Fullscreen { .. } | Command::Blackout { .. } | Command::Quit => Ok(()),
+            Command::Pattern { .. } | Command::Warp { .. } | Command::Monitor { .. } | Command::Fullscreen { .. } | Command::Blackout { .. } | Command::Ndi { .. } | Command::Quit => Ok(()),
         };
         if let Err(e) = res {
             emit(&Event::Error { message: e });
@@ -1517,6 +1532,49 @@ impl OutputApp {
                 }
             }
             None => {}
+        }
+    }
+
+    /// Met la sortie NDI en accord avec la demande de la régie. `rebuild` : nouvelle source
+    /// (nom, taille, fréquence de l'écran ou affichage changés).
+    fn apply_ndi(&mut self, rebuild: bool) {
+        use crate::protocol::NdiState;
+        if rebuild {
+            if let Some(Out::Composite(s)) = &self.out {
+                s.ndi(None);
+            }
+            self.ndi = None;
+        }
+        let state = match (&self.ndi_req, &self.out) {
+            (None, _) => NdiState::Off,
+            (Some(_), Some(Out::Embedded(_))) => NdiState::Unavailable,
+            // Pas encore de fenêtre de sortie : la source naîtra avec elle.
+            (Some(_), None) => NdiState::Off,
+            (Some((name, max_h)), Some(Out::Composite(s))) => {
+                if self.ndi.is_none() {
+                    match ndi::NdiOut::start(name, ndi::frame_rate(self.refresh_hz)) {
+                        Ok(n) => {
+                            s.ndi(Some((n.clone(), *max_h)));
+                            star_core::log::write(&format!("Sortie NDI : source « {} » ({})", n.source, n.version));
+                            self.ndi = Some(n);
+                        }
+                        Err(e) => {
+                            star_core::log::warn(&format!("Sortie NDI : {e}"));
+                            self.ndi_sent = NdiState::Missing { detail: e.clone() };
+                            emit(&Event::Ndi { state: NdiState::Missing { detail: e } });
+                            return;
+                        }
+                    }
+                }
+                let n = self.ndi.as_ref().expect("source NDI");
+                let (w, h) = self.window.as_ref().map(|w| (w.inner_size().width, w.inner_size().height)).unwrap_or((1920, 1080));
+                let (width, height) = ndi::size_for((w, h), *max_h);
+                NdiState::On { source: n.source.clone(), version: n.version.clone(), width, height, connections: n.connections() }
+            }
+        };
+        if state != self.ndi_sent {
+            self.ndi_sent = state.clone();
+            emit(&Event::Ndi { state });
         }
     }
 
@@ -2156,6 +2214,10 @@ impl ApplicationHandler<UserEv> for OutputApp {
             }
         }
         if self.alive_next <= now {
+            // Récepteurs NDI arrivés ou partis, taille changée : la régie l'apprend ici.
+            if self.ndi.is_some() {
+                self.apply_ndi(false);
+            }
             emit(&Event::Alive);
             self.alive_next = now + Duration::from_secs(1);
         }
@@ -2312,6 +2374,9 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
         framing: None,
         crop_set: Default::default(),
         monitor_on: false,
+        ndi_req: None,
+        ndi: None,
+        ndi_sent: Default::default(),
         warp: None,
         warp_guides: None,
         active: 0,
@@ -2361,6 +2426,8 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
         screen: None,
         child: None,
     };
+    // Sortie NDI enregistrée : elle démarre avec la fenêtre de sortie.
+    app.ndi_req = app.prefs.ndi.request();
     let _ = event_loop.run_app(&mut app);
 }
 

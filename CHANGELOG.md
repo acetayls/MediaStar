@@ -8,6 +8,8 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
   le GO de la Cuelist ne change plus de place.
 - Aide de JingleStar, CueStar et OldStar : le texte suit la largeur de la fenêtre.
 - CueStar :
+  - Sortie NDI : l'image de la sortie envoyée aussi sur le réseau (Préférences > NDI), si la
+    bibliothèque NDI gratuite est installée.
   - Aperçu NEXT dans le Diaporama et la Présentation ; CURRENT toujours montré droit, sans le
     mapping 4 coins ; fenêtre Monitoring avec la case « Mapping actif » et image plus nette.
   - Cadrage : par média dans le Diaporama, par diapositive dans la Présentation (clic droit),

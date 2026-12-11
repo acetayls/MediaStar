@@ -457,6 +457,7 @@ mod golden {
             double_go_ms: 450,
             timecode: false,
             log_levels: DEFAULT_LOG_LEVELS,
+            ndi: NdiPrefs::default(),
         };
         check("machine-0.1.1.json", serde_json::to_value(&m).unwrap());
         assert_eq!(serde_json::from_str::<MachinePrefs>(&fixture("machine-0.1.1.json")).unwrap(), m);

@@ -1,0 +1,338 @@
+//! Sortie NDI : l'image composée de la sortie est aussi envoyée sur le réseau, comme une
+//! source NDI que les mélangeurs, logiciels de streaming et moniteurs voient tout seuls.
+//!
+//! La bibliothèque NDI (gratuite, NDI SDK / NDI Runtime) est chargée à l'exécution, comme
+//! libmpv : sans elle, CueStar marche comme avant et la régie dit où la trouver.
+//! NDI® is a registered trademark of Vizrt NDI AB — https://ndi.video
+//!
+//! L'image est lue sur la carte graphique sans attendre (voir `screen`), puis un fil dédié
+//! l'envoie : si le réseau ou la compression ne suivent pas, des images NDI sont sautées,
+//! jamais la sortie ralentie.
+
+use libloading::Library;
+use std::ffi::{c_char, c_int, c_void, CStr, CString};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::Duration;
+
+/// Adresse donnée pour télécharger NDI (licence : lien vers ndi.video là où NDI apparaît).
+pub const NDI_URL: &str = "https://ndi.video";
+
+#[repr(C)]
+struct SendCreate {
+    p_ndi_name: *const c_char,
+    p_groups: *const c_char,
+    clock_video: bool,
+    clock_audio: bool,
+}
+
+#[repr(C)]
+struct VideoFrameV2 {
+    xres: c_int,
+    yres: c_int,
+    four_cc: u32,
+    frame_rate_n: c_int,
+    frame_rate_d: c_int,
+    picture_aspect_ratio: f32,
+    frame_format_type: c_int,
+    timecode: i64,
+    p_data: *const u8,
+    line_stride_in_bytes: c_int,
+    p_metadata: *const c_char,
+    timestamp: i64,
+}
+
+const fn fourcc(s: &[u8; 4]) -> u32 {
+    s[0] as u32 | (s[1] as u32) << 8 | (s[2] as u32) << 16 | (s[3] as u32) << 24
+}
+const FOURCC_BGRX: u32 = fourcc(b"BGRX");
+const FOURCC_RGBX: u32 = fourcc(b"RGBX");
+const FRAME_PROGRESSIVE: c_int = 1;
+const TIMECODE_SYNTHESIZE: i64 = i64::MAX;
+
+type Instance = *mut c_void;
+
+struct Lib {
+    send_create: unsafe extern "C" fn(*const SendCreate) -> Instance,
+    send_destroy: unsafe extern "C" fn(Instance),
+    send_video_v2: unsafe extern "C" fn(Instance, *const VideoFrameV2),
+    send_get_no_connections: unsafe extern "C" fn(Instance, u32) -> c_int,
+    version: String,
+    _lib: Library,
+}
+
+/// Emplacements essayés : à côté de CueStar (comme libmpv), le dossier donné par le
+/// NDI Runtime ou le SDK (variables NDI_RUNTIME_DIR_V6 / V5), puis les dossiers d'installation.
+fn candidates() -> Vec<PathBuf> {
+    let names: &[&str] = if cfg!(windows) {
+        if cfg!(target_arch = "aarch64") { &["Processing.NDI.Lib.arm64.dll"] } else { &["Processing.NDI.Lib.x64.dll"] }
+    } else if cfg!(target_os = "macos") {
+        &["libndi.dylib", "libndi_advanced.dylib"]
+    } else {
+        &["libndi.so.6", "libndi.so.5", "libndi.so"]
+    };
+    let mut out = Vec::new();
+    for var in ["NDI_RUNTIME_DIR_V6", "NDI_RUNTIME_DIR_V5"] {
+        if let Some(dir) = std::env::var_os(var) {
+            for n in names {
+                out.push(PathBuf::from(&dir).join(n));
+            }
+        }
+    }
+    let mut lib = super::mpv::library_candidates(names);
+    // Recherche du système en dernier (sous Windows, la variable du Runtime suffit d'habitude).
+    if cfg!(windows) {
+        for base in [r"C:\Program Files\NDI\NDI 6 Runtime\v6", r"C:\Program Files\NDI\NDI 6 SDK\Bin\x64", r"C:\Program Files\NDI\NDI 5 Runtime\v5"] {
+            for n in names {
+                lib.push(PathBuf::from(base).join(n));
+            }
+        }
+        for n in names {
+            lib.push(PathBuf::from(n));
+        }
+    } else if cfg!(target_os = "macos") {
+        for base in ["/usr/local/lib", "/Library/NDI SDK for Apple/lib/macOS", "/Library/NDI Advanced SDK for Apple/lib/macOS"] {
+            for n in names {
+                lib.push(PathBuf::from(base).join(n));
+            }
+        }
+    }
+    out.extend(lib);
+    out
+}
+
+fn load() -> Result<Lib, String> {
+    let mut tried = Vec::new();
+    for p in candidates() {
+        let Ok(l) = (unsafe { Library::new(&p) }) else {
+            tried.push(p.display().to_string());
+            continue;
+        };
+        unsafe {
+            let sym = |n: &[u8]| -> Result<*const c_void, String> {
+                l.get::<*const c_void>(n).map(|s| *s).map_err(|e| format!("{} : {e}", p.display()))
+            };
+            let initialize: unsafe extern "C" fn() -> bool = std::mem::transmute(sym(b"NDIlib_initialize\0")?);
+            let supported: unsafe extern "C" fn() -> bool = std::mem::transmute(sym(b"NDIlib_is_supported_CPU\0")?);
+            let version: unsafe extern "C" fn() -> *const c_char = std::mem::transmute(sym(b"NDIlib_version\0")?);
+            if !supported() {
+                return Err("NDI : processeur non pris en charge (SSE4.2 requis)".into());
+            }
+            if !initialize() {
+                return Err("NDI : la bibliothèque n'a pas pu démarrer".into());
+            }
+            let v = version();
+            let version = if v.is_null() { String::new() } else { CStr::from_ptr(v).to_string_lossy().into_owned() };
+            return Ok(Lib {
+                send_create: std::mem::transmute(sym(b"NDIlib_send_create\0")?),
+                send_destroy: std::mem::transmute(sym(b"NDIlib_send_destroy\0")?),
+                send_video_v2: std::mem::transmute(sym(b"NDIlib_send_send_video_v2\0")?),
+                send_get_no_connections: std::mem::transmute(sym(b"NDIlib_send_get_no_connections\0")?),
+                version,
+                _lib: l,
+            });
+        }
+    }
+    Err(format!("bibliothèque NDI introuvable (essayé : {})", tried.join(", ")))
+}
+
+/// Bibliothèque NDI, chargée une fois (jamais déchargée : le SDK le déconseille).
+fn lib() -> Result<&'static Lib, String> {
+    static LIB: OnceLock<Result<Lib, String>> = OnceLock::new();
+    LIB.get_or_init(load).as_ref().map_err(|e| e.clone())
+}
+
+/// Image confiée au fil d'envoi : pixels déjà à l'endroit, 4 octets par point, sans marge.
+struct Frame {
+    w: usize,
+    h: usize,
+    bgra: bool,
+    data: Vec<u8>,
+}
+
+struct Shared {
+    /// (image en attente, arrêt demandé).
+    st: Mutex<(Option<Frame>, bool)>,
+    cv: Condvar,
+    /// Tampons rendus par le fil d'envoi, réutilisés pour éviter une grosse allocation par image.
+    pool: Mutex<Vec<Vec<u8>>>,
+    /// Récepteurs connectés (-1 tant que l'envoi n'a pas démarré).
+    connections: AtomicI32,
+}
+
+struct Guard {
+    shared: Arc<Shared>,
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        if let Ok(mut g) = self.shared.st.lock() {
+            g.1 = true;
+        }
+        self.shared.cv.notify_one();
+    }
+}
+
+/// Source NDI de la sortie. Les copies partagent la même source ; elle s'arrête avec la dernière.
+#[derive(Clone)]
+pub struct NdiOut {
+    guard: Arc<Guard>,
+    /// Nom complet vu sur le réseau (« MACHINE (CueStar) »).
+    pub source: String,
+    pub version: String,
+}
+
+/// Cadence annoncée (numérateur, dénominateur) d'après la fréquence de l'écran de sortie.
+pub fn frame_rate(hz: f64) -> (i32, i32) {
+    for (n, d) in [(24000, 1001), (30000, 1001), (60000, 1001), (120000, 1001)] {
+        if (hz - n as f64 / d as f64).abs() < 0.02 {
+            return (n, d);
+        }
+    }
+    let hz = if hz.is_finite() && hz >= 1.0 { hz } else { 60.0 };
+    ((hz * 1000.0).round() as i32, 1000)
+}
+
+fn host_name() -> String {
+    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default()
+}
+
+impl NdiOut {
+    /// Crée la source NDI `name` et son fil d'envoi.
+    pub fn start(name: &str, fps: (i32, i32)) -> Result<Self, String> {
+        let lib = lib()?;
+        let name = if name.trim().is_empty() { "CueStar" } else { name.trim() };
+        let cname = CString::new(name).map_err(|_| "NDI : nom invalide".to_string())?;
+        let create = SendCreate { p_ndi_name: cname.as_ptr(), p_groups: std::ptr::null(), clock_video: false, clock_audio: false };
+        let inst = unsafe { (lib.send_create)(&create) };
+        if inst.is_null() {
+            return Err("NDI : la source n'a pas pu être créée".into());
+        }
+        let shared = Arc::new(Shared { st: Mutex::new((None, false)), cv: Condvar::new(), pool: Mutex::new(Vec::new()), connections: AtomicI32::new(0) });
+        let rx = shared.clone();
+        let inst_addr = inst as usize;
+        std::thread::Builder::new()
+            .name("sortie-ndi".into())
+            .spawn(move || send_loop(lib, inst_addr as Instance, rx, fps))
+            .map_err(|e| {
+                unsafe { (lib.send_destroy)(inst) };
+                format!("NDI : {e}")
+            })?;
+        let host = host_name();
+        let source = if host.is_empty() { name.to_string() } else { format!("{} ({name})", host.to_uppercase()) };
+        Ok(Self { guard: Arc::new(Guard { shared }), source, version: lib.version.clone() })
+    }
+
+    /// Récepteurs connectés en ce moment.
+    pub fn connections(&self) -> i32 {
+        self.guard.shared.connections.load(Ordering::Relaxed).max(0)
+    }
+
+    /// Copie l'image lue sur la carte graphique (`pitch` octets par ligne, retournée si `flip`)
+    /// et la confie au fil d'envoi, à la place de celle qui n'est pas encore partie.
+    pub fn send(&self, w: usize, h: usize, pitch: usize, bgra: bool, flip: bool, src: &[u8]) {
+        if w == 0 || h == 0 || src.len() < pitch * (h - 1) + w * 4 {
+            return;
+        }
+        let sh = &self.guard.shared;
+        let row = w * 4;
+        let mut data = sh.pool.lock().ok().and_then(|mut p| p.pop()).unwrap_or_default();
+        data.resize(row * h, 0);
+        for y in 0..h {
+            let sy = if flip { h - 1 - y } else { y };
+            data[y * row..(y + 1) * row].copy_from_slice(&src[sy * pitch..sy * pitch + row]);
+        }
+        let old = match sh.st.lock() {
+            Ok(mut g) => g.0.replace(Frame { w, h, bgra, data }),
+            Err(_) => None,
+        };
+        sh.cv.notify_one();
+        if let (Some(f), Ok(mut p)) = (old, sh.pool.lock()) {
+            if p.len() < 3 {
+                p.push(f.data);
+            }
+        }
+    }
+}
+
+fn send_loop(lib: &'static Lib, inst: Instance, sh: Arc<Shared>, fps: (i32, i32)) {
+    loop {
+        let frame = {
+            let Ok(g) = sh.st.lock() else { break };
+            // Réveil régulier pour tenir à jour le nombre de récepteurs.
+            let Ok((mut g, _)) = sh.cv.wait_timeout_while(g, Duration::from_millis(500), |g| g.0.is_none() && !g.1) else { break };
+            if g.1 {
+                break;
+            }
+            g.0.take()
+        };
+        if let Some(f) = frame {
+            let v = VideoFrameV2 {
+                xres: f.w as c_int,
+                yres: f.h as c_int,
+                four_cc: if f.bgra { FOURCC_BGRX } else { FOURCC_RGBX },
+                frame_rate_n: fps.0,
+                frame_rate_d: fps.1,
+                picture_aspect_ratio: 0.0,
+                frame_format_type: FRAME_PROGRESSIVE,
+                timecode: TIMECODE_SYNTHESIZE,
+                p_data: f.data.as_ptr(),
+                line_stride_in_bytes: (f.w * 4) as c_int,
+                p_metadata: std::ptr::null(),
+                timestamp: 0,
+            };
+            // Envoi synchrone : le tampon peut être rendu juste après.
+            unsafe { (lib.send_video_v2)(inst, &v) };
+            if let Ok(mut p) = sh.pool.lock() {
+                if p.len() < 3 {
+                    p.push(f.data);
+                }
+            }
+        }
+        let n = unsafe { (lib.send_get_no_connections)(inst, 0) };
+        sh.connections.store(n, Ordering::Relaxed);
+    }
+    unsafe { (lib.send_destroy)(inst) };
+}
+
+/// Hauteur de l'image NDI pour une sortie `size` et une hauteur maximale (0 : celle de la sortie),
+/// en gardant les proportions, en nombres pairs.
+pub fn size_for(size: (u32, u32), max_h: u32) -> (u32, u32) {
+    let (w, h) = (size.0.max(2), size.1.max(2));
+    if max_h == 0 || h <= max_h {
+        return (w & !1, h & !1);
+    }
+    let nw = ((w as u64 * max_h as u64 / h as u64) as u32).max(2) & !1;
+    (nw, max_h & !1)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_layout_matches_the_sdk() {
+        // 64 bits : 4 int, float, int, int64, pointeur, int (+4 de bourrage), pointeur, int64.
+        if cfg!(target_pointer_width = "64") {
+            assert_eq!(std::mem::size_of::<VideoFrameV2>(), 72);
+            assert_eq!(std::mem::offset_of!(VideoFrameV2, timecode), 32);
+            assert_eq!(std::mem::offset_of!(VideoFrameV2, p_data), 40);
+            assert_eq!(std::mem::offset_of!(VideoFrameV2, p_metadata), 56);
+            assert_eq!(std::mem::size_of::<SendCreate>(), 24);
+        }
+        assert_eq!(FOURCC_BGRX, u32::from_le_bytes(*b"BGRX"));
+    }
+
+    #[test]
+    fn rates_and_sizes() {
+        assert_eq!(frame_rate(59.94), (60000, 1001));
+        assert_eq!(frame_rate(50.0), (50000, 1000));
+        assert_eq!(frame_rate(0.0), (60000, 1000));
+        assert_eq!(size_for((1920, 1080), 0), (1920, 1080));
+        assert_eq!(size_for((3840, 2160), 1080), (1920, 1080));
+        assert_eq!(size_for((1920, 1080), 720), (1280, 720));
+        assert_eq!(size_for((1280, 720), 1080), (1280, 720));
+        assert_eq!(size_for((1024, 768), 720), (960, 720));
+    }
+}

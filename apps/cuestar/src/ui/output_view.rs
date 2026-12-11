@@ -24,16 +24,18 @@ enum Tab {
     Audio,
     Patterns,
     Mapping,
+    Ndi,
     System,
     Log,
 }
 
-fn tabs() -> [(Tab, &'static str); 6] {
+fn tabs() -> [(Tab, &'static str); 7] {
     [
         (Tab::Engine, tr("Vidéo", "Video")),
         (Tab::Audio, "Audio"),
         (Tab::Patterns, tr("Mires de test", "Test patterns")),
         (Tab::Mapping, tr("Mapping 4 coins", "4-corner mapping")),
+        (Tab::Ndi, "NDI"),
         (Tab::System, tr("Système", "System")),
         (Tab::Log, tr("Journal", "Log")),
     ]
@@ -233,6 +235,7 @@ impl OutputView {
                 Tab::Audio => self.audio(ui, prefs, out),
                 Tab::Patterns => self.patterns(ui, out, pattern),
                 Tab::Mapping => self.mapping(ui, prefs, out, pattern, typing),
+                Tab::Ndi => ndi(ui, prefs, out),
                 Tab::System => system(ui, prefs),
                 Tab::Log => {}
             });
@@ -407,6 +410,7 @@ ui.horizontal(|ui| {
                         escape_black: prefs.escape_black,
                         double_go_ms: prefs.double_go_ms,
                         log_levels: prefs.log_levels,
+                        ndi: prefs.ndi.clone(),
                         ..d.clone()
                     };
                     prefs.save();
@@ -804,4 +808,77 @@ ui.horizontal(|ui| {
 fn wayland_session() -> bool {
     cfg!(all(unix, not(target_os = "macos")))
         && (std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t.eq_ignore_ascii_case("wayland")))
+}
+
+/// Onglet NDI : l'image de la sortie envoyée aussi sur le réseau, réglée à chaud.
+fn ndi(ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink) {
+    use crate::output::ndi::NDI_URL;
+    use crate::protocol::NdiState;
+    section(ui, tr("Sortie NDI", "NDI output"), |ui| {
+        let before = prefs.ndi.clone();
+        let mut commit = false;
+        egui::Grid::new("ndi").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
+            ui.label("");
+            commit |= ui
+                .checkbox(&mut prefs.ndi.enabled, tr("Envoyer l'image de la sortie en NDI", "Send the output picture over NDI"))
+                .on_hover_text(tr("L'image de la sortie part aussi sur le réseau local : mélangeurs, OBS, vMix, moniteurs NDI la voient comme une source. Sans le mapping 4 coins, sans le son.", "The output picture is also sent on the local network: switchers, OBS, vMix, NDI monitors see it as a source. Without the 4-corner mapping, without sound."))
+                .changed();
+            ui.end_row();
+
+            ui.label(tr("Nom de la source", "Source name"));
+            let r = ui.add(egui::TextEdit::singleline(&mut prefs.ndi.name).desired_width(220.0).hint_text("CueStar"));
+            // Nouvelle source à la fin de la saisie seulement (pas à chaque lettre).
+            commit |= r.lost_focus();
+            ui.end_row();
+
+            ui.label(tr("Taille de l'image", "Picture size"));
+            let label = |h: u32| match h {
+                0 => tr("Celle de la sortie", "Same as the output").to_string(),
+                h => trf!("{h} lignes au plus", "{h} lines at most"),
+            };
+            egui::ComboBox::from_id_salt("ndi-size").selected_text(label(prefs.ndi.max_height)).width(220.0).show_ui(ui, |ui| {
+                for h in [0u32, 1080, 720] {
+                    commit |= ui.selectable_value(&mut prefs.ndi.max_height, h, label(h)).changed();
+                }
+            })
+            .response
+            .on_hover_text(tr("Une image plus petite demande moins au réseau et au processeur. Les proportions de la sortie sont gardées.", "A smaller picture is lighter on the network and the processor. The output proportions are kept."));
+            ui.end_row();
+
+            ui.label(tr("État", "Status"));
+            let (text, color) = match &out.state.ndi {
+                NdiState::Off if prefs.ndi.enabled && !out.state.running => (tr("démarre avec la sortie", "starts with the output").to_string(), TEXT_DIM),
+                NdiState::Off => (tr("coupée", "off").to_string(), TEXT_DIM),
+                NdiState::Unavailable => (tr("indisponible avec l'affichage de secours", "unavailable with the fallback display").to_string(), METER_MID),
+                NdiState::Missing { .. } => (tr("NDI n'est pas installé sur cet ordinateur", "NDI is not installed on this computer").to_string(), METER_MID),
+                NdiState::On { source, width, height, connections, .. } => (
+                    trf!("« {source} », {width} × {height}, {connections} récepteur(s)", "“{source}”, {width} × {height}, {connections} receiver(s)"),
+                    if *connections > 0 { ACCENT } else { TEXT },
+                ),
+            };
+            let r = ui.label(RichText::new(text).color(color));
+            match &out.state.ndi {
+                NdiState::Missing { detail } => {
+                    r.on_hover_text(detail);
+                }
+                NdiState::On { version, .. } => {
+                    r.on_hover_text(version);
+                }
+                _ => {}
+            }
+            ui.end_row();
+        });
+        if commit && prefs.ndi != before {
+            prefs.save();
+            out.send(prefs.ndi.command());
+        }
+        ui.add_space(8.0);
+        ui.label(RichText::new(tr(
+            "NDI demande la bibliothèque gratuite NDI : installez NDI Tools ou le NDI Runtime (ndi.video), ou posez-la à côté de CueStar, puis relancez CueStar. Sans elle, CueStar marche comme avant.",
+            "NDI needs the free NDI library: install NDI Tools or the NDI Runtime (ndi.video), or put it next to CueStar, then restart CueStar. Without it, CueStar works as before.",
+        )).small().color(TEXT_DIM));
+        ui.hyperlink_to(tr("Télécharger NDI (ndi.video)", "Download NDI (ndi.video)"), NDI_URL);
+        ui.add_space(4.0);
+        ui.label(RichText::new("NDI® is a registered trademark of Vizrt NDI AB.").small().color(TEXT_DIM));
+    });
 }

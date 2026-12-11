@@ -340,6 +340,30 @@ Mapping 4 coins):
 
 Changes that need the output to restart say so: the screen goes black for a moment.
 
+### NDI output
+
+The **NDI** tab of the Preferences also sends the output picture over the local network, as
+**NDI**: a video switcher, OBS, vMix, a monitor or another computer receives it as a source,
+with no video cable.
+
+- **Send the output picture over NDI**: the source shows up on the network as
+  “MACHINE (CueStar)”. It applies live, without restarting the output.
+- **Source name**: change it if there are several CueStars on the network.
+- **Picture size**: same as the output, or 1080 / 720 lines at most (proportions kept) to
+  spare the network and the processor.
+- **Status**: name seen by receivers, size sent and number of connected receivers.
+
+The picture sent is straight (without the 4-corner mapping), like CURRENT, and without sound.
+It is only copied while a receiver is connected. The NDI output does not work with the fallback
+display.
+
+NDI needs the free NDI library: install **NDI Tools** or the **NDI Runtime** from
+**ndi.video** (link in the NDI tab), or put the library (`Processing.NDI.Lib.x64.dll`,
+`libndi.dylib`, `libndi.so.6`) next to CueStar, then restart CueStar. Without it, CueStar works
+as before and the tab says that NDI is not installed.
+
+NDI® is a registered trademark of Vizrt NDI AB.
+
 ## Projects and saving
 
 - **At startup**: Open last project, New project or Open a project… The session (lists,
