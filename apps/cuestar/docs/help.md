@@ -72,8 +72,9 @@ A running order of cues: each one is a media (video, image, sound), or **black**
 playlist in the Player finds it at the end of the running order, as chained cues with its
 transition.
 
-- **Ajouter des médias** (add media): files, a folder, or **Un cue Noir** (a black cue, cut
-  with the cue's transition). You can also drop files and folders on the list.
+- **Ajouter des médias** (add media): files, a folder, **Un cue Noir** (a black cue, cut
+  with the cue's transition) or **Un cue Texte** (a text cue, see [The Text cue](#the-text-cue)).
+  You can also drop files and folders on the list.
 - **GO** (or **Space**) plays the standby cue and puts the next one on standby. If the current
   cue is paused, GO resumes it.
 - **⏮ / ⏭** (or **Up / Down arrow**) change the standby cue without playing it.
@@ -195,6 +196,28 @@ For an image, the editor offers the **display time**: **Until the next media** (
 until the next GO) or **For** a number of seconds, after which the cue is over (and chains if
 set to). A fade out
 on an image needs a display time.
+
+### The Text cue
+
+**Add media → A Text cue** adds formatted text (a title, a speaker's name…) and opens its
+settings. In the running order it is marked **Aa**.
+
+- **Text**: one or more lines (Enter starts a new line). The cue's name follows the first line
+  until you change it.
+- **Font** (those installed on the computer), **G** bold, **I** italic.
+- **Size** as a % of the screen height: the same setting looks the same in 720p, 1080p or 4K.
+  Text too long for the space is shrunk until it fits.
+- **Colour**, **Outline** (thickness and colour), **Shadow**.
+- **Alignment**: left, centre or right, and top, middle or bottom of the screen; **Margin**
+  around the text and **Line spacing**.
+- **Background**: a colour (black by default) and, if you like, a **Background image…**, enlarged
+  to cover the screen.
+- **Preview**: a small render that follows the settings.
+
+CueStar draws the text as an image at the output screen's resolution: the cue starts like a
+photo, with its transition, display time, fades and what comes next. If the cue is on air, the
+edited text replaces it straight away, without a transition. The text is saved with the project;
+the background image is a media file like any other (**Relocate…** finds it).
 
 ## File information
 

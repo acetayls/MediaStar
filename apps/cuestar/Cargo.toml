@@ -12,6 +12,8 @@ star-ui.workspace = true
 star-remote = { workspace = true, features = ["ui"] }
 # Rendu des PDF du module Présentation.
 star-pdf.workspace = true
+# Rendu du cue Texte (texte mis en forme dessiné en image).
+star-text.workspace = true
 # persistence : position et taille de la fenêtre de projet retenues d'un lancement à l'autre.
 eframe = { workspace = true, features = ["persistence"] }
 egui.workspace = true

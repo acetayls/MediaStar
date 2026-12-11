@@ -60,6 +60,20 @@ pub struct CueData {
     /// Commentaire ou remarques de la régie sur ce cue (texte libre, jamais à l'antenne).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub comment: String,
+    /// Cue Texte : le texte et sa mise en forme. `path` désigne alors l'image dessinée (cache
+    /// refait au besoin, voir `ui::text_cue`), jamais un média de l'utilisateur.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<TextCue>,
+}
+
+/// Texte d'un cue Texte, sa mise en forme et son image de fond facultative.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TextCue {
+    pub text: String,
+    pub style: star_text::TextStyle,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -254,7 +268,11 @@ impl Document for Project {
             .iter_mut()
             .map(|i| &mut i.path)
             .chain(self.diaporama.folder.iter_mut())
-            .chain(self.cuelist.cues.iter_mut().filter_map(|c| c.path.as_mut()))
+            // Cue Texte : son image de fond (son image dessinée n'est qu'un cache).
+            .chain(self.cuelist.cues.iter_mut().filter_map(|c| match &mut c.text {
+                Some(t) => t.background.as_mut(),
+                None => c.path.as_mut(),
+            }))
             .chain(self.presentation.pdf.iter_mut())
             .collect()
     }
@@ -332,8 +350,8 @@ mod golden {
             diaporama: DiaporamaData { folder: Some("/photos".into()), extra: Vec::new(), recursive: false, shuffle: true, looping: false, photo_seconds: 7.5, manual: false, fit: Fit::Cover, video_sound: true, transition: Transition::default(), fade: 0.0, thumbnails: false, hidden: Vec::new(), custom: None, framings: Vec::new() },
             cuelist: CuelistData {
                 cues: vec![
-                    CueData { name: "Ouverture".into(), path: Some("/v/ouverture.mov".into()), clip: looped(false), transition: fade, follow: CueFollow::Continue, end_black: false, comment: String::new() },
-                    CueData { name: "Noir".into(), path: None, clip: looped(true), transition: Transition::new(TransitionKind::Black, 1.0), follow: CueFollow::Stop, end_black: false, comment: String::new() },
+                    CueData { name: "Ouverture".into(), path: Some("/v/ouverture.mov".into()), clip: looped(false), transition: fade, follow: CueFollow::Continue, end_black: false, comment: String::new(), text: None },
+                    CueData { name: "Noir".into(), path: None, clip: looped(true), transition: Transition::new(TransitionKind::Black, 1.0), follow: CueFollow::Stop, end_black: false, comment: String::new(), text: None },
                 ],
                 loop_all: false,
             },

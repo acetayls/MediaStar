@@ -1064,6 +1064,7 @@ dependencies = [
  "star-core",
  "star-pdf",
  "star-remote",
+ "star-text",
  "star-ui",
  "sysinfo",
  "windows",
@@ -4783,6 +4784,17 @@ dependencies = [
  "star-core",
  "star-ui",
  "tiny_http",
+]
+
+[[package]]
+name = "star-text"
+version = "0.1.0"
+dependencies = [
+ "cosmic-text",
+ "image",
+ "serde",
+ "swash",
+ "tiny-skia",
 ]
 
 [[package]]

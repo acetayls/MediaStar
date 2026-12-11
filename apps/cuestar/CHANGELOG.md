@@ -2,6 +2,12 @@
 
 ## 0.0.5 (non publiée)
 
+- **Cue Texte** : **Ajouter des médias → Un cue Texte** affiche un texte mis en forme (titre,
+  nom d'un intervenant…) : police, taille en % de l'écran, gras, italique, couleur, contour,
+  ombre, alignement, marge, interligne, fond de couleur ou image de fond, avec un aperçu dans
+  ses réglages. Le texte est dessiné à la définition de l'écran de sortie et part comme une
+  photo (transition, durée d'affichage, fondus, enchaînement). Modifié pendant qu'il est à
+  l'antenne, il change tout de suite à l'écran. Un texte trop long est réduit pour tenir.
 - **Second clic pour fermer** : les boutons **Préférences**, **Aide**, **Télécommandes** et
   **Monitoring** referment leur fenêtre si elle est déjà ouverte (avant, ils la ramenaient
   seulement devant).

@@ -59,6 +59,9 @@ pub struct Cuelist {
     /// Boîtes de choix de fichiers, ouvertes sans bloquer la régie (sous Wayland, une boîte
     /// bloquante figeait la fenêtre).
     dialogs: star_ui::dialogs::Dialogs<FilePick>,
+    /// Cue Texte modifié dans ses réglages (n°, moment) : son image est refaite un court instant
+    /// après la dernière frappe, et le cue à l'antenne prend la nouvelle tout de suite.
+    text_dirty: Option<(usize, std::time::Instant)>,
 }
 
 /// Ce que deviennent les fichiers choisis dans une boîte de la Cuelist.
@@ -68,6 +71,8 @@ enum FilePick {
     AddFolder,
     /// Nouveau média du cue n°.
     Change(usize),
+    /// Image de fond du cue Texte n°.
+    TextBackground(usize),
 }
 
 fn media_filter() -> star_ui::dialogs::Filter {
@@ -135,6 +140,9 @@ impl Cuelist {
 
     pub fn load_data(&mut self, d: &CuelistData) {
         self.cues = d.cues.clone();
+        for c in &mut self.cues {
+            super::text_cue::ensure(c);
+        }
         self.loop_all = d.loop_all;
         self.standby = 0;
         self.running = None;
@@ -213,6 +221,10 @@ impl Cuelist {
 
     /// Lance le cue `i` sur la sortie.
     fn play(&mut self, i: usize, out: &mut OutputLink) {
+        // Cue Texte : son image a pu être effacée du cache (dossier temporaire vidé).
+        if let Some(c) = self.cues.get_mut(i) {
+            super::text_cue::ensure(c);
+        }
         let Some(c) = self.cues.get(i) else { return };
         match &c.path {
             Some(p) => out.send(Command::Load {
@@ -448,6 +460,37 @@ impl Cuelist {
                 }
             }
         }
+        // Cue Texte : images refaites à la définition de l'écran de sortie, et après une
+        // modification (le cue à l'antenne passe tout de suite au nouveau texte, sans transition).
+        if let Some(m) = &out.state.monitor {
+            if super::text_cue::set_output_size(m.width, m.height) {
+                for c in &mut self.cues {
+                    super::text_cue::ensure(c);
+                }
+            }
+        }
+        if let Some((i, at)) = self.text_dirty {
+            if at.elapsed() >= std::time::Duration::from_millis(300) {
+                self.text_dirty = None;
+                let changed = self.cues.get_mut(i).is_some_and(super::text_cue::ensure);
+                let on_air = self.running == Some(i) && out.state.current.is_some() && out.state.owner == Some(Owner::Cuelist);
+                if let (true, true, Some(c)) = (changed, on_air, self.cues.get(i)) {
+                    if let Some(p) = &c.path {
+                        let mut clip = c.clip.clone();
+                        clip.sound.fade_in = 0.0;
+                        out.send(Command::Load {
+                            path: p.to_string_lossy().into_owned(),
+                            paused: out.state.paused,
+                            looping: c.clip.sound.looping,
+                            clip,
+                            hold: true,
+                            signal_end: true,
+                            transition: Default::default(),
+                        });
+                    }
+                }
+            }
+        }
         self.sync_prepare(out);
     }
 
@@ -489,6 +532,12 @@ impl Cuelist {
                     if ui.button(tr("Un cue Noir", "A Black cue")).on_hover_text(tr("Coupe l'image (avec la transition du cue)", "Cuts the picture (with the cue's transition)")).clicked() {
                         ui.close();
                         self.cues.push(CueData::black());
+                    }
+                    if ui.button(tr("Un cue Texte", "A Text cue")).on_hover_text(tr("Un texte mis en forme sur un fond (titre, nom d'un intervenant…), réglé dans « Réglages… »", "Formatted text on a background (title, speaker's name…), set up in \"Settings…\"")).clicked() {
+                        ui.close();
+                        self.cues.push(super::text_cue::new_cue());
+                        self.editor = Some(self.cues.len() - 1);
+                        self.raise_editor = true;
                     }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -918,7 +967,7 @@ impl Cuelist {
                 }
                 let name_r = Rect::from_min_max(pos2(rect.left() + 62.0, rect.top() + 2.0), pos2(right, rect.bottom() - 2.0));
                 // Cue édité (rotation, points, fondus, volume, EQ) : repère après le nom.
-                let name = if c.path.is_none() { format!("■ {}", c.name) } else if c.clip.is_plain() { c.name.clone() } else { format!("{}  ✎", c.name) };
+                let name = if c.text.is_some() { format!("Aa  {}", c.name) } else if c.path.is_none() { format!("■ {}", c.name) } else if c.clip.is_plain() { c.name.clone() } else { format!("{}  ✎", c.name) };
                 let mut job = egui::text::LayoutJob::simple_singleline(name, FontId::proportional(13.5), col);
                 // Commentaire après le nom, en plus discret (le texte entier en infobulle).
                 if let Some(first) = c.comment.lines().map(str::trim).find(|l| !l.is_empty()) {
@@ -950,7 +999,7 @@ impl Cuelist {
                         action = Some((i, CueAction::Edit));
                         ui.close();
                     }
-                    if c.path.is_some() && ui.button(tr("Informations sur le fichier…", "File information…")).clicked() {
+                    if c.path.is_some() && c.text.is_none() && ui.button(tr("Informations sur le fichier…", "File information…")).clicked() {
                         action = Some((i, CueAction::Info));
                         ui.close();
                     }
@@ -1126,6 +1175,14 @@ impl Cuelist {
         if let Some((pick, files)) = self.dialogs.take() {
             match pick {
                 FilePick::AddFiles | FilePick::AddFolder => self.add(files, None),
+                FilePick::TextBackground(i) => {
+                    if let Some(f) = files.into_iter().next() {
+                        if let Some(t) = self.cues.get_mut(i).and_then(|c| c.text.as_mut()) {
+                            t.background = Some(f);
+                            self.text_dirty = Some((i, std::time::Instant::now()));
+                        }
+                    }
+                }
                 FilePick::Change(i) => {
                     if let (Some(c), Some(f)) = (self.cues.get_mut(i), files.into_iter().next()) {
                         c.path = Some(f);
@@ -1147,6 +1204,8 @@ impl Cuelist {
             return;
         };
         let clip_before = c.clip.clone();
+        let mut text_ask = super::text_cue::EditorAsk::default();
+        let mut text_changed = false;
         let mut open = true;
         let mut done = false;
         let preview = &mut self.preview;
@@ -1174,6 +1233,10 @@ impl Cuelist {
                 ui.label(tr("Remarques", "Notes"));
                 ui.add(egui::TextEdit::multiline(&mut c.comment).hint_text(tr("Commentaire pour la régie (n'apparaît pas à l'antenne)", "Comment for the operator (never shown on air)")).desired_rows(2).desired_width(f32::INFINITY));
                 ui.end_row();
+                if c.text.is_some() {
+                    ui.label(tr("Média", "Media"));
+                    ui.label(RichText::new(tr("Texte, dessiné par CueStar à la définition de la sortie", "Text, drawn by CueStar at the output resolution")).color(TEXT_DIM).small());
+                } else {
                 ui.label(tr("Média", "Media"));
                 ui.horizontal(|ui| {
                     let txt = c.path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| tr("Noir (pas de média)", "Black (no media)").into());
@@ -1182,6 +1245,7 @@ impl Cuelist {
                         self.dialogs.show(ui.ctx(), FilePick::Change(i), star_ui::dialogs::Kind::Open(media_filter()));
                     }
                 });
+                }
                 ui.end_row();
                 ui.label(tr("Transition d'entrée", "Entry transition")).on_hover_text(tr("Jouée au lancement de ce cue", "Played when this cue starts"));
                 super::transition::picker(ui, ("cue-edit", i), &mut c.transition, crate::project::TRANSITION_MAX_SECS);
@@ -1209,6 +1273,20 @@ impl Cuelist {
                     ui.end_row();
                 }
             });
+            // Cue Texte : le texte et sa mise en forme.
+            if let Some(t) = c.text.as_mut() {
+                ui.add_space(6.0);
+                ui.separator();
+                let old = super::text_cue::first_line(&t.text);
+                if super::text_cue::editor(ui, ("cl-texte", i), t, self.dialogs.open.is_none(), &mut text_ask) {
+                    text_changed = true;
+                    // Nom du cue qui suivait le texte : il continue de le suivre.
+                    let new = super::text_cue::first_line(&t.text);
+                    if (c.name == old || c.name == tr("Texte", "Text")) && !new.is_empty() {
+                        c.name = new;
+                    }
+                }
+            }
             // Réglages du média (rotation, points, boucle, fondus, son), comme un jingle de JingleStar.
             if let Some(path) = c.path.clone() {
                 ui.add_space(6.0);
@@ -1224,6 +1302,13 @@ impl Cuelist {
             });
             });
         });
+        if text_changed {
+            self.text_dirty = Some((i, std::time::Instant::now()));
+        }
+        if text_ask.pick_background {
+            let images = star_ui::dialogs::Filter::new(tr("Images", "Images"), &["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp"]);
+            self.dialogs.show(ctx, FilePick::TextBackground(i), star_ui::dialogs::Kind::Open(images));
+        }
         // Cue à l'antenne : volume, EQ et fondus suivent tout de suite.
         if running && c.clip != clip_before {
             out.send(Command::SetClip { clip: c.clip.clone() });

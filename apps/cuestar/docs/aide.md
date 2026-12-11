@@ -74,8 +74,9 @@ Une conduite de cues : chacun est un média (vidéo, image, son), ou du **noir**
 attente** part au GO. Elle remplace l'ancien Lecteur : un projet qui avait une playlist dans le
 Lecteur la retrouve à la suite de la conduite, en cues enchaînés, avec sa transition.
 
-- **Ajouter des médias** : des fichiers, un dossier, ou **Un cue Noir** (coupe l'image avec la
-  transition du cue). On peut aussi glisser des fichiers et des dossiers sur la liste.
+- **Ajouter des médias** : des fichiers, un dossier, **Un cue Noir** (coupe l'image avec la
+  transition du cue) ou **Un cue Texte** (voir [Le cue Texte](#le-cue-texte)). On peut aussi
+  glisser des fichiers et des dossiers sur la liste.
 - **GO** (ou **Espace**) lance le cue en attente et met le suivant en attente. Si le cue en
   cours est en pause, le GO le reprend.
 - **⏮ / ⏭** (ou **Flèche Haut / Bas**) changent le cue en attente sans le lancer.
@@ -201,6 +202,28 @@ Pour une image, l'éditeur propose la **durée d'affichage** : **Jusqu'au média
 reste jusqu'au prochain GO) ou **Pendant** un nombre de secondes, après quoi le cue est fini
 (et enchaîne s'il est réglé ainsi).
 Le fondu de sortie d'une image demande une durée d'affichage.
+
+### Le cue Texte
+
+**Ajouter des médias → Un cue Texte** ajoute un texte mis en forme (un titre, le nom d'un
+intervenant…) et ouvre ses réglages. Dans la conduite, il porte la marque **Aa**.
+
+- **Texte** : une ou plusieurs lignes (Entrée passe à la ligne). Le nom du cue suit la première
+  ligne tant qu'on ne l'a pas changé.
+- **Police** (celles installées sur l'ordinateur), **G** gras, **I** italique.
+- **Taille** en % de la hauteur de l'écran : le même réglage donne le même rendu en 720p, 1080p
+  ou 4K. Un texte trop long pour la place est réduit jusqu'à tenir.
+- **Couleur**, **Contour** (épaisseur et couleur), **Ombre**.
+- **Alignement** : gauche, centre ou droite, et en haut, au milieu ou en bas de l'écran ;
+  **Marge** autour du texte et **Interligne**.
+- **Fond** : une couleur (noir d'origine) et, si on veut, une **Image de fond…**, agrandie pour
+  couvrir l'écran.
+- **Aperçu** : le rendu, en petit, au fil des réglages.
+
+CueStar dessine le texte en une image à la définition de l'écran de sortie : le cue part comme une
+photo, avec sa transition, sa durée d'affichage, ses fondus et sa suite. Si le cue est à
+l'antenne, le texte modifié y passe tout de suite, sans transition. Le texte est enregistré avec
+le projet ; l'image de fond est un média comme les autres (**Relocaliser…** la retrouve).
 
 ## Informations sur le fichier
 
