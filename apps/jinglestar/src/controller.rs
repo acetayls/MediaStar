@@ -6,7 +6,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Instant, SystemTime};
 
 use crossbeam_channel::{unbounded, Receiver, Sender};
 
@@ -215,8 +215,7 @@ pub struct Controller {
     pub recent_project: Option<PathBuf>,
     /// Modifications du projet pas encore enregistrées dans `project_path`.
     pub modified: bool,
-    keep_awake: Option<keepawake::KeepAwake>,
-    keep_awake_failed: Option<Instant>,
+    keep_awake: star_core::keep_awake::SleepGuard,
     rng: u64,
     repaint: Arc<dyn Fn() + Send + Sync>,
     /// Mesures de niveau des morceaux de playlist, et leur cache disque.
@@ -316,8 +315,7 @@ impl Controller {
             project_path: None,
             recent_project: None,
             modified: false,
-            keep_awake: None,
-            keep_awake_failed: None,
+            keep_awake: Default::default(),
             rng: std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map(|d| d.as_nanos() as u64 | 1)
@@ -400,26 +398,8 @@ impl Controller {
     /// Bloque la mise en veille tant qu'un son joue (si l'option est active).
     fn update_keep_awake(&mut self) {
         let want = self.project.preferences.prevent_sleep && self.anything_playing();
-        // Après un échec (pas de D-Bus, etc.), on ne réessaie qu'au bout de 30 s :
-        // la tentative est lente et bloquerait l'interface à chaque image.
-        let may_retry = self.keep_awake_failed.map(|t| t.elapsed() > Duration::from_secs(30)).unwrap_or(true);
-        if want && self.keep_awake.is_none() && may_retry {
-            self.keep_awake_failed = Some(Instant::now());
-            self.keep_awake = keepawake::Builder::default()
-                .display(true)
-                .idle(true)
-                .sleep(true)
-                .reason("Lecture audio en cours")
-                .app_name("JingleStar")
-                .app_reverse_domain("com.acetayls.jinglestar")
-                .create()
-                .map_err(|e| self.status = Some(format!("{} : {e}", tr("Anti-veille indisponible", "Sleep prevention unavailable"))))
-                .ok();
-            if self.keep_awake.is_some() {
-                self.keep_awake_failed = None;
-            }
-        } else if !want {
-            self.keep_awake = None;
+        if let Some(e) = self.keep_awake.update(want, "Lecture audio en cours", "JingleStar", "com.acetayls.jinglestar") {
+            self.status = Some(format!("{} : {e}", tr("Anti-veille indisponible", "Sleep prevention unavailable")));
         }
     }
 
@@ -575,6 +555,7 @@ mod tests {
     use crate::audio::buffer::AudioBuffer;
     use crate::audio::mixer::{is_playlist_slot, Event, JINGLE_SLOTS};
     use crate::osc::OscCommand;
+    use std::time::Duration;
     use crate::project::{Cue, CueFollow, JingleSlot, ModuleMode};
 
     fn headless(project: Project) -> Controller {

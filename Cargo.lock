@@ -1051,7 +1051,6 @@ dependencies = [
  "gl",
  "glutin",
  "image",
- "keepawake",
  "libloading 0.8.9",
  "midir",
  "raw-window-handle",
@@ -2479,7 +2478,6 @@ dependencies = [
  "directories",
  "eframe",
  "egui",
- "keepawake",
  "midir",
  "raw-window-handle",
  "rfd",
@@ -4746,6 +4744,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "directories",
+ "keepawake",
  "serde",
  "serde_json",
 ]

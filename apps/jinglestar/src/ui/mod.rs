@@ -1971,12 +1971,7 @@ pub(super) fn load_status(ctrl: &Controller, path: &std::path::Path) -> Option<R
 
 /// « JingleStar 0.1.0 · a1b2c3d · 2026-10-24 » : version du Cargo.toml, commit et date de compilation.
 pub fn build_version() -> String {
-    format!(
-        "JingleStar {} · {} · {}",
-        env!("CARGO_PKG_VERSION"),
-        env!("STAR_GIT"),
-        env!("STAR_BUILD_DATE")
-    )
+    star_core::build_version!("JingleStar")
 }
 
 impl eframe::App for JingleStarApp {

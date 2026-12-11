@@ -12,3 +12,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 directories = "6"
 anyhow = "1"
+keepawake = { version = "0.6", optional = true }
+
+[features]
+# Anti-veille (module keep_awake), pour les applis qui en ont besoin.
+keep-awake = ["dep:keepawake"]

@@ -51,7 +51,7 @@ fn osc_viewport() -> egui::ViewportId {
 
 /// Version de build : version, commit, date (onglet Système des Préférences).
 pub fn build_version() -> String {
-    format!("CueStar {} · {} · {}", env!("CARGO_PKG_VERSION"), env!("STAR_GIT"), env!("STAR_BUILD_DATE"))
+    star_core::build_version!("CueStar")
 }
 
 /// Anti double-GO (onglet Système) : délai en ms, et heure du dernier GO accepté.
@@ -139,9 +139,8 @@ pub struct CueStarApp {
     /// Derniers message d'état et erreur de sortie inscrits au journal (onglet Log des Préférences).
     logged: (Option<String>, Option<String>),
     window_title: String,
-    /// Anti-veille en cours (option des Préférences) ; dernier échec, pour ne pas réessayer à chaque image.
-    keep_awake: Option<keepawake::KeepAwake>,
-    keep_awake_failed: Option<Instant>,
+    /// Anti-veille (option des Préférences).
+    keep_awake: star_core::keep_awake::SleepGuard,
     // ---- commande OSC
     osc: crate::osc::OscServer,
     osc_draft: crate::osc::OscSettings,
@@ -202,8 +201,7 @@ impl CueStarApp {
             missing: 0,
             status: None,
             logged: (None, None),
-            keep_awake: None,
-            keep_awake_failed: None,
+            keep_awake: Default::default(),
             window_title: String::new(),
             osc: {
                 let ctx = cc.egui_ctx.clone();
@@ -444,27 +442,8 @@ impl CueStarApp {
     /// Empêche la mise en veille tant que CueStar est ouvert, si l'option est cochée.
     fn update_keep_awake(&mut self) {
         let want = self.prefs.prevent_sleep;
-        // Après un échec (pas de D-Bus…), nouvel essai au bout de 30 s seulement : la tentative est lente.
-        let may_retry = self.keep_awake_failed.is_none_or(|t| t.elapsed() > Duration::from_secs(30));
-        if want && self.keep_awake.is_none() && may_retry {
-            self.keep_awake_failed = Some(Instant::now());
-            match keepawake::Builder::default()
-                .display(true)
-                .idle(true)
-                .sleep(true)
-                .reason(tr("Spectacle en cours", "Show in progress"))
-                .app_name("CueStar")
-                .app_reverse_domain("com.acetayls.CueStar")
-                .create()
-            {
-                Ok(k) => {
-                    self.keep_awake = Some(k);
-                    self.keep_awake_failed = None;
-                }
-                Err(e) => self.status = Some(trf!("Anti-veille indisponible : {e}", "Sleep prevention unavailable: {e}")),
-            }
-        } else if !want {
-            self.keep_awake = None;
+        if let Some(e) = self.keep_awake.update(want, tr("Spectacle en cours", "Show in progress"), "CueStar", "com.acetayls.CueStar") {
+            self.status = Some(trf!("Anti-veille indisponible : {e}", "Sleep prevention unavailable: {e}"));
         }
     }
 
