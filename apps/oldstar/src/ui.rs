@@ -640,12 +640,14 @@ impl OldStarUi {
                         ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                     if app_bar::icon_button(ui, Icon::Book, self.help.open, tr("Aide (F1)", "Help (F1)")).clicked() {
-                        self.help.open_or_raise(ui.ctx());
+                        self.help.toggle();
                     }
                     // Paramètres en fenêtre flottante, comme les Préférences de CueStar.
-                    if app_bar::icon_button(ui, Icon::Gear, self.settings_open, tr("Paramètres : langue, port, console, micros HF, point d'accès Wi-Fi", "Settings: language, port, console, wireless mics, Wi-Fi hotspot")).clicked()
-                        && star_ui::floating::open_or_raise(ui.ctx(), &mut self.settings_open, settings_viewport())
-                    {
+                    // Un clic l'ouvre, un second clic la referme (comme l'Aide).
+                    if app_bar::icon_button(ui, Icon::Gear, self.settings_open, tr("Paramètres : langue, port, console, micros HF, point d'accès Wi-Fi", "Settings: language, port, console, wireless mics, Wi-Fi hotspot")).clicked() && {
+                        self.settings_open = !self.settings_open;
+                        self.settings_open
+                    } {
                         // Ouverture : on part des réglages enregistrés.
                         self.edit = self.hub.cfg();
                         self.saved_note.clear();

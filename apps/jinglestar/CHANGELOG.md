@@ -2,23 +2,32 @@
 
 ## 0.0.5 (non publiée)
 
-- **Quitter demande confirmation**, même quand il n'y a rien à enregistrer (la question
-  « Enregistrer ? » ne s'affichait alors pas) : fenêtre « Quitter JingleStar ? », comme dans
-  CueStar, avec un encadré d'avertissement si un son joue encore. Entrée quitte, Échap annule ;
-  aucun raccourci (espace, Échap…) ne part pendant la question.
-- **Mode édition : déplacer un jingle et cliquer dessus remarchent.** La zone de glisser
-  recouvrait le bouton et prenait tous les clics (sélection, menu du clic droit) ; un simple
-  clic comptait comme un glisser sur lui-même ; et le jingle lâché sur un autre bouton était
-  perdu en route (rien ne se passait).
+### Nouveautés
+
 - **Playlist : changer l'ordre des morceaux** en les glissant dans la liste. Le morceau en cours
   continue, le suivant suit le nouvel ordre.
-- **Cuelist : le bouton GO ne change plus de place.** Le cadre EN COURS reste affiché (grisé)
-  quand rien ne joue, et la note du cue en attente a toujours deux lignes réservées dès qu'un
-  cue en a une : la souris reste sur le GO d'un cue à l'autre.
 - **Vumètres plus fluides** : affichage à 60 images par seconde pendant la lecture, montée
   légèrement adoucie. **Préférences → Retombée des vumètres** : Rapide (30 dB/s, par défaut),
   Normale (20 dB/s) ou Lente (12 dB/s, comme les crête-mètres IEC). Les niveaux envoyés par OSC
   suivent.
+- **Quitter demande confirmation**, même quand il n'y a rien à enregistrer (la question
+  « Enregistrer ? » ne s'affichait alors pas) : fenêtre « Quitter JingleStar ? », comme dans
+  CueStar, avec un encadré d'avertissement si un son joue encore. Entrée quitte, Échap annule ;
+  aucun raccourci (espace, Échap…) ne part pendant la question.
+
+### Améliorations et corrections
+
+- **Aide et Préférences se referment au second clic** sur leur bouton de la barre du haut
+  (avant, le clic ramenait seulement la fenêtre devant). Le bouton Préférences reste allumé
+  tant que la fenêtre est ouverte. Fermer ainsi les Préférences abandonne, comme la croix,
+  les changements non appliqués.
+- **Mode édition : déplacer un jingle et cliquer dessus remarchent.** La zone de glisser
+  recouvrait le bouton et prenait tous les clics (sélection, menu du clic droit) ; un simple
+  clic comptait comme un glisser sur lui-même ; et le jingle lâché sur un autre bouton était
+  perdu en route (rien ne se passait).
+- **Cuelist : le bouton GO ne change plus de place.** Le cadre EN COURS reste affiché (grisé)
+  quand rien ne joue, et la note du cue en attente a toujours deux lignes réservées dès qu'un
+  cue en a une : la souris reste sur le GO d'un cue à l'autre.
 - **Aide** : le texte suit la largeur de la fenêtre (il était coupé à droite en la rétrécissant,
   et limité à une colonne étroite en l'agrandissant).
 

@@ -2,8 +2,15 @@
 
 ## 0.0.5 (non publiée)
 
+### Nouveautés
+
 - **Aide : schéma d'installation type** (nouvelle section) : PC en filaire sur le réseau Dante,
   adaptateur USB-Ethernet vers la console, Wi-Fi diffusé par le PC, tablette sans appli.
+
+### Améliorations et corrections
+
+- **Aide et Paramètres se referment au second clic** sur leur bouton de la barre du haut
+  (avant, le clic ramenait seulement la fenêtre devant).
 - **Aide** : le texte suit la largeur de la fenêtre (il était coupé à droite en la rétrécissant,
   et limité à une colonne étroite en l'agrandissant).
 

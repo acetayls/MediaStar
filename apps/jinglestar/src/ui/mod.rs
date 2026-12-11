@@ -225,6 +225,18 @@ impl JingleStarApp {
             star_ui::floating::raise(ctx, settings_viewport());
             return;
         }
+        self.new_settings_draft();
+    }
+
+    /// Bouton Préférences de la barre : ouvre la fenêtre, ou la referme si elle est ouverte
+    /// (comme la croix : les changements non appliqués sont abandonnés).
+    fn toggle_settings(&mut self) {
+        if self.settings.take().is_none() {
+            self.new_settings_draft();
+        }
+    }
+
+    fn new_settings_draft(&mut self) {
         let audio = self.ctrl.project.audio.clone();
         let devices = list_devices(audio.host.as_deref());
         self.settings = Some(SettingsDraft { audio, hosts: host_names(), devices });
@@ -286,11 +298,11 @@ impl JingleStarApp {
                     self.ctrl.stop_all();
                 }
                 ui.add_space(8.0);
-                // Fenêtres flottantes : un clic les ouvre, ou les ramène devant si elles sont
-                // déjà ouvertes (passées derrière la fenêtre principale). On les ferme par leur croix.
+                // Aide et Préférences : un clic les ouvre, un second clic les referme.
+                // Télécommandes : un clic l'ouvre, ou la ramène devant si elle est déjà ouverte.
                 // Icônes cadrées (barre commune) : le nom est dans l'infobulle.
                 if star_ui::app_bar::icon_button(ui, Icon::Book, self.help.open, tr("Aide (F1)", "Help (F1)")).clicked() {
-                    self.help.open_or_raise(ui.ctx());
+                    self.help.toggle();
                 }
                 let remote_tip = tr(
                     "Télécommandes : pilotage MIDI et console Yamaha, assignations et mode apprendre",
@@ -299,8 +311,8 @@ impl JingleStarApp {
                 if star_ui::app_bar::icon_button(ui, Icon::Remote, self.remote.open, remote_tip).clicked() {
                     self.remote.open_or_raise(ui.ctx());
                 }
-                if star_ui::app_bar::icon_button(ui, Icon::Gear, false, tr("Préférences", "Preferences")).clicked() {
-                    self.open_settings(ui.ctx());
+                if star_ui::app_bar::icon_button(ui, Icon::Gear, self.settings.is_some(), tr("Préférences", "Preferences")).clicked() {
+                    self.toggle_settings();
                 }
                 ui.add_space(8.0);
                 let n = self.ctrl.project.module_count;
