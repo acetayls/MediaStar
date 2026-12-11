@@ -448,14 +448,8 @@ impl CueStarApp {
     }
 
     fn update_title(&mut self, ctx: &egui::Context) {
-        let title = match self.display_name() {
-            Some(n) => format!("CueStar — {n}{}", if self.modified { " ●" } else { "" }),
-            None => "CueStar".to_string(),
-        };
-        if title != self.window_title {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
-            self.window_title = title;
-        }
+        let name = self.display_name();
+        star_ui::project_flow::update_window_title(ctx, &mut self.window_title, "CueStar", name.as_deref(), self.modified);
     }
 
     fn project_title(&mut self, ui: &mut egui::Ui) {
@@ -786,60 +780,10 @@ impl CueStarApp {
             .or(st.slide.as_ref().map(|x| x.2.as_str()))
             .filter(|p| !p.starts_with("av://"))
             .map(preview::file_name);
-        let mut answer = None;
-        let modal = egui::Modal::new(egui::Id::unique("cuestar-confirm-quit")).frame(egui::Frame::new().fill(PANEL).stroke(egui::Stroke::new(1.0, BORDER)).inner_margin(20).corner_radius(10)).show(ctx, |ui| {
-            ui.set_width(420.0);
-            ui.horizontal(|ui| {
-                // Pastille « marche / arrêt ».
-                let (r, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
-                let p = ui.painter();
-                p.circle_filled(r.center(), 22.0, STOP.gamma_multiply(0.18));
-                p.circle_stroke(r.center(), 22.0, egui::Stroke::new(1.5, STOP.gamma_multiply(0.6)));
-                let c = r.center();
-                let arc: Vec<egui::Pos2> = (0..=40)
-                    .map(|k| {
-                        let a = (-60.0f32 + 300.0 * k as f32 / 40.0).to_radians() - std::f32::consts::FRAC_PI_2;
-                        egui::pos2(c.x + 10.0 * a.cos(), c.y + 1.5 + 10.0 * a.sin())
-                    })
-                    .collect();
-                p.add(egui::Shape::line(arc, egui::Stroke::new(2.5, STOP)));
-                p.line_segment([egui::pos2(c.x, c.y - 11.0), egui::pos2(c.x, c.y - 1.0)], egui::Stroke::new(2.5, STOP));
-                ui.add_space(8.0);
-                ui.vertical(|ui| {
-                    ui.add_space(2.0);
-                    ui.label(RichText::new(tr("Quitter CueStar ?", "Quit CueStar?")).size(18.0).strong().color(Color32::WHITE));
-                    ui.label(RichText::new(tr("La fenêtre de sortie se ferme.", "The output window closes.")).color(TEXT_DIM));
-                });
-            });
-            if let Some(name) = &on_air {
-                ui.add_space(12.0);
-                egui::Frame::new().fill(METER_MID.gamma_multiply(0.12)).stroke(egui::Stroke::new(1.0, METER_MID.gamma_multiply(0.5))).corner_radius(6).inner_margin(10).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
-                        star_ui::icons::paint(ui.painter(), r, Icon::Warning, METER_MID);
-                        ui.add(egui::Label::new(RichText::new(format!("{} « {name} »", tr("À l'écran :", "On screen:"))).color(METER_MID)).truncate());
-                    });
-                    ui.label(RichText::new(tr("L'image s'arrêtera en quittant.", "The picture will stop when quitting.")).color(TEXT_DIM));
-                });
-            }
-            ui.add_space(18.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let quit = ui.add(egui::Button::new(RichText::new(tr("Quitter", "Quit")).strong().color(Color32::WHITE)).fill(STOP).corner_radius(6).min_size(egui::vec2(120.0, 32.0)));
-                if quit.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
-                    answer = Some(true);
-                }
-                ui.add_space(4.0);
-                if ui.add(egui::Button::new(tr("Annuler", "Cancel")).corner_radius(6).min_size(egui::vec2(100.0, 32.0))).clicked() {
-                    answer = Some(false);
-                }
-            });
-        });
+        let on_air_line = on_air.as_ref().map(|name| format!("{} « {name} »", tr("À l'écran :", "On screen:")));
+        let warning = on_air_line.as_deref().map(|line| (line, tr("L'image s'arrêtera en quittant.", "The picture will stop when quitting.")));
         // Échap ou clic à côté : on reste (Échap ne met pas la sortie au noir au passage).
-        if modal.should_close() && answer.is_none() {
-            answer = Some(false);
-            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
-        }
+        let answer = star_ui::project_flow::quit_dialog(ctx, "cuestar-confirm-quit", tr("Quitter CueStar ?", "Quit CueStar?"), tr("La fenêtre de sortie se ferme.", "The output window closes."), warning);
         match answer {
             Some(true) => {
                 self.confirm_quit = false;

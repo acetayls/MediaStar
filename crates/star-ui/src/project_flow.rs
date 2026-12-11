@@ -222,3 +222,80 @@ impl CloseGuard {
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
+
+/// Titre de la fenêtre principale : « Appli — nom du projet ● » (● : modifications non
+/// enregistrées), ou « Appli » sans projet. Envoyé seulement s'il change (`current` garde le dernier).
+pub fn update_window_title(ctx: &egui::Context, current: &mut String, app: &str, project: Option<&str>, modified: bool) {
+    let title = match project {
+        Some(n) => format!("{app} — {n}{}", if modified { " ●" } else { "" }),
+        None => app.to_string(),
+    };
+    if title != *current {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+        *current = title;
+    }
+}
+
+/// Fenêtre « Quitter … ? » commune : pastille marche / arrêt, titre, sous-titre, encadré
+/// d'avertissement facultatif (`warning` : ligne en jaune, ligne d'explication), boutons
+/// Quitter / Annuler. Entrée quitte ; Échap ou un clic à côté annule, et Échap est alors
+/// consommé (il ne déclenche rien d'autre dans l'appli au passage).
+/// Renvoie `Some(true)` pour quitter, `Some(false)` pour annuler, `None` tant qu'on n'a pas répondu.
+pub fn quit_dialog(ctx: &egui::Context, id: &str, title: &str, subtitle: &str, warning: Option<(&str, &str)>) -> Option<bool> {
+    use egui::{Key, Stroke};
+    let mut answer = None;
+    let frame = egui::Frame::new().fill(PANEL).stroke(Stroke::new(1.0, BORDER)).inner_margin(20).corner_radius(10);
+    let modal = egui::Modal::new(egui::Id::unique(id)).frame(frame).show(ctx, |ui| {
+        ui.set_width(420.0);
+        ui.horizontal(|ui| {
+            // Pastille « marche / arrêt ».
+            let (r, _) = ui.allocate_exact_size(vec2(44.0, 44.0), egui::Sense::hover());
+            let p = ui.painter();
+            let c = r.center();
+            p.circle_filled(c, 22.0, STOP.gamma_multiply(0.18));
+            p.circle_stroke(c, 22.0, Stroke::new(1.5, STOP.gamma_multiply(0.6)));
+            let arc: Vec<egui::Pos2> = (0..=40)
+                .map(|k| {
+                    let a = (-60.0f32 + 300.0 * k as f32 / 40.0).to_radians() - std::f32::consts::FRAC_PI_2;
+                    egui::pos2(c.x + 10.0 * a.cos(), c.y + 1.5 + 10.0 * a.sin())
+                })
+                .collect();
+            p.add(egui::Shape::line(arc, Stroke::new(2.5, STOP)));
+            p.line_segment([egui::pos2(c.x, c.y - 11.0), egui::pos2(c.x, c.y - 1.0)], Stroke::new(2.5, STOP));
+            ui.add_space(8.0);
+            ui.vertical(|ui| {
+                ui.add_space(2.0);
+                ui.label(RichText::new(title).size(18.0).strong().color(Color32::WHITE));
+                ui.label(RichText::new(subtitle).color(TEXT_DIM));
+            });
+        });
+        if let Some((line, detail)) = warning {
+            ui.add_space(12.0);
+            egui::Frame::new().fill(METER_MID.gamma_multiply(0.12)).stroke(Stroke::new(1.0, METER_MID.gamma_multiply(0.5))).corner_radius(6).inner_margin(10).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
+                    crate::icons::paint(ui.painter(), r, crate::icons::Icon::Warning, METER_MID);
+                    ui.add(egui::Label::new(RichText::new(line).color(METER_MID)).truncate());
+                });
+                ui.label(RichText::new(detail).color(TEXT_DIM));
+            });
+        }
+        ui.add_space(18.0);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let quit = ui.add(Button::new(RichText::new(tr("Quitter", "Quit")).strong().color(Color32::WHITE)).fill(STOP).corner_radius(6).min_size(vec2(120.0, 32.0)));
+            if quit.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+                answer = Some(true);
+            }
+            ui.add_space(4.0);
+            if ui.add(Button::new(tr("Annuler", "Cancel")).corner_radius(6).min_size(vec2(100.0, 32.0))).clicked() {
+                answer = Some(false);
+            }
+        });
+    });
+    if modal.should_close() && answer.is_none() {
+        answer = Some(false);
+        ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+    }
+    answer
+}

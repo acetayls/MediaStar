@@ -109,14 +109,8 @@ impl JingleStarApp {
 
     /// Titre de la fenêtre : « JingleStar — nom du projet », mis à jour s'il change.
     pub(super) fn update_title(&mut self, ctx: &egui::Context) {
-        let title = match self.project_name() {
-            Some(n) => format!("JingleStar — {n}{}", if self.ctrl.modified { " ●" } else { "" }),
-            None => "JingleStar".to_string(),
-        };
-        if title != self.window_title {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
-            self.window_title = title;
-        }
+        let name = self.project_name();
+        star_ui::project_flow::update_window_title(ctx, &mut self.window_title, "JingleStar", name.as_deref(), self.ctrl.modified);
     }
 
     /// Fader sélectionné (après un clic dessus) : + / − montent ou baissent son volume

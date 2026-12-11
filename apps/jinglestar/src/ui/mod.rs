@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 const AIDE_FR: &str = include_str!("../../docs/aide.md");
 const HELP_EN: &str = include_str!("../../docs/help.md");
 
-use egui::{vec2, Align, Color32, CornerRadius, FontId, Key, Layout, Rect, RichText, Stroke};
+use egui::{vec2, Color32, CornerRadius, FontId, Key, Rect, RichText};
 
 use crate::audio::engine::{host_names, list_devices, DeviceDesc};
 use crate::audio::mixer::{JINGLE_SLOTS, MAX_MODULES};
@@ -36,7 +36,7 @@ use dialogs::{Dialogs, Kind, Pick};
 use star_ui::project_flow::{start_screen, CloseAction, CloseGuard, StartChoice, StartInfo};
 use theme::*;
 use widgets::*;
-use star_ui::icons::{self, Icon};
+use star_ui::icons;
 
 /// Largeur du bouton boucle à droite de chaque morceau de playlist.
 const LOOP_W: f32 = 24.0;
@@ -610,65 +610,19 @@ impl JingleStarApp {
             return false;
         }
         let playing = self.ctrl.anything_playing();
-        let mut quit = false;
-        let mut cancel = false;
-        let frame = egui::Frame::new().fill(PANEL).stroke(Stroke::new(1.0, BORDER)).inner_margin(20).corner_radius(10);
-        let modal = egui::Modal::new(egui::Id::unique("jinglestar-quit")).frame(frame).show(ctx, |ui| {
-            ui.set_width(420.0);
-            ui.horizontal(|ui| {
-                // Pastille « marche / arrêt ».
-                let (r, _) = ui.allocate_exact_size(vec2(44.0, 44.0), egui::Sense::hover());
-                let p = ui.painter();
-                let c = r.center();
-                p.circle_filled(c, 22.0, STOP.gamma_multiply(0.18));
-                p.circle_stroke(c, 22.0, Stroke::new(1.5, STOP.gamma_multiply(0.6)));
-                let arc: Vec<egui::Pos2> = (0..=40)
-                    .map(|k| {
-                        let a = (-60.0f32 + 300.0 * k as f32 / 40.0).to_radians() - std::f32::consts::FRAC_PI_2;
-                        egui::pos2(c.x + 10.0 * a.cos(), c.y + 1.5 + 10.0 * a.sin())
-                    })
-                    .collect();
-                p.add(egui::Shape::line(arc, Stroke::new(2.5, STOP)));
-                p.line_segment([egui::pos2(c.x, c.y - 11.0), egui::pos2(c.x, c.y - 1.0)], Stroke::new(2.5, STOP));
-                ui.add_space(8.0);
-                ui.vertical(|ui| {
-                    ui.add_space(2.0);
-                    ui.label(RichText::new(tr("Quitter JingleStar ?", "Quit JingleStar?")).size(18.0).strong().color(Color32::WHITE));
-                    ui.label(RichText::new(tr("Rien à enregistrer.", "Nothing to save.")).color(TEXT_DIM));
-                });
-            });
-            if playing {
-                ui.add_space(12.0);
-                egui::Frame::new().fill(METER_MID.gamma_multiply(0.12)).stroke(Stroke::new(1.0, METER_MID.gamma_multiply(0.5))).corner_radius(6).inner_margin(10).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.horizontal(|ui| {
-                        let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), egui::Sense::hover());
-                        icons::paint(ui.painter(), r, Icon::Warning, METER_MID);
-                        ui.label(RichText::new(tr("Un son est en cours de lecture.", "A sound is playing.")).color(METER_MID));
-                    });
-                    ui.label(RichText::new(tr("Il sera coupé en quittant.", "It will be cut off when quitting.")).color(TEXT_DIM));
-                });
+        let warning = playing.then(|| (tr("Un son est en cours de lecture.", "A sound is playing."), tr("Il sera coupé en quittant.", "It will be cut off when quitting.")));
+        match star_ui::project_flow::quit_dialog(ctx, "jinglestar-quit", tr("Quitter JingleStar ?", "Quit JingleStar?"), tr("Rien à enregistrer.", "Nothing to save."), warning) {
+            Some(true) => {
+                self.quit_ask = false;
+                self.quit_ok = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            ui.add_space(18.0);
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let q = ui.add(egui::Button::new(RichText::new(tr("Quitter", "Quit")).strong().color(Color32::WHITE)).fill(STOP).corner_radius(6).min_size(vec2(120.0, 32.0)));
-                if q.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
-                    quit = true;
-                }
-                ui.add_space(4.0);
-                if ui.add(egui::Button::new(tr("Annuler", "Cancel")).corner_radius(6).min_size(vec2(100.0, 32.0))).clicked() {
-                    cancel = true;
-                }
-            });
-        });
-        if quit {
-            self.quit_ask = false;
-            self.quit_ok = true;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
-        } else if cancel || modal.should_close() {
-            // Annuler, Échap ou clic à côté : on reste, et Échap n'arrête pas les jingles au passage.
-            self.quit_ask = false;
-            ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+            Some(false) => {
+                // Annuler, Échap ou clic à côté : on reste, et Échap n'arrête pas les jingles au passage.
+                self.quit_ask = false;
+                ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, Key::Escape));
+            }
+            None => {}
         }
         true
     }
