@@ -379,9 +379,9 @@ une source, sans câble vidéo. Tout se règle à chaud, sans relancer la sortie
 L'image NDI part sans le son. Elle n'est copiée que lorsqu'un récepteur est connecté. La sortie
 NDI ne marche pas avec l'affichage de secours.
 
-La bibliothèque NDI est livrée avec CueStar. Si elle manque (CueStar compilé soi-même), installez
-**NDI Tools** ou le **NDI Runtime** depuis **ndi.video** (lien dans l'onglet NDI), puis relancez
-CueStar ; sans elle, CueStar marche comme avant et l'onglet l'indique.
+Il faut installer **NDI Tools** (gratuit) depuis **ndi.video** (lien dans l'onglet NDI), puis
+relancer CueStar : la bibliothèque NDI n'est pas livrée avec CueStar. Sans elle, CueStar marche
+comme avant et l'onglet l'indique.
 
 NDI® is a registered trademark of Vizrt NDI AB.
 

@@ -4,12 +4,15 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 
 ## 0.0.5 (non publiée)
 
+> **macOS : non testé.** Les paquets macOS de cette version n'ont pas été essayés sur un Mac.
+
 - JingleStar : ordre des morceaux d'une playlist modifiable par glisser ; vumètres plus fluides, retombée réglable ;
   le GO de la Cuelist ne change plus de place.
 - Aide de JingleStar, CueStar et OldStar : le texte suit la largeur de la fenêtre.
 - CueStar :
-  - Sortie NDI : l'image de la sortie envoyée aussi sur le réseau (Préférences > NDI), si la
-    bibliothèque NDI gratuite est installée.
+  - Sortie NDI : l'image de la sortie envoyée aussi sur le réseau (Préférences > NDI), à la
+    taille de la sortie ou en X × Y, à sa cadence ou à une cadence choisie, avec ou sans le
+    mapping 4 coins. Il faut installer NDI Tools (gratuit, ndi.video).
   - Aperçu NEXT dans le Diaporama et la Présentation ; CURRENT toujours montré droit, sans le
     mapping 4 coins ; fenêtre Monitoring avec la case « Mapping actif » et image plus nette.
   - Cadrage : par média dans le Diaporama, par diapositive dans la Présentation (clic droit),

@@ -2,8 +2,6 @@
 ; Lancé par package.ps1, qui passe /DVersion=… /DStage=… /DOutDir=… :
 ;   Stage  : dossier préparé (cuestar.exe, libmpv-2.dll, MediaInfo.dll, licences\)
 ;   OutDir : dossier où écrire CueStar-<version>-windows-x64-setup.exe
-;   Processing.NDI.Lib.x64.dll (facultatif) : bibliothèque NDI, livrée à côté de cuestar.exe
-;   avec son contrat de licence (licences\NDI). NDI(R) is a registered trademark of Vizrt NDI AB.
 
 #ifndef Version
   #define Version "0.0.0"
@@ -55,7 +53,6 @@ Source: "{#Stage}\cuestar.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\libmpv-2.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\MediaInfo.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Stage}\licences\*"; DestDir: "{app}\licences"; Flags: ignoreversion recursesubdirs
-Source: "{#Stage}\Processing.NDI.Lib.x64.dll"; DestDir: "{app}"; Flags: ignoreversion skipifsourcedoesntexist
 
 [Icons]
 Name: "{autoprograms}\CueStar"; Filename: "{app}\cuestar.exe"

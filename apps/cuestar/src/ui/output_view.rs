@@ -913,8 +913,8 @@ fn ndi(ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink) {
         }
         ui.add_space(8.0);
         ui.label(RichText::new(tr(
-            "La bibliothèque NDI est livrée avec CueStar. Si elle manque (CueStar compilé soi-même…), installez NDI Tools ou le NDI Runtime (ndi.video), puis relancez CueStar. Sans elle, CueStar marche comme avant.",
-            "The NDI library ships with CueStar. If it is missing (CueStar built yourself…), install NDI Tools or the NDI Runtime (ndi.video), then restart CueStar. Without it, CueStar works as before.",
+            "Installez NDI Tools (gratuit, ndi.video), puis relancez CueStar : la bibliothèque NDI n'est pas livrée avec CueStar. Sans elle, CueStar marche comme avant.",
+            "Install NDI Tools (free, ndi.video), then restart CueStar: the NDI library does not ship with CueStar. Without it, CueStar works as before.",
         )).small().color(TEXT_DIM));
         ui.hyperlink_to("ndi.video", NDI_URL);
         ui.add_space(4.0);

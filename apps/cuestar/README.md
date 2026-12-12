@@ -1,6 +1,6 @@
 # CueStar
 
-Diffusion vidéo sur écran de sortie (Windows, macOS, Linux), dans la charte de JingleStar.
+Diffusion vidéo sur écran de sortie (Windows, Linux ; macOS non testé), dans la charte de JingleStar.
 Modules : Lecteur, Diaporama, Présentation (PDF, rendu par `star-pdf`), Cuelist.
 
 ## Architecture
@@ -51,20 +51,11 @@ des variables `NDI_RUNTIME_DIR_V6` / `NDI_RUNTIME_DIR_V5` (NDI Tools, Runtime), 
 endroits que libmpv (à côté de l'exe, `Contents/Frameworks`, `usr/lib` de l'AppImage), puis
 dans les dossiers d'installation du Runtime et du SDK. Sans elle, CueStar marche comme avant.
 
-Les paquets la livrent, avec le contrat de licence du NDI SDK (dans `licences/NDI`), si elle est
-posée dans `ndi/` à la racine du dépôt (ignoré par git) :
-
-- Windows : `ndi\Processing.NDI.Lib.x64.dll` (NDI SDK, `Bin\x64`), signée par NDI ;
-- macOS : `ndi/libndi.dylib` (NDI SDK for Apple, `lib/macOS`), signée par NDI, ou `NDI_LIB=…` ;
-- Linux : `ndi/libndi.so.6` (NDI SDK for Linux, `lib/x86_64-linux-gnu`), ou `NDI_LIB=…` ;
-- à côté, le contrat de licence du SDK (fichier dont le nom contient « License » ou « EULA »).
-
-Sans ces fichiers, ou si la signature n'est pas celle de NDI, le paquet est fait sans NDI
-(message dans le journal du script). Le workflow GitHub n'a pas de dossier `ndi/` : ses paquets
-sont sans NDI tant qu'on ne lui en donne pas un. La licence de CueStar (LICENCE-CueStar.txt)
-précise que la bibliothèque NDI reste sous le contrat du NDI SDK. Mention exigée : « NDI® is a
-registered trademark of Vizrt NDI AB », avec un lien vers https://ndi.video là où NDI apparaît
-(onglet NDI, aide).
+Les paquets ne la livrent pas : libmpv, livré, est sous GPL, et la GPL interdit de livrer une
+bibliothèque propriétaire dans le même programme (FFmpeg a retiré NDI pour cette raison ; OBS fait
+pareil). L'utilisateur installe NDI Tools (gratuit). Mention exigée : « NDI® is a registered
+trademark of Vizrt NDI AB », avec un lien vers https://ndi.video là où NDI apparaît (onglet NDI,
+aide).
 
 ## Compiler
 

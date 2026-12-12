@@ -72,8 +72,7 @@ NDI (sortie NDI)
 -------------------------------------------------------------------------------
 Site : https://ndi.video
 Bibliothèque : Processing.NDI.Lib.x64.dll (Windows), libndi.dylib (macOS),
-libndi.so.6 (Linux), du NDI SDK, livrée sans modification et chargée au
-lancement de la sortie NDI. Elle n'est pas sous la licence de CueStar : elle
-est soumise au contrat de licence du NDI SDK, joint dans le dossier NDI à côté
-de ce fichier. Elle ne peut pas être extraite pour être redistribuée à part.
+libndi.so.6 (Linux). Elle n'est PAS livrée avec CueStar (libmpv, livré, est
+sous GPL) : CueStar charge celle que l'utilisateur a installée (NDI Tools ou
+NDI Runtime, gratuits), sous le contrat de licence de NDI.
 NDI® is a registered trademark of Vizrt NDI AB.

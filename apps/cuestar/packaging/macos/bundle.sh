@@ -7,11 +7,6 @@
 # ils sont copiés dans Contents/Frameworks avec toutes leurs
 # bibliothèques, chemins réécrits en @loader_path.
 #
-# Sortie NDI : libndi.dylib et le contrat de licence du NDI SDK, copiés du NDI SDK for Apple
-# (/Library/NDI SDK for Apple/lib/macOS et dossier du SDK) dans ndi/ à la racine du dépôt (ou
-# NDI_LIB=<chemin de libndi.dylib>). Livrée dans Contents/Frameworks si sa signature est celle de
-# NDI et que la licence est là ; sinon le paquet est fait sans NDI.
-#
 # Signature et notarisation, si ces variables sont définies (sinon signature ad hoc,
 # et Gatekeeper demande une confirmation au premier lancement) :
 # (création du compte, du certificat et des secrets GitHub : voir SIGNATURE.md)
@@ -75,30 +70,6 @@ dylibbundler --overwrite-files --bundle-deps --no-codesign \
 # Aucune dépendance ne doit encore pointer vers Homebrew.
 if otool -L "$FW"/*.dylib | grep -E "^\s+($BREW|/usr/local/(opt|Cellar)|/opt/homebrew)"; then
   echo "Des bibliothèques pointent encore vers Homebrew"; exit 1
-fi
-
-# Bibliothèque NDI (facultative) : signée par NDI, de la bonne architecture, licence jointe.
-NDI_LIB="${NDI_LIB:-$WORKSPACE/ndi/libndi.dylib}"
-if [ -f "$NDI_LIB" ]; then
-  NDI_DIR="$(dirname "$NDI_LIB")"
-  NDI_AUTH="$(codesign -dvv "$NDI_LIB" 2>&1 | grep -m1 '^Authority=' || true)"
-  NDI_LIC="$(find "$NDI_DIR" -maxdepth 1 -type f \( -iname '*licen*' -o -iname '*eula*' \) | head -1)"
-  if ! codesign --verify --strict "$NDI_LIB" 2>/dev/null || ! echo "$NDI_AUTH" | grep -Eq 'NDI|Vizrt|NewTek'; then
-    echo "Bibliothèque NDI ignorée : signature absente ou pas de NDI ($NDI_AUTH)"
-  elif ! lipo -archs "$NDI_LIB" | tr ' ' '\n' | grep -qx "$BIN_ARCH"; then
-    echo "Bibliothèque NDI ignorée : architecture $(lipo -archs "$NDI_LIB"), attendu $BIN_ARCH"
-  elif [ -z "$NDI_LIC" ]; then
-    echo "Bibliothèque NDI ignorée : contrat de licence du NDI SDK absent dans $NDI_DIR"
-  else
-    cp "$NDI_LIB" "$FW/libndi.dylib"
-    chmod u+w "$FW/libndi.dylib"
-    install_name_tool -id "@rpath/libndi.dylib" "$FW/libndi.dylib"
-    mkdir -p "$APP/Contents/Resources/licences/NDI"
-    find "$NDI_DIR" -maxdepth 1 -type f \( -iname '*licen*' -o -iname '*eula*' \) -exec cp {} "$APP/Contents/Resources/licences/NDI/" \;
-    echo "NDI livré ($NDI_AUTH)"
-  fi
-else
-  echo "Pas de bibliothèque NDI ($NDI_LIB) : paquet sans NDI"
 fi
 
 # Version minimale de macOS : la plus haute exigée par les bibliothèques embarquées.

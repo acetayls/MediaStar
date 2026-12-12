@@ -2,6 +2,8 @@
 
 ## 0.0.5 (non publiée)
 
+> **macOS : non testé.** Les paquets macOS de cette version n'ont pas été essayés sur un Mac.
+
 - **Sortie NDI** : nouvel onglet **NDI** dans les Préférences. Cochez **Envoyer l'image de la
   sortie en NDI** : l'image de la sortie part aussi sur le réseau local, et les mélangeurs, OBS,
   vMix ou moniteurs NDI la voient comme une source (« MACHINE (CueStar) », nom modifiable).
@@ -9,9 +11,9 @@
   déformation, bandes noires au besoin). **Cadence** : celle de la sortie (60 i/s au plus) ou
   une cadence choisie de 23,976 à 60 i/s, tenue exactement. **Mapping 4 coins** appliqué ou non
   à l'image NDI. Sans le son. L'image n'est copiée que si un récepteur est connecté : sans
-  récepteur, la sortie ne travaille pas plus. La bibliothèque NDI est livrée avec CueStar
-  (Windows, macOS, Linux) ; si elle manque, CueStar marche comme avant et l'onglet le dit. Pas
-  disponible avec l'affichage de secours.
+  récepteur, la sortie ne travaille pas plus. Il faut installer **NDI Tools** (gratuit, sur
+  ndi.video) : la bibliothèque NDI n'est pas livrée avec CueStar ; sans elle, CueStar marche
+  comme avant et l'onglet le dit. Pas disponible avec l'affichage de secours.
 - **Cue Texte** : **Ajouter des médias → Un cue Texte** affiche un texte mis en forme (titre,
   nom d'un intervenant…) : police, taille en % de l'écran, gras, italique, couleur, contour,
   ombre, alignement, marge, interligne, fond de couleur ou image de fond, avec un aperçu dans
@@ -173,7 +175,6 @@
   introuvable ; sinon « NDI n'a pas pu démarrer », avec le détail au survol.
 - **Sécurité (Windows)** : la bibliothèque NDI n'est plus cherchée par son seul nom (dossier
   courant, PATH), seulement dans les dossiers du NDI Runtime ou du SDK et à côté de CueStar.
-  L'installeur ne propose le NDI Runtime que s'il porte la signature de NDI.
 
 ## 0.0.4 (6 décembre 2026)
 

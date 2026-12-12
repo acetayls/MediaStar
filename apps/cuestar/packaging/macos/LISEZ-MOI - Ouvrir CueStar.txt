@@ -1,6 +1,8 @@
 OUVRIR CUESTAR SUR MAC (version non signée)
 ===========================================
 
+Attention : cette version de CueStar n'a pas été testée sur Mac.
+
 1. Glissez CueStar dans le dossier Applications.
 
 2. Lancez CueStar une première fois. macOS le bloque, car cette version

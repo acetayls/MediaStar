@@ -3,7 +3,6 @@
 # libmpv pour CueStar en développement (cherché à la racine du dépôt, au-dessus de target/)
 /mpv/
 # Bibliothèque et licence NDI à livrer avec CueStar (copiées du NDI SDK, voir apps/cuestar/README.md)
-/ndi/
 # Dossier de build des essais (à côté de target/ quand CueStar tourne depuis target/release)
 /target-essai
 # Dossiers de build des fils de travail (CARGO_TARGET_DIR à part)

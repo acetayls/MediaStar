@@ -55,7 +55,7 @@ Les trois applis dans un seul programme. JingleStar et CueStar existent aussi se
 | Système | Versions |
 | --- | --- |
 | Windows | 10 et 11, 64 bits |
-| macOS | 11 Big Sur et plus récent, Mac Intel et Apple Silicon (M1, M2…) |
+| macOS | 11 Big Sur et plus récent, Mac Intel et Apple Silicon (M1, M2…) : **non testé** |
 | Linux | 64 bits (x86_64), Ubuntu 22.04 ou équivalent et plus récent |
 | Tablette OldStar | iOS 9 et plus, Android 4.4 et plus |
 
@@ -64,7 +64,7 @@ Les trois applis dans un seul programme. JingleStar et CueStar existent aussi se
 Tout est sur la page [**Releases**](https://github.com/acetayls/MediaStar/releases).
 
 - **Windows** : l'installeur `…-setup.exe`, ou le `.zip` portable.
-- **macOS** : le `.dmg` de votre Mac (`intel` ou `apple-silicon`), puis glisser l'appli dans
+- **macOS** (non testé) : le `.dmg` de votre Mac (`intel` ou `apple-silicon`), puis glisser l'appli dans
   Applications. L'appli n'est pas encore notarisée par Apple : la première fois, **clic droit →
   Ouvrir**. Sous macOS 15, si ce n'est pas proposé : **Réglages Système → Confidentialité et
   sécurité → Ouvrir quand même**. Le `.dmg` contient un LISEZ-MOI.

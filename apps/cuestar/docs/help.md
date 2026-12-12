@@ -364,9 +364,9 @@ with no video cable. Everything applies live, without restarting the output.
 The NDI picture is sent without sound. It is only copied while a receiver is connected. The NDI
 output does not work with the fallback display.
 
-The NDI library ships with CueStar. If it is missing (CueStar built yourself), install
-**NDI Tools** or the **NDI Runtime** from **ndi.video** (link in the NDI tab), then restart
-CueStar; without it, CueStar works as before and the tab says so.
+Install **NDI Tools** (free) from **ndi.video** (link in the NDI tab), then restart CueStar: the
+NDI library does not ship with CueStar. Without it, CueStar works as before and the tab says
+so.
 
 NDI® is a registered trademark of Vizrt NDI AB.
 
