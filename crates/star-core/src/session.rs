@@ -109,6 +109,7 @@ mod tests {
     use super::*;
 
     #[derive(serde::Serialize, serde::Deserialize, Default, Clone)]
+    #[allow(dead_code)] // type de document des essais, jamais construit directement
     struct Doc {}
 
     impl Document for Doc {

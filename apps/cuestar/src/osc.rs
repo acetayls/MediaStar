@@ -383,6 +383,35 @@ mod tests {
     }
 
     #[test]
+    fn arguments_lus_comme_dans_jinglestar() {
+        let m = |a: OscType| Msg { path: "x".into(), args: vec![a] };
+        assert_eq!(m(OscType::Float(2.0)).f64(), Some(2.0));
+        assert_eq!(m(OscType::Int(3)).f64(), Some(3.0));
+        assert_eq!(m(OscType::String(" 1,5 ".into())).f64(), Some(1.5));
+        // Non finis ou illisibles : refusés (un « goto » NaN ne doit rien faire).
+        assert_eq!(m(OscType::Float(f32::NAN)).f64(), None);
+        assert_eq!(m(OscType::Double(f64::INFINITY)).f64(), None);
+        assert_eq!(m(OscType::String("inf".into())).f64(), None);
+        assert_eq!(m(OscType::String("abc".into())).f64(), None);
+        assert_eq!(Msg { path: "x".into(), args: vec![] }.f64(), None);
+        // Interrupteurs : sans argument = vrai ; 0/1, texte, booléen.
+        assert!(Msg { path: "x".into(), args: vec![] }.flag());
+        assert!(m(OscType::String("ON".into())).flag() && m(OscType::String("oui".into())).flag());
+        assert!(!m(OscType::String("off".into())).flag() && !m(OscType::Int(0)).flag());
+        assert!(m(OscType::Bool(true)).flag() && !m(OscType::Float(f32::NAN)).flag());
+        assert_eq!(m(OscType::Int(1)).text(), None);
+    }
+
+    #[test]
+    fn temps_restant() {
+        let s = |time, duration| Snapshot { time, duration, ..Default::default() }.remaining();
+        assert_eq!(s(12.0, 30.04), 18.0);
+        assert_eq!(s(40.0, 30.0), 0.0);
+        assert_eq!(s(0.0, 0.0), -1.0, "image fixe : pas de temps restant");
+        assert!(s(f64::NAN, 10.0).is_finite());
+    }
+
+    #[test]
     fn old_settings_get_the_new_defaults_once() {
         let mut old: OscSettings = serde_json::from_str(r#"{"enabled": false, "network": false, "oscquery": false, "port": 9100}"#).unwrap();
         assert!(old.upgrade());

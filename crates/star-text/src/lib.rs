@@ -357,6 +357,34 @@ mod tests {
         assert!(img.pixels().any(|p| p.0[0] > 200 && p.0[1] < 50), "contour rouge visible");
     }
 
+    /// Réglages extrêmes ou absurdes (venus d'un projet modifié à la main, d'un curseur poussé au
+    /// bout) : jamais de panique, toujours une image à la bonne taille.
+    #[test]
+    fn reglages_extremes_sans_panique() {
+        let nan = f32::NAN;
+        let styles = [
+            TextStyle { size: 0.0, margin: 0.0, line_spacing: 0.0, outline: 0.0, ..TextStyle::default() },
+            TextStyle { size: 1000.0, margin: 100.0, line_spacing: 100.0, outline: 1000.0, shadow: true, ..TextStyle::default() },
+            TextStyle { size: -5.0, margin: -5.0, line_spacing: -1.0, outline: -3.0, ..TextStyle::default() },
+            TextStyle { size: nan, margin: nan, line_spacing: nan, outline: nan, shadow: true, ..TextStyle::default() },
+            TextStyle { size: f32::INFINITY, margin: f32::INFINITY, line_spacing: f32::INFINITY, outline: f32::INFINITY, ..TextStyle::default() },
+            TextStyle { family: "Police qui n'existe pas".into(), bold: true, italic: true, align: HAlign::Right, valign: VAlign::Bottom, ..TextStyle::default() },
+        ];
+        let texts = ["Bonjour", "", "   \n\n  ", "Ligne 1\nLigne 2\n\nLigne 4", "Motimmenseeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "Émoji 🎬 العربية 日本語 עברית", "\t\u{200b}\u{feff}"];
+        for s in &styles {
+            for t in texts {
+                for (w, h) in [(1, 1), (0, 0), (64, 36), (37, 401)] {
+                    let img = render(t, s, None, w, h);
+                    assert_eq!((img.width(), img.height()), (w.max(1), h.max(1)));
+                }
+            }
+        }
+        // Image de fond très étirée.
+        let bg = RgbaImage::from_pixel(1, 500, image::Rgba([0, 200, 0, 255]));
+        let img = render("x", &TextStyle::default(), Some(&bg), 300, 2);
+        assert_eq!((img.width(), img.height()), (300, 2));
+    }
+
     #[test]
     fn image_de_fond() {
         let bg = RgbaImage::from_pixel(10, 10, image::Rgba([0, 200, 0, 255]));

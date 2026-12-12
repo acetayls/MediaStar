@@ -104,37 +104,44 @@ fn candidates() -> Vec<PathBuf> {
 
 fn load() -> Result<Lib, String> {
     let mut tried = Vec::new();
+    let mut failure = None;
     for p in candidates() {
         let Ok(l) = (unsafe { Library::new(&p) }) else {
             tried.push(p.display().to_string());
             continue;
         };
-        unsafe {
-            let sym = |n: &[u8]| -> Result<*const c_void, String> {
-                l.get::<*const c_void>(n).map(|s| *s).map_err(|e| format!("{} : {e}", p.display()))
-            };
-            let initialize: unsafe extern "C" fn() -> bool = std::mem::transmute(sym(b"NDIlib_initialize\0")?);
-            let supported: unsafe extern "C" fn() -> bool = std::mem::transmute(sym(b"NDIlib_is_supported_CPU\0")?);
-            let version: unsafe extern "C" fn() -> *const c_char = std::mem::transmute(sym(b"NDIlib_version\0")?);
-            if !supported() {
-                return Err("NDI : processeur non pris en charge (SSE4.2 requis)".into());
-            }
-            if !initialize() {
-                return Err("NDI : la bibliothèque n'a pas pu démarrer".into());
-            }
-            let v = version();
-            let version = if v.is_null() { String::new() } else { CStr::from_ptr(v).to_string_lossy().into_owned() };
-            return Ok(Lib {
-                send_create: std::mem::transmute(sym(b"NDIlib_send_create\0")?),
-                send_destroy: std::mem::transmute(sym(b"NDIlib_send_destroy\0")?),
-                send_video_v2: std::mem::transmute(sym(b"NDIlib_send_send_video_v2\0")?),
-                send_get_no_connections: std::mem::transmute(sym(b"NDIlib_send_get_no_connections\0")?),
-                version,
-                _lib: l,
-            });
+        // Une bibliothèque trouvée mais inutilisable (ancienne version, symbole absent) n'arrête
+        // pas la recherche : un autre emplacement peut avoir la bonne.
+        match unsafe { open(l, &p) } {
+            Ok(lib) => return Ok(lib),
+            Err(e) => failure = Some(e),
         }
     }
-    Err(format!("bibliothèque NDI introuvable (essayé : {})", tried.join(", ")))
+    Err(failure.unwrap_or_else(|| format!("bibliothèque NDI introuvable (essayé : {})", tried.join(", "))))
+}
+
+/// Démarre la bibliothèque NDI `l` (chargée depuis `p`) et lit ses fonctions.
+unsafe fn open(l: Library, p: &std::path::Path) -> Result<Lib, String> {
+    let sym = |n: &[u8]| -> Result<*const c_void, String> {
+        l.get::<*const c_void>(n).map(|s| *s).map_err(|e| format!("{} : {e}", p.display()))
+    };
+    let initialize: unsafe extern "C" fn() -> bool = std::mem::transmute(sym(b"NDIlib_initialize\0")?);
+    let supported: unsafe extern "C" fn() -> bool = std::mem::transmute(sym(b"NDIlib_is_supported_CPU\0")?);
+    let version: unsafe extern "C" fn() -> *const c_char = std::mem::transmute(sym(b"NDIlib_version\0")?);
+    // Toutes les fonctions lues avant de démarrer la bibliothèque.
+    let send_create = std::mem::transmute::<*const c_void, unsafe extern "C" fn(*const SendCreate) -> Instance>(sym(b"NDIlib_send_create\0")?);
+    let send_destroy = std::mem::transmute::<*const c_void, unsafe extern "C" fn(Instance)>(sym(b"NDIlib_send_destroy\0")?);
+    let send_video_v2 = std::mem::transmute::<*const c_void, unsafe extern "C" fn(Instance, *const VideoFrameV2)>(sym(b"NDIlib_send_send_video_v2\0")?);
+    let send_get_no_connections = std::mem::transmute::<*const c_void, unsafe extern "C" fn(Instance, u32) -> c_int>(sym(b"NDIlib_send_get_no_connections\0")?);
+    if !supported() {
+        return Err("NDI : processeur non pris en charge (SSE4.2 requis)".into());
+    }
+    if !initialize() {
+        return Err("NDI : la bibliothèque n'a pas pu démarrer".into());
+    }
+    let v = version();
+    let version = if v.is_null() { String::new() } else { CStr::from_ptr(v).to_string_lossy().into_owned() };
+    Ok(Lib { send_create, send_destroy, send_video_v2, send_get_no_connections, version, _lib: l })
 }
 
 /// Bibliothèque NDI, chargée une fois (jamais déchargée : le SDK le déconseille).
@@ -322,6 +329,17 @@ mod tests {
             assert_eq!(std::mem::size_of::<SendCreate>(), 24);
         }
         assert_eq!(FOURCC_BGRX, u32::from_le_bytes(*b"BGRX"));
+    }
+
+    #[test]
+    fn sans_bibliotheque_ndi_un_message_clair() {
+        // Machine sans NDI (cas courant) : pas de panique, une erreur qui dit quoi faire.
+        if let Err(e) = lib() {
+            assert!(e.contains("NDI"), "{e}");
+            assert!(NdiOut::start("Essai", (60, 1)).is_err());
+            // Rechargement : même réponse, sans nouvel essai de chargement.
+            assert_eq!(lib().err(), Some(e));
+        }
     }
 
     #[test]

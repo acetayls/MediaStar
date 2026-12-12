@@ -62,13 +62,18 @@ pub fn ensure(c: &mut CueData) -> bool {
     if !file.exists() {
         let bg = t.background.as_ref().and_then(|p| image::open(p).ok()).map(|i| i.to_rgba8());
         let _ = std::fs::create_dir_all(cache_dir());
-        // Écrit à côté puis renomme : la sortie ne lit jamais une image à moitié écrite.
-        let tmp = file.with_extension("tmp");
+        // Écrit à côté puis renomme : la sortie ne lit jamais une image à moitié écrite. Le
+        // fichier provisoire porte un nom unique : deux rendus du même texte en même temps
+        // (deux CueStar ouverts, tests en parallèle) ne se marchent pas dessus.
+        static N: AtomicU64 = AtomicU64::new(0);
+        let tmp = file.with_extension(format!("{}-{}.tmp", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
         let ok = star_text::render(&t.text, &t.style, bg.as_ref(), size.0, size.1).save_with_format(&tmp, image::ImageFormat::Png).is_ok();
-        if !ok || std::fs::rename(&tmp, &file).is_err() {
+        let ok = ok && (std::fs::rename(&tmp, &file).is_ok() || file.exists());
+        if !ok {
             let _ = std::fs::remove_file(&tmp);
             return false;
         }
+        let _ = std::fs::remove_file(&tmp);
     }
     if c.path.as_ref() == Some(&file) {
         return false;
@@ -283,6 +288,28 @@ mod tests {
         let json = serde_json::to_string(&p.cuelist).unwrap();
         let back: crate::project::CuelistData = serde_json::from_str(&json).unwrap();
         assert_eq!(back.cues[0].text, p.cuelist.cues[0].text);
+    }
+
+    #[test]
+    fn rendus_simultanes_du_meme_texte() {
+        // Texte propre à ce test : l'image n'est pas encore dans le cache.
+        let unique = format!("Simultané {} {:?}", std::process::id(), std::time::SystemTime::now());
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let unique = unique.clone();
+                std::thread::spawn(move || {
+                    let mut c = CueData { text: Some(TextCue { text: unique, ..TextCue::default() }), ..CueData::default() };
+                    ensure(&mut c);
+                    c.path
+                })
+            })
+            .collect();
+        let paths: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+        let first = paths[0].clone().expect("chaque rendu a son image");
+        assert!(paths.iter().all(|p| p.as_ref() == Some(&first)));
+        assert!(image::open(&first).is_ok(), "image complète, lisible");
+        let left = std::fs::read_dir(cache_dir()).unwrap().flatten().filter(|e| e.path().to_string_lossy().contains(&format!("{}-", std::process::id())) && e.path().extension().is_some_and(|x| x == "tmp")).count();
+        assert_eq!(left, 0, "aucun fichier provisoire laissé");
     }
 
     #[test]

@@ -175,8 +175,8 @@ pub fn short(f: &Framing) -> Option<String> {
     if let Some(k) = f.fit {
         parts.push(match k {
             Fit::Contain => tr("image entière", "whole picture"),
-            Fit::Cover => "remplir",
-            Fit::Auto => "auto",
+            Fit::Cover => tr("remplir", "fill"),
+            Fit::Auto => tr("auto", "auto"),
         }.to_string());
     }
     if (f.scale - 1.0).abs() >= 0.005 {
@@ -351,5 +351,59 @@ mod tests {
         // Rien de particulier : rien à envoyer.
         assert_eq!(combine(None, None), None);
         assert_eq!(combine(None, Some(custom)), Some(custom));
+    }
+
+    fn close(a: egui::Vec2, b: egui::Vec2) -> bool {
+        (a - b).length() < 0.01
+    }
+
+    #[test]
+    fn taille_affichee_comme_la_sortie() {
+        let screen = egui::vec2(1920.0, 1080.0);
+        let f = |fit| Framing { fit: Some(fit), ..Default::default() };
+        // Image 4/3 sur écran 16/9 : entière = hauteur pleine, remplir = largeur pleine.
+        let img = egui::vec2(1600.0, 1200.0);
+        assert!(close(display_size(img, screen, &f(Fit::Contain)), egui::vec2(1440.0, 1080.0)));
+        assert!(close(display_size(img, screen, &f(Fit::Cover)), egui::vec2(1920.0, 1440.0)));
+        // Auto : format proche de l'écran (moins de 20 %) → remplir, sinon image entière.
+        assert!(close(display_size(egui::vec2(1800.0, 1080.0), screen, &f(Fit::Auto)), egui::vec2(1920.0, 1152.0)));
+        assert!(close(display_size(img, screen, &f(Fit::Auto)), egui::vec2(1440.0, 1080.0)));
+        // Pas d'ajustement : image entière.
+        assert!(close(display_size(img, screen, &Framing::default()), egui::vec2(1440.0, 1080.0)));
+        // Rognage de 25 % à gauche et à droite : l'image restante est carrée.
+        let c = Framing { fit: Some(Fit::Contain), crop: [0.25, 0.0, 0.25, 0.0], ..Default::default() };
+        assert!(close(display_size(egui::vec2(2000.0, 1000.0), screen, &c), egui::vec2(1080.0, 1080.0)));
+        // Taille à 50 %, puis bornée (0,1 à 10) ; valeur absurde : taille normale.
+        let s = |scale| Framing { fit: Some(Fit::Contain), scale, ..Default::default() };
+        assert!(close(display_size(img, screen, &s(0.5)), egui::vec2(720.0, 540.0)));
+        assert!(close(display_size(img, screen, &s(0.0)), egui::vec2(144.0, 108.0)));
+        assert!(close(display_size(img, screen, &s(f32::NAN)), egui::vec2(1440.0, 1080.0)));
+        // Image vide ou écran nul : pas de division par zéro.
+        let z = display_size(egui::Vec2::ZERO, screen, &Framing::default());
+        assert!(z.x.is_finite() && z.y.is_finite());
+        let z = display_size(img, egui::Vec2::ZERO, &Framing::default());
+        assert!(z.x.is_finite() && z.y.is_finite());
+    }
+
+    #[test]
+    fn rognage_borne_et_valeurs_absurdes() {
+        let f = Framing { crop: [0.9, -0.2, f32::NAN, f32::INFINITY], ..Default::default() };
+        assert_eq!(f.crop_clamped(), [0.45, 0.0, 0.0, 0.0]);
+        assert!(f.has_crop());
+        assert!(!Framing { crop: [0.0001; 4], ..Default::default() }.has_crop());
+    }
+
+    #[test]
+    fn rappel_court_et_cadrage_garde() {
+        // Langue par défaut des tests : français (ne pas la changer ici, les tests tournent en parallèle).
+        assert_eq!(short(&Framing::default()), None);
+        assert_eq!(keep(Framing::default()), None);
+        let f = Framing { fit: Some(Fit::Cover), scale: 1.25, pan: [0.1, 0.0], crop: [0.1, 0.0, 0.0, 0.0] };
+        assert_eq!(short(&f).as_deref(), Some("remplir, 125 %, décalé, rogné"));
+        assert_eq!(keep(f), Some(f));
+        // Ajustement seul : gardé (il change l'image), rappel sans la géométrie.
+        let fit_only = Framing { fit: Some(Fit::Contain), ..Default::default() };
+        assert_eq!(keep(fit_only), Some(fit_only));
+        assert_eq!(short_geom(&fit_only), None);
     }
 }

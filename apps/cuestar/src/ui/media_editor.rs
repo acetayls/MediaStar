@@ -650,4 +650,34 @@ mod tests {
         assert_eq!(snap_frame(1.021, 25.0, 10.0), 1.04);
         assert_eq!(snap_frame(9.999, 25.0, 9.99), 9.99);
     }
+
+    #[test]
+    fn timecode_cas_limites() {
+        // Juste avant la seconde : dernière image, jamais « :25 ».
+        assert_eq!(fmt_tc(59.9999, 25.0), "00:00:59:24");
+        assert_eq!(fmt_tc(60.0, 25.0), "00:01:00:00");
+        // Valeurs absurdes : affichées à 0, sans panique.
+        assert_eq!(fmt_tc(-3.0, 25.0), "00:00:00:00");
+        assert_eq!(fmt_tc(f64::NAN, 25.0), "00:00:00:00");
+        // Plus de 24 h : les heures continuent.
+        assert_eq!(fmt_tc(100.0 * 3600.0, 25.0), "100:00:00:00");
+        // 23,976 et 59,94 i/s : aller-retour exact image par image.
+        for fps in [23.976, 29.97, 50.0, 59.94] {
+            for n in [0u32, 1, 23, 24, 25, 1799, 1800, 86_399] {
+                let tc = fmt_tc(n as f64 / fps, fps);
+                let back = parse_tc(&tc, fps).unwrap();
+                assert_eq!(fmt_tc(back, fps), tc, "{fps} i/s, image {n}");
+            }
+        }
+        // Image au-delà de la cadence : ramenée à la dernière image de la seconde.
+        assert_eq!(parse_tc("00:00:01:30", 25.0), Some(1.96));
+        // Saisies refusées.
+        assert!(parse_tc("", 25.0).is_some_and(|v| v == 0.0));
+        assert!(parse_tc("-5", 25.0).is_none());
+        assert!(parse_tc("1:2:3:4:5", 25.0).is_none());
+        assert!(parse_tc("inf", 25.0).is_none());
+        assert!(parse_tc("NaN", 25.0).is_none());
+        // Séparateur « ; » (drop frame noté à l'américaine) accepté comme « : ».
+        assert_eq!(parse_tc("00;00;10;00", 25.0), Some(10.0));
+    }
 }

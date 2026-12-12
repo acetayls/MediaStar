@@ -115,7 +115,7 @@ impl DelayUnit {
     pub fn from_ms(self, ms: f64, fps: f64) -> f64 {
         match self {
             DelayUnit::Ms => ms,
-            DelayUnit::Frames => ms * fps / 1000.0,
+            DelayUnit::Frames => ms * if fps.is_finite() && fps >= 1.0 { fps } else { 25.0 } / 1000.0,
             DelayUnit::Meters => ms * SOUND_SPEED / 1000.0,
         }
     }
@@ -123,7 +123,7 @@ impl DelayUnit {
     pub fn to_ms(self, v: f64, fps: f64) -> f64 {
         match self {
             DelayUnit::Ms => v,
-            DelayUnit::Frames => v * 1000.0 / fps,
+            DelayUnit::Frames => v * 1000.0 / if fps.is_finite() && fps >= 1.0 { fps } else { 25.0 },
             DelayUnit::Meters => v * 1000.0 / SOUND_SPEED,
         }
     }
@@ -347,6 +347,30 @@ impl MachinePrefs {
     pub fn save(&self) {
         if let Some(p) = path() {
             let _ = star_core::prefs::save(&p, self);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn delai_audio_dans_les_trois_unites() {
+        // 40 ms = 1 image à 25 i/s = 13,72 m de propagation.
+        assert_eq!(DelayUnit::Frames.from_ms(40.0, 25.0), 1.0);
+        assert!((DelayUnit::Meters.from_ms(40.0, 25.0) - 13.72).abs() < 1e-9);
+        for unit in DelayUnit::ALL {
+            for fps in [23.976, 25.0, 50.0, 59.94, 144.0] {
+                for ms in [0.0, 1.0, 40.0, 333.3, 2000.0] {
+                    let back = unit.to_ms(unit.from_ms(ms, fps), fps);
+                    assert!((back - ms).abs() < 1e-9, "{unit:?} {fps} {ms} → {back}");
+                }
+            }
+            // Cadence inconnue ou absurde : 25 i/s, jamais un délai infini.
+            for fps in [0.0, -1.0, f64::NAN] {
+                assert!(unit.to_ms(1.0, fps).is_finite() && unit.from_ms(40.0, fps).is_finite());
+            }
         }
     }
 }

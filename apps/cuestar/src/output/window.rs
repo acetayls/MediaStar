@@ -240,6 +240,7 @@ impl OutputApp {
         let size = window.inner_size();
         let size = (size.width.max(1), size.height.max(1));
         // 1. Affichage composé par CueStar.
+        #[cfg_attr(not(windows), allow(unused_mut))] // rempli seulement sous Windows (D3D11)
         let mut child: Option<isize> = None;
         let composite = (|| -> Result<screen::Screen, String> {
             // CUESTAR_SECOURS=1 : affichage de secours imposé, pour l'essayer sur une machine où

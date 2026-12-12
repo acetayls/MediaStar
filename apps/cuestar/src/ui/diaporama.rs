@@ -373,8 +373,6 @@ impl Diaporama {
         } else {
             self.s.hidden.push(p.to_path_buf());
         }
-        if out.state.slide.is_some() {
-        }
         self.send_items(out);
     }
 

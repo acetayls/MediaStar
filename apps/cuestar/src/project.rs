@@ -525,6 +525,61 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// Projet avec les nouveautés (cue Texte, cadrages par média et par diapositive, commentaire,
+    /// fin au noir) : enregistré puis relu à l'identique.
+    #[test]
+    fn nouveautes_enregistrees_et_relues() {
+        let dir = std::env::temp_dir().join(format!("cuestar-nouv-{}", std::process::id()));
+        let f = dir.join("p.cuestar");
+        let mut p = Project::default();
+        let framing = Framing { fit: Some(Fit::Cover), scale: 1.25, pan: [0.1, 0.0], crop: [0.0, 0.1, 0.0, 0.0] };
+        p.diaporama.custom = Some(Framing { scale: 0.9, ..Default::default() });
+        p.diaporama.framings = vec![("/photos/a.jpg".into(), framing)];
+        p.presentation.slide_framings = vec![(4, framing)];
+        let style = star_text::TextStyle { size: 12.0, bold: true, outline: 5.0, shadow: true, align: star_text::HAlign::Left, valign: star_text::VAlign::Bottom, ..Default::default() };
+        p.cuelist.cues.push(CueData {
+            name: "Titre".into(),
+            path: Some(std::env::temp_dir().join("cuestar-texte/texte-0-1920x1080.png")),
+            text: Some(TextCue { text: "Bienvenue\nà « tous »".into(), style, background: Some("/fonds/scène.jpg".into()) }),
+            comment: "Attendre le noir salle".into(),
+            end_black: true,
+            follow: CueFollow::Continue,
+            clip: Clip { image_secs: Some(6.0), framing: Some(framing), ..Default::default() },
+            ..Default::default()
+        });
+        p.save(&f).unwrap();
+        assert_eq!(Project::load(&f).unwrap(), p);
+        // Seul le fond de l'utilisateur compte comme média (pour « Rassembler », « introuvables »).
+        assert_eq!(p.missing_files(), vec![PathBuf::from("/fonds/scène.jpg")]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Projet enregistré par une version plus récente (champs inconnus) : il s'ouvre quand même.
+    #[test]
+    fn projet_d_une_version_plus_recente() {
+        let dir = std::env::temp_dir().join(format!("cuestar-futur-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("p.cuestar");
+        std::fs::write(&f, r#"{"name":"x","champ_futur":{"a":1},"cuelist":{"cues":[{"name":"c","path":"/v/a.mp4","nouveau":true,"text":{"text":"t","style":{"size":9.0,"effet_futur":"x"}}}]}}"#).unwrap();
+        let p = Project::load(&f).unwrap();
+        assert_eq!(p.cuelist.cues[0].text.as_ref().unwrap().style.size, 9.0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Valeur non finie dans le projet en mémoire (calcul raté) : le fichier écrit reste lisible.
+    #[test]
+    fn valeurs_non_finies_jamais_illisibles() {
+        let dir = std::env::temp_dir().join(format!("cuestar-nan-{}", std::process::id()));
+        let f = dir.join("p.cuestar");
+        let mut p = Project::default();
+        p.presentation.custom = Some(Framing { scale: f32::NAN, ..Default::default() });
+        p.cuelist.cues.push(CueData { text: Some(TextCue { text: "x".into(), style: star_text::TextStyle { size: f32::INFINITY, ..Default::default() }, background: None }), ..Default::default() });
+        p.save(&f).unwrap();
+        let (back, _) = Project::load_checked(&f).unwrap();
+        assert_eq!(back.cuelist.cues.len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     #[test]
     fn nulls_are_repaired() {
         let dir = std::env::temp_dir().join(format!("cuestar-null-{}", std::process::id()));

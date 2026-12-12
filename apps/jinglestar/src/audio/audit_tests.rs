@@ -56,6 +56,7 @@ fn reference(channels: usize, t: f64) -> (f64, f64) {
 
 #[repr(C)]
 #[derive(Default)]
+#[cfg_attr(not(windows), allow(dead_code))]
 struct Pmc {
     cb: u32,
     page_fault_count: u32,

@@ -316,6 +316,7 @@ pub fn glsl_core() -> String {
 }
 
 /// Même calcul en HLSL.
+#[cfg_attr(not(windows), allow(dead_code))]
 pub fn hlsl_core() -> String {
     CORE.replace("vec2", "float2").replace("vec3", "float3").replace("vec4", "float4").replace("fract(", "frac(")
 }

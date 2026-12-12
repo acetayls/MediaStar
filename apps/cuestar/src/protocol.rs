@@ -745,3 +745,106 @@ mod tests_mire {
         }
     }
 }
+
+#[cfg(test)]
+mod tests_aller_retour {
+    use super::*;
+
+    /// Chaque message passe sur une ligne de JSON entre la régie et le moteur de sortie : relu,
+    /// il redonne exactement le même texte (aucun champ perdu ou mal nommé).
+    fn same<T: Serialize + serde::de::DeserializeOwned>(v: &T) {
+        let a = serde_json::to_string(v).unwrap();
+        assert!(!a.contains('\n'), "une seule ligne : {a}");
+        let back: T = serde_json::from_str(&a).unwrap_or_else(|e| panic!("{a} : {e}"));
+        assert_eq!(serde_json::to_string(&back).unwrap(), a);
+    }
+
+    #[test]
+    fn toutes_les_commandes() {
+        let framing = Framing { fit: Some(Fit::Cover), scale: 1.5, pan: [0.1, -0.2], crop: [0.1, 0.0, 0.05, 0.0] };
+        let clip = Clip { image_secs: Some(8.0), rotate: 90, framing: Some(framing), ..Default::default() };
+        let tr = Transition::new(TransitionKind::Dip, 1.2);
+        let path = "C:\\Vidéos\\clip « été »\nligne.mp4".to_string();
+        let cmds = [
+            Command::Load { path: path.clone(), paused: true, looping: false, hold: true, transition: tr, clip: clip.clone(), signal_end: true },
+            Command::Prepare { path: path.clone(), looping: true, clip: clip.clone() },
+            Command::SetClip { clip },
+            Command::Play,
+            Command::Pause,
+            Command::Stop,
+            Command::Blackout { on: true },
+            Command::Seek { seconds: 12.5 },
+            Command::Volume { value: 80.0 },
+            Command::Pattern { kind: Some(PatternKind::Sync25) },
+            Command::Pattern { kind: None },
+            Command::Warp { geom: Some(WarpGeom::default()), guides: Some(WarpGuides::default()) },
+            Command::Slideshow { items: vec![path.clone(), "b.jpg".into()], photo_seconds: 0.0, looping: true, shuffle: false, fit: Fit::Auto, video_sound: true, transition: tr, framings: vec![None, Some(framing)], start: 1 },
+            Command::SlideshowItems { items: vec![path.clone()], framings: vec![Some(framing)] },
+            Command::SetFraming { framing: Some(framing) },
+            Command::SetFraming { framing: None },
+            Command::SlideshowSettings { photo_seconds: 5.0, looping: false, shuffle: true, video_sound: false, transition: tr },
+            Command::AudioDevice { name: Some("wasapi/{x}".into()) },
+            Command::AudioDelay { ms: -40.0 },
+            Command::SetFit { fit: Fit::Contain },
+            Command::Next,
+            Command::Prev,
+            Command::Goto { index: 3 },
+            Command::Monitor { on: true },
+            Command::Fullscreen { on: None },
+            Command::Quit,
+            Command::Ndi { on: true, name: "Régie « A »".into(), max_height: 720 },
+        ];
+        for c in &cmds {
+            same(c);
+        }
+    }
+
+    #[test]
+    fn tous_les_evenements() {
+        let m = Monitor { name: "DELL".into(), width: 1920, height: 1080, ..Default::default() };
+        let evs = [
+            Event::Ready { mpv: Some("mpv 0.40".into()), monitor: m.clone(), fullscreen: true, monitors: vec![m.clone(), m] },
+            Event::Ready { mpv: None, monitor: Monitor::default(), fullscreen: false, monitors: vec![] },
+            Event::MpvMissing { detail: "x".into() },
+            Event::Loaded { path: "a.mp4".into() },
+            Event::Position { time: 1.5, duration: 10.0 },
+            Event::Paused { paused: true },
+            Event::Hwdec { name: "d3d11va".into() },
+            Event::Drops { dropped: 3, delayed: 1, busy: String::new() },
+            Event::Drops { dropped: 3, delayed: 1, busy: "transition".into() },
+            Event::Fps { video: 25.0, display: 50.0 },
+            Event::OnScreen,
+            Event::Ended,
+            Event::Held,
+            Event::Idle,
+            Event::Slide { index: 1, count: 4, path: "b.jpg".into() },
+            Event::SlideTimer { next: Some("c.jpg".into()), manual: false, timer: Some((5.0, 2.5, true)) },
+            Event::SlideTimer { next: None, manual: true, timer: None },
+            Event::AudioDevices { list: vec![("auto".into(), "Automatique".into())] },
+            Event::Error { message: "erreur « x »".into() },
+            Event::Key { key: RemoteKey::StartHere },
+            Event::Fullscreen { on: false },
+            Event::Alive,
+            Event::Closing,
+            Event::Ndi { state: NdiState::Off },
+            Event::Ndi { state: NdiState::Missing { detail: "introuvable".into() } },
+            Event::Ndi { state: NdiState::Unavailable },
+            Event::Ndi { state: NdiState::On { source: "PC (CueStar)".into(), version: "6.1".into(), width: 1920, height: 1080, connections: 2 } },
+        ];
+        for e in &evs {
+            same(e);
+        }
+    }
+
+    #[test]
+    fn ancienne_regie_ou_ancien_moteur() {
+        // Champs ajoutés depuis (transition, clip, signal_end, framings, start) : absents, valeur
+        // par défaut ; la commande est comprise.
+        let c: Command = serde_json::from_str(r#"{"Load":{"path":"a.mp4","paused":false,"looping":false,"hold":false}}"#).unwrap();
+        assert!(matches!(c, Command::Load { signal_end: false, .. }));
+        let c: Command = serde_json::from_str(r#"{"Slideshow":{"items":["a.jpg"],"photo_seconds":5.0,"looping":true,"shuffle":false,"fit":"Auto","video_sound":false}}"#).unwrap();
+        assert!(matches!(c, Command::Slideshow { start: 0, ref framings, .. } if framings.is_empty()));
+        let e: Event = serde_json::from_str(r#"{"Drops":{"dropped":1,"delayed":0}}"#).unwrap();
+        assert!(matches!(e, Event::Drops { ref busy, .. } if busy.is_empty()));
+    }
+}
