@@ -224,14 +224,37 @@ pub struct NdiPrefs {
     pub enabled: bool,
     /// Nom de la source sur le réseau (les récepteurs voient « MACHINE (nom) »).
     pub name: String,
-    /// Hauteur maximale de l'image envoyée (0 : celle de l'écran de sortie).
-    pub max_height: u32,
+    /// Taille personnalisée (sinon celle de l'écran de sortie).
+    pub custom_size: bool,
+    /// Taille personnalisée en pixels, gardée même quand elle n'est pas choisie.
+    pub width: u32,
+    pub height: u32,
+    /// Le mapping 4 coins est appliqué à l'image NDI (sinon elle part droite).
+    pub mapping: bool,
+    /// Cadence NDI en fraction (25/1, 30000/1001…) ; None : celle de l'écran de sortie.
+    pub fps: Option<(i32, i32)>,
+}
+
+/// Cadences NDI proposées (numérateur, dénominateur).
+pub const NDI_RATES: [(i32, i32); 8] = [(24000, 1001), (24, 1), (25, 1), (30000, 1001), (30, 1), (50, 1), (60000, 1001), (60, 1)];
+
+/// « 25 i/s », « 29,97 i/s »…
+pub fn ndi_rate_label(r: (i32, i32)) -> String {
+    let v = r.0 as f64 / r.1.max(1) as f64;
+    let s = if r.1 == 1 { format!("{}", r.0) } else { format!("{v:.3}").trim_end_matches('0').to_string() };
+    let s = if star_core::i18n::is_en() { s } else { s.replace('.', ",") };
+    format!("{s} {}", star_core::i18n::tr("i/s", "fps"))
 }
 
 impl Default for NdiPrefs {
     fn default() -> Self {
-        Self { enabled: false, name: "CueStar".into(), max_height: 0 }
+        Self { enabled: false, name: "CueStar".into(), custom_size: false, width: 1920, height: 1080, mapping: false, fps: None }
     }
+}
+
+/// Taille personnalisée NDI admise : de 64 à 7680 pixels, en nombres pairs.
+pub fn ndi_dim(v: u32) -> u32 {
+    v.clamp(64, 7680) & !1
 }
 
 impl NdiPrefs {
@@ -239,13 +262,17 @@ impl NdiPrefs {
         *self == Self::default()
     }
 
-    /// Demande au moteur de sortie : (nom, hauteur maximale), ou None si la sortie NDI est coupée.
-    pub fn request(&self) -> Option<(String, u32)> {
-        self.enabled.then(|| (self.name.clone(), self.max_height))
+    pub fn format(&self) -> crate::protocol::NdiFormat {
+        crate::protocol::NdiFormat { size: self.custom_size.then(|| (ndi_dim(self.width), ndi_dim(self.height))), mapping: self.mapping, fps: self.fps.filter(|r| r.0 > 0 && r.1 > 0) }
+    }
+
+    /// Demande au moteur de sortie : (nom, image envoyée), ou None si la sortie NDI est coupée.
+    pub fn request(&self) -> Option<(String, crate::protocol::NdiFormat)> {
+        self.enabled.then(|| (self.name.clone(), self.format()))
     }
 
     pub fn command(&self) -> crate::protocol::Command {
-        crate::protocol::Command::Ndi { on: self.enabled, name: self.name.clone(), max_height: self.max_height }
+        crate::protocol::Command::Ndi { on: self.enabled, name: self.name.clone(), format: self.format() }
     }
 }
 

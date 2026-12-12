@@ -386,13 +386,19 @@ impl D3d {
     }
 
     unsafe fn draw(&self, target: &ID3D11RenderTargetView, w: u32, h: u32, p: &Params) {
+        unsafe { self.draw_in(target, (0, 0, w, h), p) }
+    }
+
+    /// Composition dans le rectangle (x, y, largeur, hauteur) de la cible.
+    unsafe fn draw_in(&self, target: &ID3D11RenderTargetView, rect: (u32, u32, u32, u32), p: &Params) {
+        let (x, y, w, h) = rect;
         unsafe {
             let c = &self.ctx;
             // mpv ne rétablit pas l'état de Direct3D : on repose tout.
             c.ClearState();
             c.UpdateSubresource(&self.cb, 0, None, p as *const Params as *const c_void, 0, 0);
             c.OMSetRenderTargets(Some(&[Some(target.clone())]), None);
-            c.RSSetViewports(Some(&[D3D11_VIEWPORT { TopLeftX: 0.0, TopLeftY: 0.0, Width: w as f32, Height: h as f32, MinDepth: 0.0, MaxDepth: 1.0 }]));
+            c.RSSetViewports(Some(&[D3D11_VIEWPORT { TopLeftX: x as f32, TopLeftY: y as f32, Width: w as f32, Height: h as f32, MinDepth: 0.0, MaxDepth: 1.0 }]));
             c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             c.VSSetShader(&self.vs, None);
             c.PSSetShader(&self.ps, None);
@@ -498,7 +504,7 @@ impl Backend for D3d {
         Ok(())
     }
 
-    fn compose_ndi(&mut self, p: &Params) -> bool {
+    fn compose_ndi(&mut self, p: &Params, rect: (u32, u32, u32, u32)) -> bool {
         let Some(g) = &self.ndi else { return true };
         let slot = g.slot;
         if g.staging[slot].1 {
@@ -506,7 +512,11 @@ impl Backend for D3d {
         }
         let (t, v, w, h, st) = (g.tex.clone(), g.rtv.clone(), g.w, g.h, g.staging[slot].0.clone());
         unsafe {
-            self.draw(&v, w, h, p);
+            // Bandes noires autour de l'image quand ses proportions diffèrent de celles de la sortie.
+            if rect != (0, 0, w, h) {
+                self.ctx.ClearRenderTargetView(&v, &[0.0, 0.0, 0.0, 1.0]);
+            }
+            self.draw_in(&v, rect, p);
             self.ctx.CopyResource(&st, &t);
         }
         if let Some(g) = &mut self.ndi {

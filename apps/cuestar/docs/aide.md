@@ -357,23 +357,31 @@ instant.
 
 L'onglet **NDI** des Préférences envoie aussi l'image de la sortie sur le réseau local, en
 **NDI** : un mélangeur vidéo, OBS, vMix, un moniteur ou un autre ordinateur la reçoivent comme
-une source, sans câble vidéo.
+une source, sans câble vidéo. Tout se règle à chaud, sans relancer la sortie.
 
 - **Envoyer l'image de la sortie en NDI** : la source apparaît sur le réseau sous le nom
-  « MACHINE (CueStar) ». Le réglage se fait à chaud, sans relancer la sortie.
+  « MACHINE (CueStar) ».
 - **Nom de la source** : à changer s'il y a plusieurs CueStar sur le réseau.
-- **Taille de l'image** : celle de la sortie, ou 1080 / 720 lignes au plus (proportions
-  gardées) pour soulager le réseau et le processeur.
-- **État** : nom vu par les récepteurs, taille envoyée et nombre de récepteurs connectés.
+- **Taille de l'image** : **Celle de la sortie** (la définition de l'écran de sortie) ou
+  **Personnalisée**, en pixels (largeur × hauteur, ou une taille courante dans la liste).
+  L'image de la sortie y est mise à l'échelle sans être déformée : si les proportions
+  diffèrent, des bandes noires complètent l'image.
+- **Cadence** : **Celle de la sortie** (une image NDI par image affichée, 60 par seconde au
+  plus) ou une cadence choisie (23,976 à 60 i/s). Avec une cadence choisie, CueStar envoie
+  exactement ce nombre d'images par seconde, avec la dernière image de la sortie (répétée si
+  l'écran va moins vite) : prenez celle du mélangeur ou de l'enregistrement (25 ou 50 i/s en
+  Europe).
+- **Mapping 4 coins** : coché, l'image NDI est déformée comme sur l'écran de sortie (si un
+  autre projecteur la reçoit) ; décoché, elle part droite, comme CURRENT. Les repères du
+  réglage n'y sont jamais.
+- **État** : nom vu par les récepteurs, taille et cadence envoyées, nombre de récepteurs.
 
-L'image envoyée est droite (sans le mapping 4 coins), comme CURRENT, et sans le son. Elle
-n'est copiée que lorsqu'un récepteur est connecté. La sortie NDI ne marche pas avec
-l'affichage de secours.
+L'image NDI part sans le son. Elle n'est copiée que lorsqu'un récepteur est connecté. La sortie
+NDI ne marche pas avec l'affichage de secours.
 
-NDI demande la bibliothèque gratuite NDI : installez **NDI Tools** ou le **NDI Runtime**
-depuis **ndi.video** (lien dans l'onglet NDI), ou posez la bibliothèque (`Processing.NDI.Lib.x64.dll`,
-`libndi.dylib`, `libndi.so.6`) à côté de CueStar, puis relancez CueStar. Sans elle, CueStar
-marche comme avant et l'onglet indique que NDI n'est pas installé.
+La bibliothèque NDI est livrée avec CueStar. Si elle manque (CueStar compilé soi-même), installez
+**NDI Tools** ou le **NDI Runtime** depuis **ndi.video** (lien dans l'onglet NDI), puis relancez
+CueStar ; sans elle, CueStar marche comme avant et l'onglet l'indique.
 
 NDI® is a registered trademark of Vizrt NDI AB.
 

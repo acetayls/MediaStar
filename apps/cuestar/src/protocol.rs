@@ -104,7 +104,12 @@ pub enum Command {
     Quit,
     /// Sortie NDI (image de la sortie envoyée sur le réseau), à chaud : nom de la source et
     /// hauteur maximale de l'image (0 : celle de l'écran de sortie).
-    Ndi { on: bool, name: String, max_height: u32 },
+    Ndi {
+        on: bool,
+        name: String,
+        #[serde(default)]
+        format: NdiFormat,
+    },
 }
 
 /// Réglages d'édition d'un cue, comme ceux d'un jingle de
@@ -698,6 +703,18 @@ pub enum Event {
     Ndi { state: NdiState },
 }
 
+/// Image envoyée en NDI : taille (None : celle de l'écran de sortie ; sinon largeur × hauteur,
+/// l'image de la sortie y est mise à l'échelle sans déformation, bandes noires au besoin) et
+/// mapping 4 coins appliqué ou non, cadence (None : celle de l'écran de sortie, 60 i/s au plus ;
+/// sinon images par seconde en fraction, 25/1, 30000/1001…, tenues par une horloge à part).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct NdiFormat {
+    pub size: Option<(u32, u32)>,
+    pub mapping: bool,
+    pub fps: Option<(i32, i32)>,
+}
+
 /// État de la sortie NDI vu par la régie.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub enum NdiState {
@@ -708,7 +725,16 @@ pub enum NdiState {
     /// Affichage de secours (mpv dessine seul) : pas d'image à envoyer.
     Unavailable,
     /// Source sur le réseau : nom vu par les récepteurs, taille envoyée, récepteurs connectés.
-    On { source: String, version: String, width: u32, height: u32, connections: i32 },
+    On {
+        source: String,
+        version: String,
+        width: u32,
+        height: u32,
+        connections: i32,
+        /// Images par seconde envoyées.
+        #[serde(default)]
+        fps: f64,
+    },
 }
 
 /// Touches d'une télécommande de présentation (type télécommande PowerPoint), reçues par la
@@ -792,7 +818,7 @@ mod tests_aller_retour {
             Command::Monitor { on: true },
             Command::Fullscreen { on: None },
             Command::Quit,
-            Command::Ndi { on: true, name: "Régie « A »".into(), max_height: 720 },
+            Command::Ndi { on: true, name: "Régie « A »".into(), format: NdiFormat { size: Some((1280, 720)), mapping: true, fps: Some((25, 1)) } },
         ];
         for c in &cmds {
             same(c);
@@ -829,7 +855,7 @@ mod tests_aller_retour {
             Event::Ndi { state: NdiState::Off },
             Event::Ndi { state: NdiState::Missing { detail: "introuvable".into() } },
             Event::Ndi { state: NdiState::Unavailable },
-            Event::Ndi { state: NdiState::On { source: "PC (CueStar)".into(), version: "6.1".into(), width: 1920, height: 1080, connections: 2 } },
+            Event::Ndi { state: NdiState::On { source: "PC (CueStar)".into(), version: "6.1".into(), width: 1920, height: 1080, connections: 2, fps: 25.0 } },
         ];
         for e in &evs {
             same(e);

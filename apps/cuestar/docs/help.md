@@ -344,23 +344,29 @@ Changes that need the output to restart say so: the screen goes black for a mome
 
 The **NDI** tab of the Preferences also sends the output picture over the local network, as
 **NDI**: a video switcher, OBS, vMix, a monitor or another computer receives it as a source,
-with no video cable.
+with no video cable. Everything applies live, without restarting the output.
 
 - **Send the output picture over NDI**: the source shows up on the network as
-  “MACHINE (CueStar)”. It applies live, without restarting the output.
+  “MACHINE (CueStar)”.
 - **Source name**: change it if there are several CueStars on the network.
-- **Picture size**: same as the output, or 1080 / 720 lines at most (proportions kept) to
-  spare the network and the processor.
-- **Status**: name seen by receivers, size sent and number of connected receivers.
+- **Picture size**: **Same as the output** (the output screen resolution) or **Custom**, in
+  pixels (width × height, or a common size from the list). The output picture is scaled into it
+  without distortion: if the proportions differ, black bars fill the rest.
+- **Frame rate**: **Same as the output** (one NDI frame per displayed frame, 60 per second at
+  most) or a chosen rate (23.976 to 60 fps). With a chosen rate, CueStar sends exactly that many
+  frames per second, with the latest output picture (repeated if the screen is slower): pick the
+  rate of the switcher or the recording (25 or 50 fps in Europe).
+- **4-corner mapping**: checked, the NDI picture is warped like on the output screen (if another
+  projector receives it); unchecked, it is sent straight, like CURRENT. The setup guides are
+  never in it.
+- **Status**: name seen by receivers, size and frame rate sent, number of receivers.
 
-The picture sent is straight (without the 4-corner mapping), like CURRENT, and without sound.
-It is only copied while a receiver is connected. The NDI output does not work with the fallback
-display.
+The NDI picture is sent without sound. It is only copied while a receiver is connected. The NDI
+output does not work with the fallback display.
 
-NDI needs the free NDI library: install **NDI Tools** or the **NDI Runtime** from
-**ndi.video** (link in the NDI tab), or put the library (`Processing.NDI.Lib.x64.dll`,
-`libndi.dylib`, `libndi.so.6`) next to CueStar, then restart CueStar. Without it, CueStar works
-as before and the tab says that NDI is not installed.
+The NDI library ships with CueStar. If it is missing (CueStar built yourself), install
+**NDI Tools** or the **NDI Runtime** from **ndi.video** (link in the NDI tab), then restart
+CueStar; without it, CueStar works as before and the tab says so.
 
 NDI® is a registered trademark of Vizrt NDI AB.
 

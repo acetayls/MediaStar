@@ -4,13 +4,16 @@
 # libmpv-2.dll est pris dans mpv\ à la racine du dépôt (build « mpv-dev » de shinchiro),
 # ou à l'endroit donné par -Mpv ; MediaInfo.dll (MediaInfo « DLL » 64 bits de mediaarea.net)
 # dans le même dossier, ou à l'endroit donné par -MediaInfo. Inno Setup 6 doit être installé (ISCC.exe).
-# Facultatif : l'installeur officiel du NDI Runtime (« NDI 6 Runtime.exe », ndi.link/NDIRedistV6),
-# pris dans mpv\ ou à l'endroit donné par -NdiRuntime. S'il est là, l'installeur de CueStar
-# propose de le lancer (case à cocher) ; il n'entre pas dans la version portable.
+# Sortie NDI : Processing.NDI.Lib.x64.dll et le contrat de licence du NDI SDK, copiés du NDI SDK
+# (Bin\x64 et dossier du SDK) dans ndi\ à la racine du dépôt, ou à l'endroit donné par -Ndi.
+# La DLL est livrée à côté de cuestar.exe (installeur et version portable) si elle porte une
+# signature valide de NDI et que la licence est là ; sinon le paquet est fait sans NDI.
 param(
     [string]$Mpv = "mpv\libmpv-2.dll",
     [string]$MediaInfo = "mpv\MediaInfo.dll",
-    [string]$NdiRuntime = "mpv\NDI 6 Runtime.exe",
+    [string]$Ndi = "ndi\Processing.NDI.Lib.x64.dll",
+    # Ancien paramètre (installeur du NDI Runtime), ignoré : gardé pour l'ancien workflow.
+    [string]$NdiRuntime = "",
     [string]$Out = "dist"
 )
 $ErrorActionPreference = "Stop"
@@ -38,6 +41,25 @@ $miVersion = Join-Path (Split-Path -Parent $MediaInfo) "mediainfo-version.txt"
 if (Test-Path $miVersion) { Copy-Item $miVersion (Join-Path $stage "licences\mediainfo-version.txt") }
 Copy-Item (Join-Path $here "..\licences\*") (Join-Path $stage "licences") -Recurse
 
+# Bibliothèque NDI : signée par NDI, avec son contrat de licence (obligatoire pour la livrer).
+if (Test-Path $Ndi) {
+    $sig = Get-AuthenticodeSignature -FilePath $Ndi
+    $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { "" }
+    $ndiLicences = @(Get-ChildItem -Path (Split-Path -Parent $Ndi) -File | Where-Object { $_.Name -match "licen[cs]e|EULA" })
+    if ($sig.Status -ne "Valid" -or $signer -notmatch "NDI|Vizrt|NewTek") {
+        Write-Warning "Bibliothèque NDI ignorée : signature $($sig.Status), signataire « $signer » (attendu : NDI / Vizrt / NewTek)"
+    } elseif ($ndiLicences.Count -eq 0) {
+        Write-Warning "Bibliothèque NDI ignorée : contrat de licence du NDI SDK absent à côté de $Ndi"
+    } else {
+        Copy-Item $Ndi (Join-Path $stage "Processing.NDI.Lib.x64.dll")
+        New-Item -ItemType Directory -Force -Path (Join-Path $stage "licences\NDI") | Out-Null
+        foreach ($l in $ndiLicences) { Copy-Item $l.FullName (Join-Path $stage "licences\NDI") }
+        Write-Host "NDI livré (signé par : $signer)"
+    }
+} else {
+    Write-Warning "Pas de bibliothèque NDI ($Ndi) : paquet sans NDI (l'utilisateur pourra installer NDI Tools)"
+}
+
 # Version portable : un zip à décompresser n'importe où.
 $zip = Join-Path $Out "CueStar-$version-windows-x64-portable.zip"
 if (Test-Path $zip) { Remove-Item -Force $zip }
@@ -53,24 +75,6 @@ if (-not $iscc) {
 }
 if (-not $iscc) { throw "Inno Setup 6 introuvable (winget install JRSoftware.InnoSetup)" }
 $isccArgs = @("/DVersion=$version", "/DStage=$stage", "/DOutDir=$Out")
-# L'installeur NDI téléchargé est lancé avec les droits administrateur chez l'utilisateur : il
-# n'est embarqué que s'il porte une signature Authenticode valide de NDI (Vizrt / NewTek).
-if (Test-Path $NdiRuntime) {
-    $sig = Get-AuthenticodeSignature -FilePath $NdiRuntime
-    $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { "" }
-    if ($sig.Status -ne "Valid" -or $signer -notmatch "NDI|Vizrt|NewTek") {
-        Write-Warning "NDI Runtime ignoré : signature $($sig.Status), signataire « $signer » (attendu : NDI / Vizrt / NewTek)"
-        $NdiRuntime = ""
-    } else {
-        Write-Host "NDI Runtime signé par : $signer"
-    }
-}
-if ($NdiRuntime -and (Test-Path $NdiRuntime)) {
-    $isccArgs += "/DNdiRuntime=$((Resolve-Path $NdiRuntime).Path)"
-    Write-Host "NDI Runtime proposé par l'installeur : $NdiRuntime"
-} else {
-    Write-Warning "Pas de NDI Runtime ($NdiRuntime) : l'installeur ne le proposera pas (sortie NDI : lien vers ndi.video)"
-}
 & $iscc @isccArgs (Join-Path $here "cuestar.iss")
 if ($LASTEXITCODE -ne 0) { throw "ISCC a échoué ($LASTEXITCODE)" }
 Write-Host "Créé : $Out\CueStar-$version-windows-x64-setup.exe"

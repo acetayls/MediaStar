@@ -68,11 +68,12 @@ crates-rust.txt) ; de même pour option-ext (MPL 2.0) :
 https://github.com/soc/option-ext.
 
 -------------------------------------------------------------------------------
-NDI (sortie NDI, facultatif)
+NDI (sortie NDI)
 -------------------------------------------------------------------------------
 Site : https://ndi.video
-CueStar ne contient pas la bibliothèque NDI : il la charge au lancement de la
-sortie NDI si elle est installée (NDI Tools ou NDI Runtime, sous leur propre
-licence, acceptée à leur installation). L'installeur Windows peut lancer
-l'installeur officiel du NDI Runtime, qui reste un programme à part.
+Bibliothèque : Processing.NDI.Lib.x64.dll (Windows), libndi.dylib (macOS),
+libndi.so.6 (Linux), du NDI SDK, livrée sans modification et chargée au
+lancement de la sortie NDI. Elle n'est pas sous la licence de CueStar : elle
+est soumise au contrat de licence du NDI SDK, joint dans le dossier NDI à côté
+de ce fichier. Elle ne peut pas être extraite pour être redistribuée à part.
 NDI® is a registered trademark of Vizrt NDI AB.

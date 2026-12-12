@@ -33,9 +33,9 @@ impl OutputApp {
                 _ => false,
             };
             match (keep, &self.out, &self.ndi, &self.ndi_req) {
-                (true, Some(Out::Composite(s)), Some(n), Some((_, max_h))) => {
-                    n.set_rate(self.refresh_hz);
-                    s.ndi(Some((n.clone(), *max_h)));
+                (true, Some(Out::Composite(s)), Some(n), Some((_, fmt))) => {
+                    n.set_fixed(fmt.fps, self.refresh_hz);
+                    s.ndi(Some((n.clone(), *fmt)));
                 }
                 _ => {
                     if let Some(Out::Composite(s)) = &self.out {
@@ -50,11 +50,12 @@ impl OutputApp {
             (Some(_), Some(Out::Embedded(_))) => NdiState::Unavailable,
             // Pas encore de fenêtre de sortie : la source naîtra avec elle.
             (Some(_), None) => NdiState::Off,
-            (Some((name, max_h)), Some(Out::Composite(s))) => {
+            (Some((name, fmt)), Some(Out::Composite(s))) => {
                 if self.ndi.is_none() {
                     match ndi::NdiOut::start(name, self.refresh_hz) {
                         Ok(n) => {
-                            s.ndi(Some((n.clone(), *max_h)));
+                            n.set_fixed(fmt.fps, self.refresh_hz);
+                            s.ndi(Some((n.clone(), *fmt)));
                             star_core::log::write(&format!("Sortie NDI : source « {} » ({})", n.source, n.version));
                             self.ndi = Some(n);
                         }
@@ -68,8 +69,8 @@ impl OutputApp {
                 }
                 let n = self.ndi.as_ref().expect("source NDI");
                 let (w, h) = self.window.as_ref().map(|w| (w.inner_size().width, w.inner_size().height)).unwrap_or((1920, 1080));
-                let (width, height) = ndi::size_for((w, h), *max_h);
-                NdiState::On { source: n.source.clone(), version: n.version.clone(), width, height, connections: n.connections() }
+                let (width, height) = ndi::grab_size((w, h), fmt.size);
+                NdiState::On { source: n.source.clone(), version: n.version.clone(), width, height, connections: n.connections(), fps: n.fps() }
             }
         };
         if state != self.ndi_sent {

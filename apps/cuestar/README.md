@@ -42,20 +42,29 @@ que libmpv. Sans elle, la fenêtre affiche ce que libmpv sait du fichier.
 - macOS : `brew install media-info`.
 - Linux : paquet `libmediainfo0v5` / `libmediainfo`.
 
-## NDI (facultatif)
+## NDI
 
 La sortie NDI (Préférences > NDI) charge au démarrage de la source la bibliothèque NDI du
-NDI SDK / NDI Runtime (gratuit, sans redevance) : `Processing.NDI.Lib.x64.dll` (Windows,
-`arm64` sur Windows ARM), `libndi.dylib` (macOS), `libndi.so.6` / `.5` (Linux). Elle est
-cherchée dans le dossier des variables `NDI_RUNTIME_DIR_V6` / `NDI_RUNTIME_DIR_V5` (posées par
-NDI Tools et le Runtime), aux mêmes endroits que libmpv, puis dans les dossiers d'installation
-du Runtime et du SDK. Sans elle, CueStar marche comme avant. Les paquets ne contiennent pas
-la bibliothèque (libmpv livrée est en GPL, NDI est propriétaire) : l'installeur Windows propose
-de lancer l'installeur officiel du NDI Runtime (`NDI 6 Runtime.exe`, pris dans `mpv\` par
-`package.ps1`, téléchargé par le workflow depuis ndi.link/NDIRedistV6) ; sur macOS et Linux,
-l'utilisateur installe NDI Tools ou le Runtime (ndi.video). Mention exigée : « NDI® is a registered
-trademark of Vizrt NDI AB », avec un lien vers https://ndi.video là où NDI apparaît (onglet
-NDI, aide).
+NDI SDK (gratuit, sans redevance) : `Processing.NDI.Lib.x64.dll` (Windows, `arm64` sur Windows
+ARM), `libndi.dylib` (macOS), `libndi.so.6` / `.5` (Linux). Elle est cherchée dans le dossier
+des variables `NDI_RUNTIME_DIR_V6` / `NDI_RUNTIME_DIR_V5` (NDI Tools, Runtime), aux mêmes
+endroits que libmpv (à côté de l'exe, `Contents/Frameworks`, `usr/lib` de l'AppImage), puis
+dans les dossiers d'installation du Runtime et du SDK. Sans elle, CueStar marche comme avant.
+
+Les paquets la livrent, avec le contrat de licence du NDI SDK (dans `licences/NDI`), si elle est
+posée dans `ndi/` à la racine du dépôt (ignoré par git) :
+
+- Windows : `ndi\Processing.NDI.Lib.x64.dll` (NDI SDK, `Bin\x64`), signée par NDI ;
+- macOS : `ndi/libndi.dylib` (NDI SDK for Apple, `lib/macOS`), signée par NDI, ou `NDI_LIB=…` ;
+- Linux : `ndi/libndi.so.6` (NDI SDK for Linux, `lib/x86_64-linux-gnu`), ou `NDI_LIB=…` ;
+- à côté, le contrat de licence du SDK (fichier dont le nom contient « License » ou « EULA »).
+
+Sans ces fichiers, ou si la signature n'est pas celle de NDI, le paquet est fait sans NDI
+(message dans le journal du script). Le workflow GitHub n'a pas de dossier `ndi/` : ses paquets
+sont sans NDI tant qu'on ne lui en donne pas un. La licence de CueStar (LICENCE-CueStar.txt)
+précise que la bibliothèque NDI reste sous le contrat du NDI SDK. Mention exigée : « NDI® is a
+registered trademark of Vizrt NDI AB », avec un lien vers https://ndi.video là où NDI apparaît
+(onglet NDI, aide).
 
 ## Compiler
 

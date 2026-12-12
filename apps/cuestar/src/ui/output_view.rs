@@ -820,7 +820,7 @@ fn ndi(ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink) {
             ui.label("");
             commit |= ui
                 .checkbox(&mut prefs.ndi.enabled, tr("Envoyer l'image de la sortie en NDI", "Send the output picture over NDI"))
-                .on_hover_text(tr("L'image de la sortie part aussi sur le réseau local : mélangeurs, OBS, vMix, moniteurs NDI la voient comme une source. Sans le mapping 4 coins, sans le son.", "The output picture is also sent on the local network: switchers, OBS, vMix, NDI monitors see it as a source. Without the 4-corner mapping, without sound."))
+                .on_hover_text(tr("L'image de la sortie part aussi sur le réseau local : mélangeurs, OBS, vMix, moniteurs NDI la voient comme une source. Sans le son.", "The output picture is also sent on the local network: switchers, OBS, vMix, NDI monitors see it as a source. Without sound."))
                 .changed();
             ui.end_row();
 
@@ -831,17 +831,54 @@ fn ndi(ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink) {
             ui.end_row();
 
             ui.label(tr("Taille de l'image", "Picture size"));
-            let label = |h: u32| match h {
-                0 => tr("Celle de la sortie", "Same as the output").to_string(),
-                h => trf!("{h} lignes au plus", "{h} lines at most"),
+            ui.horizontal(|ui| {
+                commit |= ui.radio_value(&mut prefs.ndi.custom_size, false, tr("Celle de la sortie", "Same as the output")).changed();
+                commit |= ui.radio_value(&mut prefs.ndi.custom_size, true, tr("Personnalisée", "Custom")).changed();
+                ui.add_enabled_ui(prefs.ndi.custom_size, |ui| {
+                    let w = ui.add(egui::DragValue::new(&mut prefs.ndi.width).range(64..=7680).speed(2.0).suffix(" px"));
+                    ui.label("×");
+                    let h = ui.add(egui::DragValue::new(&mut prefs.ndi.height).range(64..=7680).speed(2.0).suffix(" px"));
+                    // Envoyé à la fin du réglage seulement (pas à chaque pixel).
+                    for r in [w, h] {
+                        commit |= r.drag_stopped() || r.lost_focus();
+                    }
+                    egui::ComboBox::from_id_salt("ndi-preset").selected_text(tr("Courantes", "Common")).width(90.0).show_ui(ui, |ui| {
+                        for (pw, ph) in [(3840u32, 2160u32), (1920, 1080), (1280, 720), (1920, 1200), (1024, 768)] {
+                            if ui.selectable_label(prefs.ndi.width == pw && prefs.ndi.height == ph, format!("{pw} × {ph}")).clicked() {
+                                prefs.ndi.width = pw;
+                                prefs.ndi.height = ph;
+                                commit = true;
+                            }
+                        }
+                    });
+                });
+            })
+            .response
+            .on_hover_text(tr("Celle de la sortie : l'image NDI a la définition de l'écran de sortie. Personnalisée : l'image de la sortie est mise à cette taille sans être déformée (bandes noires si les proportions diffèrent). Plus petite, elle demande moins au réseau et au processeur.", "Same as the output: the NDI picture has the output screen resolution. Custom: the output picture is scaled to this size without distortion (black bars if the proportions differ). Smaller, it is lighter on the network and the processor."));
+            ui.end_row();
+
+            ui.label(tr("Cadence", "Frame rate"));
+            let screen_hz = out.state.monitor.as_ref().map(|m| m.refresh_hz).filter(|hz| *hz > 0.0);
+            let auto = match screen_hz {
+                Some(hz) => trf!("Celle de la sortie ({:.0} Hz, 60 i/s au plus)", "Same as the output ({:.0} Hz, 60 fps at most)", hz),
+                None => tr("Celle de la sortie (60 i/s au plus)", "Same as the output (60 fps at most)").to_string(),
             };
-            egui::ComboBox::from_id_salt("ndi-size").selected_text(label(prefs.ndi.max_height)).width(220.0).show_ui(ui, |ui| {
-                for h in [0u32, 1080, 720] {
-                    commit |= ui.selectable_value(&mut prefs.ndi.max_height, h, label(h)).changed();
+            let shown = prefs.ndi.fps.map(crate::prefs::ndi_rate_label).unwrap_or_else(|| auto.clone());
+            egui::ComboBox::from_id_salt("ndi-fps").selected_text(shown).width(260.0).show_ui(ui, |ui| {
+                commit |= ui.selectable_value(&mut prefs.ndi.fps, None, auto).changed();
+                for r in crate::prefs::NDI_RATES {
+                    commit |= ui.selectable_value(&mut prefs.ndi.fps, Some(r), crate::prefs::ndi_rate_label(r)).changed();
                 }
             })
             .response
-            .on_hover_text(tr("Une image plus petite demande moins au réseau et au processeur. Les proportions de la sortie sont gardées.", "A smaller picture is lighter on the network and the processor. The output proportions are kept."));
+            .on_hover_text(tr("Celle de la sortie : une image NDI par image affichée (une sur deux au-delà de 60 Hz). Cadence choisie : CueStar envoie exactement ce nombre d'images par seconde, avec la dernière image de la sortie (répétée si l'écran va moins vite). À choisir comme celle du mélangeur ou de l'enregistrement (25 ou 50 i/s en Europe).", "Same as the output: one NDI frame per displayed frame (one in two above 60 Hz). Chosen rate: CueStar sends exactly this many frames per second, with the latest output picture (repeated if the screen is slower). Pick the rate of the switcher or the recording (25 or 50 fps in Europe)."));
+            ui.end_row();
+
+            ui.label(tr("Mapping 4 coins", "4-corner mapping"));
+            commit |= ui
+                .checkbox(&mut prefs.ndi.mapping, tr("Appliquer le mapping à l'image NDI", "Apply the mapping to the NDI picture"))
+                .on_hover_text(tr("Coché : l'image NDI est déformée comme sur l'écran de sortie (utile si un autre projecteur la reçoit). Décoché : elle part droite, comme CURRENT. Les repères du réglage n'y sont jamais.", "Checked: the NDI picture is warped like on the output screen (useful if another projector receives it). Unchecked: it is sent straight, like CURRENT. The setup guides are never in it."))
+                .changed();
             ui.end_row();
 
             ui.label(tr("État", "Status"));
@@ -849,10 +886,10 @@ fn ndi(ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink) {
                 NdiState::Off if prefs.ndi.enabled && !out.state.running => (tr("démarre avec la sortie", "starts with the output").to_string(), TEXT_DIM),
                 NdiState::Off => (tr("coupée", "off").to_string(), TEXT_DIM),
                 NdiState::Unavailable => (tr("indisponible avec l'affichage de secours", "unavailable with the fallback display").to_string(), METER_MID),
-                NdiState::Missing { detail } if detail.starts_with(crate::output::ndi::NOT_FOUND) => (tr("NDI n'est pas installé sur cet ordinateur", "NDI is not installed on this computer").to_string(), METER_MID),
+                NdiState::Missing { detail } if detail.starts_with(crate::output::ndi::NOT_FOUND) => (tr("bibliothèque NDI introuvable", "NDI library not found").to_string(), METER_MID),
                 NdiState::Missing { .. } => (tr("NDI n'a pas pu démarrer (détail au survol)", "NDI could not start (hover for details)").to_string(), METER_MID),
-                NdiState::On { source, width, height, connections, .. } => (
-                    trf!("« {source} », {width} × {height}, {connections} récepteur(s)", "“{source}”, {width} × {height}, {connections} receiver(s)"),
+                NdiState::On { source, width, height, connections, fps, .. } => (
+                    trf!("« {source} », {width} × {height}, {fps:.2} i/s, {connections} récepteur(s)", "“{source}”, {width} × {height}, {fps:.2} fps, {connections} receiver(s)"),
                     if *connections > 0 { ACCENT } else { TEXT },
                 ),
             };
@@ -876,10 +913,10 @@ fn ndi(ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink) {
         }
         ui.add_space(8.0);
         ui.label(RichText::new(tr(
-            "NDI demande la bibliothèque gratuite NDI : installez NDI Tools ou le NDI Runtime (ndi.video), ou posez-la à côté de CueStar, puis relancez CueStar. Sans elle, CueStar marche comme avant.",
-            "NDI needs the free NDI library: install NDI Tools or the NDI Runtime (ndi.video), or put it next to CueStar, then restart CueStar. Without it, CueStar works as before.",
+            "La bibliothèque NDI est livrée avec CueStar. Si elle manque (CueStar compilé soi-même…), installez NDI Tools ou le NDI Runtime (ndi.video), puis relancez CueStar. Sans elle, CueStar marche comme avant.",
+            "The NDI library ships with CueStar. If it is missing (CueStar built yourself…), install NDI Tools or the NDI Runtime (ndi.video), then restart CueStar. Without it, CueStar works as before.",
         )).small().color(TEXT_DIM));
-        ui.hyperlink_to(tr("Télécharger NDI (ndi.video)", "Download NDI (ndi.video)"), NDI_URL);
+        ui.hyperlink_to("ndi.video", NDI_URL);
         ui.add_space(4.0);
         ui.label(RichText::new("NDI® is a registered trademark of Vizrt NDI AB.").small().color(TEXT_DIM));
     });

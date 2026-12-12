@@ -14,6 +14,7 @@
 
 use super::monitor::MonitorFeed;
 use super::ndi::NdiOut;
+use crate::protocol::NdiFormat;
 use super::mpv::{self, FrameInfo, Handle, Mpv, RenderApi, RenderParam};
 use std::ffi::c_void;
 use std::sync::{mpsc, Arc, Condvar, Mutex};
@@ -51,7 +52,7 @@ pub(super) struct State {
     monitor: Option<Option<(MonitorFeed, Duration)>>,
     /// Nouveau réglage de la sortie NDI (source, hauteur maximale de l'image, 0 : celle de
     /// l'écran) : None = arrêt.
-    ndi: Option<Option<(NdiOut, u32)>>,
+    ndi: Option<Option<(NdiOut, NdiFormat)>>,
     /// Réglage changé : il faut recomposer l'image.
     dirty: bool,
     /// Un lecteur a signalé du nouveau.
@@ -130,9 +131,10 @@ pub(super) trait Backend {
     fn thumbs_pending(&self) -> bool;
     /// Taille de l'image NDI (None : pas de sortie NDI, rien n'est réservé sur la carte).
     fn set_ndi_size(&mut self, size: Option<(u32, u32)>) -> Result<(), String>;
-    /// Composition pleine taille pour la sortie NDI, mise de côté pour être lue plus tard.
-    /// Faux si elle n'a pas pu l'être (lectures encore en cours).
-    fn compose_ndi(&mut self, p: &Params) -> bool;
+    /// Composition pour la sortie NDI, dans le rectangle `rect` (x, y, largeur, hauteur ; noir
+    /// autour), mise de côté pour être lue plus tard. Faux si elle n'a pas pu l'être (lectures
+    /// encore en cours).
+    fn compose_ndi(&mut self, p: &Params, rect: (u32, u32, u32, u32)) -> bool;
     /// Confie les images NDI prêtes à la source, sans jamais attendre la carte graphique.
     fn read_ndi(&mut self, out: &NdiOut);
     fn ndi_pending(&self) -> bool;
@@ -292,7 +294,7 @@ impl Screen {
     }
 
     /// Sortie NDI : source et hauteur maximale de l'image (0 : celle de l'écran) ; None = arrêt.
-    pub fn ndi(&self, out: Option<(NdiOut, u32)>) {
+    pub fn ndi(&self, out: Option<(NdiOut, NdiFormat)>) {
         self.with(|s| s.ndi = Some(out));
     }
 }
@@ -322,7 +324,7 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
     let mut thumb_late = false;
     let mut size = shared.st.lock().map(|s| s.size).unwrap_or((1, 1));
     // Sortie NDI : source, hauteur maximale, dernière image envoyée, image à refaire.
-    let mut ndi: Option<(NdiOut, u32)> = None;
+    let mut ndi: Option<(NdiOut, NdiFormat)> = None;
     let mut ndi_sent = Instant::now();
     let mut ndi_late = false;
     // Images affichées depuis la dernière image NDI (60 par seconde au plus, voir `NdiOut::every`).
@@ -370,13 +372,13 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
         if let Some(n) = new_ndi {
             ndi = n;
             ndi_late = true;
-            if let Err(e) = g.set_ndi_size(ndi.as_ref().map(|(_, max_h)| super::ndi::size_for(size, *max_h))) {
+            if let Err(e) = g.set_ndi_size(ndi.as_ref().map(|(_, f)| super::ndi::grab_size(size, f.size))) {
                 star_core::log::warn(&format!("Sortie NDI : {e}"));
                 ndi = None;
             }
         } else if resized {
-            if let Some((_, max_h)) = &ndi {
-                if let Err(e) = g.set_ndi_size(Some(super::ndi::size_for(size, *max_h))) {
+            if let Some((_, f)) = &ndi {
+                if let Err(e) = g.set_ndi_size(Some(super::ndi::grab_size(size, f.size))) {
                     star_core::log::warn(&format!("Sortie NDI : {e}"));
                     ndi = None;
                     let _ = g.set_ndi_size(None);
@@ -433,9 +435,10 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
             }
             // Sortie NDI au repos : une image quand un récepteur arrive (ou qu'une image a été
             // sautée), puis une par seconde pour qu'un récepteur qui se connecte ait l'image.
-            if let Some((out, max_h)) = &ndi {
+            if let Some((out, f)) = &ndi {
                 if out.connections() > 0 && (ndi_late || ndi_sent.elapsed() >= Duration::from_secs(1)) {
-                    if g.compose_ndi(&ndi_params(&params, size, *max_h)) {
+                    let (p, rect) = ndi_params(&params, size, f);
+                    if g.compose_ndi(&p, rect) {
                         ndi_late = false;
                         ndi_sent = Instant::now();
                     } else {
@@ -496,12 +499,13 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 thumb_late = true;
             }
         }
-        // Sortie NDI : image droite (sans le mapping), copiée seulement si quelqu'un la reçoit.
-        if let Some((out, max_h)) = &ndi {
+        // Sortie NDI (droite ou avec le mapping), copiée seulement si quelqu'un la reçoit.
+        if let Some((out, f)) = &ndi {
             if out.connections() > 0 {
                 ndi_skip += 1;
                 if ndi_late || ndi_skip >= out.every() {
-                    ndi_late = !g.compose_ndi(&ndi_params(&params, size, *max_h));
+                    let (p, rect) = ndi_params(&params, size, f);
+                    ndi_late = !g.compose_ndi(&p, rect);
                     if !ndi_late {
                         ndi_sent = Instant::now();
                         ndi_skip = 0;
@@ -559,19 +563,46 @@ fn thumb_params(p: &Params) -> Params {
     t
 }
 
-/// Paramètres de la sortie NDI : l'image droite comme le retour image, lue adoucie seulement
-/// quand elle est réduite.
-fn ndi_params(p: &Params, size: (u32, u32), max_h: u32) -> Params {
-    let mut t = thumb_params(p);
-    if super::ndi::size_for(size, max_h).1 >= size.1 & !1 {
-        t.wx[5][2] = 0.0;
-    }
-    t
+/// Paramètres de la sortie NDI et place de l'image dans l'image NDI : avec le mapping 4 coins
+/// (sans les repères du réglage) ou droite comme le retour image ; lue adoucie quand elle est
+/// réduite.
+fn ndi_params(p: &Params, size: (u32, u32), f: &NdiFormat) -> (Params, (u32, u32, u32, u32)) {
+    let rect = super::ndi::fit_rect(size, super::ndi::grab_size(size, f.size));
+    let mut t = if f.mapping {
+        let mut t = *p;
+        // Ni poignées, ni contour, ni grille du réglage dans l'image envoyée.
+        t.wx[11][2] = 0.0;
+        t.wx[11][3] = -1.0;
+        t.wx[12][0] = 0.0;
+        t
+    } else {
+        thumb_params(p)
+    };
+    t.wx[5][2] = if rect.2 < size.0 & !1 || rect.3 < size.1 & !1 { 1.0 } else { 0.0 };
+    (t, rect)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ndi_keeps_or_drops_the_mapping_never_the_guides() {
+        let corners = [[0.1, 0.05], [0.9, 0.0], [1.0, 1.0], [0.0, 0.9]];
+        let w = super::super::warp::inverse(Some(corners));
+        let mut p = Params { h: [[w[0][0], w[0][1], w[0][2], 0.0], [w[1][0], w[1][1], w[1][2], 0.0], [w[2][0], w[2][1], w[2][2], 0.0]], ..Default::default() };
+        p.wx[11] = [0.0, 3.0, 1.0, 2.0];
+        p.wx[12] = [1.0, 4.0, 1920.0, 1080.0];
+        let (m, rect) = ndi_params(&p, (1920, 1080), &NdiFormat { size: None, mapping: true, fps: None });
+        assert_eq!(m.h, p.h);
+        assert_eq!((m.wx[11][1], m.wx[11][2], m.wx[11][3], m.wx[12][0]), (3.0, 0.0, -1.0, 0.0));
+        assert_eq!((rect, m.wx[5][2]), ((0, 0, 1920, 1080), 0.0));
+        let (s, rect) = ndi_params(&p, (1920, 1080), &NdiFormat { size: Some((1920, 1200)), mapping: false, fps: None });
+        assert_eq!(s.h, thumb_params(&p).h);
+        assert_eq!((rect, s.wx[5][2]), ((0, 60, 1920, 1080), 0.0));
+        let (_, rect) = ndi_params(&p, (1920, 1080), &NdiFormat { size: Some((1280, 720)), mapping: false, fps: None });
+        assert_eq!(rect, (0, 0, 1280, 720));
+    }
 
     #[test]
     fn monitoring_thumbnail_is_never_mapped() {

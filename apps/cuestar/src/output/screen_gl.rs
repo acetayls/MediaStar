@@ -452,9 +452,15 @@ impl Gl {
     }
 
     unsafe fn draw(&self, fbo: u32, w: u32, h: u32, p: &Params) {
+        unsafe { self.draw_in(fbo, (0, 0, w, h), p) }
+    }
+
+    /// Composition dans le rectangle (x, y, largeur, hauteur) de l'image `fbo`.
+    unsafe fn draw_in(&self, fbo: u32, rect: (u32, u32, u32, u32), p: &Params) {
+        let (x, y, w, h) = rect;
         unsafe {
             gl::BindFramebuffer(gl::FRAMEBUFFER, fbo);
-            gl::Viewport(0, 0, w as i32, h as i32);
+            gl::Viewport(x as i32, y as i32, w as i32, h as i32);
             gl::Disable(gl::BLEND);
             gl::Disable(gl::SCISSOR_TEST);
             gl::Disable(gl::DEPTH_TEST);
@@ -577,7 +583,7 @@ impl Backend for Gl {
         Ok(())
     }
 
-    fn compose_ndi(&mut self, p: &Params) -> bool {
+    fn compose_ndi(&mut self, p: &Params, rect: (u32, u32, u32, u32)) -> bool {
         let Some(g) = &self.ndi else { return true };
         let slot = g.slot;
         if g.pbos[slot].1.is_some() {
@@ -585,7 +591,14 @@ impl Backend for Gl {
         }
         let (fbo, w, h, pbo) = (g.fb.fbo, g.w, g.h, g.pbos[slot].0);
         let sync = unsafe {
-            self.draw(fbo, w, h, p);
+            // Bandes noires autour de l'image quand ses proportions diffèrent de celles de la sortie.
+            if rect != (0, 0, w, h) {
+                gl::BindFramebuffer(gl::FRAMEBUFFER, fbo);
+                gl::Disable(gl::SCISSOR_TEST);
+                gl::ClearColor(0.0, 0.0, 0.0, 1.0);
+                gl::Clear(gl::COLOR_BUFFER_BIT);
+            }
+            self.draw_in(fbo, rect, p);
             gl::BindFramebuffer(gl::READ_FRAMEBUFFER, fbo);
             gl::BindBuffer(gl::PIXEL_PACK_BUFFER, pbo);
             gl::ReadPixels(0, 0, w as i32, h as i32, gl::RGBA, gl::UNSIGNED_BYTE, std::ptr::null_mut());

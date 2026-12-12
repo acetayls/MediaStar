@@ -270,7 +270,7 @@ struct OutputApp {
     /// Retour image demandé par la régie (CURRENT, Monitoring).
     monitor_on: bool,
     /// Sortie NDI demandée (nom de la source, hauteur maximale) et source en service.
-    ndi_req: Option<(String, u32)>,
+    ndi_req: Option<(String, crate::protocol::NdiFormat)>,
     ndi: Option<ndi::NdiOut>,
     /// Dernier état NDI envoyé à la régie.
     ndi_sent: crate::protocol::NdiState,

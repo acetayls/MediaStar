@@ -26,3 +26,8 @@ SOFTWARE.
 CueStar est livré avec libmpv et les bibliothèques dont il dépend (FFmpeg,
 libass, etc.), et avec MediaInfo. Elles restent sous leur propre licence : voir TIERS.txt dans
 ce dossier.
+
+CueStar est aussi livré avec la bibliothèque NDI (sortie NDI). Elle n'est pas
+couverte par la licence MIT ci-dessus : son utilisation est soumise au contrat
+de licence du NDI SDK, joint dans le dossier NDI. NDI® is a registered
+trademark of Vizrt NDI AB (https://ndi.video).

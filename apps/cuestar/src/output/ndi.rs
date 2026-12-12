@@ -14,7 +14,7 @@ use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Adresse donnée pour télécharger NDI (licence : lien vers ndi.video là où NDI apparaît).
 pub const NDI_URL: &str = "https://ndi.video";
@@ -184,6 +184,10 @@ struct Shared {
     rate_n: AtomicI32,
     rate_d: AtomicI32,
     every: AtomicU32,
+    /// Cadence choisie (numérateur, dénominateur ; 0 : celle de l'écran) : le fil d'envoi tient
+    /// alors sa propre horloge et renvoie la dernière image si aucune nouvelle n'est arrivée.
+    fixed_n: AtomicI32,
+    fixed_d: AtomicI32,
 }
 
 struct Guard {
@@ -245,6 +249,14 @@ pub fn rate_for(hz: f64) -> (u32, (i32, i32)) {
     (every, frame_rate(hz / every as f64))
 }
 
+/// Cadence choisie `fps` sur un écran à `hz` : une image de l'écran sur combien lire pour en
+/// avoir au moins autant que d'images NDI à envoyer.
+pub fn every_for(hz: f64, fps: (i32, i32)) -> u32 {
+    let hz = if hz.is_finite() && hz >= 1.0 { hz } else { 60.0 };
+    let f = fps.0 as f64 / fps.1.max(1) as f64;
+    if f <= 0.0 { 1 } else { ((hz + 0.01) / f).floor().max(1.0) as u32 }
+}
+
 /// Cadence annoncée (numérateur, dénominateur) d'après la fréquence de l'écran de sortie.
 pub fn frame_rate(hz: f64) -> (i32, i32) {
     for (n, d) in [(24000, 1001), (30000, 1001), (60000, 1001), (120000, 1001)] {
@@ -298,6 +310,8 @@ impl NdiOut {
             rate_n: AtomicI32::new(60),
             rate_d: AtomicI32::new(1),
             every: AtomicU32::new(1),
+            fixed_n: AtomicI32::new(0),
+            fixed_d: AtomicI32::new(1),
         });
         let rx = shared.clone();
         let inst_addr = inst as usize;
@@ -321,10 +335,28 @@ impl NdiOut {
         Ok(out)
     }
 
-    /// Fréquence de l'écran de sortie changée : cadence NDI recalculée (60 i/s au plus).
-    pub fn set_rate(&self, hz: f64) {
-        let (every, (n, d)) = rate_for(hz);
+    /// Cadence choisie dans les Préférences (None : celle de l'écran), puis `set_rate`.
+    pub fn set_fixed(&self, fps: Option<(i32, i32)>, hz: f64) {
         let sh = &self.guard.shared;
+        let (n, d) = fps.filter(|r| r.0 > 0 && r.1 > 0).unwrap_or((0, 1));
+        sh.fixed_n.store(n, Ordering::Relaxed);
+        sh.fixed_d.store(d, Ordering::Relaxed);
+        sh.cv.notify_one();
+        self.set_rate(hz);
+    }
+
+    /// Images par seconde envoyées.
+    pub fn fps(&self) -> f64 {
+        let sh = &self.guard.shared;
+        sh.rate_n.load(Ordering::Relaxed) as f64 / sh.rate_d.load(Ordering::Relaxed).max(1) as f64
+    }
+
+    /// Fréquence de l'écran de sortie changée : cadence NDI recalculée (celle de l'écran,
+    /// 60 i/s au plus, ou la cadence choisie).
+    pub fn set_rate(&self, hz: f64) {
+        let sh = &self.guard.shared;
+        let fixed = (sh.fixed_n.load(Ordering::Relaxed), sh.fixed_d.load(Ordering::Relaxed).max(1));
+        let (every, (n, d)) = if fixed.0 > 0 { (every_for(hz, fixed), fixed) } else { rate_for(hz) };
         sh.every.store(every, Ordering::Relaxed);
         sh.rate_n.store(n, Ordering::Relaxed);
         sh.rate_d.store(d, Ordering::Relaxed);
@@ -355,9 +387,14 @@ impl NdiOut {
         let row = w * 4;
         let mut data = sh.pool.lock().ok().and_then(|mut p| p.pop()).unwrap_or_default();
         data.resize(row * h, 0);
-        for y in 0..h {
-            let sy = if flip { h - 1 - y } else { y };
-            data[y * row..(y + 1) * row].copy_from_slice(&src[sy * pitch..sy * pitch + row]);
+        if !flip && pitch == row {
+            // Lignes jointives (cas courant sous Direct3D) : une seule copie.
+            data.copy_from_slice(&src[..row * h]);
+        } else {
+            for y in 0..h {
+                let sy = if flip { h - 1 - y } else { y };
+                data[y * row..(y + 1) * row].copy_from_slice(&src[sy * pitch..sy * pitch + row]);
+            }
         }
         let old = match sh.st.lock() {
             Ok(mut g) => g.0.replace(Frame { w, h, bgra, data }),
@@ -373,37 +410,62 @@ impl NdiOut {
 }
 
 fn send_loop(lib: &'static Lib, inst: Instance, sh: Arc<Shared>) {
+    // Cadence choisie : dernière image envoyée (renvoyée si rien de neuf) et heure de la suivante.
+    let mut last: Option<Frame> = None;
+    let mut next = Instant::now();
     loop {
+        let fixed = (sh.fixed_n.load(Ordering::Relaxed), sh.fixed_d.load(Ordering::Relaxed).max(1));
         let frame = {
             let Ok(g) = sh.st.lock() else { break };
-            // Réveil régulier pour tenir à jour le nombre de récepteurs.
-            let Ok((mut g, _)) = sh.cv.wait_timeout_while(g, Duration::from_millis(500), |g| g.0.is_none() && !g.1) else { break };
+            let g = if fixed.0 > 0 {
+                // Horloge propre : on attend l'heure de l'image, quoi qu'il arrive entre-temps.
+                let wait = next.saturating_duration_since(Instant::now());
+                let Ok((g, _)) = sh.cv.wait_timeout_while(g, wait, |g| !g.1 && Instant::now() < next) else { break };
+                g
+            } else {
+                // Réveil régulier pour tenir à jour le nombre de récepteurs.
+                let Ok((g, _)) = sh.cv.wait_timeout_while(g, Duration::from_millis(500), |g| g.0.is_none() && !g.1) else { break };
+                g
+            };
+            let mut g = g;
             if g.1 {
                 break;
             }
             g.0.take()
         };
-        if let Some(f) = frame {
-            let v = VideoFrameV2 {
-                xres: f.w as c_int,
-                yres: f.h as c_int,
-                four_cc: if f.bgra { FOURCC_BGRX } else { FOURCC_RGBX },
-                frame_rate_n: sh.rate_n.load(Ordering::Relaxed),
-                frame_rate_d: sh.rate_d.load(Ordering::Relaxed),
-                picture_aspect_ratio: 0.0,
-                frame_format_type: FRAME_PROGRESSIVE,
-                timecode: TIMECODE_SYNTHESIZE,
-                p_data: f.data.as_ptr(),
-                line_stride_in_bytes: (f.w * 4) as c_int,
-                p_metadata: std::ptr::null(),
-                timestamp: 0,
-            };
-            // Envoi synchrone : le tampon peut être rendu juste après.
-            unsafe { (lib.send_video_v2)(inst, &v) };
-            if let Ok(mut p) = sh.pool.lock() {
-                if p.len() < 3 {
-                    p.push(f.data);
+        if fixed.0 > 0 {
+            let period = Duration::from_secs_f64(fixed.1 as f64 / fixed.0 as f64);
+            let now = Instant::now();
+            if now >= next {
+                next += period;
+                // Trop de retard (machine occupée, cadence changée) : on repart de maintenant.
+                if next + period < now {
+                    next = now + period;
                 }
+                if let Some(f) = frame {
+                    if let Some(old) = last.replace(f) {
+                        recycle(&sh, old.data);
+                    }
+                }
+                // Personne ne regarde : rien à compresser ni à envoyer.
+                if let (Some(f), true) = (&last, sh.connections.load(Ordering::Relaxed) > 0) {
+                    send_frame(lib, inst, f, fixed);
+                }
+            } else if let Some(f) = frame {
+                // Réveil avant l'heure (réglage changé) : l'image attend la prochaine échéance.
+                if let Some(old) = last.replace(f) {
+                    recycle(&sh, old.data);
+                }
+            }
+        } else {
+            if let Some(old) = last.take() {
+                recycle(&sh, old.data);
+            }
+            next = Instant::now();
+            if let Some(f) = frame {
+                let rate = (sh.rate_n.load(Ordering::Relaxed), sh.rate_d.load(Ordering::Relaxed));
+                send_frame(lib, inst, &f, rate);
+                recycle(&sh, f.data);
             }
         }
         let n = unsafe { (lib.send_get_no_connections)(inst, 0) };
@@ -412,15 +474,49 @@ fn send_loop(lib: &'static Lib, inst: Instance, sh: Arc<Shared>) {
     unsafe { (lib.send_destroy)(inst) };
 }
 
-/// Hauteur de l'image NDI pour une sortie `size` et une hauteur maximale (0 : celle de la sortie),
-/// en gardant les proportions, en nombres pairs.
-pub fn size_for(size: (u32, u32), max_h: u32) -> (u32, u32) {
-    let (w, h) = (size.0.max(2), size.1.max(2));
-    if max_h == 0 || h <= max_h {
-        return (w & !1, h & !1);
+fn recycle(sh: &Shared, data: Vec<u8>) {
+    if let Ok(mut p) = sh.pool.lock() {
+        if p.len() < 3 {
+            p.push(data);
+        }
     }
-    let nw = ((w as u64 * max_h as u64 / h as u64) as u32).max(2) & !1;
-    (nw, max_h & !1)
+}
+
+fn send_frame(lib: &'static Lib, inst: Instance, f: &Frame, rate: (i32, i32)) {
+    let v = VideoFrameV2 {
+        xres: f.w as c_int,
+        yres: f.h as c_int,
+        four_cc: if f.bgra { FOURCC_BGRX } else { FOURCC_RGBX },
+        frame_rate_n: rate.0,
+        frame_rate_d: rate.1,
+        picture_aspect_ratio: 0.0,
+        frame_format_type: FRAME_PROGRESSIVE,
+        timecode: TIMECODE_SYNTHESIZE,
+        p_data: f.data.as_ptr(),
+        line_stride_in_bytes: (f.w * 4) as c_int,
+        p_metadata: std::ptr::null(),
+        timestamp: 0,
+    };
+    // Envoi synchrone : le tampon peut être rendu (ou renvoyé) juste après.
+    unsafe { (lib.send_video_v2)(inst, &v) };
+}
+
+/// Taille de l'image NDI : celle de l'écran de sortie, ou la taille personnalisée (en nombres
+/// pairs, 2 au moins).
+pub fn grab_size(out: (u32, u32), custom: Option<(u32, u32)>) -> (u32, u32) {
+    let (w, h) = custom.unwrap_or(out);
+    (w.max(2) & !1, h.max(2) & !1)
+}
+
+/// Place de l'image de la sortie dans l'image NDI (x, y, largeur, hauteur) : mise à l'échelle
+/// sans déformation, centrée, bandes noires sur les côtés ou en haut et en bas au besoin.
+pub fn fit_rect(out: (u32, u32), grab: (u32, u32)) -> (u32, u32, u32, u32) {
+    let (ow, oh) = (out.0.max(1) as u64, out.1.max(1) as u64);
+    let (gw, gh) = (grab.0 as u64, grab.1 as u64);
+    let (w, h) = if ow * gh > oh * gw { (gw, (oh * gw / ow).max(1)) } else { ((ow * gh / oh).max(1), gh) };
+    // Une différence d'un pixel n'est pas une bande : l'image remplit alors tout.
+    let (w, h) = (if gw - w <= 1 { gw } else { w }, if gh - h <= 1 { gh } else { h });
+    (((gw - w) / 2) as u32, ((gh - h) / 2) as u32, w as u32, h as u32)
 }
 
 #[cfg(test)]
@@ -457,11 +553,13 @@ mod tests {
         assert_eq!(frame_rate(59.94), (60000, 1001));
         assert_eq!(frame_rate(50.0), (50000, 1000));
         assert_eq!(frame_rate(0.0), (60000, 1000));
-        assert_eq!(size_for((1920, 1080), 0), (1920, 1080));
-        assert_eq!(size_for((3840, 2160), 1080), (1920, 1080));
-        assert_eq!(size_for((1920, 1080), 720), (1280, 720));
-        assert_eq!(size_for((1280, 720), 1080), (1280, 720));
-        assert_eq!(size_for((1024, 768), 720), (960, 720));
+        assert_eq!(grab_size((1920, 1080), None), (1920, 1080));
+        assert_eq!(grab_size((1921, 1081), None), (1920, 1080));
+        assert_eq!(grab_size((1920, 1080), Some((1280, 720))), (1280, 720));
+        assert_eq!(fit_rect((1920, 1080), (1280, 720)), (0, 0, 1280, 720));
+        assert_eq!(fit_rect((1920, 1080), (1920, 1200)), (0, 60, 1920, 1080));
+        assert_eq!(fit_rect((1024, 768), (1920, 1080)), (240, 0, 1440, 1080));
+        assert_eq!(fit_rect((1366, 768), (1920, 1080)), (0, 0, 1920, 1080));
         // 60 images par seconde au plus.
         assert_eq!(rate_for(60.0), (1, (60000, 1000)));
         assert_eq!(rate_for(59.94), (1, (60000, 1001)));
@@ -470,6 +568,12 @@ mod tests {
         assert_eq!(rate_for(119.88), (2, (60000, 1001)));
         assert_eq!(rate_for(144.0), (3, (48000, 1000)));
         assert_eq!(rate_for(f64::NAN), (1, (60000, 1000)));
+        assert_eq!(every_for(60.0, (25, 1)), 2);
+        assert_eq!(every_for(60.0, (50, 1)), 1);
+        assert_eq!(every_for(59.94, (60000, 1001)), 1);
+        assert_eq!(every_for(120.0, (60, 1)), 2);
+        assert_eq!(every_for(144.0, (25, 1)), 5);
+        assert_eq!(every_for(50.0, (60, 1)), 1);
         assert_eq!(source_name("  "), "CueStar");
         assert_eq!(source_name(" Scène "), "Scène");
     }

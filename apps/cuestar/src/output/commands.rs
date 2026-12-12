@@ -18,8 +18,8 @@ impl OutputApp {
             self.set_monitor(on);
             return;
         }
-        if let Command::Ndi { on, name, max_height } = cmd {
-            let req = on.then_some((name, max_height));
+        if let Command::Ndi { on, name, format } = cmd {
+            let req = on.then_some((name, format));
             if req != self.ndi_req {
                 self.ndi_req = req;
                 self.apply_ndi(true);
