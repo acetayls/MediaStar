@@ -159,9 +159,6 @@
 - **Cue Texte : un seul aperçu** : les réglages d'un cue Texte montraient deux aperçus ; il ne
   reste que celui des médias, le même que pour une image. Les réglages tiennent sur moins de
   lignes (police, couleur et taille ensemble ; contour et ombre ; marge et interligne).
-- **Cue Texte : un seul aperçu** : les réglages d'un cue Texte montraient deux aperçus ; il ne
-  reste que celui qui suit la frappe. Les réglages tiennent sur moins de lignes (police, couleur et
-  taille ensemble ; contour et ombre ; marge et interligne).
 - **NDI : le nouveau nom de la source est pris en compte** dès la fin de la saisie (avant, il
   ne l'était qu'après un autre réglage).
 - **NDI : la source ne disparaît plus** chez les récepteurs quand on change la taille de
