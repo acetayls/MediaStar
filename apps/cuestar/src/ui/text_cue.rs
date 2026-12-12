@@ -379,78 +379,7 @@ pub fn editor(ui: &mut egui::Ui, id: impl Hash + std::fmt::Debug, t: &mut TextCu
     if t.text.trim().is_empty() {
         ui.label(RichText::new(tr("Texte vide : le cue affiche le fond seul.", "Empty text: the cue shows the background only.")).color(TEXT_DIM));
     }
-    ui.add_space(6.0);
-    preview(ui, id, t);
     *t != before
-}
-
-/// Aperçu réduit du rendu, refait quand le texte change, dans un fil à part (fil « texte-apercu ») :
-/// l'éditeur ne rame pas, même avec une photo lourde en fond. L'ancien aperçu reste affiché en
-/// attendant le nouveau.
-fn preview(ui: &mut egui::Ui, id: egui::Id, t: &TextCue) {
-    type Job = (u64, TextCue, (u32, u32));
-    static WANT: Mutex<Option<Job>> = Mutex::new(None);
-    static READY: Mutex<Option<(u64, egui::ColorImage)>> = Mutex::new(None);
-    static CV: std::sync::Condvar = std::sync::Condvar::new();
-    static STARTED: std::sync::Once = std::sync::Once::new();
-    attach(ui.ctx());
-    let (ow, oh) = output_size();
-    let w = ui.available_width().clamp(160.0, 560.0);
-    let h = w * oh as f32 / ow as f32;
-    let (pw, ph) = ((w * ui.ctx().pixels_per_point()).round().max(1.0) as u32, (h * ui.ctx().pixels_per_point()).round().max(1.0) as u32);
-    let key = {
-        let mut hs = std::collections::hash_map::DefaultHasher::new();
-        serde_json::to_string(t).unwrap_or_default().hash(&mut hs);
-        (pw, ph).hash(&mut hs);
-        hs.finish()
-    };
-    let slot = id.with("apercu");
-    let mut cached: Option<(u64, egui::TextureHandle)> = ui.data_mut(|d| d.get_temp(slot));
-    // Aperçu prêt pour ce texte : il remplace l'ancien.
-    if let Ok(mut r) = READY.lock() {
-        if r.as_ref().is_some_and(|(k, _)| *k == key) {
-            let (k, img) = r.take().expect("aperçu prêt");
-            let tex = ui.ctx().load_texture(format!("texte-apercu-{id:?}"), img, egui::TextureOptions::LINEAR);
-            ui.data_mut(|d| d.insert_temp(slot, (k, tex.clone())));
-            cached = Some((k, tex));
-        }
-    }
-    if cached.as_ref().is_none_or(|(k, _)| *k != key) {
-        STARTED.call_once(|| {
-            let _ = std::thread::Builder::new().name("texte-apercu".into()).spawn(|| loop {
-                let job = {
-                    let Ok(g) = WANT.lock() else { return };
-                    let Ok(mut g) = CV.wait_while(g, |g| g.is_none()) else { return };
-                    g.take().expect("aperçu demandé")
-                };
-                let (k, t, (pw, ph)) = job;
-                let bg = t.background.as_ref().and_then(background);
-                let img = star_text::render(&t.text, &t.style, bg.as_deref(), pw, ph);
-                let ci = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
-                if let Ok(mut r) = READY.lock() {
-                    *r = Some((k, ci));
-                }
-                wake();
-            });
-        });
-        if let Ok(mut g) = WANT.lock() {
-            // Seule la dernière demande compte (les frappes intermédiaires sont sautées).
-            if g.as_ref().is_none_or(|j| j.0 != key) {
-                *g = Some((key, t.clone(), (pw, ph)));
-                CV.notify_one();
-            }
-        }
-    }
-    ui.label(RichText::new(tr("Aperçu", "Preview")).color(TEXT_DIM).small());
-    match cached {
-        Some((_, tex)) => {
-            ui.add(egui::Image::new(&tex).fit_to_exact_size(egui::vec2(w, h)));
-        }
-        None => {
-            let (r, _) = ui.allocate_exact_size(egui::vec2(w, h), egui::Sense::hover());
-            ui.painter().rect_filled(r, 2.0, Color32::BLACK);
-        }
-    }
 }
 
 #[cfg(test)]
