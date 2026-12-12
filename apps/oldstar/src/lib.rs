@@ -140,6 +140,23 @@ pub fn run(args: &[String]) {
         cfg.language = l;
     }
     star_core::i18n::set_lang(cfg.language);
+    // Deux OldStar se disputeraient le port web et les réglages. Les essais (simulateurs, port ou
+    // console forcés) enregistrent à part et peuvent tourner à côté.
+    let _instance = if trial {
+        None
+    } else {
+        match APP.single_instance() {
+            Ok(lock) => lock,
+            Err(_) if args.no_window => {
+                journal::warn("OldStar est déjà ouvert : second lancement refusé");
+                return;
+            }
+            Err(_) => {
+                star_ui::dialogs::already_running("OldStar");
+                return;
+            }
+        }
+    };
     if let (Some(_), config::ConsoleKind::None) = (args.simulator, cfg.console) {
         // --simulateur sans console choisie : la Yamaha simulée.
         cfg.console = config::ConsoleKind::Yamaha;

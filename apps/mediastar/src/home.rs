@@ -1,7 +1,8 @@
 //! Accueil de MediaStar, composé comme son icône : des tuiles en grille 2 × 2 sur un fond dégradé,
 //! chacune avec son bandeau de couleur et son symbole (l'étoile du centre en moins). Une tuile
 //! lance son module dans son propre processus (ce même exe relancé avec `--jingle`, `--cue` ou `--old`) ;
-//! l'accueil reste ouvert pour en lancer un autre.
+//! l'accueil se ferme ensuite (réglage, par défaut sous macOS : une icône de moins dans le Dock)
+//! ou reste ouvert pour en lancer un autre.
 
 use eframe::egui;
 use egui::{pos2, vec2, Color32, CornerRadius, Pos2, Rect, Sense, Shape, Stroke};
@@ -27,12 +28,21 @@ struct Settings {
     check_updates: bool,
     /// Dernière vérification sans nouvelle version (secondes depuis 1970) : la suivante attend 12 h.
     last_update_check: u64,
+    /// Fermer l'accueil une fois un module lancé (le module continue seul).
+    close_after_launch: bool,
 }
 
 impl Default for Settings {
-    /// Interface en anglais par défaut, vérification des mises à jour active.
+    /// Interface en anglais par défaut, vérification des mises à jour active. L'accueil se ferme
+    /// après le lancement d'un module sous macOS (chaque module a déjà son icône dans le Dock) et
+    /// reste ouvert sous Windows et Linux.
     fn default() -> Self {
-        Self { language: Lang::En, check_updates: true, last_update_check: 0 }
+        Self {
+            language: Lang::En,
+            check_updates: true,
+            last_update_check: 0,
+            close_after_launch: cfg!(target_os = "macos"),
+        }
     }
 }
 
@@ -158,7 +168,8 @@ impl Home {
         }
     }
 
-    fn launch(&mut self, name: &str, arg: &str) {
+    /// Lance un module ; vrai s'il est parti.
+    fn launch(&mut self, name: &str, arg: &str) -> bool {
         let result = std::env::current_exe().and_then(|exe| {
             let mut cmd = Command::new(exe);
             cmd.arg(arg).stdin(Stdio::null());
@@ -173,8 +184,12 @@ impl Home {
             Ok(child) => {
                 self.children.push(child);
                 self.error = None;
+                true
             }
-            Err(e) => self.error = Some(format!("{} {name} : {e}", tr("Impossible de lancer", "Could not start"))),
+            Err(e) => {
+                self.error = Some(format!("{} {name} : {e}", tr("Impossible de lancer", "Could not start")));
+                false
+            }
         }
     }
 }
@@ -226,7 +241,8 @@ impl eframe::App for Home {
             gradient(ui.painter(), full);
 
             // Grille 2×2 : marges et écart dans les proportions de l'icône.
-            let footer = 30.0;
+            // Pied : réglage de fermeture, puis version.
+            let footer = 48.0;
             let margin = 28.0;
             let area = Rect::from_min_max(full.min + vec2(margin, margin), full.max - vec2(margin, margin + footer));
             // Pixels entiers : bandeau, fond et liseré de survol tombent exactement au même endroit.
@@ -244,6 +260,17 @@ impl eframe::App for Home {
                 }
             }
 
+            // Fermer l'accueil après le lancement d'un module : case centrée au-dessus de la version.
+            let row = Rect::from_center_size(pos2(full.center().x, full.max.y - 44.0), vec2(full.width() - 2.0 * margin, 20.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::top_down(egui::Align::Center)), |ui| {
+                let text = egui::RichText::new(tr("Fermer l'accueil après l'ouverture d'une appli", "Close this window after opening an app"))
+                    .size(12.0)
+                    .color(theme::TEXT_DIM);
+                if ui.checkbox(&mut self.settings.close_after_launch, text).changed() {
+                    self.save_settings();
+                }
+            });
+
             // Pied : erreur éventuelle, puis version de MediaStar et version de build, discrètement.
             let painter = ui.painter();
             let y = full.max.y - footer / 2.0 - 4.0;
@@ -259,7 +286,10 @@ impl eframe::App for Home {
             );
         });
         if let Some((name, arg)) = clicked {
-            self.launch(name, arg);
+            // Module parti : l'accueil se ferme si demandé (le module tourne dans son propre processus).
+            if self.launch(name, arg) && self.settings.close_after_launch {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
         }
         // Relevé régulier de la fin des modules lancés.
         if !self.children.is_empty() {

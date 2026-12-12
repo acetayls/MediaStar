@@ -2,6 +2,13 @@
 
 ## 0.0.5 (non publiée)
 
+### Nouveautés
+
+- **L'accueil peut se fermer après l'ouverture d'une appli** : case **Fermer l'accueil après
+  l'ouverture d'une appli** en bas de l'accueil (retenue d'un lancement à l'autre). Cochée par
+  défaut sous macOS, pour ne pas garder une icône de plus dans le Dock ; décochée sous Windows et
+  Linux. L'appli ouverte continue normalement.
+
 ## 0.0.4 (6 décembre 2026)
 
 ### Mise à jour

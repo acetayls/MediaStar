@@ -9,6 +9,9 @@
 
 ### Améliorations et corrections
 
+- **Un seul OldStar à la fois**, comme CueStar et JingleStar : un second lancement (double-clic,
+  exe et accueil MediaStar en même temps) affiche « OldStar est déjà ouvert » et se referme. Les
+  lancements d'essai (simulateurs, `--port`, `--console`) ne sont pas concernés.
 - **Aide et Paramètres se referment au second clic** sur leur bouton de la barre du haut
   (avant, le clic ramenait seulement la fenêtre devant).
 - **Aide** : le texte suit la largeur de la fenêtre (il était coupé à droite en la rétrécissant,
