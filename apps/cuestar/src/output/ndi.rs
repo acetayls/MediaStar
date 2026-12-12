@@ -12,12 +12,20 @@
 use libloading::Library;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 /// Adresse donnée pour télécharger NDI (licence : lien vers ndi.video là où NDI apparaît).
 pub const NDI_URL: &str = "https://ndi.video";
+
+/// Début du message quand aucune bibliothèque NDI n'a été trouvée (la régie dit alors « NDI
+/// n'est pas installé » ; pour toute autre erreur, elle dit que NDI n'a pas pu démarrer).
+pub const NOT_FOUND: &str = "bibliothèque NDI introuvable";
+
+/// Cadence NDI la plus haute : au-delà, la copie de l'image et la compression coûtent sans
+/// rien apporter aux récepteurs (un écran 120 ou 144 Hz envoie une image sur 2 ou 3).
+const MAX_FPS: f64 = 60.5;
 
 #[repr(C)]
 struct SendCreate {
@@ -62,8 +70,10 @@ struct Lib {
     _lib: Library,
 }
 
-/// Emplacements essayés : à côté de CueStar (comme libmpv), le dossier donné par le
-/// NDI Runtime ou le SDK (variables NDI_RUNTIME_DIR_V6 / V5), puis les dossiers d'installation.
+/// Emplacements essayés : le dossier donné par le NDI Runtime ou le SDK (variables
+/// NDI_RUNTIME_DIR_V6 / V5), à côté de CueStar (comme libmpv), puis les dossiers d'installation.
+/// Sous Windows, jamais par son seul nom : Windows chercherait aussi dans le dossier courant et
+/// le PATH, où une DLL piégée posée à côté d'un projet serait chargée.
 fn candidates() -> Vec<PathBuf> {
     let names: &[&str] = if cfg!(windows) {
         if cfg!(target_arch = "aarch64") { &["Processing.NDI.Lib.arm64.dll"] } else { &["Processing.NDI.Lib.x64.dll"] }
@@ -81,24 +91,28 @@ fn candidates() -> Vec<PathBuf> {
         }
     }
     let mut lib = super::mpv::library_candidates(names);
-    // Recherche du système en dernier (sous Windows, la variable du Runtime suffit d'habitude).
+    // Dossiers d'installation (sous Windows, la variable du Runtime suffit d'habitude).
     if cfg!(windows) {
-        for base in [r"C:\Program Files\NDI\NDI 6 Runtime\v6", r"C:\Program Files\NDI\NDI 6 SDK\Bin\x64", r"C:\Program Files\NDI\NDI 5 Runtime\v5"] {
+        let pf = std::env::var_os("ProgramFiles").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
+        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
+        for base in [pf.join(r"NDI\NDI 6 Runtime\v6"), pf.join(r"NDI\NDI 6 SDK\Bin").join(arch), pf.join(r"NDI\NDI 5 Runtime\v5")] {
             for n in names {
-                lib.push(PathBuf::from(base).join(n));
+                lib.push(base.join(n));
             }
         }
-        for n in names {
-            lib.push(PathBuf::from(n));
-        }
     } else if cfg!(target_os = "macos") {
-        for base in ["/usr/local/lib", "/Library/NDI SDK for Apple/lib/macOS", "/Library/NDI Advanced SDK for Apple/lib/macOS"] {
+        // /opt/homebrew/lib et /usr/local/lib sont déjà dans la liste de libmpv.
+        for base in ["/Library/NDI SDK for Apple/lib/macOS", "/Library/NDI Advanced SDK for Apple/lib/macOS"] {
             for n in names {
                 lib.push(PathBuf::from(base).join(n));
             }
         }
     }
     out.extend(lib);
+    // Windows : chemins complets seulement (la liste de libmpv garde le nom seul en mise au point).
+    if cfg!(windows) {
+        out.retain(|p| p.is_absolute());
+    }
     out
 }
 
@@ -117,7 +131,7 @@ fn load() -> Result<Lib, String> {
             Err(e) => failure = Some(e),
         }
     }
-    Err(failure.unwrap_or_else(|| format!("bibliothèque NDI introuvable (essayé : {})", tried.join(", "))))
+    Err(failure.unwrap_or_else(|| format!("{NOT_FOUND} (essayé : {})", tried.join(", "))))
 }
 
 /// Démarre la bibliothèque NDI `l` (chargée depuis `p`) et lit ses fonctions.
@@ -166,6 +180,10 @@ struct Shared {
     pool: Mutex<Vec<Vec<u8>>>,
     /// Récepteurs connectés (-1 tant que l'envoi n'a pas démarré).
     connections: AtomicI32,
+    /// Cadence annoncée (numérateur, dénominateur) et une image de l'écran sur `every` envoyée.
+    rate_n: AtomicI32,
+    rate_d: AtomicI32,
+    every: AtomicU32,
 }
 
 struct Guard {
@@ -181,13 +199,50 @@ impl Drop for Guard {
     }
 }
 
+/// Noms des sources NDI encore en service (jusqu'à `send_destroy`) : une nouvelle source du
+/// même nom attend que l'ancienne soit partie, sinon les récepteurs verraient « (2) » ou une
+/// coupure.
+static LIVE: Mutex<Vec<String>> = Mutex::new(Vec::new());
+static LIVE_CV: Condvar = Condvar::new();
+
+fn wait_gone(name: &str, max: Duration) {
+    let Ok(g) = LIVE.lock() else { return };
+    let _ = LIVE_CV.wait_timeout_while(g, max, |v| v.iter().any(|n| n == name));
+}
+
+fn set_live(name: &str, on: bool) {
+    if let Ok(mut v) = LIVE.lock() {
+        if on {
+            v.push(name.to_string());
+        } else if let Some(i) = v.iter().position(|n| n == name) {
+            v.remove(i);
+        }
+    }
+    LIVE_CV.notify_all();
+}
+
 /// Source NDI de la sortie. Les copies partagent la même source ; elle s'arrête avec la dernière.
 #[derive(Clone)]
 pub struct NdiOut {
     guard: Arc<Guard>,
     /// Nom complet vu sur le réseau (« MACHINE (CueStar) »).
     pub source: String,
+    /// Nom donné à la source (« CueStar »).
+    pub name: String,
     pub version: String,
+}
+
+/// Nom de la source pour un nom saisi (vide : « CueStar »).
+pub fn source_name(name: &str) -> &str {
+    if name.trim().is_empty() { "CueStar" } else { name.trim() }
+}
+
+/// Une image de l'écran sur combien envoyer, et cadence annoncée, pour un écran à `hz` :
+/// 60 images par seconde au plus.
+pub fn rate_for(hz: f64) -> (u32, (i32, i32)) {
+    let hz = if hz.is_finite() && hz >= 1.0 { hz } else { 60.0 };
+    let every = (hz / MAX_FPS).ceil().max(1.0) as u32;
+    (every, frame_rate(hz / every as f64))
 }
 
 /// Cadence annoncée (numérateur, dénominateur) d'après la fréquence de l'écran de sortie.
@@ -201,34 +256,83 @@ pub fn frame_rate(hz: f64) -> (i32, i32) {
     ((hz * 1000.0).round() as i32, 1000)
 }
 
+/// Nom de la machine, comme NDI le met devant le nom de la source.
 fn host_name() -> String {
+    #[cfg(unix)]
+    {
+        // HOSTNAME n'est presque jamais exporté sous macOS et Linux : on demande au système.
+        extern "C" {
+            fn gethostname(name: *mut c_char, len: usize) -> c_int;
+        }
+        let mut buf = [0 as c_char; 256];
+        if unsafe { gethostname(buf.as_mut_ptr(), buf.len() - 1) } == 0 {
+            let s = unsafe { CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().into_owned();
+            // NDI montre le nom court (sans « .local » ni domaine).
+            let short = s.split('.').next().unwrap_or("").to_string();
+            if !short.is_empty() {
+                return short;
+            }
+        }
+    }
     std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default()
 }
 
 impl NdiOut {
-    /// Crée la source NDI `name` et son fil d'envoi.
-    pub fn start(name: &str, fps: (i32, i32)) -> Result<Self, String> {
+    /// Crée la source NDI `name` et son fil d'envoi, pour un écran à `hz` images par seconde.
+    pub fn start(name: &str, hz: f64) -> Result<Self, String> {
         let lib = lib()?;
-        let name = if name.trim().is_empty() { "CueStar" } else { name.trim() };
+        let name = source_name(name);
         let cname = CString::new(name).map_err(|_| "NDI : nom invalide".to_string())?;
+        // L'ancienne source du même nom (sortie refaite, NDI recoché) part d'abord.
+        wait_gone(name, Duration::from_secs(2));
         let create = SendCreate { p_ndi_name: cname.as_ptr(), p_groups: std::ptr::null(), clock_video: false, clock_audio: false };
         let inst = unsafe { (lib.send_create)(&create) };
         if inst.is_null() {
             return Err("NDI : la source n'a pas pu être créée".into());
         }
-        let shared = Arc::new(Shared { st: Mutex::new((None, false)), cv: Condvar::new(), pool: Mutex::new(Vec::new()), connections: AtomicI32::new(0) });
+        let shared = Arc::new(Shared {
+            st: Mutex::new((None, false)),
+            cv: Condvar::new(),
+            pool: Mutex::new(Vec::new()),
+            connections: AtomicI32::new(0),
+            rate_n: AtomicI32::new(60),
+            rate_d: AtomicI32::new(1),
+            every: AtomicU32::new(1),
+        });
         let rx = shared.clone();
         let inst_addr = inst as usize;
+        set_live(name, true);
+        let live = name.to_string();
         std::thread::Builder::new()
             .name("sortie-ndi".into())
-            .spawn(move || send_loop(lib, inst_addr as Instance, rx, fps))
+            .spawn(move || {
+                send_loop(lib, inst_addr as Instance, rx);
+                set_live(&live, false);
+            })
             .map_err(|e| {
                 unsafe { (lib.send_destroy)(inst) };
+                set_live(name, false);
                 format!("NDI : {e}")
             })?;
         let host = host_name();
         let source = if host.is_empty() { name.to_string() } else { format!("{} ({name})", host.to_uppercase()) };
-        Ok(Self { guard: Arc::new(Guard { shared }), source, version: lib.version.clone() })
+        let out = Self { guard: Arc::new(Guard { shared }), source, name: name.to_string(), version: lib.version.clone() };
+        out.set_rate(hz);
+        Ok(out)
+    }
+
+    /// Fréquence de l'écran de sortie changée : cadence NDI recalculée (60 i/s au plus).
+    pub fn set_rate(&self, hz: f64) {
+        let (every, (n, d)) = rate_for(hz);
+        let sh = &self.guard.shared;
+        sh.every.store(every, Ordering::Relaxed);
+        sh.rate_n.store(n, Ordering::Relaxed);
+        sh.rate_d.store(d, Ordering::Relaxed);
+    }
+
+    /// Une image de l'écran sur combien envoyer en NDI.
+    pub fn every(&self) -> u32 {
+        self.guard.shared.every.load(Ordering::Relaxed).max(1)
     }
 
     /// Récepteurs connectés en ce moment.
@@ -243,6 +347,11 @@ impl NdiOut {
             return;
         }
         let sh = &self.guard.shared;
+        // Le fil d'envoi n'a pas encore pris l'image précédente (réseau ou compression en
+        // retard) : celle-ci est sautée sans être copiée, la sortie ne paie rien pour elle.
+        if sh.st.lock().is_ok_and(|g| g.0.is_some()) {
+            return;
+        }
         let row = w * 4;
         let mut data = sh.pool.lock().ok().and_then(|mut p| p.pop()).unwrap_or_default();
         data.resize(row * h, 0);
@@ -263,7 +372,7 @@ impl NdiOut {
     }
 }
 
-fn send_loop(lib: &'static Lib, inst: Instance, sh: Arc<Shared>, fps: (i32, i32)) {
+fn send_loop(lib: &'static Lib, inst: Instance, sh: Arc<Shared>) {
     loop {
         let frame = {
             let Ok(g) = sh.st.lock() else { break };
@@ -279,8 +388,8 @@ fn send_loop(lib: &'static Lib, inst: Instance, sh: Arc<Shared>, fps: (i32, i32)
                 xres: f.w as c_int,
                 yres: f.h as c_int,
                 four_cc: if f.bgra { FOURCC_BGRX } else { FOURCC_RGBX },
-                frame_rate_n: fps.0,
-                frame_rate_d: fps.1,
+                frame_rate_n: sh.rate_n.load(Ordering::Relaxed),
+                frame_rate_d: sh.rate_d.load(Ordering::Relaxed),
                 picture_aspect_ratio: 0.0,
                 frame_format_type: FRAME_PROGRESSIVE,
                 timecode: TIMECODE_SYNTHESIZE,
@@ -336,7 +445,8 @@ mod tests {
         // Machine sans NDI (cas courant) : pas de panique, une erreur qui dit quoi faire.
         if let Err(e) = lib() {
             assert!(e.contains("NDI"), "{e}");
-            assert!(NdiOut::start("Essai", (60, 1)).is_err());
+            assert!(NdiOut::start("Essai", 60.0).is_err());
+            assert!(e.starts_with(NOT_FOUND) || !e.contains("introuvable"), "{e}");
             // Rechargement : même réponse, sans nouvel essai de chargement.
             assert_eq!(lib().err(), Some(e));
         }
@@ -352,5 +462,48 @@ mod tests {
         assert_eq!(size_for((1920, 1080), 720), (1280, 720));
         assert_eq!(size_for((1280, 720), 1080), (1280, 720));
         assert_eq!(size_for((1024, 768), 720), (960, 720));
+        // 60 images par seconde au plus.
+        assert_eq!(rate_for(60.0), (1, (60000, 1000)));
+        assert_eq!(rate_for(59.94), (1, (60000, 1001)));
+        assert_eq!(rate_for(50.0), (1, (50000, 1000)));
+        assert_eq!(rate_for(120.0), (2, (60000, 1000)));
+        assert_eq!(rate_for(119.88), (2, (60000, 1001)));
+        assert_eq!(rate_for(144.0), (3, (48000, 1000)));
+        assert_eq!(rate_for(f64::NAN), (1, (60000, 1000)));
+        assert_eq!(source_name("  "), "CueStar");
+        assert_eq!(source_name(" Scène "), "Scène");
+    }
+
+    #[test]
+    fn nom_de_machine_connu() {
+        // Linux, macOS : lu auprès du système, même sans variable HOSTNAME.
+        if cfg!(unix) {
+            assert!(!host_name().is_empty());
+        }
+    }
+
+    #[test]
+    fn nouvelle_source_attend_l_ancienne_du_meme_nom() {
+        set_live("essai-attente", true);
+        let t = std::time::Instant::now();
+        let h = std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(100));
+            set_live("essai-attente", false);
+        });
+        wait_gone("essai-attente", Duration::from_secs(5));
+        assert!(t.elapsed() >= Duration::from_millis(90));
+        assert!(t.elapsed() < Duration::from_secs(4));
+        h.join().unwrap();
+        // Autre nom : pas d'attente.
+        let t = std::time::Instant::now();
+        wait_gone("autre-nom", Duration::from_secs(5));
+        assert!(t.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn windows_jamais_par_le_seul_nom() {
+        if cfg!(windows) {
+            assert!(candidates().iter().all(|p| p.is_absolute()));
+        }
     }
 }

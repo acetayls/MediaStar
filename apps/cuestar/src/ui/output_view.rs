@@ -815,7 +815,6 @@ fn ndi(ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink) {
     use crate::output::ndi::NDI_URL;
     use crate::protocol::NdiState;
     section(ui, tr("Sortie NDI", "NDI output"), |ui| {
-        let before = prefs.ndi.clone();
         let mut commit = false;
         egui::Grid::new("ndi").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
             ui.label("");
@@ -850,7 +849,8 @@ fn ndi(ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink) {
                 NdiState::Off if prefs.ndi.enabled && !out.state.running => (tr("démarre avec la sortie", "starts with the output").to_string(), TEXT_DIM),
                 NdiState::Off => (tr("coupée", "off").to_string(), TEXT_DIM),
                 NdiState::Unavailable => (tr("indisponible avec l'affichage de secours", "unavailable with the fallback display").to_string(), METER_MID),
-                NdiState::Missing { .. } => (tr("NDI n'est pas installé sur cet ordinateur", "NDI is not installed on this computer").to_string(), METER_MID),
+                NdiState::Missing { detail } if detail.starts_with(crate::output::ndi::NOT_FOUND) => (tr("NDI n'est pas installé sur cet ordinateur", "NDI is not installed on this computer").to_string(), METER_MID),
+                NdiState::Missing { .. } => (tr("NDI n'a pas pu démarrer (détail au survol)", "NDI could not start (hover for details)").to_string(), METER_MID),
                 NdiState::On { source, width, height, connections, .. } => (
                     trf!("« {source} », {width} × {height}, {connections} récepteur(s)", "“{source}”, {width} × {height}, {connections} receiver(s)"),
                     if *connections > 0 { ACCENT } else { TEXT },
@@ -868,7 +868,9 @@ fn ndi(ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink) {
             }
             ui.end_row();
         });
-        if commit && prefs.ndi != before {
+        // Envoyé à chaque fin de saisie : l'état d'avant ne peut pas servir de comparaison (il est
+        // relu à chaque image, le nom tapé y est donc déjà). Le moteur ignore une demande identique.
+        if commit {
             prefs.save();
             out.send(prefs.ndi.command());
         }

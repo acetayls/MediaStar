@@ -536,6 +536,9 @@ impl Backend for Gl {
             gl::BindBuffer(gl::PIXEL_PACK_BUFFER, 0);
             gl::BindFramebuffer(gl::READ_FRAMEBUFFER, 0);
             self.pbos[slot].1 = Some(gl::FenceSync(gl::SYNC_GPU_COMMANDS_COMPLETE, 0));
+            // Commandes envoyées à la carte tout de suite : au repos (rien à afficher), la
+            // vignette n'attend pas le prochain affichage pour être lue.
+            gl::Flush();
             self.slot = (slot + 1) % self.pbos.len();
             true
         }
@@ -588,7 +591,10 @@ impl Backend for Gl {
             gl::ReadPixels(0, 0, w as i32, h as i32, gl::RGBA, gl::UNSIGNED_BYTE, std::ptr::null_mut());
             gl::BindBuffer(gl::PIXEL_PACK_BUFFER, 0);
             gl::BindFramebuffer(gl::READ_FRAMEBUFFER, 0);
-            gl::FenceSync(gl::SYNC_GPU_COMMANDS_COMPLETE, 0)
+            let sync = gl::FenceSync(gl::SYNC_GPU_COMMANDS_COMPLETE, 0);
+            // Au repos, l'image NDI d'une seconde part sans attendre le prochain affichage.
+            gl::Flush();
+            sync
         };
         if let Some(g) = &mut self.ndi {
             g.pbos[slot].1 = Some(sync);

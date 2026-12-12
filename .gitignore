@@ -6,3 +6,5 @@
 /target-essai
 # Dossiers de build des fils de travail (CARGO_TARGET_DIR à part)
 /target-*
+# Caches Python (outils de recette)
+__pycache__/

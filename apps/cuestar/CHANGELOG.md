@@ -148,6 +148,28 @@
   poignée ou les flèches restent immédiats.
 - **Aide** : le texte suit la largeur de la fenêtre (il était coupé à droite en la rétrécissant,
   et limité à une colonne étroite en l'agrandissant).
+- **Cue Texte : la régie ne se fige plus** : les images des cues Texte sont dessinées à part
+  (ouverture du projet, texte modifié, définition de l'écran de sortie changée), de même que
+  l'aperçu des réglages : la saisie reste fluide, même avec une photo lourde en fond (relue une
+  seule fois). Un GO donné pendant qu'une image se dessine la lance dès qu'elle est prête.
+- **Cue Texte : cache rangé** : les images de plus de 14 jours sont effacées ; sous Linux et
+  macOS, chaque compte a son propre dossier (un second compte pouvait garder l'ancien texte).
+  Une image de fond très allongée n'est plus agrandie en entier avant d'être recadrée.
+- **NDI : le nouveau nom de la source est pris en compte** dès la fin de la saisie (avant, il
+  ne l'était qu'après un autre réglage).
+- **NDI : la source ne disparaît plus** chez les récepteurs quand on change la taille de
+  l'image ou que la fenêtre de sortie est refaite ; décochée puis recochée, elle attend que
+  l'ancienne soit partie (plus de « (2) » ni de coupure).
+- **NDI : la sortie est ménagée** : 60 images par seconde au plus (écran 120 Hz : une image sur
+  deux, 144 Hz : une sur trois), et une image que le réseau n'a pas encore prise n'est plus
+  recopiée.
+- **NDI sous macOS et Linux** : le nom de la machine affiché dans les Préférences est le bon ;
+  au repos, l'image NDI et le retour image partent sans attendre le prochain affichage.
+- **NDI : message plus juste** : « NDI n'est pas installé » seulement si la bibliothèque est
+  introuvable ; sinon « NDI n'a pas pu démarrer », avec le détail au survol.
+- **Sécurité (Windows)** : la bibliothèque NDI n'est plus cherchée par son seul nom (dossier
+  courant, PATH), seulement dans les dossiers du NDI Runtime ou du SDK et à côté de CueStar.
+  L'installeur ne propose le NDI Runtime que s'il porte la signature de NDI.
 
 ## 0.0.4 (6 décembre 2026)
 

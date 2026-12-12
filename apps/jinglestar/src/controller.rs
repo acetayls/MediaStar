@@ -398,7 +398,7 @@ impl Controller {
     /// Bloque la mise en veille tant qu'un son joue (si l'option est active).
     fn update_keep_awake(&mut self) {
         let want = self.project.preferences.prevent_sleep && self.anything_playing();
-        if let Some(e) = self.keep_awake.update(want, "Lecture audio en cours", "JingleStar", "com.acetayls.jinglestar") {
+        if let Some(e) = self.keep_awake.update(want, tr("Lecture audio en cours", "Audio playback in progress"), "JingleStar", "com.acetayls.jinglestar") {
             self.status = Some(format!("{} : {e}", tr("Anti-veille indisponible", "Sleep prevention unavailable")));
         }
     }

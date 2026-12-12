@@ -119,12 +119,15 @@ pub fn render(text: &str, style: &TextStyle, background: Option<&RgbaImage>, wid
     let (w, h) = (width.max(1), height.max(1));
     let mut base = RgbaImage::from_pixel(w, h, image::Rgba(style.background));
     if let Some(bg) = background.filter(|b| b.width() > 0 && b.height() > 0) {
+        // Partie visible de l'image d'abord (au centre), puis mise à la taille : une image très
+        // allongée n'est jamais agrandie en entier (allocation énorme pour rien).
         let k = (w as f32 / bg.width() as f32).max(h as f32 / bg.height() as f32);
-        let (sw, sh) = (((bg.width() as f32 * k).round() as u32).max(w), ((bg.height() as f32 * k).round() as u32).max(h));
-        let scaled = image::imageops::resize(bg, sw, sh, image::imageops::FilterType::Lanczos3);
-        let (x, y) = ((sw - w) / 2, (sh - h) / 2);
-        let crop = image::imageops::crop_imm(&scaled, x, y, w, h).to_image();
-        image::imageops::overlay(&mut base, &crop, 0, 0);
+        let cw = ((w as f32 / k).round() as u32).clamp(1, bg.width());
+        let ch = ((h as f32 / k).round() as u32).clamp(1, bg.height());
+        let (x, y) = ((bg.width() - cw) / 2, (bg.height() - ch) / 2);
+        let crop = image::imageops::crop_imm(bg, x, y, cw, ch).to_image();
+        let scaled = image::imageops::resize(&crop, w, h, image::imageops::FilterType::Lanczos3);
+        image::imageops::overlay(&mut base, &scaled, 0, 0);
     }
     let mut pixmap = to_pixmap(&base);
     if !text.trim().is_empty() {

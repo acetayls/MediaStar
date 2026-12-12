@@ -308,6 +308,7 @@ impl CueStarApp {
         // Présentation (rendus, télécommande) et Cuelist, quel que soit l'onglet affiché.
         self.resume_output();
         self.presentation.tick(ctx, &mut self.out);
+        text_cue::attach(ctx);
         self.cuelist.tick(&mut self.out);
         self.track_changes();
         self.update_keep_awake();

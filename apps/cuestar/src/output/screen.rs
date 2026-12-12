@@ -325,6 +325,8 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
     let mut ndi: Option<(NdiOut, u32)> = None;
     let mut ndi_sent = Instant::now();
     let mut ndi_late = false;
+    // Images affichées depuis la dernière image NDI (60 par seconde au plus, voir `NdiOut::every`).
+    let mut ndi_skip = 0u32;
 
     loop {
         // Réglages du moment.
@@ -389,9 +391,6 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
             let flags = unsafe { (d.api.update)(d.rc) };
             if flags & mpv::RENDER_UPDATE_FRAME != 0 {
                 stat.2[di] += 1;
-            }
-            if flags & mpv::RENDER_UPDATE_FRAME != 0 {
-
                 d.has_frame = true;
                 let mut info = FrameInfo::default();
                 let ok = unsafe { (d.api.get_info)(d.rc, RenderParam { kind: mpv::RENDER_PARAM_NEXT_FRAME_INFO, data: &mut info as *mut FrameInfo as *mut c_void }) } >= 0;
@@ -500,9 +499,13 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
         // Sortie NDI : image droite (sans le mapping), copiée seulement si quelqu'un la reçoit.
         if let Some((out, max_h)) = &ndi {
             if out.connections() > 0 {
-                ndi_late = !g.compose_ndi(&ndi_params(&params, size, *max_h));
-                if !ndi_late {
-                    ndi_sent = Instant::now();
+                ndi_skip += 1;
+                if ndi_late || ndi_skip >= out.every() {
+                    ndi_late = !g.compose_ndi(&ndi_params(&params, size, *max_h));
+                    if !ndi_late {
+                        ndi_sent = Instant::now();
+                        ndi_skip = 0;
+                    }
                 }
             } else {
                 ndi_late = true;

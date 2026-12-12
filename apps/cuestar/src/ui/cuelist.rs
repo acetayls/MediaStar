@@ -68,6 +68,11 @@ pub struct Cuelist {
     /// Cue Texte modifié dans ses réglages (n°, moment) : son image est refaite un court instant
     /// après la dernière frappe, et le cue à l'antenne prend la nouvelle tout de suite.
     text_dirty: Option<(usize, std::time::Instant)>,
+    /// Rendus de cues Texte déjà vus (voir `text_cue::generation`).
+    text_gen: u64,
+    /// Cue Texte lancé alors que son image était encore en cours de rendu : elle part dès
+    /// qu'elle est prête (la régie ne se fige pas en attendant).
+    text_go: Option<usize>,
 }
 
 /// Ce que deviennent les fichiers choisis dans une boîte de la Cuelist.
@@ -227,10 +232,26 @@ impl Cuelist {
 
     /// Lance le cue `i` sur la sortie.
     fn play(&mut self, i: usize, out: &mut OutputLink) {
-        // Cue Texte : son image a pu être effacée du cache (dossier temporaire vidé).
+        // Cue Texte : son image a pu être effacée du cache (dossier temporaire vidé) ou être en
+        // cours de rendu (texte modifié à l'instant) : elle partira dès qu'elle sera prête.
+        self.text_go = None;
         if let Some(c) = self.cues.get_mut(i) {
             super::text_cue::ensure(c);
+            if super::text_cue::waiting(c) {
+                self.text_go = Some(i);
+            }
         }
+        if self.text_go.is_none() {
+            self.send_cue(i, out);
+        }
+        out.claim(Owner::Cuelist);
+        self.running = Some(i);
+        self.at_end = false;
+        self.seen_end = out.state.ended;
+    }
+
+    /// Envoie le cue `i` à la sortie (son média, ou l'arrêt pour un cue vide).
+    fn send_cue(&self, i: usize, out: &mut OutputLink) {
         let Some(c) = self.cues.get(i) else { return };
         match &c.path {
             Some(p) => out.send(Command::Load {
@@ -247,10 +268,6 @@ impl Cuelist {
             }),
             None => out.send(Command::Stop),
         }
-        out.claim(Owner::Cuelist);
-        self.running = Some(i);
-        self.at_end = false;
-        self.seen_end = out.state.ended;
     }
 
     /// Nouvelle sortie : son compteur de fins repart de zéro (ce n'est pas la fin du cue).
@@ -468,17 +485,40 @@ impl Cuelist {
         }
         // Cue Texte : images refaites à la définition de l'écran de sortie, et après une
         // modification (le cue à l'antenne passe tout de suite au nouveau texte, sans transition).
-        if let Some(m) = &out.state.monitor {
-            if super::text_cue::set_output_size(m.width, m.height) {
-                for c in &mut self.cues {
+        // Les rendus se font dans un fil à part : la Cuelist reprend les images quand elles
+        // arrivent.
+        let resized = out.state.monitor.as_ref().is_some_and(|m| super::text_cue::set_output_size(m.width, m.height));
+        let gen = super::text_cue::generation();
+        if resized || gen != self.text_gen {
+            self.text_gen = gen;
+            // Le cue en cours de modification est repris plus bas (il peut être à l'antenne).
+            let editing = self.text_dirty.map(|d| d.0);
+            for (i, c) in self.cues.iter_mut().enumerate() {
+                if Some(i) != editing {
                     super::text_cue::ensure(c);
                 }
             }
         }
-        if let Some((i, at)) = self.text_dirty {
-            if at.elapsed() >= std::time::Duration::from_millis(300) {
+        // GO donné pendant le rendu : le cue part maintenant que son image est prête.
+        if let Some(i) = self.text_go {
+            if self.running != Some(i) {
+                self.text_go = None;
+            } else if !self.cues.get(i).is_some_and(super::text_cue::waiting) {
+                if let Some(c) = self.cues.get_mut(i) {
+                    super::text_cue::ensure(c);
+                }
+                if !self.cues.get(i).is_some_and(super::text_cue::waiting) {
+                    self.text_go = None;
+                    self.send_cue(i, out);
+                }
+            }
+        }
+        let text_due = self.text_dirty.filter(|d| d.1.elapsed() >= std::time::Duration::from_millis(300)).map(|d| d.0);
+        if let Some(i) = text_due {
+            let changed = self.cues.get_mut(i).is_some_and(super::text_cue::ensure);
+            // Image encore en cours de rendu : reprise à une prochaine image de la régie.
+            if changed || !self.cues.get(i).is_some_and(super::text_cue::waiting) {
                 self.text_dirty = None;
-                let changed = self.cues.get_mut(i).is_some_and(super::text_cue::ensure);
                 let on_air = self.running == Some(i) && out.state.current.is_some() && out.state.owner == Some(Owner::Cuelist);
                 if let (true, true, Some(c)) = (changed, on_air, self.cues.get(i)) {
                     if let Some(p) = &c.path {

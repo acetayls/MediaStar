@@ -21,15 +21,29 @@ impl OutputApp {
         }
     }
 
-    /// Met la sortie NDI en accord avec la demande de la régie. `rebuild` : nouvelle source
-    /// (nom, taille, fréquence de l'écran ou affichage changés).
-    pub(super) fn apply_ndi(&mut self, rebuild: bool) {
+    /// Met la sortie NDI en accord avec la demande de la régie. `attach` : demande changée ou
+    /// fenêtre de sortie refaite ; la source est confiée au compositeur. Elle n'est recréée que
+    /// si son nom change : un changement de taille ou une sortie refaite ne la font pas
+    /// disparaître chez les récepteurs.
+    pub(super) fn apply_ndi(&mut self, attach: bool) {
         use crate::protocol::NdiState;
-        if rebuild {
-            if let Some(Out::Composite(s)) = &self.out {
-                s.ndi(None);
+        if attach {
+            let keep = match (&self.ndi, &self.ndi_req, &self.out) {
+                (Some(n), Some((name, _)), Some(Out::Composite(_))) => n.name == ndi::source_name(name),
+                _ => false,
+            };
+            match (keep, &self.out, &self.ndi, &self.ndi_req) {
+                (true, Some(Out::Composite(s)), Some(n), Some((_, max_h))) => {
+                    n.set_rate(self.refresh_hz);
+                    s.ndi(Some((n.clone(), *max_h)));
+                }
+                _ => {
+                    if let Some(Out::Composite(s)) = &self.out {
+                        s.ndi(None);
+                    }
+                    self.ndi = None;
+                }
             }
-            self.ndi = None;
         }
         let state = match (&self.ndi_req, &self.out) {
             (None, _) => NdiState::Off,
@@ -38,7 +52,7 @@ impl OutputApp {
             (Some(_), None) => NdiState::Off,
             (Some((name, max_h)), Some(Out::Composite(s))) => {
                 if self.ndi.is_none() {
-                    match ndi::NdiOut::start(name, ndi::frame_rate(self.refresh_hz)) {
+                    match ndi::NdiOut::start(name, self.refresh_hz) {
                         Ok(n) => {
                             s.ndi(Some((n.clone(), *max_h)));
                             star_core::log::write(&format!("Sortie NDI : source « {} » ({})", n.source, n.version));
@@ -107,6 +121,9 @@ impl OutputApp {
             Ok(()) => {
                 self.refresh_changed = true;
                 self.refresh_hz = refresh::current(&dev).unwrap_or(hz);
+                if let Some(n) = &self.ndi {
+                    n.set_rate(self.refresh_hz);
+                }
             }
             Err(e) => emit(&Event::Error { message: format!("FPS {fps:.0} : {e}") }),
         }

@@ -30,6 +30,8 @@
   cue en a une : la souris reste sur le GO d'un cue à l'autre.
 - **Aide** : le texte suit la largeur de la fenêtre (il était coupé à droite en la rétrécissant,
   et limité à une colonne étroite en l'agrandissant).
+- **Anti-veille** : la raison donnée au système pendant la lecture (« Lecture audio en cours ») suit
+  la langue de l'interface.
 
 ## 0.0.4 (6 décembre 2026)
 

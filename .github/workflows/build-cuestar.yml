@@ -101,6 +101,17 @@ jobs:
         run: |
           # Lien officiel du SDK NDI (NDILIB_REDIST_URL) ; sans lui, l'installeur ne propose pas NDI.
           curl -fL --retry 3 -o "mpv/NDI 6 Runtime.exe" https://ndi.link/NDIRedistV6 || rm -f "mpv/NDI 6 Runtime.exe"
+      - name: Vérifier la signature du NDI Runtime
+        shell: pwsh
+        run: |
+          # Lancé en administrateur chez l'utilisateur : refusé s'il n'est pas signé par NDI.
+          $f = "mpv\NDI 6 Runtime.exe"
+          if (Test-Path $f) {
+            $sig = Get-AuthenticodeSignature -FilePath $f
+            $who = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { "" }
+            Write-Host "Signature : $($sig.Status) - $who"
+            if ($sig.Status -ne "Valid" -or $who -notmatch "NDI|Vizrt|NewTek") { Remove-Item $f; Write-Warning "NDI Runtime retiré (signature non valide)" }
+          }
       - name: Inno Setup
         shell: pwsh
         run: |

@@ -53,7 +53,19 @@ if (-not $iscc) {
 }
 if (-not $iscc) { throw "Inno Setup 6 introuvable (winget install JRSoftware.InnoSetup)" }
 $isccArgs = @("/DVersion=$version", "/DStage=$stage", "/DOutDir=$Out")
+# L'installeur NDI téléchargé est lancé avec les droits administrateur chez l'utilisateur : il
+# n'est embarqué que s'il porte une signature Authenticode valide de NDI (Vizrt / NewTek).
 if (Test-Path $NdiRuntime) {
+    $sig = Get-AuthenticodeSignature -FilePath $NdiRuntime
+    $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { "" }
+    if ($sig.Status -ne "Valid" -or $signer -notmatch "NDI|Vizrt|NewTek") {
+        Write-Warning "NDI Runtime ignoré : signature $($sig.Status), signataire « $signer » (attendu : NDI / Vizrt / NewTek)"
+        $NdiRuntime = ""
+    } else {
+        Write-Host "NDI Runtime signé par : $signer"
+    }
+}
+if ($NdiRuntime -and (Test-Path $NdiRuntime)) {
     $isccArgs += "/DNdiRuntime=$((Resolve-Path $NdiRuntime).Path)"
     Write-Host "NDI Runtime proposé par l'installeur : $NdiRuntime"
 } else {
