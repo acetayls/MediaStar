@@ -95,13 +95,19 @@ jobs:
           7z e -y -o_mi _mi/mi.zip MediaInfo.dll -r
           mv _mi/MediaInfo.dll mpv/
           echo "MediaInfo DLL $MI_VERSION (Windows x64, mediaarea.net)" > mpv/mediainfo-version.txt
+      - name: Récupérer l'installeur du NDI Runtime (facultatif, proposé par l'installeur)
+        shell: bash
+        continue-on-error: true
+        run: |
+          # Lien officiel du SDK NDI (NDILIB_REDIST_URL) ; sans lui, l'installeur ne propose pas NDI.
+          curl -fL --retry 3 -o "mpv/NDI 6 Runtime.exe" https://ndi.link/NDIRedistV6 || rm -f "mpv/NDI 6 Runtime.exe"
       - name: Inno Setup
         shell: pwsh
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
       - name: Installeur et zip portable
         shell: pwsh
-        run: apps\cuestar\packaging\windows\package.ps1 -Mpv mpv\libmpv-2.dll -MediaInfo mpv\MediaInfo.dll -Out dist
+        run: apps\cuestar\packaging\windows\package.ps1 -Mpv mpv\libmpv-2.dll -MediaInfo mpv\MediaInfo.dll -NdiRuntime "mpv\NDI 6 Runtime.exe" -Out dist
       - name: Vérifier le contenu du paquet
         shell: bash
         run: |

@@ -66,3 +66,13 @@ licence MPL 2.0 (https://www.mozilla.org/MPL/2.0/), sans modification. Son
 code source : https://github.com/pdeljanov/Symphonia (version 0.5.5, voir
 crates-rust.txt) ; de même pour option-ext (MPL 2.0) :
 https://github.com/soc/option-ext.
+
+-------------------------------------------------------------------------------
+NDI (sortie NDI, facultatif)
+-------------------------------------------------------------------------------
+Site : https://ndi.video
+CueStar ne contient pas la bibliothèque NDI : il la charge au lancement de la
+sortie NDI si elle est installée (NDI Tools ou NDI Runtime, sous leur propre
+licence, acceptée à leur installation). L'installeur Windows peut lancer
+l'installeur officiel du NDI Runtime, qui reste un programme à part.
+NDI® is a registered trademark of Vizrt NDI AB.

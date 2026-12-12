@@ -4,9 +4,13 @@
 # libmpv-2.dll est pris dans mpv\ à la racine du dépôt (build « mpv-dev » de shinchiro),
 # ou à l'endroit donné par -Mpv ; MediaInfo.dll (MediaInfo « DLL » 64 bits de mediaarea.net)
 # dans le même dossier, ou à l'endroit donné par -MediaInfo. Inno Setup 6 doit être installé (ISCC.exe).
+# Facultatif : l'installeur officiel du NDI Runtime (« NDI 6 Runtime.exe », ndi.link/NDIRedistV6),
+# pris dans mpv\ ou à l'endroit donné par -NdiRuntime. S'il est là, l'installeur de CueStar
+# propose de le lancer (case à cocher) ; il n'entre pas dans la version portable.
 param(
     [string]$Mpv = "mpv\libmpv-2.dll",
     [string]$MediaInfo = "mpv\MediaInfo.dll",
+    [string]$NdiRuntime = "mpv\NDI 6 Runtime.exe",
     [string]$Out = "dist"
 )
 $ErrorActionPreference = "Stop"
@@ -48,6 +52,13 @@ if (-not $iscc) {
     }
 }
 if (-not $iscc) { throw "Inno Setup 6 introuvable (winget install JRSoftware.InnoSetup)" }
-& $iscc "/DVersion=$version" "/DStage=$stage" "/DOutDir=$Out" (Join-Path $here "cuestar.iss")
+$isccArgs = @("/DVersion=$version", "/DStage=$stage", "/DOutDir=$Out")
+if (Test-Path $NdiRuntime) {
+    $isccArgs += "/DNdiRuntime=$((Resolve-Path $NdiRuntime).Path)"
+    Write-Host "NDI Runtime proposé par l'installeur : $NdiRuntime"
+} else {
+    Write-Warning "Pas de NDI Runtime ($NdiRuntime) : l'installeur ne le proposera pas (sortie NDI : lien vers ndi.video)"
+}
+& $iscc @isccArgs (Join-Path $here "cuestar.iss")
 if ($LASTEXITCODE -ne 0) { throw "ISCC a échoué ($LASTEXITCODE)" }
 Write-Host "Créé : $Out\CueStar-$version-windows-x64-setup.exe"

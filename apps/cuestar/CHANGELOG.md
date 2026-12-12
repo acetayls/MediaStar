@@ -9,7 +9,8 @@
   mapping 4 coins) et sans le son. Elle n'est copiée que si un récepteur est connecté : sans
   récepteur, la sortie ne travaille pas plus. Il faut la bibliothèque gratuite NDI (NDI Tools ou
   NDI Runtime, sur ndi.video) ; sans elle, CueStar marche comme avant et l'onglet le dit. Pas
-  disponible avec l'affichage de secours. Windows, macOS et Linux.
+  disponible avec l'affichage de secours. Windows, macOS et Linux. Sous Windows, l'installeur de
+  CueStar propose d'installer le NDI Runtime (case à cocher, si NDI n'est pas déjà installé).
 - **Cue Texte** : **Ajouter des médias → Un cue Texte** affiche un texte mis en forme (titre,
   nom d'un intervenant…) : police, taille en % de l'écran, gras, italique, couleur, contour,
   ombre, alignement, marge, interligne, fond de couleur ou image de fond, avec un aperçu dans
