@@ -209,7 +209,7 @@ impl Cuelist {
             if let Some(path) = c.path.clone() {
                 ui.add_space(6.0);
                 ui.separator();
-                super::media_editor::clip_editor(ui, ("cl", i), &path, &mut c.clip, preview);
+                super::media_editor::clip_editor(ui, ("cl", i), &path, &mut c.clip, preview, c.text.is_none());
             }
             ui.add_space(6.0);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

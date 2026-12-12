@@ -155,6 +155,9 @@
 - **Cue Texte : cache rangé** : les images de plus de 14 jours sont effacées ; sous Linux et
   macOS, chaque compte a son propre dossier (un second compte pouvait garder l'ancien texte).
   Une image de fond très allongée n'est plus agrandie en entier avant d'être recadrée.
+- **Cue Texte : un seul aperçu** : les réglages d'un cue Texte montraient deux aperçus ; il ne
+  reste que celui qui suit la frappe. Les réglages tiennent sur moins de lignes (police, couleur et
+  taille ensemble ; contour et ombre ; marge et interligne).
 - **NDI : le nouveau nom de la source est pris en compte** dès la fin de la saisie (avant, il
   ne l'était qu'après un autre réglage).
 - **NDI : la source ne disparaît plus** chez les récepteurs quand on change la taille de

@@ -452,7 +452,8 @@ fn set_markers(s: &mut SoundSettings, mk: &Markers) {
 /// barre de déplacement dessous, points, volume, égaliseur. La lecture (une fois ou en
 /// boucle) se règle avec la transition d'entrée, dans la fenêtre du cue.
 /// À placer dans une fenêtre ; `clip` est modifié en place.
-pub fn clip_editor(ui: &mut Ui, id_salt: impl std::hash::Hash + std::fmt::Debug + Copy, path: &Path, clip: &mut Clip, preview: &mut Preview) {
+/// `preview_zone` faux : pas de volet « Aperçu » (le cue Texte a déjà le sien, au fil de la frappe).
+pub fn clip_editor(ui: &mut Ui, id_salt: impl std::hash::Hash + std::fmt::Debug + Copy, path: &Path, clip: &mut Clip, preview: &mut Preview, preview_zone: bool) {
     let ctx = ui.ctx().clone();
     let image = is_image(path);
     let audio = is_audio(path);
@@ -515,17 +516,19 @@ pub fn clip_editor(ui: &mut Ui, id_salt: impl std::hash::Hash + std::fmt::Debug 
     }
 
     // Aperçu centré, dans un volet : l'image à la position de la tête de lecture.
-    ui.separator();
-    egui::CollapsingHeader::new(tr("Aperçu", "Preview")).id_salt(("clip-preview-zone", id_salt)).default_open(true).show(ui, |ui| {
-        let w = ui.available_width().min(420.0);
-        ui.vertical_centered(|ui| {
-            let (rect, _) = ui.allocate_exact_size(vec2(w, w * 9.0 / 16.0), Sense::hover());
-            preview_image(ui, preview, path, rect, None, clip.rotation());
+    if preview_zone {
+        ui.separator();
+        egui::CollapsingHeader::new(tr("Aperçu", "Preview")).id_salt(("clip-preview-zone", id_salt)).default_open(true).show(ui, |ui| {
+            let w = ui.available_width().min(420.0);
+            ui.vertical_centered(|ui| {
+                let (rect, _) = ui.allocate_exact_size(vec2(w, w * 9.0 / 16.0), Sense::hover());
+                preview_image(ui, preview, path, rect, None, clip.rotation());
+            });
+            if let Some(e) = &preview.state.missing {
+                ui.label(RichText::new(format!("{} ({e})", tr("Aperçu indisponible", "Preview unavailable"))).small().color(METER_MID));
+            }
         });
-        if let Some(e) = &preview.state.missing {
-            ui.label(RichText::new(format!("{} ({e})", tr("Aperçu indisponible", "Preview unavailable"))).small().color(METER_MID));
-        }
-    });
+    }
     if image {
         return;
     }

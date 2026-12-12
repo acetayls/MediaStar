@@ -293,11 +293,13 @@ pub fn editor(ui: &mut egui::Ui, id: impl Hash + std::fmt::Debug, t: &mut TextCu
     ui.add(egui::TextEdit::multiline(&mut t.text).desired_rows(4).desired_width(f32::INFINITY).hint_text(tr("Le texte à afficher (Entrée : nouvelle ligne)", "Text to show (Enter: new line)")));
     ui.add_space(4.0);
     let s = &mut t.style;
+    // Réglages groupés par ligne (moins de hauteur) ; une fenêtre étroite les renvoie à la ligne.
     egui::Grid::new(id.with("grille")).num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
         ui.label(tr("Police", "Font"));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().slider_width = 110.0;
             let shown = if s.family.is_empty() { tr("Par défaut", "Default").to_string() } else { s.family.clone() };
-            egui::ComboBox::from_id_salt(id.with("police")).selected_text(shown).width(220.0).height(400.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt(id.with("police")).selected_text(shown).width(180.0).height(400.0).show_ui(ui, |ui| {
                 ui.selectable_value(&mut s.family, String::new(), tr("Par défaut", "Default"));
                 match families() {
                     Some(list) => {
@@ -313,33 +315,29 @@ pub fn editor(ui: &mut egui::Ui, id: impl Hash + std::fmt::Debug, t: &mut TextCu
             });
             ui.toggle_value(&mut s.bold, RichText::new("G").strong()).on_hover_text(tr("Gras", "Bold"));
             ui.toggle_value(&mut s.italic, RichText::new("I").italics()).on_hover_text(tr("Italique", "Italic"));
+            color_edit(ui, &mut s.color);
+            ui.add_space(8.0);
+            ui.label(tr("Taille", "Size"));
+            ui.add(egui::Slider::new(&mut s.size, 1.0..=40.0).step_by(0.5).suffix(" %")).on_hover_text(tr(
+                "Hauteur du texte en % de la hauteur de l'écran. Un texte trop long est réduit pour tenir.",
+                "Text height as a % of the screen height. Text that is too long is shrunk to fit.",
+            ));
         });
-        ui.end_row();
-        ui.label(tr("Taille", "Size"));
-        ui.add(egui::Slider::new(&mut s.size, 1.0..=40.0).step_by(0.5).suffix(" %")).on_hover_text(tr(
-            "Hauteur du texte en % de la hauteur de l'écran. Un texte trop long est réduit pour tenir.",
-            "Text height as a % of the screen height. Text that is too long is shrunk to fit.",
-        ));
-        ui.end_row();
-        ui.label(tr("Couleur", "Colour"));
-        color_edit(ui, &mut s.color);
         ui.end_row();
         ui.label(tr("Contour", "Outline"));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().slider_width = 110.0;
             ui.add(egui::Slider::new(&mut s.outline, 0.0..=20.0).step_by(0.5).suffix(" %")).on_hover_text(tr("Épaisseur en % de la taille du texte (0 : pas de contour)", "Thickness as a % of the text size (0: no outline)"));
             color_edit(ui, &mut s.outline_color);
-        });
-        ui.end_row();
-        ui.label(tr("Ombre", "Shadow"));
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut s.shadow, "");
+            ui.add_space(8.0);
+            ui.checkbox(&mut s.shadow, tr("Ombre", "Shadow"));
             if s.shadow {
                 color_edit(ui, &mut s.shadow_color);
             }
         });
         ui.end_row();
         ui.label(tr("Alignement", "Alignment"));
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut s.align, HAlign::Left, tr("Gauche", "Left"));
             ui.selectable_value(&mut s.align, HAlign::Center, tr("Centre", "Centre"));
             ui.selectable_value(&mut s.align, HAlign::Right, tr("Droite", "Right"));
@@ -350,10 +348,13 @@ pub fn editor(ui: &mut egui::Ui, id: impl Hash + std::fmt::Debug, t: &mut TextCu
         });
         ui.end_row();
         ui.label(tr("Marge", "Margin"));
-        ui.add(egui::Slider::new(&mut s.margin, 0.0..=30.0).step_by(0.5).suffix(" %"));
-        ui.end_row();
-        ui.label(tr("Interligne", "Line spacing"));
-        ui.add(egui::Slider::new(&mut s.line_spacing, 0.6..=2.5).step_by(0.05));
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().slider_width = 110.0;
+            ui.add(egui::Slider::new(&mut s.margin, 0.0..=30.0).step_by(0.5).suffix(" %"));
+            ui.add_space(8.0);
+            ui.label(tr("Interligne", "Line spacing"));
+            ui.add(egui::Slider::new(&mut s.line_spacing, 0.6..=2.5).step_by(0.05));
+        });
         ui.end_row();
         ui.label(tr("Fond", "Background"));
         ui.horizontal(|ui| {
