@@ -336,18 +336,19 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-          cache: npm
-          cache-dependency-path: companion/mediastar/package-lock.json
       - name: Dépendances
-        run: npm ci
+        # yarn 4 par corepack (version fixée dans package.json), comme le demande Bitfocus.
+        run: |
+          corepack enable
+          yarn install --immutable
       - name: Tests
-        run: npm test
+        run: yarn test
       - name: Paquet du module
         run: |
-          npm run package
+          yarn package
           VERSION="$(node -p "require('./package.json').version")"
           mkdir -p ../../dist
-          mv "mediastar-$VERSION.tgz" "../../dist/MediaStar-Companion-$VERSION.tgz"
+          mv "mediastar-suite-$VERSION.tgz" "../../dist/MediaStar-Companion-$VERSION.tgz"
           ls -l ../../dist
       - uses: actions/upload-artifact@v7
         with:

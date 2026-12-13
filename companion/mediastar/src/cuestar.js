@@ -165,7 +165,14 @@ export function actions(self) {
 		slideshow_hide: {
 			name: 'Slideshow: hide / show media number',
 			options: [
-				{ type: 'number', id: 'n', label: 'Media (in the list, hidden media included)', default: 1, min: 1, max: 99999 },
+				{
+					type: 'number',
+					id: 'n',
+					label: 'Media (in the list, hidden media included)',
+					default: 1,
+					min: 1,
+					max: 99999,
+				},
 				{
 					type: 'dropdown',
 					id: 'state',
@@ -179,7 +186,10 @@ export function actions(self) {
 				},
 			],
 			callback: ({ options }) =>
-				send('/diaporama/hide', options.state === 'toggle' ? i(options.n) : [...i(options.n), ...oscBool(options.state === 'hide')]),
+				send(
+					'/diaporama/hide',
+					options.state === 'toggle' ? i(options.n) : [...i(options.n), ...oscBool(options.state === 'hide')],
+				),
 		},
 		slideshow_setting: {
 			name: 'Slideshow: setting on / off',
@@ -213,7 +223,8 @@ export function actions(self) {
 		slideshow_photo_duration: {
 			name: 'Slideshow: photo duration',
 			options: [{ type: 'number', id: 'secs', label: 'Duration (s)', default: 5, min: 1, max: 60 }],
-			callback: ({ options }) => send('/diaporama/settings/photo_duration', [{ type: 'f', value: Number(options.secs) }]),
+			callback: ({ options }) =>
+				send('/diaporama/settings/photo_duration', [{ type: 'f', value: Number(options.secs) }]),
 		},
 		slideshow_fit: {
 			name: 'Slideshow: fit',
@@ -234,7 +245,15 @@ export function actions(self) {
 		},
 		slideshow_folder: {
 			name: 'Slideshow: folder to play',
-			options: [{ type: 'textinput', id: 'folder', label: 'Folder (path on the CueStar computer)', default: '', useVariables: true }],
+			options: [
+				{
+					type: 'textinput',
+					id: 'folder',
+					label: 'Folder (path on the CueStar computer)',
+					default: '',
+					useVariables: true,
+				},
+			],
 			callback: async ({ options }) => {
 				const folder = await self.parseVariablesInString(String(options.folder ?? ''))
 				if (folder.trim()) send('/diaporama/settings/folder', [{ type: 's', value: folder }])
@@ -404,36 +423,42 @@ export function presets(self) {
 	const press = (actionId, options = {}) => [{ down: [{ actionId, options }], up: [] }]
 
 	const c = 'CueStar: cue list'
-	button('go', c, 'GO (cue in standby)', `GO\\n${v('cue_standby')} ${v('cue_name')}`, press('cuelist', { action: 'go' }), [], {
-		bgcolor: combineRgb(0, 90, 0),
-	})
+	button(
+		'go',
+		c,
+		'GO (cue in standby)',
+		`GO\\n${v('cue_standby')} ${v('cue_name')}`,
+		press('cuelist', { action: 'go' }),
+		[],
+		{
+			bgcolor: combineRgb(0, 90, 0),
+		},
+	)
 	button('prev', c, 'Previous cue', 'PREV\\nCUE', press('cuelist', { action: 'prev' }))
 	button('next', c, 'Next cue', 'NEXT\\nCUE', press('cuelist', { action: 'next' }))
-	button(
-		'toggle',
-		c,
-		'Play / pause',
-		`PLAY\\nPAUSE\\n${v('remaining')}`,
-		press('cuelist', { action: 'toggle' }),
-		[{ feedbackId: 'paused', options: {} }, { feedbackId: 'progress', options: { colour: 0xffffff, height: 6 } }],
-	)
+	button('toggle', c, 'Play / pause', `PLAY\\nPAUSE\\n${v('remaining')}`, press('cuelist', { action: 'toggle' }), [
+		{ feedbackId: 'paused', options: {} },
+		{ feedbackId: 'progress', options: { colour: 0xffffff, height: 6 } },
+	])
 	button('stop', c, 'Stop', 'STOP', press('cuelist', { action: 'stop' }))
 	button('black', c, 'Black', 'BLACK', press('black'), [{ feedbackId: 'black', options: {} }])
-	button(
-		'loop',
-		c,
-		'Loop',
-		'LOOP',
-		press('cuelist_loop', { state: 'toggle' }),
-		[{ feedbackId: 'cuelist_loop', options: {} }],
-	)
+	button('loop', c, 'Loop', 'LOOP', press('cuelist_loop', { state: 'toggle' }), [
+		{ feedbackId: 'cuelist_loop', options: {} },
+	])
 	button('ndi', c, 'NDI output on / off', `NDI\\n${v('ndi_receivers')} RX`, press('ndi', { state: 'toggle' }), [
 		{ feedbackId: 'ndi_on', options: {} },
 	])
-	button('now', c, 'Now playing', `${v('cue_running')}\\n${v('time')} / -${v('remaining')}`, [{ down: [], up: [] }], [
-		{ feedbackId: 'on_screen', options: {} },
-		{ feedbackId: 'progress', options: { colour: 0xffffff, height: 6 } },
-	])
+	button(
+		'now',
+		c,
+		'Now playing',
+		`${v('cue_running')}\\n${v('time')} / -${v('remaining')}`,
+		[{ down: [], up: [] }],
+		[
+			{ feedbackId: 'on_screen', options: {} },
+			{ feedbackId: 'progress', options: { colour: 0xffffff, height: 6 } },
+		],
+	)
 
 	const d = 'CueStar: slideshow'
 	button(
@@ -442,10 +467,19 @@ export function presets(self) {
 		'Play / pause',
 		`PLAY\\nPAUSE\\n${v('slide_index')}/${v('slide_count')}`,
 		press('slideshow', { action: 'toggle' }),
-		[{ feedbackId: 'slideshow_running', options: {} }, { feedbackId: 'slideshow_paused', options: {} }],
+		[
+			{ feedbackId: 'slideshow_running', options: {} },
+			{ feedbackId: 'slideshow_paused', options: {} },
+		],
 	)
 	button('sl_prev', d, 'Previous media', 'PREV', press('slideshow', { action: 'prev' }))
-	button('sl_next', d, 'Next media (NEXT name, time before it)', `NEXT\\n${v('slide_next')}\\n${v('slide_next_in')}`, press('slideshow', { action: 'next' }))
+	button(
+		'sl_next',
+		d,
+		'Next media (NEXT name, time before it)',
+		`NEXT\\n${v('slide_next')}\\n${v('slide_next_in')}`,
+		press('slideshow', { action: 'next' }),
+	)
 	button('sl_stop', d, 'Stop', 'STOP', press('slideshow', { action: 'stop' }))
 
 	const p = 'CueStar: presentation'

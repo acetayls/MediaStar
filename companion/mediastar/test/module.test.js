@@ -57,10 +57,30 @@ const jingleModules = [
 		name: 'Jingles',
 		mode: 'jingle',
 		volume: -3,
-		jingles: [{ name: 'Intro', color: '#ff8000', playing: true, remaining: 12.34, volume: -2 }, { name: 'Applause', color: '#2040ff' }],
+		jingles: [
+			{ name: 'Intro', color: '#ff8000', playing: true, remaining: 12.34, volume: -2 },
+			{ name: 'Applause', color: '#2040ff' },
+		],
 	},
-	{ name: 'Music', mode: 'playlist', playlist: { tracks: 8, current: 3, title: 'track3.mp3', remaining: 125, playing: true, paused: false, shuffle: true, loop: false } },
-	{ name: 'Show', mode: 'go', cues: { names: ['Open', 'Scene 2'], standby: 1, playing: 1, playing_name: 'Open', remaining: 4.2, paused: false } },
+	{
+		name: 'Music',
+		mode: 'playlist',
+		playlist: {
+			tracks: 8,
+			current: 3,
+			title: 'track3.mp3',
+			remaining: 125,
+			playing: true,
+			paused: false,
+			shuffle: true,
+			loop: false,
+		},
+	},
+	{
+		name: 'Show',
+		mode: 'go',
+		cues: { names: ['Open', 'Scene 2'], standby: 1, playing: 1, playing_name: 'Open', remaining: 4.2, paused: false },
+	},
 	{ name: 'Text', mode: 'text' },
 ]
 
@@ -105,7 +125,8 @@ test('JingleStar: state, variables, feedbacks, actions, presets', async () => {
 		assert.equal(inst.vars.m3_cue_standby, '2')
 		assert.equal(inst.vars.m3_cue_remaining, '0:05')
 
-		const fb = (id, options) => inst.feedbacks[id].callback({ options: { ...defaults(inst.feedbacks[id]), ...options } })
+		const fb = (id, options) =>
+			inst.feedbacks[id].callback({ options: { ...defaults(inst.feedbacks[id]), ...options } })
 		assert.equal(fb('jingle_playing', { module: 1, slot: 1 }), true)
 		assert.equal(fb('jingle_playing', { module: 1, slot: 2 }), false)
 		assert.deepEqual(fb('jingle_colour', { module: 1, slot: 1 }), { bgcolor: 0xff8000, color: 0x000000 })
@@ -136,7 +157,8 @@ test('JingleStar: state, variables, feedbacks, actions, presets', async () => {
 				assert.equal(host, '127.0.0.1')
 				assert.ok(addr.startsWith('/jinglestar/'), addr)
 				assert.ok(all.has(addr.slice('/jinglestar'.length)), `${id}: ${addr} unknown`)
-				for (const a of args) assert.ok(['i', 'f', 's'].includes(a.type) && a.value !== undefined && !Number.isNaN(a.value), id)
+				for (const a of args)
+					assert.ok(['i', 'f', 's'].includes(a.type) && a.value !== undefined && !Number.isNaN(a.value), id)
 			}
 		}
 		// Toggles read the current state; relative volume starts from it.
@@ -154,7 +176,9 @@ test('JingleStar: state, variables, feedbacks, actions, presets', async () => {
 		checkPresets(inst)
 
 		// The state follows the application.
-		tree = jingleTree('/jinglestar', [{ ...jingleModules[0], jingles: [{ name: 'Intro', color: '#ff8000', playing: false }] }])
+		tree = jingleTree('/jinglestar', [
+			{ ...jingleModules[0], jingles: [{ name: 'Intro', color: '#ff8000', playing: false }] },
+		])
 		const before = inst.checks
 		await sleep(300)
 		assert.equal(fb('jingle_playing', { module: 1, slot: 1 }), false)
@@ -189,7 +213,14 @@ test('CueStar: state, variables, feedbacks, actions, presets', async () => {
 		slide: [2, 10],
 	}
 	const server = await serve(() => cueTree('/show', snap))
-	const inst = fakeInstance({ app: 'cuestar', host: 'localhost', port: 9500, oscquery: server.address().port, prefix: 'show', poll: 100 })
+	const inst = fakeInstance({
+		app: 'cuestar',
+		host: 'localhost',
+		port: 9500,
+		oscquery: server.address().port,
+		prefix: 'show',
+		poll: 100,
+	})
 	try {
 		inst.setup()
 		await sleep(300)
@@ -217,7 +248,8 @@ test('CueStar: state, variables, feedbacks, actions, presets', async () => {
 				owner: '',
 			},
 		)
-		const fb = (id, options = {}) => inst.feedbacks[id].callback({ options: { ...defaults(inst.feedbacks[id]), ...options } })
+		const fb = (id, options = {}) =>
+			inst.feedbacks[id].callback({ options: { ...defaults(inst.feedbacks[id]), ...options } })
 		// Older CueStar: one output pause; a running slideshow owns it, not the cue list.
 		assert.equal(fb('paused'), false)
 		assert.equal(fb('slideshow_paused'), true)
@@ -226,7 +258,10 @@ test('CueStar: state, variables, feedbacks, actions, presets', async () => {
 		assert.equal(fb('black'), false)
 		assert.equal(fb('cuelist_loop'), true)
 		assert.equal(fb('cue_standby_is', { cue: 3 }), true)
-		const bar = inst.feedbacks.progress.callback({ options: { colour: 0xffffff, height: 6 }, image: { width: 72, height: 72 } })
+		const bar = inst.feedbacks.progress.callback({
+			options: { colour: 0xffffff, height: 6 },
+			image: { width: 72, height: 72 },
+		})
 		const px = Buffer.from(bar.imageBuffer, 'base64')
 		const filled = [...Array(72).keys()].filter((x) => px[x * 4 + 3] === 255).length
 		assert.equal(filled, Math.round((61.2 / 91.2) * 72))
@@ -296,12 +331,24 @@ test('CueStar: state, variables, feedbacks, actions, presets', async () => {
 		assert.equal(fb('ndi_on'), false)
 
 		// CueStar 0.0.3+: pause of each module, presentation page.
-		Object.assign(snap, { slide: [0, 0], owner: 'cuelist', cuelist_paused: true, slide_paused: false, presentation: [0, 12] })
+		Object.assign(snap, {
+			slide: [0, 0],
+			owner: 'cuelist',
+			cuelist_paused: true,
+			slide_paused: false,
+			presentation: [0, 12],
+		})
 		await sleep(300)
 		assert.equal(fb('paused'), true)
 		assert.equal(fb('slideshow_paused'), false)
 		assert.equal(fb('presentation_on_air'), false)
-		Object.assign(snap, { paused: false, slide: [4, 10], owner: 'diaporama', cuelist_paused: false, slide_paused: true })
+		Object.assign(snap, {
+			paused: false,
+			slide: [4, 10],
+			owner: 'diaporama',
+			cuelist_paused: false,
+			slide_paused: true,
+		})
 		await sleep(300)
 		assert.equal(fb('paused'), false)
 		assert.equal(fb('slideshow_paused'), true)
@@ -330,15 +377,24 @@ function checkPresets(inst) {
 			for (const a of [...step.down, ...step.up]) {
 				const def = inst.actions[a.actionId]
 				assert.ok(def, `${id}: action ${a.actionId}`)
-				for (const k of Object.keys(a.options)) assert.ok(def.options.some((o) => o.id === k), `${id}: option ${k}`)
+				for (const k of Object.keys(a.options))
+					assert.ok(
+						def.options.some((o) => o.id === k),
+						`${id}: option ${k}`,
+					)
 			}
 		}
 		for (const f of p.feedbacks) {
 			const def = inst.feedbacks[f.feedbackId]
 			assert.ok(def, `${id}: feedback ${f.feedbackId}`)
-			if (def.type === 'boolean') assert.ok(f.style && Object.keys(f.style).length > 0, `${id}: style of ${f.feedbackId}`)
+			if (def.type === 'boolean')
+				assert.ok(f.style && Object.keys(f.style).length > 0, `${id}: style of ${f.feedbackId}`)
 			if (def.type === 'boolean') assert.ok(!('text' in f.style), `${id}: style of ${f.feedbackId} must keep the text`)
-			for (const k of Object.keys(f.options)) assert.ok(def.options.some((o) => o.id === k), `${id}: option ${k}`)
+			for (const k of Object.keys(f.options))
+				assert.ok(
+					def.options.some((o) => o.id === k),
+					`${id}: option ${k}`,
+				)
 		}
 	}
 }

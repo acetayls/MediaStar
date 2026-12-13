@@ -1,3 +1,6 @@
 node_modules/
-*.tgz
-pkg/
+package-lock.json
+/pkg
+/*.tgz
+DEBUG-*
+/.yarn

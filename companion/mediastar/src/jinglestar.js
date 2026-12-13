@@ -2,7 +2,18 @@
 // Numbers of modules, jingles, tracks and cues start at 1 in the addresses.
 
 import { combineRgb } from '@companion-module/base'
-import { barOptions, dim, formatTime, numberChoices, oscBool, parseHex, progressBar, rgb, textOn, truthy } from './util.js'
+import {
+	barOptions,
+	dim,
+	formatTime,
+	numberChoices,
+	oscBool,
+	parseHex,
+	progressBar,
+	rgb,
+	textOn,
+	truthy,
+} from './util.js'
 
 export const MODULES = 4
 export const SLOTS = 12
@@ -90,12 +101,18 @@ export function actions(self) {
 		},
 		module_volume: {
 			name: 'Module: set volume',
-			options: [moduleOpt, { type: 'number', id: 'db', label: 'Volume (dB)', default: 0, min: MODULE_DB[0], max: MODULE_DB[1], step: 0.5 }],
+			options: [
+				moduleOpt,
+				{ type: 'number', id: 'db', label: 'Volume (dB)', default: 0, min: MODULE_DB[0], max: MODULE_DB[1], step: 0.5 },
+			],
 			callback: ({ options }) => send(`${m(options)}/volume`, f(clamp(Number(options.db), MODULE_DB))),
 		},
 		module_volume_adjust: {
 			name: 'Module: adjust volume',
-			options: [moduleOpt, { type: 'number', id: 'step', label: 'Step (dB, negative lowers)', default: 1, min: -20, max: 20, step: 0.5 }],
+			options: [
+				moduleOpt,
+				{ type: 'number', id: 'step', label: 'Step (dB, negative lowers)', default: 1, min: -20, max: 20, step: 0.5 },
+			],
 			callback: ({ options }) => adjust(`${m(options)}/volume`, options.step, MODULE_DB),
 		},
 		module_mode: {
@@ -124,12 +141,21 @@ export function actions(self) {
 		},
 		jingle_volume: {
 			name: 'Jingle: set volume',
-			options: [moduleOpt, slotOpt, { type: 'number', id: 'db', label: 'Volume (dB)', default: 0, min: JINGLE_DB[0], max: JINGLE_DB[1], step: 0.5 }],
-			callback: ({ options }) => send(`${m(options)}/jingle/${options.slot}/volume`, f(clamp(Number(options.db), JINGLE_DB))),
+			options: [
+				moduleOpt,
+				slotOpt,
+				{ type: 'number', id: 'db', label: 'Volume (dB)', default: 0, min: JINGLE_DB[0], max: JINGLE_DB[1], step: 0.5 },
+			],
+			callback: ({ options }) =>
+				send(`${m(options)}/jingle/${options.slot}/volume`, f(clamp(Number(options.db), JINGLE_DB))),
 		},
 		jingle_volume_adjust: {
 			name: 'Jingle: adjust volume',
-			options: [moduleOpt, slotOpt, { type: 'number', id: 'step', label: 'Step (dB, negative lowers)', default: 1, min: -20, max: 20, step: 0.5 }],
+			options: [
+				moduleOpt,
+				slotOpt,
+				{ type: 'number', id: 'step', label: 'Step (dB, negative lowers)', default: 1, min: -20, max: 20, step: 0.5 },
+			],
 			callback: ({ options }) => adjust(`${m(options)}/jingle/${options.slot}/volume`, options.step, JINGLE_DB),
 		},
 		playlist: {
@@ -294,10 +320,15 @@ export function feedbacks(self) {
 		callback: ({ options: o }) => truthy(g(path(o))),
 	})
 	return {
-		jingle_playing: bool('Jingle is playing', [moduleOpt, slotOpt], (o) => `/module/${o.module}/jingle/${o.slot}/playing`, {
-			bgcolor: RED,
-			color: WHITE,
-		}),
+		jingle_playing: bool(
+			'Jingle is playing',
+			[moduleOpt, slotOpt],
+			(o) => `/module/${o.module}/jingle/${o.slot}/playing`,
+			{
+				bgcolor: RED,
+				color: WHITE,
+			},
+		),
 		jingle_colour: {
 			type: 'advanced',
 			name: 'Jingle colour (bright when playing)',
@@ -316,10 +347,22 @@ export function feedbacks(self) {
 				return { bgcolor: rgb(...shown), color: textOn(shown) }
 			},
 		},
-		playlist_playing: bool('Playlist is playing', [moduleOpt], (o) => `/module/${o.module}/playlist/playing`, { bgcolor: GREEN, color: WHITE }),
-		playlist_paused: bool('Playlist is paused', [moduleOpt], (o) => `/module/${o.module}/playlist/paused`, { bgcolor: ORANGE, color: BLACK }),
-		playlist_shuffle: bool('Playlist shuffle is on', [moduleOpt], (o) => `/module/${o.module}/playlist/shuffle`, { bgcolor: ORANGE, color: BLACK }),
-		playlist_loop: bool('Playlist loop is on', [moduleOpt], (o) => `/module/${o.module}/playlist/loop`, { bgcolor: ORANGE, color: BLACK }),
+		playlist_playing: bool('Playlist is playing', [moduleOpt], (o) => `/module/${o.module}/playlist/playing`, {
+			bgcolor: GREEN,
+			color: WHITE,
+		}),
+		playlist_paused: bool('Playlist is paused', [moduleOpt], (o) => `/module/${o.module}/playlist/paused`, {
+			bgcolor: ORANGE,
+			color: BLACK,
+		}),
+		playlist_shuffle: bool('Playlist shuffle is on', [moduleOpt], (o) => `/module/${o.module}/playlist/shuffle`, {
+			bgcolor: ORANGE,
+			color: BLACK,
+		}),
+		playlist_loop: bool('Playlist loop is on', [moduleOpt], (o) => `/module/${o.module}/playlist/loop`, {
+			bgcolor: ORANGE,
+			color: BLACK,
+		}),
 		cue_playing: {
 			type: 'boolean',
 			name: 'Cue list: a cue is playing',
@@ -327,11 +370,15 @@ export function feedbacks(self) {
 			options: [moduleOpt],
 			callback: ({ options: o }) => Number(g(`/module/${o.module}/cue/playing`) ?? 0) > 0,
 		},
-		cue_paused: bool('Cue list is paused', [moduleOpt], (o) => `/module/${o.module}/cue/paused`, { bgcolor: ORANGE, color: BLACK }),
+		cue_paused: bool('Cue list is paused', [moduleOpt], (o) => `/module/${o.module}/cue/paused`, {
+			bgcolor: ORANGE,
+			color: BLACK,
+		}),
 		progress: {
 			type: 'advanced',
 			name: 'Progress bar',
-			description: 'Bar at the bottom of the button: progress of a jingle, of the playlist track or of the cue playing.',
+			description:
+				'Bar at the bottom of the button: progress of a jingle, of the playlist track or of the cue playing.',
 			options: [
 				moduleOpt,
 				{
@@ -350,7 +397,12 @@ export function feedbacks(self) {
 			],
 			callback: ({ options: o, image }) => {
 				const b = `/module/${o.module}`
-				const path = o.what === 'playlist' ? `${b}/playlist/progress` : o.what === 'cue' ? `${b}/cue/progress` : `${b}/jingle/${o.slot}/progress`
+				const path =
+					o.what === 'playlist'
+						? `${b}/playlist/progress`
+						: o.what === 'cue'
+							? `${b}/cue/progress`
+							: `${b}/jingle/${o.slot}/progress`
 				return progressBar(g(path), o.colour, o.height, image)
 			},
 		},
@@ -400,7 +452,9 @@ export function presets(self) {
 				],
 			)
 		}
-		button(`m${mi}_stop`, cat, 'Stop module', `STOP\\n${v('name')}`, press('module_stop', { module: mi }), [], { bgcolor: RED })
+		button(`m${mi}_stop`, cat, 'Stop module', `STOP\\n${v('name')}`, press('module_stop', { module: mi }), [], {
+			bgcolor: RED,
+		})
 
 		const pcat = `Module ${mi}: playlist`
 		button(
@@ -414,14 +468,9 @@ export function presets(self) {
 				{ feedbackId: 'progress', options: { module: mi, what: 'playlist', slot: 1, colour: 0xffffff, height: 6 } },
 			],
 		)
-		button(
-			`m${mi}_pl_pause`,
-			pcat,
-			'Pause',
-			'PAUSE',
-			press('playlist', { module: mi, action: 'pause' }),
-			[{ feedbackId: 'playlist_paused', options: { module: mi } }],
-		)
+		button(`m${mi}_pl_pause`, pcat, 'Pause', 'PAUSE', press('playlist', { module: mi, action: 'pause' }), [
+			{ feedbackId: 'playlist_paused', options: { module: mi } },
+		])
 		button(`m${mi}_pl_stop`, pcat, 'Stop', 'STOP', press('playlist', { module: mi, action: 'stop' }))
 		button(`m${mi}_pl_prev`, pcat, 'Previous', 'PREV', press('playlist', { module: mi, action: 'previous' }))
 		button(`m${mi}_pl_next`, pcat, 'Next', 'NEXT', press('playlist', { module: mi, action: 'next' }))
@@ -433,14 +482,9 @@ export function presets(self) {
 			press('playlist_shuffle', { module: mi, state: 'toggle' }),
 			[{ feedbackId: 'playlist_shuffle', options: { module: mi } }],
 		)
-		button(
-			`m${mi}_pl_loop`,
-			pcat,
-			'Loop',
-			'LOOP',
-			press('playlist_loop', { module: mi, state: 'toggle' }),
-			[{ feedbackId: 'playlist_loop', options: { module: mi } }],
-		)
+		button(`m${mi}_pl_loop`, pcat, 'Loop', 'LOOP', press('playlist_loop', { module: mi, state: 'toggle' }), [
+			{ feedbackId: 'playlist_loop', options: { module: mi } },
+		])
 
 		const ccat = `Module ${mi}: cue list`
 		button(

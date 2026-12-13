@@ -12,6 +12,10 @@
   connectés), retour « Sortie NDI allumée ». Boutons tout prêts : **NDI** (vert quand la sortie
   NDI est allumée, nombre de récepteurs) ; le bouton **NEXT** du diaporama affiche le média
   suivant et le temps avant lui ; **page suivante** de la Présentation affiche aussi la page NEXT.
+- **Prêt pour la boutique de modules de Companion** : le module s'appelle désormais
+  `mediastar-suite` (nom imposé par Bitfocus, sous la forme fabricant-produit) et apparaît comme
+  « MediaStar (JingleStar, CueStar) ». Les connexions créées avec l'ancien module `mediastar`
+  sont reprises automatiquement. Le paquet à importer devient `mediastar-suite-<version>.tgz`.
 
 ## 0.0.5 (13 décembre 2026)
 

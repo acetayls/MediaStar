@@ -1,15 +1,20 @@
 {
 	"$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
-	"id": "mediastar",
-	"name": "mediastar",
+	"type": "connection",
+	"id": "mediastar-suite",
+	"name": "MediaStar (JingleStar, CueStar)",
 	"shortname": "MediaStar",
 	"description": "Control JingleStar and CueStar (MediaStar suite) over OSC, with state feedback through OSCQuery.",
 	"version": "0.0.0",
 	"license": "MIT",
-	"repository": "git+https://github.com/acetayls/MediaStar.git",
-	"bugs": "https://github.com/acetayls/MediaStar/issues",
-	"maintainers": [{ "name": "MediaStar" }],
-	"legacyIds": [],
+	"repository": "git+https://github.com/bitfocus/companion-module-mediastar-suite.git",
+	"bugs": "https://github.com/bitfocus/companion-module-mediastar-suite/issues",
+	"maintainers": [
+		{
+			"name": "MediaStar"
+		}
+	],
+	"legacyIds": ["mediastar"],
 	"runtime": {
 		"type": "node22",
 		"api": "nodejs-ipc",
@@ -18,5 +23,17 @@
 	},
 	"manufacturer": "MediaStar",
 	"products": ["JingleStar", "CueStar"],
-	"keywords": ["jingle", "playback", "audio", "video", "cue", "show control"]
+	"keywords": [
+		"jingle",
+		"playback",
+		"audio",
+		"video",
+		"cue",
+		"show control",
+		"slideshow",
+		"presentation",
+		"osc",
+		"oscquery",
+		"ndi"
+	]
 }

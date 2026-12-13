@@ -115,7 +115,8 @@ export function cueTree(prefix, s) {
 	add('diaporama/settings/fit', leaf('s', 2))
 	add('diaporama/settings/folder', leaf('s', 2))
 	add('diaporama/settings/manual', leaf('T', 2))
-	for (const t of ['start', 'start_here', 'next', 'prev', 'first', 'last', 'black', 'stop']) add(`presentation/${t}`, trig())
+	for (const t of ['start', 'start_here', 'next', 'prev', 'first', 'last', 'black', 'stop'])
+		add(`presentation/${t}`, trig())
 	add('presentation/goto', leaf('i', 2))
 	if (s.owner !== undefined) {
 		// CueStar 0.0.3+: module on the output, pause of each module, presentation state.

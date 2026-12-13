@@ -65,7 +65,14 @@ export class MediaStarInstance extends InstanceBase {
 				default: 'jinglestar',
 				choices: Object.entries(APPS).map(([id, a]) => ({ id, label: a.name })),
 			},
-			{ type: 'textinput', id: 'host', label: 'Computer (IP address or name)', width: 6, default: '127.0.0.1', regex: Regex.HOSTNAME },
+			{
+				type: 'textinput',
+				id: 'host',
+				label: 'Computer (IP address or name)',
+				width: 6,
+				default: '127.0.0.1',
+				regex: Regex.HOSTNAME,
+			},
 			{
 				type: 'number',
 				id: 'port',
@@ -118,7 +125,10 @@ export class MediaStarInstance extends InstanceBase {
 		this.setActionDefinitions(impl.actions(this))
 		const feedbacks = { ...impl.feedbacks(this), ...this.commonFeedbacks() }
 		this.setFeedbackDefinitions(feedbacks)
-		this.setVariableDefinitions([{ variableId: 'connected', name: 'Connected (state readable)' }, ...impl.variableDefinitions()])
+		this.setVariableDefinitions([
+			{ variableId: 'connected', name: 'Connected (state readable)' },
+			...impl.variableDefinitions(),
+		])
 		this.setPresetDefinitions(withFeedbackStyles(impl.presets(this), feedbacks))
 		this.applyState(new Map())
 		this.updateStatus(InstanceStatus.Connecting)

@@ -4,7 +4,7 @@ Module [Bitfocus Companion](https://bitfocus.io/companion) qui pilote JingleStar
 
 ## Installer dans Companion (sans Node.js)
 
-1. Construire le paquet (voir plus bas) ou prendre `mediastar-<version>.tgz`.
+1. Construire le paquet (voir plus bas) ou prendre `mediastar-suite-<version>.tgz`.
 2. Companion 4 : page **Modules**, **Import module package**, choisir le `.tgz`.
 3. **Connections**, ajouter « MediaStar », choisir l'appli, l'adresse du PC.
 
@@ -12,14 +12,25 @@ Le module vise l'API 1.12 de Companion (Node 22) : Companion 4.0 à 5.1 (tableau
 
 ## Développer
 
+Le module suit les règles de Bitfocus : **yarn 4** (par corepack, livré avec Node), pas de `package-lock.json`.
+
 ```
 cd companion/mediastar
-npm install
-npm test                 # essais contre de fausses applis (sans Companion)
-npm run package          # crée mediastar-<version>.tgz
+corepack enable          # une fois (yarn 4, version fixée dans package.json)
+yarn install
+yarn test                # essais contre de fausses applis (sans Companion)
+yarn format              # mise en forme (prettier, règles Bitfocus)
+yarn companion-module-check
+yarn package             # crée mediastar-suite-<version>.tgz
 ```
 
-Pour un essai direct : dans Companion, **Settings**, **Developer modules path** vers le dossier `companion/` du dépôt (après `npm install`), le module apparaît comme module de développement.
+Identifiant du module : `mediastar-suite` (l'ancien `mediastar` est dans `legacyIds` : les connexions déjà créées passent au nouveau sans rien refaire).
+
+## Boutique Companion
+
+Le module est prévu pour le dépôt `bitfocus/companion-module-mediastar-suite` (l'identifiant du manifest doit être le nom du dépôt sans `companion-module-`). Ce dossier en est la source : on y pousse son contenu, puis une version se soumet dans le portail développeur Bitfocus. Marche à suivre : `docs/companion-boutique.md` à la racine de MediaStar.
+
+Pour un essai direct : dans Companion, **Settings**, **Developer modules path** vers le dossier `companion/` du dépôt (après `yarn install`), le module apparaît comme module de développement.
 
 ## Dans les applis
 
