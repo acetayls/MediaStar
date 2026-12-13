@@ -1,5 +1,7 @@
 # Module Companion MediaStar : journal des modifications
 
+## 0.0.6 (non publiée)
+
 ## 0.0.5 (13 décembre 2026)
 
 - Pas de changement : version alignée sur celle de la suite.

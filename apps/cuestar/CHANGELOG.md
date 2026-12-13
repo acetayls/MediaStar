@@ -1,5 +1,7 @@
 # Journal des modifications
 
+## 0.0.6 (non publiée)
+
 ## 0.0.5 (13 décembre 2026)
 
 > **macOS : non testé.** Les paquets macOS de cette version n'ont pas été essayés sur un Mac.
