@@ -30,6 +30,18 @@ impl CueStarApp {
                 self.out.set_blackout(on);
             } else if path == "output/drops/reset" {
                 self.out.reset_drops();
+            } else if path == "ndi/on" {
+                // Sortie NDI : 1 l'allume, 0 la coupe, sans valeur elle bascule (comme la case des
+                // Préférences). Refusée quand la sortie a déjà dit que la bibliothèque manque.
+                let on = if m.args.is_empty() { !self.prefs.ndi.enabled } else { m.flag() };
+                let missing = matches!(&self.out.state.ndi, crate::protocol::NdiState::Missing { detail } if detail.starts_with(crate::output::ndi::NOT_FOUND));
+                if on && missing {
+                    star_core::log::warn("OSC ndi/on : bibliothèque NDI introuvable, sortie NDI non allumée (installer NDI Tools puis relancer CueStar)");
+                } else if on != self.prefs.ndi.enabled {
+                    self.prefs.ndi.enabled = on;
+                    self.prefs.save();
+                    self.out.send(self.prefs.ndi.command());
+                }
             } else if let Some(cmd) = path.strip_prefix("cuelist/").or_else(|| path.strip_prefix("lecteur/")) {
                 // « lecteur/… » : adresses de l'ancien Lecteur, servies par la Cuelist.
                 self.cuelist.handle_osc(cmd, &m, &mut self.out);
@@ -42,6 +54,7 @@ impl CueStarApp {
         // État pour OSCQuery et les abonnés (Companion…), environ 10 fois par seconde.
         if changed || self.osc_published.elapsed() >= std::time::Duration::from_millis(100) {
             self.osc_published = std::time::Instant::now();
+            let (slide_next, slide_next_in) = self.diaporama.osc_next(&self.out);
             let st = &self.out.state;
             let media = st.current.as_deref().or(st.slide.as_ref().map(|s| s.2.as_str())).unwrap_or("");
             let snap = crate::osc::Snapshot {
@@ -61,6 +74,14 @@ impl CueStarApp {
                 }
                 .into(),
                 presentation: self.presentation.osc_state(&self.out),
+                presentation_next: self.presentation.osc_next(&self.out),
+                slide_next,
+                slide_next_in,
+                ndi_on: self.prefs.ndi.enabled,
+                ndi_receivers: match &st.ndi {
+                    crate::protocol::NdiState::On { connections, .. } => (*connections).max(0),
+                    _ => 0,
+                },
             };
             self.osc.publish(snap);
         }

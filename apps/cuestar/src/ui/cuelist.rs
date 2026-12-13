@@ -400,6 +400,35 @@ impl Cuelist {
                 }
             }
             "loop" => self.loop_all = m.flag(),
+            // Texte du cue Texte n° i : comme une modification dans ses réglages (à l'écran tout
+            // de suite s'il est à l'antenne).
+            "text" => {
+                let i = m.f64().filter(|v| *v >= 1.0).map(|v| v as usize - 1);
+                let (Some(i), Some(new)) = (i, m.from_arg(1).and_then(|r| r.text())) else {
+                    star_core::log::warn("OSC cuelist/text : il faut un n° de cue puis le texte");
+                    return;
+                };
+                let Some(c) = self.cues.get_mut(i) else {
+                    star_core::log::warn(&format!("OSC cuelist/text : pas de cue n° {}", i + 1));
+                    return;
+                };
+                let Some(t) = c.text.as_mut() else {
+                    star_core::log::warn(&format!("OSC cuelist/text : le cue n° {} n'est pas un cue Texte, ignoré", i + 1));
+                    return;
+                };
+                if t.text != new {
+                    let old = text_cue::first_line(&t.text);
+                    t.text = new;
+                    // Nom du cue qui suivait le texte : il continue de le suivre.
+                    let first = text_cue::first_line(&t.text);
+                    if (c.name == old || c.name == tr("Texte", "Text")) && !first.is_empty() {
+                        c.name = first;
+                    }
+                    // Rendu à la prochaine image de la régie, sans le délai de la saisie.
+                    let now = std::time::Instant::now();
+                    self.text_dirty = Some((i, now.checked_sub(std::time::Duration::from_millis(300)).unwrap_or(now)));
+                }
+            }
             // Transition du cue en attente.
             "transition" => {
                 let Some(c) = self.cues.get_mut(self.standby) else { return };

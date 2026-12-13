@@ -416,6 +416,7 @@ addresses (`/diaporama/…`) are accepted too, and so are the former Player's
 |---|---|---|
 | `/cuestar/noir` | — or int (0, 1) | Black over the picture: no value toggles, 1 puts it on, 0 brings the picture back |
 | `/cuestar/output/drops/reset` | — | Resets the dropped and delayed frame counter |
+| `/cuestar/ndi/on` | — or bool | NDI output: with no value it toggles, 1 turns it on, 0 off (like the Preferences checkbox; refused, with a log message, if the NDI library is not found) |
 | `/cuestar/cuelist/goto` | int | Plays cue number n at once |
 | `/cuestar/cuelist/loop` | bool | Loop the running order |
 | `/cuestar/cuelist/transition` | `cut`, `fade`, `black`, `dip`, `push`, `cover`, `uncover`, `wipe`, `iris` or `zoom`, then float (s) | Standby cue transition and duration |
@@ -423,9 +424,11 @@ addresses (`/diaporama/…`) are accepted too, and so are the former Player's
 | `/cuestar/cuelist/play`, `pause`, `toggle`, `stop` | — | Cuelist transport |
 | `/cuestar/cuelist/next`, `prev` | — | Next / previous standby cue |
 | `/cuestar/cuelist/standby` | int | Puts cue number n on standby |
+| `/cuestar/cuelist/text` | int, then string | Replaces the text of Text cue number n (on screen at once if it is on air); ignored, with a log message, if it is not a Text cue |
 | `/cuestar/diaporama/play`, `pause`, `toggle`, `stop` | — | Slideshow transport |
 | `/cuestar/diaporama/next`, `prev` | — | Next / previous media |
 | `/cuestar/diaporama/goto` | int | Media number n |
+| `/cuestar/diaporama/hide` | int, then optional bool | Hides (1) or shows (0) media number n of the list, hidden media included, like the right-click; with no second value: toggles |
 | `/cuestar/diaporama/settings/shuffle`, `loop`, `recursive`, `video_sound`, `manual` | bool | Slideshow settings (`manual`: manual advance) |
 | `/cuestar/diaporama/settings/photo_duration` | float (1 to 60 s) | Photo duration |
 | `/cuestar/diaporama/settings/fit` | `contain`, `cover` or `auto` | Fit |
@@ -447,8 +450,11 @@ addresses (`/diaporama/…`) are accepted too, and so are the former Player's
 `/cuestar/subscribe` (argument: reply port, optional) subscribes the sender for 5 s: renew it
 every 2 to 3 s. CueStar sends it `media`, `paused`, `time`, `remaining`, `lecteur/playing`,
 `cuelist/standby`, `cuelist/standby_name`, `cuelist/paused` (the Cue list is paused),
-`diaporama/index`, `diaporama/paused` (the Slideshow is paused), `presentation/index` (page on
-screen) and `owner` (module holding the output: `cuelist`, `diaporama`, `presentation`). `paused`
+`diaporama/index`, `diaporama/paused` (the Slideshow is paused), `diaporama/next_name` (NEXT
+media name, empty if none), `diaporama/next_in` (seconds before the next media, -1 in manual
+advance or when stopped), `presentation/index` (page on screen), `presentation/next_page` (page
+that “next” will show, 0: end black or end), `ndi/on` (NDI output requested), `ndi/receivers`
+(connected NDI receivers) and `owner` (module holding the output: `cuelist`, `diaporama`, `presentation`). `paused`
 stays the output pause, whatever the module.
 
 ### OSCQuery

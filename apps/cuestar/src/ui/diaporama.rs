@@ -132,6 +132,20 @@ impl Diaporama {
                     self.jump(out, i as usize - 1);
                 }
             }
+            // Masque ou réaffiche le média n° i de la liste (masqués compris), comme le clic
+            // droit ; 1 masque, 0 réaffiche, sans 2e argument : bascule.
+            "hide" => {
+                let p = m.f64().filter(|v| *v >= 1.0).and_then(|i| self.files.get(i as usize - 1)).cloned();
+                match p {
+                    Some(p) => {
+                        let hide = m.from_arg(1).map_or(!self.is_hidden(&p), |r| r.flag());
+                        if hide != self.is_hidden(&p) {
+                            self.toggle_hidden(&p, out);
+                        }
+                    }
+                    None => star_core::log::warn(&format!("OSC diaporama/hide : pas de média n° {:?} dans le diaporama ({} médias)", m.args.first(), self.files.len())),
+                }
+            }
             "settings/shuffle" => self.s.shuffle = m.flag(),
             "settings/loop" => self.s.looping = m.flag(),
             "settings/recursive" => {
@@ -181,6 +195,31 @@ impl Diaporama {
         if running && cmd.starts_with("settings/") {
             out.send(self.settings_cmd());
         }
+    }
+
+    /// NEXT publié par OSC, comme l'aperçu NEXT et la barre de temps : nom du média suivant
+    /// (vide : aucun, fin du diaporama, ordre aléatoire pas encore tiré) et secondes avant lui
+    /// (-1 : passage manuel, arrêté ou inconnu).
+    pub fn osc_next(&self, out: &OutputLink) -> (String, f64) {
+        let st = &out.state;
+        let Some((_, _, cur)) = &st.slide else {
+            let first = if self.s.shuffle { None } else { self.files.iter().find(|p| !self.is_hidden(p)) };
+            return (first.map(super::preview::file_name).unwrap_or_default(), -1.0);
+        };
+        let Some(t) = st.slide_timer.as_ref() else { return (String::new(), -1.0) };
+        let name = t.next.as_deref().map(super::preview::file_name).unwrap_or_default();
+        let left = if is_video(Path::new(cur)) {
+            if st.duration > 0.0 {
+                (st.duration - st.time).max(0.0)
+            } else {
+                -1.0
+            }
+        } else if t.manual {
+            -1.0
+        } else {
+            t.photo_left().map_or(-1.0, |(_, left, _)| left)
+        };
+        (name, if left.is_finite() && left >= 0.0 { (left * 10.0).round() / 10.0 } else { -1.0 })
     }
 
     /// Relit le dossier principal puis les dossiers et fichiers déposés, sans doublon.

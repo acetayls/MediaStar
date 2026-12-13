@@ -119,6 +119,11 @@ impl Msg {
             _ => None,
         }
     }
+
+    /// Le même message à partir de l'argument n° `k` (0 : le premier) ; None s'il n'y en a pas.
+    pub fn from_arg(&self, k: usize) -> Option<Msg> {
+        (k < self.args.len()).then(|| Msg { path: self.path.clone(), args: self.args[k..].to_vec() })
+    }
 }
 
 /// Adresse reçue → message de CueStar : préfixe de CueStar, ou celui du Diaporama d'origine.
@@ -148,6 +153,16 @@ pub struct Snapshot {
     pub owner: String,
     /// Présentation : page à l'écran (à partir de 1, 0 : aucune) sur le nombre de pages.
     pub presentation: (usize, usize),
+    /// Présentation : page que « suivante » affichera (à partir de 1 ; 0 : noir de fin, fin ou rien).
+    pub presentation_next: usize,
+    /// Diaporama : nom du média NEXT (vide : aucun, fin du diaporama ou ordre aléatoire pas encore tiré).
+    pub slide_next: String,
+    /// Diaporama : secondes avant le média suivant (-1 : passage manuel, arrêté ou inconnu).
+    pub slide_next_in: f64,
+    /// Sortie NDI demandée (case des Préférences).
+    pub ndi_on: bool,
+    /// Récepteurs NDI connectés (0 quand la source n'est pas sur le réseau).
+    pub ndi_receivers: i32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -241,6 +256,9 @@ pub fn tree(prefix: &str, snap: &Snapshot) -> Value {
     add("diaporama/index", read("i", "Média en cours (0 : aucun)", json!(snap.slide.0)));
     add("diaporama/count", read("i", "Nombre de médias", json!(snap.slide.1)));
     add("diaporama/paused", read(bool_type(snap.slide_paused()), "Diaporama en pause", json!(snap.slide_paused())));
+    add("diaporama/next_name", read("s", "Média NEXT (vide : aucun)", json!(snap.slide_next)));
+    add("diaporama/next_in", read("f", "Secondes avant le média suivant (-1 : passage manuel ou inconnu)", json!(snap.slide_next_in)));
+    add("diaporama/hide", leaf("ii", ACCESS_WRITE, "Masque (1) ou réaffiche (0) le média n° i de la liste, masqués compris ; sans valeur : bascule", None, None));
     for s in ["shuffle", "loop", "recursive", "video_sound", "manual"] {
         add(&format!("diaporama/settings/{s}"), leaf("T", ACCESS_WRITE, "Réglage du Diaporama (0 ou 1)", None, None));
     }
@@ -254,6 +272,10 @@ pub fn tree(prefix: &str, snap: &Snapshot) -> Value {
     add("presentation/goto", idx("Page n° i", snap.presentation.1));
     add("presentation/index", read("i", "Page à l'écran (0 : aucune)", json!(snap.presentation.0)));
     add("presentation/count", read("i", "Nombre de pages", json!(snap.presentation.1)));
+    add("presentation/next_page", read("i", "Page que « suivante » affichera (0 : noir de fin, fin ou rien)", json!(snap.presentation_next)));
+    add("cuelist/text", leaf("is", ACCESS_WRITE, "Remplace le texte du cue Texte n° i", None, None));
+    add("ndi/on", flag("Sortie NDI : sans valeur elle bascule, 1 l'allume, 0 la coupe", snap.ndi_on));
+    add("ndi/receivers", read("i", "Récepteurs NDI connectés", json!(snap.ndi_receivers)));
     root
 }
 
@@ -288,6 +310,11 @@ pub fn feedback(prefix: &str, snap: &Snapshot) -> Vec<OscMessage> {
         m("cuelist/paused", OscType::Bool(snap.cuelist_paused())),
         m("owner", OscType::String(snap.owner.clone())),
         m("presentation/index", OscType::Int(snap.presentation.0 as i32)),
+        m("presentation/next_page", OscType::Int(snap.presentation_next as i32)),
+        m("diaporama/next_name", OscType::String(snap.slide_next.clone())),
+        m("diaporama/next_in", OscType::Float(snap.slide_next_in as f32)),
+        m("ndi/on", OscType::Bool(snap.ndi_on)),
+        m("ndi/receivers", OscType::Int(snap.ndi_receivers)),
     ]
 }
 
@@ -335,6 +362,7 @@ impl OscServer {
 pub const HELP: &[(&str, &str)] = &[
     ("noir [0|1]", "calque noir : sans valeur il bascule, 1 le met, 0 fait revenir l'image"),
     ("output/drops/reset", "remet à zéro le compteur d'images perdues et retardées"),
+    ("ndi/on [0|1]", "sortie NDI : sans valeur elle bascule, 1 l'allume, 0 la coupe (refusé sans bibliothèque NDI)"),
     ("lecteur/go", "lance l'élément sélectionné (ou reprend)"),
     ("lecteur/pause | play | toggle | stop", "ancien Lecteur : transport de la Cuelist"),
     ("lecteur/next | prev", "élément suivant / précédent"),
@@ -349,9 +377,11 @@ pub const HELP: &[(&str, &str)] = &[
     ("cuelist/goto <i>", "lance tout de suite le cue n° i"),
     ("cuelist/loop <0|1>", "boucler la conduite"),
     ("cuelist/transition <cut|black|fade|dip|push|cover|uncover|wipe|iris|zoom> [s]", "transition du cue en attente et durée"),
+    ("cuelist/text <i> <texte>", "remplace le texte du cue Texte n° i (à l'écran tout de suite s'il est à l'antenne)"),
     ("diaporama/play | pause | toggle | stop", "transport du Diaporama"),
     ("diaporama/next | prev", "média suivant / précédent"),
     ("diaporama/goto <i>", "média n° i (1 = premier)"),
+    ("diaporama/hide <i> [0|1]", "masque (1) ou réaffiche (0) le média n° i de la liste, masqués compris ; sans valeur : bascule"),
     ("diaporama/settings/shuffle | loop | recursive | video_sound | manual <0|1>", "réglages (manual : passage manuel)"),
     ("diaporama/settings/photo_duration <s>", "durée des photos (1 à 60)"),
     ("diaporama/settings/fit <contain|cover|auto>", "ajustement"),
@@ -400,6 +430,46 @@ mod tests {
         assert!(!m(OscType::String("off".into())).flag() && !m(OscType::Int(0)).flag());
         assert!(m(OscType::Bool(true)).flag() && !m(OscType::Float(f32::NAN)).flag());
         assert_eq!(m(OscType::Int(1)).text(), None);
+    }
+
+    #[test]
+    fn arguments_suivants() {
+        let m = Msg { path: "cuelist/text".into(), args: vec![OscType::Int(2), OscType::String("Bonjour".into())] };
+        assert_eq!(m.f64(), Some(2.0));
+        assert_eq!(m.from_arg(1).and_then(|r| r.text()), Some("Bonjour".into()));
+        assert!(m.from_arg(2).is_none());
+        let hide = Msg { path: "diaporama/hide".into(), args: vec![OscType::Int(3), OscType::Int(0)] };
+        assert_eq!(hide.from_arg(1).map(|r| r.flag()), Some(false));
+        let toggle = Msg { path: "diaporama/hide".into(), args: vec![OscType::Int(3)] };
+        assert_eq!(toggle.from_arg(1).map(|r| r.flag()), None, "sans 2e argument : bascule");
+        let parsed = parse("/cuestar", &OscMessage { addr: "/cuestar/ndi/on".into(), args: vec![] }).unwrap();
+        assert_eq!(parsed.path, "ndi/on");
+        assert!(parsed.args.is_empty());
+    }
+
+    #[test]
+    fn nouveautes_0_0_5_publiees() {
+        let snap = Snapshot { presentation: (3, 10), presentation_next: 4, slide_next: "plage.jpg".into(), slide_next_in: 4.5, ndi_on: true, ndi_receivers: 2, ..Default::default() };
+        let root = tree("/cuestar", &snap);
+        let c = &root["CONTENTS"]["cuestar"]["CONTENTS"];
+        assert_eq!(c["diaporama"]["CONTENTS"]["next_name"]["VALUE"][0], "plage.jpg");
+        assert_eq!(c["diaporama"]["CONTENTS"]["next_in"]["VALUE"][0].as_f64(), Some(4.5));
+        assert_eq!(c["presentation"]["CONTENTS"]["next_page"]["VALUE"][0], 4);
+        assert_eq!(c["ndi"]["CONTENTS"]["on"]["VALUE"][0], true);
+        assert_eq!(c["ndi"]["CONTENTS"]["receivers"]["VALUE"][0], 2);
+        for a in ["diaporama/hide", "cuelist/text"] {
+            let (d, f) = a.split_once('/').unwrap();
+            assert!(c[d]["CONTENTS"][f]["FULL_PATH"].is_string(), "{a}");
+        }
+        // « presentation/next » reste la commande « page suivante ».
+        assert!(c["presentation"]["CONTENTS"]["next"]["FULL_PATH"].is_string());
+        let fb = feedback("/cuestar", &snap);
+        let val = |a: &str| fb.iter().find(|m| m.addr == format!("/cuestar/{a}")).map(|m| m.args[0].clone());
+        assert_eq!(val("diaporama/next_name"), Some(OscType::String("plage.jpg".into())));
+        assert_eq!(val("diaporama/next_in"), Some(OscType::Float(4.5)));
+        assert_eq!(val("presentation/next_page"), Some(OscType::Int(4)));
+        assert_eq!(val("ndi/on"), Some(OscType::Bool(true)));
+        assert_eq!(val("ndi/receivers"), Some(OscType::Int(2)));
     }
 
     #[test]

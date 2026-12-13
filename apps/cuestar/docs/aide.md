@@ -433,6 +433,7 @@ du Diaporama d'origine (`/diaporama/…`) sont aussi acceptées, comme celles de
 |---|---|---|
 | `/cuestar/noir` | — ou int (0, 1) | Noir par-dessus l'image : sans valeur il bascule, 1 le pose, 0 fait revenir l'image |
 | `/cuestar/output/drops/reset` | — | Remet à zéro le compteur d'images perdues et retardées |
+| `/cuestar/ndi/on` | — ou bool | Sortie NDI : sans valeur elle bascule, 1 l'allume, 0 la coupe (comme la case des Préférences ; refusé, avec un message au journal, si la bibliothèque NDI est introuvable) |
 | `/cuestar/cuelist/goto` | int | Lance tout de suite le cue n° |
 | `/cuestar/cuelist/loop` | bool | Boucler la conduite |
 | `/cuestar/cuelist/transition` | `cut`, `fade`, `black`, `dip`, `push`, `cover`, `uncover`, `wipe`, `iris` ou `zoom`, puis float (s) | Transition du cue en attente et durée |
@@ -440,9 +441,11 @@ du Diaporama d'origine (`/diaporama/…`) sont aussi acceptées, comme celles de
 | `/cuestar/cuelist/play`, `pause`, `toggle`, `stop` | — | Transport de la Cuelist |
 | `/cuestar/cuelist/next`, `prev` | — | Cue en attente suivant / précédent |
 | `/cuestar/cuelist/standby` | int | Met le cue n° en attente |
+| `/cuestar/cuelist/text` | int, puis string | Remplace le texte du cue Texte n° (à l'écran tout de suite s'il est à l'antenne) ; ignoré, avec un message au journal, si ce n'est pas un cue Texte |
 | `/cuestar/diaporama/play`, `pause`, `toggle`, `stop` | — | Transport du Diaporama |
 | `/cuestar/diaporama/next`, `prev` | — | Média suivant / précédent |
 | `/cuestar/diaporama/goto` | int | Média n° |
+| `/cuestar/diaporama/hide` | int, puis bool facultatif | Masque (1) ou réaffiche (0) le média n° de la liste, médias masqués compris, comme le clic droit ; sans 2e valeur : bascule |
 | `/cuestar/diaporama/settings/shuffle`, `loop`, `recursive`, `video_sound`, `manual` | bool | Réglages du Diaporama (`manual` : passage manuel) |
 | `/cuestar/diaporama/settings/photo_duration` | float (1 à 60 s) | Durée des photos |
 | `/cuestar/diaporama/settings/fit` | `contain`, `cover` ou `auto` | Ajustement |
@@ -464,8 +467,11 @@ du Diaporama d'origine (`/diaporama/…`) sont aussi acceptées, comme celles de
 `/cuestar/subscribe` (argument : port de réponse, facultatif) abonne l'expéditeur pendant 5 s :
 à renouveler toutes les 2 à 3 s. CueStar lui renvoie `media`, `paused`, `time`, `remaining`,
 `lecteur/playing`, `cuelist/standby`, `cuelist/standby_name`, `cuelist/paused` (la Cuelist est en
-pause), `diaporama/index`, `diaporama/paused` (le Diaporama est en pause), `presentation/index`
-(page à l'écran) et `owner` (module qui tient la sortie : `cuelist`, `diaporama`, `presentation`).
+pause), `diaporama/index`, `diaporama/paused` (le Diaporama est en pause), `diaporama/next_name`
+(nom du média NEXT, vide s'il n'y en a pas), `diaporama/next_in` (secondes avant le média suivant,
+-1 en passage manuel ou arrêté), `presentation/index` (page à l'écran), `presentation/next_page`
+(page que « suivante » affichera, 0 : noir de fin ou fin), `ndi/on` (sortie NDI demandée),
+`ndi/receivers` (récepteurs NDI connectés) et `owner` (module qui tient la sortie : `cuelist`, `diaporama`, `presentation`).
 `paused` reste la pause de la sortie, quel que soit le module.
 
 ### OSCQuery

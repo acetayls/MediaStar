@@ -2,6 +2,17 @@
 
 ## 0.0.6 (non publiée)
 
+### Nouveautés
+
+- **Nouvelles adresses OSC** pour les nouveautés de la 0.0.5 (et pour Companion) :
+  `/cuestar/ndi/on` allume, coupe ou bascule la sortie NDI (refusé si la bibliothèque NDI est
+  introuvable) ; `/cuestar/diaporama/hide <n°> [0|1]` masque ou réaffiche un média du
+  Diaporama, comme le clic droit ; `/cuestar/cuelist/text <n°> <texte>` change le texte d'un cue
+  Texte, à l'écran tout de suite s'il est à l'antenne. Le retour d'état et OSCQuery donnent en
+  plus le média NEXT du Diaporama et le temps avant lui (`diaporama/next_name`,
+  `diaporama/next_in`), la page NEXT de la Présentation (`presentation/next_page`), l'état de la
+  sortie NDI et le nombre de récepteurs connectés (`ndi/on`, `ndi/receivers`).
+
 ## 0.0.5 (13 décembre 2026)
 
 > **macOS : non testé.** Les paquets macOS de cette version n'ont pas été essayés sur un Mac.

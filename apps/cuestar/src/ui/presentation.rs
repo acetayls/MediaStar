@@ -862,6 +862,17 @@ impl Presentation {
         (self.on_air(out).filter(|i| *i < self.slides.len()).map_or(0, |i| i + 1), self.slides.len())
     }
 
+    /// Page publiée par OSC que « suivante » affichera, comme l'aperçu NEXT (à partir de 1 ;
+    /// 0 : noir de fin, fin de la présentation ou aucune présentation).
+    pub fn osc_next(&self, out: &OutputLink) -> usize {
+        let from = self.on_air(out).or(self.shown.as_ref().map(|s| s.0));
+        let next = match from {
+            None => (self.selected < self.slides.len()).then_some(self.selected),
+            Some(_) => self.next_visible(from),
+        };
+        next.map_or(0, |i| i + 1)
+    }
+
     /// Boîte de choix du PDF, ouverte sans bloquer la régie : sous Wayland, la boîte bloquante
     /// figeait la fenêtre, et un second clic sur « Choisir… » la plantait.
     fn pick_file(&mut self, ctx: &egui::Context) {
