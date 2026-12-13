@@ -2,6 +2,11 @@
 
 ## 0.0.6 (non publiée)
 
+### Améliorations et corrections
+
+- **Accueil** : seule la version de MediaStar est affichée, en bas de l'accueil ; la version de
+  chaque appli n'apparaît plus sous sa tuile.
+
 ## 0.0.5 (13 décembre 2026)
 
 ### Nouveautés

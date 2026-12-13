@@ -314,7 +314,8 @@ fn gradient(painter: &egui::Painter, rect: Rect) {
     painter.add(Shape::mesh(mesh));
 }
 
-/// Une tuile : bandeau de couleur avec le nom, symbole, phrase et version. Vrai si cliquée.
+/// Une tuile : bandeau de couleur avec le nom, symbole et phrase (« bientôt » en plus si pas encore
+/// disponible ; la version des applis n'est plus affichée). Vrai si cliquée.
 fn draw_tile(ui: &mut egui::Ui, rect: Rect, m: &Module) -> bool {
     let enabled = m.arg.is_some() && m.version.is_some();
     let id = egui::Id::unique(("accueil", m.name));
@@ -348,7 +349,9 @@ fn draw_tile(ui: &mut egui::Ui, rect: Rect, m: &Module) -> bool {
         if enabled { ENCRE } else { ENCRE.gamma_multiply(0.8) },
     );
 
-    // Symbole, puis phrase et version en bas de la tuile.
+    // Symbole, puis phrase en bas de la tuile (et « bientôt » sous la phrase d'une appli pas encore
+    // disponible). La version de chaque appli n'est plus affichée : seule celle de MediaStar l'est,
+    // en bas de l'accueil. La zone du bas garde la même hauteur partout, pour des symboles de même taille.
     let text_h = 52.0;
     let body = Rect::from_min_max(pos2(rect.min.x, band_rect.max.y), pos2(rect.max.x, rect.max.y - text_h));
     let size = (body.height() * 0.78).min(body.width() * 0.5);
@@ -356,15 +359,19 @@ fn draw_tile(ui: &mut egui::Ui, rect: Rect, m: &Module) -> bool {
     draw_glyph(&painter, glyph_rect, m.glyph, color);
 
     let galley = painter.layout(tr(m.phrase_fr, m.phrase_en).to_owned(), font(13.0), fade(theme::TEXT), rect.width() - 28.0);
-    let phrase_pos = pos2(rect.center().x - galley.size().x / 2.0, rect.max.y - text_h);
+    // Appli disponible : phrase centrée dans la zone du bas ; sinon en haut, « bientôt » dessous.
+    let phrase_y = if m.version.is_some() { rect.max.y - (text_h + galley.size().y) / 2.0 } else { rect.max.y - text_h };
+    let phrase_pos = pos2(rect.center().x - galley.size().x / 2.0, phrase_y);
     painter.galley(phrase_pos, galley, fade(theme::TEXT));
-    painter.text(
-        pos2(rect.center().x, rect.max.y - 12.0),
-        egui::Align2::CENTER_BOTTOM,
-        m.version.map_or_else(|| tr("bientôt", "coming soon").to_owned(), |v| format!("v{v}")),
-        font(12.0),
-        if enabled { theme::TEXT_DIM } else { m.color.gamma_multiply(0.8) },
-    );
+    if m.version.is_none() {
+        painter.text(
+            pos2(rect.center().x, rect.max.y - 12.0),
+            egui::Align2::CENTER_BOTTOM,
+            tr("bientôt", "coming soon"),
+            font(12.0),
+            m.color.gamma_multiply(0.8),
+        );
+    }
 
     let resp = if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp.on_hover_text(tr("Pas encore disponible", "Not available yet")) };
     resp.clicked()
