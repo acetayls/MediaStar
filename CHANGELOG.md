@@ -6,33 +6,58 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 
 > **macOS : non testé.** Les paquets macOS de cette version n'ont pas été essayés sur un Mac.
 
-- JingleStar : ordre des morceaux d'une playlist modifiable par glisser ; vumètres plus fluides, retombée réglable ;
-  le GO de la Cuelist ne change plus de place.
-- Aide de JingleStar, CueStar et OldStar : le texte suit la largeur de la fenêtre.
+### Nouveautés
+
 - CueStar :
   - Sortie NDI : l'image de la sortie envoyée aussi sur le réseau (Préférences > NDI), à la
     taille de la sortie ou en X × Y, à sa cadence ou à une cadence choisie, avec ou sans le
     mapping 4 coins. Il faut installer NDI Tools (gratuit, ndi.video).
-  - Aperçu NEXT dans le Diaporama et la Présentation ; CURRENT toujours montré droit, sans le
-    mapping 4 coins ; fenêtre Monitoring avec la case « Mapping actif » et image plus nette.
+  - Cue Texte : un texte mis en forme (titre, nom d'un intervenant…) envoyé à l'écran comme une
+    photo : police, taille, couleur, contour, ombre, fond de couleur ou image de fond, aperçu.
   - Cadrage : par média dans le Diaporama, par diapositive dans la Présentation (clic droit),
     ajustement global « Personnalisé… » (taille, position, rognage), réglage en % ou en pixels,
-    aperçu en direct ; rognage plus régulier.
-  - Diaporama : masquer un média (clic droit) ; le double-clic sur un média lance le diaporama
-    même si la Cuelist avait la sortie.
+    aperçu en direct.
+  - Temps en min:s ou en timecode HH:MM:SS:FF (Préférences > Système).
+  - Option « Garder cette fréquence en fermant la sortie » (décochée) ; une vidéo dont la
+    cadence ne tombe pas juste sur l'écran est signalée en orange dans la Cuelist.
+- MediaStar : l'accueil peut se fermer après l'ouverture d'une appli (case en bas de l'accueil,
+  cochée par défaut sous macOS).
+- JingleStar : ordre des morceaux d'une playlist modifiable par glisser ; retombée des vumètres
+  réglable dans les Préférences ; confirmation avant de quitter.
+- OldStar : schéma d'installation (réseau Dante, adaptateur vers la console, Wi-Fi du PC) dans
+  l'aide (français et anglais) et dans le README.
+
+### Améliorations et corrections
+
+- CueStar :
+  - Aperçu NEXT dans le Diaporama et la Présentation ; dans le Diaporama, barre du temps avant
+    le média suivant (hachurée en passage manuel, orange en pause).
+  - Diaporama : masquer un média (clic droit).
   - La présentation (PDF, diapositive) est enregistrée avec le projet ; le panneau Texte a un
     contenu propre à chaque onglet.
-  - Temps en min:s ou en timecode HH:MM:SS:FF (Préférences > Système) ; barres de lecture
-    fluides ; défilement plus fluide (vignettes fabriquées quelques-unes à la fois).
-  - Préférences > Vidéo : section « Avancé » avec bouton « Par défaut » ; option « Garder cette
-    fréquence en fermant la sortie » (décochée).
-  - Journal : images perdues / retardées avec ce qui se passait en même temps ; interface
-    anglaise complète ; Préférences, Aide, Télécommandes et Monitoring se referment d'un second
-    clic sur leur bouton.
-  - Aussi : après une relance de la sortie, l'image revient ; FPS du média et de la sortie
-    séparés dans la barre du bas ; la lecture passe en priorité ; confirmation avant de quitter.
-- Schéma d'installation d'OldStar (réseau Dante, adaptateur vers la console, Wi-Fi du PC), dans
-  le README et dans l'aide d'OldStar (français et anglais).
+  - Interface anglaise complète.
+  - Fenêtre Monitoring : case « Mapping actif ».
+  - Journal : images perdues / retardées avec ce qui se passait en même temps.
+  - CURRENT toujours montré droit, sans le mapping 4 coins ; image du Monitoring plus nette ;
+    rognage plus régulier.
+  - Le double-clic sur un média du Diaporama le lance même si la Cuelist avait la sortie.
+  - Barres de lecture fluides ; défilement plus fluide (vignettes fabriquées quelques-unes à
+    la fois).
+  - FPS : média et sortie séparés dans la barre du bas ; la liste « FPS de sortie » ne montre
+    que les fréquences proposées par l'écran.
+  - Préférences > Vidéo : section « Avancé » avec bouton « Par défaut ».
+  - Barre du bas réglée par les niveaux cochés du journal (sans Info ni Debug d'origine).
+  - Mapping 4 coins : confirmation avant « Réinitialiser… », positions en pixels appliquées
+    avec « Appliquer ».
+  - Préférences, Aide, Télécommandes et Monitoring se referment d'un second clic sur leur
+    bouton.
+  - Après une relance de la sortie, l'image revient ; la lecture passe en priorité ;
+    confirmation avant de quitter et avant de retirer de la conduite le cue en cours.
+- JingleStar : vumètres plus fluides ; le GO de la Cuelist ne change plus de place ; en mode
+  édition, déplacer un jingle et cliquer dessus remarchent ; Aide et Préférences se referment
+  d'un second clic sur leur bouton.
+- OldStar : Aide et Paramètres se referment d'un second clic sur leur bouton.
+- Aide de JingleStar, CueStar et OldStar : le texte suit la largeur de la fenêtre.
 
 ## 0.0.4 (6 décembre 2026)
 

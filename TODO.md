@@ -23,6 +23,18 @@ Une ligne par idée ou travail en attente ; on la retire une fois faite.
   - latence ressentie du GO et des jingles sur une vraie carte son ;
   - glisser-déposer sous Windows et macOS (position du curseur lue par GetCursorPos et CoreGraphics).
 
+## CueStar
+
+- **Couche par-dessus l'image** : un logo, un habillage, un PNG ou une vidéo avec transparence,
+  posé au-dessus du cue qui passe. Le moteur mélange déjà deux lecteurs pour les transitions.
+- Plus tard, pas urgent : cues de contrôle (attente, OSC/MIDI sortant, groupe), timecode
+  LTC/MTC en entrée, deuxième sortie.
+- Sortie NDI seule (12/12, reporté par Pierrick) : pouvoir sortir uniquement en NDI, sans écran
+  ni fenêtre de rendu, monitoring gardé. Fenêtre invisible, rythme pris sur la cadence NDI
+  (plus la synchro verticale), taille = celle choisie pour NDI ; choix « Écran : aucun (NDI
+  seul) » dans Préférences > Sortie. Environ 1 jour ; essai réel sur les 3 OS (fenêtre cachée
+  sur macOS/Linux) et recette moteur.
+
 ## OldStar : DM3
 
 - EQ des mix (4 bandes `Mix/PEQ/*`, HPF/LPF ON) et gain de préampli (`IO:Current/InCh/HAGain`,

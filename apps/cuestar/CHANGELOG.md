@@ -4,6 +4,8 @@
 
 > **macOS : non testé.** Les paquets macOS de cette version n'ont pas été essayés sur un Mac.
 
+### Nouveautés
+
 - **Sortie NDI** : nouvel onglet **NDI** dans les Préférences. Cochez **Envoyer l'image de la
   sortie en NDI** : l'image de la sortie part aussi sur le réseau local, et les mélangeurs, OBS,
   vMix ou moniteurs NDI la voient comme une source (« MACHINE (CueStar) », nom modifiable).
@@ -20,16 +22,74 @@
   ses réglages. Le texte est dessiné à la définition de l'écran de sortie et part comme une
   photo (transition, durée d'affichage, fondus, enchaînement). Modifié pendant qu'il est à
   l'antenne, il change tout de suite à l'écran. Un texte trop long est réduit pour tenir.
-- **Second clic pour fermer** : les boutons **Préférences**, **Aide**, **Télécommandes** et
-  **Monitoring** referment leur fenêtre si elle est déjà ouverte (avant, ils la ramenaient
-  seulement devant).
+- **Diaporama : cadrage par média** : clic droit sur un média → **Cadrage** : image entière,
+  remplir l'écran, automatique, ou comme le diaporama (réglage « Ajustement »). **Taille,
+  position, rognage…** ouvre une fenêtre pour agrandir ou réduire l'image (25 à 400 %), la
+  décaler et couper ses bords (jusqu'à 45 % de chaque côté). Le cadrage choisi est rappelé dans
+  la liste (ou sur la vignette), s'applique tout de suite si le média est à l'écran, et est
+  gardé dans le projet.
+- **Présentation : cadrage par diapositive** : clic droit sur une vignette → ajustement propre
+  ou comme la présentation, et **Taille, position, rognage…**, comme pour un média du
+  Diaporama. Rappelé sur la vignette, appliqué tout de suite à la diapositive à l'écran, gardé
+  dans le projet (et oublié quand on ouvre un autre PDF).
+- **Ajustement « Personnalisé… »** : dans le Diaporama et la Présentation, le menu
+  **Ajustement** propose, après image entière / remplir / auto, **Personnalisé…** : taille,
+  position et rognage communs à tous les éléments qui n'ont pas leur propre cadrage.
+- **Cadrage en pixels** : **Unités % / px** en haut de la fenêtre de cadrage. En pixels, la
+  position se règle en pixels de l'écran de sortie et le rognage en pixels de l'image d'origine ;
+  la taille affichée de l'image est indiquée à côté de « Taille ». Le choix est gardé.
+- **Diaporama : CURRENT, NEXT et temps restant** : l'aperçu de droite montre aussi **NEXT**
+  (cadre vert), le média qui passera ensuite, même au changement de tour en ordre aléatoire.
+  Entre CURRENT et NEXT, une barre montre le temps avant le suivant (« AVANT LA FIN » sur le
+  dernier média). Une vidéo y montre son temps restant. En **passage manuel**, il n'y a pas de
+  décompte : la barre est hachurée et indique « MANUEL : en attente de « suivant » ». En pause,
+  elle s'arrête et passe en orange. Diaporama arrêté : NEXT montre le premier média (ou
+  « Ordre aléatoire : tiré au lancement »).
+- **Présentation : NEXT** : la colonne d'aperçu montre aussi, dans l'onglet Présentation, la
+  diapositive que « suivante » affichera (ou « Noir de fin », « Fin de la présentation »).
+  CURRENT et NEXT sont donc là dans la Cuelist, le Diaporama et la Présentation.
+- **Diaporama : NEXT aussi dans l'onglet** : sous le média en cours, la ligne « NEXT » donne le
+  média suivant, même quand l'aperçu de droite est masqué.
+- **Diaporama : masquer une diapositive** : clic droit sur un média (liste ou vignettes) →
+  **Masquer la diapositive**. Il reste dans la liste, barré et grisé (« masqué »), mais il est
+  sauté à la lecture, tout de suite si le diaporama tourne (masqué pendant qu'il est à l'écran :
+  on passe au suivant). **Réafficher la diapositive** le remet. Les médias masqués sont
+  gardés dans le projet.
+- **Présentation enregistrée avec le projet** : le PDF ouvert et la diapositive sélectionnée sont
+  gardés dans le projet (avec la transition, le noir de fin et le cadrage) et reviennent à
+  l'ouverture du projet ou au relancement de CueStar. Un PDF déplacé est signalé comme les
+  autres médias introuvables (**Relocaliser…**).
+- **Texte par onglet** : le panneau Texte a un contenu propre à la Cuelist, au Diaporama et à
+  la Présentation ; il change avec l'onglet (son nom est affiché à côté de « TEXTE »). Les trois
+  textes sont enregistrés avec le projet ; un ancien projet garde son texte dans la Cuelist.
+- **Temps en timecode** : Préférences > Système > **Affichage des temps** : **min:s** (1:23,
+  comme avant) ou **HH:MM:SS:FF** (heures, minutes, secondes et image, à la cadence du média).
+  Cela vaut pour les temps de la Cuelist, du Diaporama, de l'aperçu et du monitoring.
 - **Interface en anglais complète** : en anglais, les textes restés en français sont traduits
   (Cuelist, Diaporama, Présentation, cadrage, Préférences et sa partie Avancé, journal,
   monitoring, télécommandes, raccourcis, transitions, mires, messages de la barre du bas). Les
   messages venus du moteur de sortie et le journal restent en français.
-- **Temps en timecode** : Préférences > Système > **Affichage des temps** : **min:s** (1:23,
-  comme avant) ou **HH:MM:SS:FF** (heures, minutes, secondes et image, à la cadence du média).
-  Cela vaut pour les temps de la Cuelist, du Diaporama, de l'aperçu et du monitoring.
+- **Monitoring : « Mapping actif »** : case dans la fenêtre Monitoring pour voir la sortie
+  déformée par le mapping 4 coins, comme sur l'écran, ou droite. CURRENT reste toujours droit.
+- **Journal : images perdues / retardées** : au niveau Debug, chaque perte ou retard d'image est
+  noté avec le média et l'endroit où il en était (une ligne par seconde au plus), ce qui se
+  passait en même temps (transition, chargement, préparation du suivant, retour image,
+  vignettes, rendu du PDF…), les images par seconde du média et la fréquence de l'écran, et la
+  charge CPU / GPU. Ces lignes restent en français, même interface en anglais.
+- **Garder la fréquence en fermant la sortie** : nouvelle case sous « FPS de sortie », décochée
+  d'origine. Cochée, l'écran reste sur le FPS de sortie à la fermeture (pas de noir de
+  resynchronisation).
+- **Cuelist : cadence des vidéos** : une vidéo dont les images par seconde ne tombent pas
+  exactement sur la fréquence de l'écran de sortie affiche sa cadence dans la conduite, avec une
+  explication au survol : **en orange** si le mouvement peut saccader (29,97 i/s sur 50 Hz),
+  **en gris** si elle est presque juste et que CueStar recale sa vitesse (23,98 i/s sur 120 Hz :
+  vitesse ajustée de 0,1 %). Avant, ces cadences presque justes n'étaient pas montrées.
+
+### Améliorations et corrections
+
+- **Second clic pour fermer** : les boutons **Préférences**, **Aide**, **Télécommandes** et
+  **Monitoring** referment leur fenêtre si elle est déjà ouverte (avant, ils la ramenaient
+  seulement devant).
 - **Diaporama : double-clic qui lance** : un double-clic sur un média le met à l'écran même
   quand le diaporama ne tournait pas (par exemple pendant qu'un cue de la Cuelist passait) : le
   diaporama démarre directement sur ce média. Avant, il ne se passait rien. L'adresse OSC
@@ -41,13 +101,6 @@
 - **Défilement plus fluide** : les vignettes sont fabriquées quelques-unes à la fois (celles
   qu'on regarde d'abord) au lieu de toutes en même temps, ce qui faisait saccader la fenêtre en
   faisant défiler un grand dossier.
-- **Diaporama : CURRENT, NEXT et temps restant** : l'aperçu de droite montre aussi **NEXT**
-  (cadre vert), le média qui passera ensuite, même au changement de tour en ordre aléatoire.
-  Entre CURRENT et NEXT, une barre montre le temps avant le suivant (« AVANT LA FIN » sur le
-  dernier média). Une vidéo y montre son temps restant. En **passage manuel**, il n'y a pas de
-  décompte : la barre est hachurée et indique « MANUEL : en attente de « suivant » ». En pause,
-  elle s'arrête et passe en orange. Diaporama arrêté : NEXT montre le premier média (ou
-  « Ordre aléatoire : tiré au lancement »).
 - **Sortie relancée : l'image revient** : après **Relancer la sortie**, un **Appliquer** des
   réglages du moteur (FPS de sortie…) ou une sortie relancée après un plantage, ce qui passait
   revient à l'écran au lieu du noir : le cue de la Cuelist à l'endroit où il en était (en pause
@@ -58,9 +111,6 @@
   sortie »). Si l'écran n'a pas pu passer sur la valeur demandée, ou est passé sur un multiple
   (50 Hz pour 25), c'est indiqué (« demandé 25 »). Dans les Préférences, un FPS choisi mais pas
   encore appliqué est signalé.
-- **Cuelist : cadence des vidéos** : une vidéo dont les images par seconde ne tombent pas juste
-  sur la fréquence de l'écran de sortie (ni multiple ni diviseur, par exemple 29,97 i/s sur
-  50 Hz) affiche sa cadence en orange dans la conduite, avec une explication au survol.
 - **Barre du bas selon les niveaux du journal** : les niveaux cochés dans l'onglet Log sont
   gardés et règlent aussi la barre du bas. Sans Info ni Debug (réglage d'origine, y compris à
   la première installation) : l'état de la sortie, les messages et les alertes seulement
@@ -90,60 +140,18 @@
   droite, telle que le média la donne, même quand le mapping 4 coins déforme la sortie (la
   première version enlevait la grille et les repères mais gardait la déformation des 4 coins).
   Avec l'affichage de secours (mpv seul), la déformation est maintenant défaite sur la capture.
-- **Monitoring : « Mapping actif »** : case dans la fenêtre Monitoring pour voir la sortie
-  déformée par le mapping 4 coins, comme sur l'écran, ou droite. CURRENT reste toujours droit.
 - **Rognage plus régulier** : les premiers pour cent de rognage se comportaient mal (le
   rognage était reposé en boucle, et avec un mpv ancien recalculé sur l'image déjà rognée).
   Il est maintenant posé une fois, au pixel pair près.
-- **Cadrage en pixels** : **Unités % / px** en haut de la fenêtre de cadrage. En pixels, la
-  position se règle en pixels de l'écran de sortie et le rognage en pixels de l'image d'origine ;
-  la taille affichée de l'image est indiquée à côté de « Taille ». Le choix est gardé.
 - **Monitoring plus net** : la vignette du retour image est réduite en moyennant les pixels
   qu'elle couvre au lieu d'en lire un sur trois (moins de crénelage), sans coût pour l'image de
   la sortie.
-- **Journal : images perdues / retardées** : au niveau Debug, chaque perte ou retard d'image est
-  noté avec le média et l'endroit où il en était (une ligne par seconde au plus), ce qui se
-  passait en même temps (transition, chargement, préparation du suivant, retour image,
-  vignettes, rendu du PDF…) et la charge CPU / GPU.
-- **Garder la fréquence en fermant la sortie** : nouvelle case sous « FPS de sortie », décochée
-  d'origine. Cochée, l'écran reste sur le FPS de sortie à la fermeture (pas de noir de
-  resynchronisation).
 - **Préférences > Vidéo : section « Avancé »** : décodage, rendu de secours, rendu léger, synchro
   de l'image et interpolation sont rangés dans une section repliable, avec un bouton **Par
   défaut** qui remet les réglages conseillés. Le long texte d'explication de la synchro sous la
   liste est retiré (il reste au survol).
 - **Fenêtre de cadrage** : un aperçu montre en direct l'image cadrée sur l'écran de sortie, et
   les choix d'ajustement sont en colonne (« Automatique » ne chevauche plus « Taille »).
-- **Présentation enregistrée avec le projet** : le PDF ouvert et la diapositive sélectionnée sont
-  gardés dans le projet (avec la transition, le noir de fin et le cadrage) et reviennent à
-  l'ouverture du projet ou au relancement de CueStar. Un PDF déplacé est signalé comme les
-  autres médias introuvables (**Relocaliser…**).
-- **Diaporama : masquer une diapositive** : clic droit sur un média (liste ou vignettes) →
-  **Masquer la diapositive**. Il reste dans la liste, barré et grisé (« masqué »), mais il est
-  sauté à la lecture, tout de suite si le diaporama tourne (masqué pendant qu'il est à l'écran :
-  on passe au suivant). **Réafficher la diapositive** le remet. Les médias masqués sont
-  gardés dans le projet.
-- **Diaporama : cadrage par média** : clic droit sur un média → **Cadrage** : image entière,
-  remplir l'écran, automatique, ou comme le diaporama (réglage « Ajustement »). **Taille,
-  position, rognage…** ouvre une fenêtre pour agrandir ou réduire l'image (25 à 400 %), la
-  décaler et couper ses bords (jusqu'à 45 % de chaque côté). Le cadrage choisi est rappelé dans
-  la liste (ou sur la vignette), s'applique tout de suite si le média est à l'écran, et est
-  gardé dans le projet.
-- **Ajustement « Personnalisé… »** : dans le Diaporama et la Présentation, le menu
-  **Ajustement** propose, après image entière / remplir / auto, **Personnalisé…** : taille,
-  position et rognage communs à tous les éléments qui n'ont pas leur propre cadrage.
-- **Texte par onglet** : le panneau Texte a un contenu propre à la Cuelist, au Diaporama et à
-  la Présentation ; il change avec l'onglet (son nom est affiché à côté de « TEXTE »). Les trois
-  textes sont enregistrés avec le projet ; un ancien projet garde son texte dans la Cuelist.
-- **Présentation : cadrage par diapositive** : clic droit sur une vignette → ajustement propre
-  ou comme la présentation, et **Taille, position, rognage…**, comme pour un média du
-  Diaporama. Rappelé sur la vignette, appliqué tout de suite à la diapositive à l'écran, gardé
-  dans le projet (et oublié quand on ouvre un autre PDF).
-- **Présentation : NEXT** : la colonne d'aperçu montre aussi, dans l'onglet Présentation, la
-  diapositive que « suivante » affichera (ou « Noir de fin », « Fin de la présentation »).
-  CURRENT et NEXT sont donc là dans la Cuelist, le Diaporama et la Présentation.
-- **Diaporama : NEXT aussi dans l'onglet** : sous le média en cours, la ligne « NEXT » donne le
-  média suivant, même quand l'aperçu de droite est masqué.
 - **Mapping 4 coins** : **Réinitialiser…** demande confirmation avant de remettre l'image droite.
   Les positions des poignées en pixels sont à droite du quadrillage (en dessous si la fenêtre
   est étroite) ; une valeur tapée ne déforme plus l'image chiffre par chiffre : elle s'applique
