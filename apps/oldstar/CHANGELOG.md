@@ -1,6 +1,6 @@
 # Journal des modifications
 
-## 0.0.5 (non publiée)
+## 0.0.5 (13 décembre 2026)
 
 ### Nouveautés
 
