@@ -300,7 +300,7 @@ impl Cuelist {
                     }
                     let thumb = self.thumbs.get(&ctx, p).cloned();
                     if self.preview.state.missing.is_none() || thumb.is_some() {
-                        super::media_editor::preview_image(ui, &mut self.preview, p, rect, thumb.as_ref(), clip.rotation());
+                        super::media_editor::preview_image(ui, &mut self.preview, p, rect, thumb.as_ref(), clip.rotation(), clip.framing.as_ref());
                     } else {
                         let txt = if self.thumbs.failed(p) { tr("pas d'aperçu", "no preview") } else { "…" };
                         super::preview::note(ui, rect, txt);

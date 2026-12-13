@@ -148,13 +148,20 @@ pub fn paint_texture(painter: &egui::Painter, tex: &egui::TextureHandle, rect: R
 
 /// Image de l'aperçu, ajustée dans `rect` (16:9) et tournée comme sur la sortie, ou la vignette
 /// fixe en attendant.
-pub fn preview_image(ui: &mut Ui, preview: &mut Preview, path: &Path, rect: Rect, fallback: Option<&egui::TextureHandle>, rot: u16) {
+/// `framing` : cadrage du cue, appliqué comme sur la sortie (aperçu NEXT) ; None : image entière.
+pub fn preview_image(ui: &mut Ui, preview: &mut Preview, path: &Path, rect: Rect, fallback: Option<&egui::TextureHandle>, rot: u16, framing: Option<&crate::protocol::Framing>) {
     ui.painter().rect_filled(rect, 3, Color32::BLACK);
     let ctx = ui.ctx().clone();
     let live = if preview.state.path.as_deref() == Some(path) { preview.texture(&ctx).cloned() } else { None };
     match live.as_ref().or(fallback) {
         // Image de l'aperçu : brute, la rotation du fichier s'ajoute à celle du cue.
-        Some(t) => paint_texture(&ui.painter_at(rect), t, rect, if live.is_some() { (rot + preview.state.rotate) % 360 } else { rot }),
+        Some(t) => {
+            let rot = if live.is_some() { (rot + preview.state.rotate) % 360 } else { rot };
+            match framing {
+                Some(f) => super::framing::paint_framed(&ui.painter_at(rect), t, rect, t.size_vec2(), Some(f), crate::protocol::Fit::Contain, rot),
+                None => paint_texture(&ui.painter_at(rect), t, rect, rot),
+            }
+        }
         None => {
             let txt = if is_audio(path) { tr("son seul", "audio only") } else { "…" };
             ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, txt, egui::FontId::proportional(14.0), TEXT_DIM);
@@ -520,7 +527,7 @@ pub fn clip_editor(ui: &mut Ui, id_salt: impl std::hash::Hash + std::fmt::Debug 
         let w = ui.available_width().min(420.0);
         ui.vertical_centered(|ui| {
             let (rect, _) = ui.allocate_exact_size(vec2(w, w * 9.0 / 16.0), Sense::hover());
-            preview_image(ui, preview, path, rect, None, clip.rotation());
+            preview_image(ui, preview, path, rect, None, clip.rotation(), None);
         });
         if let Some(e) = &preview.state.missing {
             ui.label(RichText::new(format!("{} ({e})", tr("Aperçu indisponible", "Preview unavailable"))).small().color(METER_MID));

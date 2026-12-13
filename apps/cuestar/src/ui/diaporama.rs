@@ -867,7 +867,11 @@ impl Diaporama {
             Some(p) => {
                 let ctx = ui.ctx().clone();
                 match self.thumbs.get(&ctx, p).cloned() {
-                    Some(t) => super::media_editor::paint_texture(ui.painter(), &t, rect, 0),
+                    // Cadré comme sur la sortie (taille, position, rognage, ajustement).
+                    Some(t) => {
+                        let image = self.thumbs.size(p).map(|[w, h]| vec2(w as f32, h as f32)).unwrap_or(t.size_vec2());
+                        super::framing::paint_framed(ui.painter(), &t, rect, image, self.effective(p).as_ref(), self.s.fit, 0);
+                    }
                     None => super::preview::note(ui, rect, if self.thumbs.failed(p) { tr("pas d'aperçu", "no preview") } else { "…" }),
                 }
                 if is_video(p) {

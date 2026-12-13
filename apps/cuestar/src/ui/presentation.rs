@@ -646,7 +646,8 @@ impl Presentation {
         let note = match next {
             Some(i) => match self.thumbs.get(&i) {
                 Some(t) => {
-                    super::media_editor::paint_texture(ui.painter(), t, rect, 0);
+                    // Cadrée comme sur la sortie (taille, position, rognage, ajustement).
+                    super::framing::paint_framed(ui.painter(), t, rect, t.size_vec2(), self.effective(i).as_ref(), self.s.fit, 0);
                     None
                 }
                 None => Some("…"),

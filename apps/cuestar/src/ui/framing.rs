@@ -34,6 +34,36 @@ pub fn display_size(image: egui::Vec2, screen: egui::Vec2, f: &Framing) -> egui:
     img * k * scale
 }
 
+/// Place de l'image cadrée dans `screen`, comme sur la sortie (aperçus NEXT) : rognage, rotation,
+/// ajustement (`fit` si le cadrage n'a pas le sien), taille, puis décalage. `image` : taille
+/// d'origine. Renvoie le rectangle à dessiner (avant rotation autour de son centre) et la zone
+/// de la texture (rognage).
+pub fn framed_geom(screen: egui::Rect, image: egui::Vec2, f: Option<&Framing>, fit: Fit, rot: u16) -> (egui::Rect, egui::Rect) {
+    let f = f.copied().unwrap_or_default();
+    let f = Framing { fit: Some(f.fit.unwrap_or(fit)), ..f };
+    let [l, t, r, b] = f.crop_clamped();
+    let quarter = rot % 180 == 90;
+    let cropped = egui::vec2(image.x * (1.0 - l - r), image.y * (1.0 - t - b));
+    let shown = if quarter { egui::vec2(cropped.y, cropped.x) } else { cropped };
+    let size = display_size(shown, screen.size(), &Framing { crop: [0.0; 4], ..f });
+    let pan = f.pan.map(|v| if v.is_finite() { v.clamp(-2.0, 2.0) } else { 0.0 });
+    let center = screen.center() + egui::vec2(pan[0] * size.x, pan[1] * size.y);
+    let drawn = if quarter { egui::vec2(size.y, size.x) } else { size };
+    let uv = egui::Rect::from_min_max(egui::pos2(l, t), egui::pos2(1.0 - r, 1.0 - b));
+    (egui::Rect::from_center_size(center, drawn), uv)
+}
+
+/// Dessine l'image cadrée comme sur la sortie, coupée aux bords de `screen` (voir `framed_geom`).
+pub fn paint_framed(painter: &egui::Painter, tex: &egui::TextureHandle, screen: egui::Rect, image: egui::Vec2, f: Option<&Framing>, fit: Fit, rot: u16) {
+    let (rect, uv) = framed_geom(screen, image, f, fit, rot);
+    let mut mesh = egui::Mesh::with_texture(tex.id());
+    mesh.add_rect_with_uv(rect, uv, egui::Color32::WHITE);
+    if rot % 360 != 0 {
+        mesh.rotate(egui::emath::Rot2::from_angle((rot as f32).to_radians()), rect.center());
+    }
+    painter.with_clip_rect(screen.intersect(painter.clip_rect())).add(egui::Shape::mesh(mesh));
+}
+
 /// Unité choisie (pixels ou pour cent), gardée pour toutes les fenêtres de cadrage.
 fn unit_px(ctx: &egui::Context) -> bool {
     ctx.data_mut(|d| *d.get_persisted_mut_or(egui::Id::unique("cuestar-framing-px"), false))
@@ -383,6 +413,24 @@ mod tests {
         assert!(z.x.is_finite() && z.y.is_finite());
         let z = display_size(img, egui::Vec2::ZERO, &Framing::default());
         assert!(z.x.is_finite() && z.y.is_finite());
+    }
+
+    #[test]
+    fn apercu_next_cadre_comme_la_sortie() {
+        let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(160.0, 90.0));
+        // Sans cadrage : l'image 4:3 est ajustée dans l'écran 16:9, centrée.
+        let (r, uv) = framed_geom(screen, egui::vec2(400.0, 300.0), None, Fit::Contain, 0);
+        assert!(close(r.size(), egui::vec2(120.0, 90.0)) && close(r.center().to_vec2(), egui::vec2(80.0, 45.0)));
+        assert_eq!(uv, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)));
+        // Remplir, moitié de taille, décalé d'un quart de l'image à droite, rogné à gauche.
+        let f = Framing { fit: Some(Fit::Cover), scale: 0.5, pan: [0.25, 0.0], crop: [0.25, 0.0, 0.0, 0.0] };
+        let (r, uv) = framed_geom(screen, egui::vec2(400.0, 300.0), Some(&f), Fit::Contain, 0);
+        // Rognée : 300 × 300, remplit 160 de large, puis moitié : 80 × 80.
+        assert!(close(r.size(), egui::vec2(80.0, 80.0)) && close(r.center().to_vec2(), egui::vec2(100.0, 45.0)));
+        assert!((uv.min.x - 0.25).abs() < 1e-6);
+        // Quart de tour : une image 16:9 debout, rectangle dessiné avant rotation.
+        let (r, _) = framed_geom(screen, egui::vec2(160.0, 90.0), None, Fit::Contain, 90);
+        assert!(close(r.size(), egui::vec2(90.0 * 90.0 / 160.0, 90.0).yx()));
     }
 
     #[test]

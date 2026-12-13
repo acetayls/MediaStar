@@ -13,6 +13,13 @@
   `diaporama/next_in`), la page NEXT de la Présentation (`presentation/next_page`), l'état de la
   sortie NDI et le nombre de récepteurs connectés (`ndi/on`, `ndi/receivers`).
 
+### Améliorations
+
+- **Aperçu NEXT cadré comme la sortie** : dans le Diaporama, la Présentation et la Cuelist,
+  l'aperçu NEXT montre le média suivant avec son cadrage (ajustement, taille, position et
+  rognage, réglés pour le média ou pour tout le module), comme il partira à l'écran. L'aperçu
+  CURRENT montrait déjà l'image de la sortie.
+
 ## 0.0.5 (13 décembre 2026)
 
 > **macOS : non testé.** Les paquets macOS de cette version n'ont pas été essayés sur un Mac.
