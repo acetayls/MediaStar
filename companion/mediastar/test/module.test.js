@@ -207,8 +207,13 @@ test('CueStar: state, variables, feedbacks, actions, presets', async () => {
 				cue_count: '5',
 				slide_index: '2',
 				slide_count: '10',
+				slide_next: '',
+				slide_next_in: '',
 				pres_index: '',
 				pres_count: '',
+				pres_next: '',
+				ndi_on: '0',
+				ndi_receivers: '',
 				owner: '',
 			},
 		)
@@ -245,7 +250,50 @@ test('CueStar: state, variables, feedbacks, actions, presets', async () => {
 			{ type: 's', value: 'black' },
 			{ type: 'f', value: 2 },
 		])
+		inst.sent = []
+		await inst.actions.cuelist_text.callback({ options: { cue: 2, text: 'Jean Dupont\\nRégie' } })
+		await inst.actions.slideshow_hide.callback({ options: { n: 4, state: 'toggle' } })
+		await inst.actions.slideshow_hide.callback({ options: { n: 4, state: 'show' } })
+		await inst.actions.ndi.callback({ options: { state: 'toggle' } })
+		await inst.actions.ndi.callback({ options: { state: 'on' } })
+		assert.deepEqual(
+			inst.sent.map((m) => [m.addr, m.args]),
+			[
+				[
+					'/show/cuelist/text',
+					[
+						{ type: 'i', value: 2 },
+						{ type: 's', value: 'Jean Dupont\nRégie' },
+					],
+				],
+				['/show/diaporama/hide', [{ type: 'i', value: 4 }]],
+				[
+					'/show/diaporama/hide',
+					[
+						{ type: 'i', value: 4 },
+						{ type: 'i', value: 0 },
+					],
+				],
+				['/show/ndi/on', []],
+				['/show/ndi/on', [{ type: 'i', value: 1 }]],
+			],
+		)
 		checkPresets(inst)
+
+		// CueStar 0.0.6+: NEXT of the slideshow and of the presentation, NDI output.
+		Object.assign(snap, { slide_next: 'plage.jpg', slide_next_in: 4.5, pres_next: 4, ndi_on: true, ndi_receivers: 2 })
+		await sleep(300)
+		assert.equal(inst.vars.slide_next, 'plage.jpg')
+		assert.equal(inst.vars.slide_next_in, '0:05')
+		assert.equal(inst.vars.pres_next, '4')
+		assert.equal(inst.vars.ndi_on, '1')
+		assert.equal(inst.vars.ndi_receivers, '2')
+		assert.equal(fb('ndi_on'), true)
+		Object.assign(snap, { slide_next: '', slide_next_in: -1, pres_next: 0, ndi_on: false, ndi_receivers: 0 })
+		await sleep(300)
+		assert.equal(inst.vars.slide_next_in, '')
+		assert.equal(inst.vars.pres_next, '')
+		assert.equal(fb('ndi_on'), false)
 
 		// CueStar 0.0.3+: pause of each module, presentation page.
 		Object.assign(snap, { slide: [0, 0], owner: 'cuelist', cuelist_paused: true, slide_paused: false, presentation: [0, 12] })

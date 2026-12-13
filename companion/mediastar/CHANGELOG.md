@@ -2,6 +2,17 @@
 
 ## 0.0.6 (non publiée)
 
+### Nouveautés
+
+- **CueStar : nouveautés de la 0.0.5 pilotables** (il faut CueStar 0.0.6) : actions **Sortie
+  NDI : marche / arrêt / bascule**, **Diaporama : masquer / réafficher le média n°** et
+  **Cuelist : texte du cue Texte n°** (variables acceptées, `\n` pour aller à la ligne).
+  Variables `slide_next` (média NEXT du diaporama), `slide_next_in` (temps avant lui),
+  `pres_next` (page que « suivante » affichera), `ndi_on` et `ndi_receivers` (récepteurs NDI
+  connectés), retour « Sortie NDI allumée ». Boutons tout prêts : **NDI** (vert quand la sortie
+  NDI est allumée, nombre de récepteurs) ; le bouton **NEXT** du diaporama affiche le média
+  suivant et le temps avant lui ; **page suivante** de la Présentation affiche aussi la page NEXT.
+
 ## 0.0.5 (13 décembre 2026)
 
 - Pas de changement : version alignée sur celle de la suite.

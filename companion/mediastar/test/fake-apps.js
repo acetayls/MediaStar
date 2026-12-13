@@ -125,6 +125,16 @@ export function cueTree(prefix, s) {
 		add('presentation/index', leaf('i', 1, s.presentation[0]))
 		add('presentation/count', leaf('i', 1, s.presentation[1]))
 	}
+	// CueStar 0.0.6+: NDI, hidden media, Text cues, NEXT of the slideshow and the presentation.
+	add('ndi/on', leaf(b(s.ndi_on), 3, s.ndi_on ?? false))
+	add('diaporama/hide', leaf('ii', 2))
+	add('cuelist/text', leaf('is', 2))
+	if (s.slide_next !== undefined) {
+		add('diaporama/next_name', leaf('s', 1, s.slide_next))
+		add('diaporama/next_in', leaf('f', 1, s.slide_next_in))
+		add('presentation/next_page', leaf('i', 1, s.pres_next))
+		add('ndi/receivers', leaf('i', 1, s.ndi_receivers))
+	}
 	return root
 }
 

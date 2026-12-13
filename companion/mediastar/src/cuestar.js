@@ -45,6 +45,12 @@ export function actions(self) {
 			options: [],
 			callback: () => send('/output/drops/reset'),
 		},
+		ndi: {
+			name: 'NDI output: on / off',
+			options: [onOffOpt],
+			// Toggle: CueStar switches its own state (no argument), even if ours is stale.
+			callback: ({ options }) => send('/ndi/on', options.state === 'toggle' ? [] : oscBool(options.state === 'on')),
+		},
 		cuelist: {
 			name: 'Cue list: transport',
 			options: [
@@ -80,6 +86,17 @@ export function actions(self) {
 			name: 'Cue list: loop on / off',
 			options: [onOffOpt],
 			callback: ({ options }) => send('/cuelist/loop', oscBool(wanted(options.state, '/cuelist/loop'))),
+		},
+		cuelist_text: {
+			name: 'Cue list: text of Text cue number',
+			options: [
+				{ type: 'number', id: 'cue', label: 'Cue (a Text cue)', default: 1, min: 1, max: 9999 },
+				{ type: 'textinput', id: 'text', label: 'Text (\\n for a new line)', default: '', useVariables: true },
+			],
+			callback: async ({ options }) => {
+				const text = (await self.parseVariablesInString(String(options.text ?? ''))).replace(/\\n/g, '\n')
+				send('/cuelist/text', [...i(options.cue), { type: 's', value: text }])
+			},
 		},
 		cuelist_transition: {
 			name: 'Cue list: transition of the cue in standby',
@@ -144,6 +161,25 @@ export function actions(self) {
 			name: 'Slideshow: go to media number',
 			options: [{ type: 'number', id: 'n', label: 'Media', default: 1, min: 1, max: 99999 }],
 			callback: ({ options }) => send('/diaporama/goto', i(options.n)),
+		},
+		slideshow_hide: {
+			name: 'Slideshow: hide / show media number',
+			options: [
+				{ type: 'number', id: 'n', label: 'Media (in the list, hidden media included)', default: 1, min: 1, max: 99999 },
+				{
+					type: 'dropdown',
+					id: 'state',
+					label: 'State',
+					default: 'toggle',
+					choices: [
+						{ id: 'hide', label: 'Hide' },
+						{ id: 'show', label: 'Show' },
+						{ id: 'toggle', label: 'Toggle' },
+					],
+				},
+			],
+			callback: ({ options }) =>
+				send('/diaporama/hide', options.state === 'toggle' ? i(options.n) : [...i(options.n), ...oscBool(options.state === 'hide')]),
 		},
 		slideshow_setting: {
 			name: 'Slideshow: setting on / off',
@@ -219,8 +255,13 @@ const VARS = [
 	['cue_count', 'Cue count'],
 	['slide_index', 'Slideshow: media number'],
 	['slide_count', 'Slideshow: media count'],
+	['slide_next', 'Slideshow: NEXT media'],
+	['slide_next_in', 'Slideshow: time before the next media'],
 	['pres_index', 'Presentation: page on screen'],
 	['pres_count', 'Presentation: page count'],
+	['pres_next', 'Presentation: page that "next" will show'],
+	['ndi_on', 'NDI output on (1 / 0)'],
+	['ndi_receivers', 'NDI receivers connected'],
 	['owner', 'Module on the output (cuelist, diaporama, presentation)'],
 ]
 
@@ -242,8 +283,13 @@ export function variableValues(state) {
 		cue_count: str(g('/cuelist/cues')),
 		slide_index: pos(g('/diaporama/index')),
 		slide_count: str(g('/diaporama/count')),
+		slide_next: str(g('/diaporama/next_name')),
+		slide_next_in: formatTime(g('/diaporama/next_in')),
 		pres_index: pos(g('/presentation/index')),
 		pres_count: str(g('/presentation/count')),
+		pres_next: pos(g('/presentation/next_page')),
+		ndi_on: state.has('/ndi/on') ? (truthy(g('/ndi/on')) ? '1' : '0') : '',
+		ndi_receivers: str(g('/ndi/receivers')),
 		owner: str(g('/owner')),
 	}
 }
@@ -288,6 +334,13 @@ export function feedbacks(self) {
 			defaultStyle: { bgcolor: GREEN, color: WHITE },
 			options: [],
 			callback: () => Number(g('/presentation/index')) > 0,
+		},
+		ndi_on: {
+			type: 'boolean',
+			name: 'NDI output is on',
+			defaultStyle: { bgcolor: GREEN, color: WHITE },
+			options: [],
+			callback: () => truthy(g('/ndi/on')),
 		},
 		on_screen: {
 			type: 'boolean',
@@ -374,6 +427,9 @@ export function presets(self) {
 		press('cuelist_loop', { state: 'toggle' }),
 		[{ feedbackId: 'cuelist_loop', options: {} }],
 	)
+	button('ndi', c, 'NDI output on / off', `NDI\\n${v('ndi_receivers')} RX`, press('ndi', { state: 'toggle' }), [
+		{ feedbackId: 'ndi_on', options: {} },
+	])
 	button('now', c, 'Now playing', `${v('cue_running')}\\n${v('time')} / -${v('remaining')}`, [{ down: [], up: [] }], [
 		{ feedbackId: 'on_screen', options: {} },
 		{ feedbackId: 'progress', options: { colour: 0xffffff, height: 6 } },
@@ -389,7 +445,7 @@ export function presets(self) {
 		[{ feedbackId: 'slideshow_running', options: {} }, { feedbackId: 'slideshow_paused', options: {} }],
 	)
 	button('sl_prev', d, 'Previous media', 'PREV', press('slideshow', { action: 'prev' }))
-	button('sl_next', d, 'Next media', 'NEXT', press('slideshow', { action: 'next' }))
+	button('sl_next', d, 'Next media (NEXT name, time before it)', `NEXT\\n${v('slide_next')}\\n${v('slide_next_in')}`, press('slideshow', { action: 'next' }))
 	button('sl_stop', d, 'Stop', 'STOP', press('slideshow', { action: 'stop' }))
 
 	const p = 'CueStar: presentation'
@@ -399,7 +455,14 @@ export function presets(self) {
 	})
 	button('pr_here', p, 'Start from the selected page', 'START\\nHERE', press('presentation', { action: 'start_here' }))
 	button('pr_prev', p, 'Previous page', 'PREV\\nPAGE', press('presentation', { action: 'prev' }))
-	button('pr_next', p, 'Next page', `NEXT\\nPAGE\\n${v('pres_index')}/${v('pres_count')}`, press('presentation', { action: 'next' }), onAir)
+	button(
+		'pr_next',
+		p,
+		'Next page (page on screen, NEXT page)',
+		`NEXT PAGE\\n${v('pres_index')}/${v('pres_count')}\\nNEXT ${v('pres_next')}`,
+		press('presentation', { action: 'next' }),
+		onAir,
+	)
 	button('pr_first', p, 'First page', 'FIRST\\nPAGE', press('presentation', { action: 'first' }))
 	button('pr_last', p, 'Last page', 'LAST\\nPAGE', press('presentation', { action: 'last' }))
 	button('pr_black', p, 'Black screen / back to the page', 'BLACK\\nSCREEN', press('presentation', { action: 'black' }))
