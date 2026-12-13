@@ -3,7 +3,9 @@
 # À lancer sur macOS, depuis n'importe où, après `cargo build --release -p mediastar --target <cible>` :
 #   apps/mediastar/packaging/macos/bundle.sh aarch64-apple-darwin dist
 #
-# libmpv et libmediainfo viennent de Homebrew (`brew install mpv libmediainfo dylibbundler`) :
+# libmpv et libmediainfo viennent de Homebrew (`brew install mpv libmediainfo dylibbundler`),
+# ou d'un autre préfixe donné par DEPS_PREFIX (MacPorts sur Mac Intel :
+# `sudo port install mpv mediainfolib dylibbundler`, DEPS_PREFIX=/opt/local) :
 # ils sont copiés dans Contents/Frameworks avec toutes leurs
 # bibliothèques, chemins réécrits en @loader_path.
 #
@@ -31,10 +33,17 @@ BIN="$WORKSPACE/target/$TARGET/release/mediastar"
 [ -x "$BIN" ] || BIN="$WORKSPACE/target/release/mediastar"
 [ -x "$BIN" ] || { echo "Binaire introuvable (lancer cargo build --release -p mediastar --target $TARGET)"; exit 1; }
 
-BREW="$(brew --prefix)"
-LIBMPV="$(brew --prefix mpv)/lib/libmpv.2.dylib"
+if [ -n "${DEPS_PREFIX:-}" ]; then
+  # Homebrew ne fournit plus de paquets compilés pour les Mac Intel : MacPorts, par exemple.
+  BREW="$DEPS_PREFIX"
+  LIBMPV="$DEPS_PREFIX/lib/libmpv.2.dylib"
+  LIBMI="$DEPS_PREFIX/lib/libmediainfo.0.dylib"
+else
+  BREW="$(brew --prefix)"
+  LIBMPV="$(brew --prefix mpv)/lib/libmpv.2.dylib"
+  LIBMI="$(brew --prefix libmediainfo)/lib/libmediainfo.0.dylib"
+fi
 [ -f "$LIBMPV" ] || { echo "libmpv introuvable : $LIBMPV (brew install mpv)"; exit 1; }
-LIBMI="$(brew --prefix libmediainfo)/lib/libmediainfo.0.dylib"
 [ -f "$LIBMI" ] || { echo "libmediainfo introuvable : $LIBMI (brew install libmediainfo)"; exit 1; }
 command -v dylibbundler >/dev/null || { echo "dylibbundler absent (brew install dylibbundler)"; exit 1; }
 
@@ -68,9 +77,9 @@ dylibbundler --overwrite-files --bundle-deps --no-codesign \
   --fix-file "$FW/libmediainfo.0.dylib" \
   --dest-dir "$FW" --install-path "@loader_path/" \
   --search-path "$BREW/lib"
-# Aucune dépendance ne doit encore pointer vers Homebrew.
-if otool -L "$FW"/*.dylib | grep -E "^\s+($BREW|/usr/local/(opt|Cellar)|/opt/homebrew)"; then
-  echo "Des bibliothèques pointent encore vers Homebrew"; exit 1
+# Aucune dépendance ne doit encore pointer vers Homebrew (ni MacPorts).
+if otool -L "$FW"/*.dylib | grep -E "^\s+($BREW|/usr/local/(opt|Cellar)|/opt/homebrew|/opt/local)"; then
+  echo "Des bibliothèques pointent encore vers $BREW"; exit 1
 fi
 
 # Version minimale de macOS : la plus haute exigée par les bibliothèques embarquées.

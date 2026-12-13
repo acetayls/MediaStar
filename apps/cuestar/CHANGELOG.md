@@ -87,6 +87,9 @@
 
 ### Améliorations et corrections
 
+- **Paquet macOS Intel** : libmpv et MediaInfo viennent maintenant de MacPorts, Homebrew ne
+  fournissant plus de bibliothèques compilées pour les Mac Intel (le paquet Intel ne se
+  construisait plus). macOS 15 minimum, comme avant.
 - **Second clic pour fermer** : les boutons **Préférences**, **Aide**, **Télécommandes** et
   **Monitoring** referment leur fenêtre si elle est déjà ouverte (avant, ils la ramenaient
   seulement devant).

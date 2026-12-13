@@ -9,6 +9,12 @@
   défaut sous macOS, pour ne pas garder une icône de plus dans le Dock ; décochée sous Windows et
   Linux. L'appli ouverte continue normalement.
 
+### Améliorations et corrections
+
+- **Paquet macOS Intel** : libmpv et MediaInfo viennent maintenant de MacPorts, Homebrew ne
+  fournissant plus de bibliothèques compilées pour les Mac Intel (le paquet Intel ne se
+  construisait plus). macOS 15 minimum, comme avant.
+
 ## 0.0.4 (6 décembre 2026)
 
 ### Mise à jour

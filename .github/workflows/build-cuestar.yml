@@ -128,7 +128,7 @@ jobs:
 
   macos:
     if: inputs.cible == 'tout' || inputs.cible == 'macos'
-    # Un runner par architecture : Homebrew ne fournit libmpv que pour celle de la machine.
+    # Un runner par architecture : Homebrew (MacPorts sur Intel) ne fournit libmpv que pour celle de la machine.
     strategy:
       fail-fast: false
       matrix:
@@ -136,9 +136,11 @@ jobs:
           - os: macos-15
             target: aarch64-apple-darwin
             arch: apple-silicon
+            deps: homebrew
           - os: macos-15-intel
             target: x86_64-apple-darwin
             arch: intel
+            deps: macports
     runs-on: ${{ matrix.os }}
     env:
       # Signature et notarisation : actives seulement si ces secrets existent (compte Apple Developer).
@@ -157,7 +159,28 @@ jobs:
         with:
           key: ${{ matrix.target }}
       - name: libmpv, libmediainfo et dylibbundler (Homebrew)
+        if: matrix.deps == 'homebrew'
         run: brew install mpv libmediainfo dylibbundler
+      # Mac Intel : Homebrew n'y fournit plus de paquets compilés (tout se recompilait, plus
+      # de 2 h, puis échec). MacPorts fournit encore mpv, MediaInfo et dylibbundler compilés.
+      - name: libmpv, libmediainfo et dylibbundler (MacPorts, Mac Intel)
+        if: matrix.deps == 'macports'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
+          URL="$(gh api repos/macports/macports-base/releases/latest \
+            --jq ".assets[].browser_download_url | select(endswith(\".pkg\") and contains(\"-$MAJOR-\"))" | head -1)"
+          [ -n "$URL" ] || { echo "Paquet MacPorts introuvable pour macOS $MAJOR"; exit 1; }
+          echo "MacPorts : $URL"
+          curl -fsSL -o "$RUNNER_TEMP/macports.pkg" "$URL"
+          sudo installer -pkg "$RUNNER_TEMP/macports.pkg" -target /
+          echo /opt/local/bin >> "$GITHUB_PATH"
+          echo /opt/local/sbin >> "$GITHUB_PATH"
+          sudo /opt/local/bin/port -N selfupdate
+          sudo /opt/local/bin/port -N install mpv mediainfolib dylibbundler
+          /opt/local/bin/port installed mpv mediainfolib
+          echo "DEPS_PREFIX=/opt/local" >> "$GITHUB_ENV"
       - name: Tests
         run: cargo test -p cuestar -p star-core -p star-ui -p star-remote -p star-build -p star-pptx
       - name: Build release
@@ -181,8 +204,8 @@ jobs:
           test -f "$APP/Contents/Frameworks/libmpv.2.dylib"
           test -f "$APP/Contents/Frameworks/libmediainfo.0.dylib"
           lipo -info "$APP/Contents/MacOS/cuestar"
-          # Plus aucune référence à Homebrew dans les bibliothèques embarquées.
-          ! otool -L "$APP"/Contents/Frameworks/*.dylib | grep -E '/opt/homebrew|/usr/local/(opt|Cellar)'
+          # Plus aucune référence à Homebrew ni à MacPorts dans les bibliothèques embarquées.
+          ! otool -L "$APP"/Contents/Frameworks/*.dylib | grep -E '/opt/homebrew|/usr/local/(opt|Cellar)|/opt/local'
       - uses: actions/upload-artifact@v7
         with:
           name: cuestar-macos-${{ matrix.arch }}
