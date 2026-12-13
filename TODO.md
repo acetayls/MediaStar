@@ -13,6 +13,13 @@ Une ligne par idée ou travail en attente ; on la retire une fois faite.
 - Essayer de bout en bout le `.dmg` (macOS) et l'AppImage (Linux). Windows essayé le 6 décembre
   2026 (copie « 0.0.3 » mise à jour vers la 0.0.4 publiée, voir docs/DEVELOPPEMENT.md).
 
+## Module Companion
+
+- **Boutique de modules Companion** (pas urgent, quand il y aura de la demande) : le module est
+  déjà aux règles Bitfocus (commit 2cff7ff). Reste à faire : valider le nom `mediastar-suite`,
+  mettre le mainteneur dans le manifest, demander le dépôt sur developer.bitfocus.io, pousser,
+  taguer, soumettre. Marche à suivre : docs/companion-boutique.md.
+
 ## JingleStar
 
 - À vérifier sur le vrai matériel :
