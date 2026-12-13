@@ -449,7 +449,16 @@ mod tests {
         let first = paths[0].clone().expect("chaque rendu a son image");
         assert!(paths.iter().all(|p| p.as_ref() == Some(&first)));
         assert!(image::open(&first).is_ok(), "image complète, lisible");
-        let left = std::fs::read_dir(cache_dir()).unwrap().flatten().filter(|e| e.path().to_string_lossy().contains(&format!("{}-", std::process::id())) && e.path().extension().is_some_and(|x| x == "tmp")).count();
+        // Seulement les fichiers provisoires de cette image : les autres tests dessinent en même temps.
+        let prefix = format!("{}.{}-", first.file_stem().unwrap().to_string_lossy(), std::process::id());
+        let left = std::fs::read_dir(cache_dir())
+            .unwrap()
+            .flatten()
+            .filter(|e| {
+                let name = e.file_name().to_string_lossy().into_owned();
+                name.starts_with(&prefix) && name.ends_with(".tmp")
+            })
+            .count();
         assert_eq!(left, 0, "aucun fichier provisoire laissé");
     }
 
