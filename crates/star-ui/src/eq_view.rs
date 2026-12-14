@@ -343,7 +343,7 @@ fn controls(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, selected: &mut BandK
         ui.end_row();
 
         // Bandes extrêmes : plateau (shelf) ou cloche.
-        ui.label(RichText::new(tr("Forme", "Shape")).color(TEXT_DIM));
+        ui.label(RichText::new(tr("Type", "Type")).color(TEXT_DIM));
         for k in BandKind::ALL {
             let Some(mode) = eq.shelf_mode_mut(k) else {
                 ui.label("");

@@ -39,7 +39,7 @@
   les consoles, et dans le module Companion.
 
 - **Égaliseur : grave et aigu en shelf ou en cloche** (comme dans JingleStar). Une ligne
-  **Forme** sous les réglages fait passer chacune des deux bandes extrêmes du plateau (shelf) à
+  **Type** sous les réglages fait passer chacune des deux bandes extrêmes du plateau (shelf) à
   une cloche paramétrique. Les projets existants restent en shelf.
 
 ### Améliorations

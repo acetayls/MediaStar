@@ -304,7 +304,7 @@ Il comporte cinq bandes :
 Le gain va de -18 à +18 dB, la fréquence de 20 Hz à 20 kHz, le Q de 0,1 à 18.
 
 Les bandes grave et aigu sont des plateaux (**shelf**) : elles montent ou baissent tout ce qui
-est sous (grave) ou au-dessus (aigu) de leur fréquence. La ligne **Forme** les fait passer en
+est sous (grave) ou au-dessus (aigu) de leur fréquence. La ligne **Type** les fait passer en
 **Cloche**, comme les bandes paramétriques : seule la zone autour de la fréquence change, le Q
 réglant sa largeur. Le symbole du bouton de la bande passe alors du plateau à la cloche.
 
@@ -322,7 +322,7 @@ fréquence.
 Sous la courbe, chaque bande a un bouton qui dessine sa forme (coupe-bas, plateau ou cloche ; 1 et 2
 pour les bandes paramétriques ; le survol donne son nom) : un clic l'active ou la désactive. Viennent
 ensuite les champs **Fréq.**, **Gain**
-et **Q / pente** à glisser ou à saisir (plus **Forme** pour le grave et l'aigu). Un clic (ou double-clic) sur une valeur permet de la taper au clavier : Entrée valide, Échap annule. Modifier une
+et **Q / pente** à glisser ou à saisir (plus **Type** pour le grave et l'aigu). Un clic (ou double-clic) sur une valeur permet de la taper au clavier : Entrée valide, Échap annule. Modifier une
 valeur active la bande.
 
 - **Égaliseur actif** : interrupteur général. Décoché, le son passe sans traitement mais les réglages sont gardés (la courbe reste visible, estompée).

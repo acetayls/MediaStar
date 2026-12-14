@@ -206,7 +206,7 @@ fenêtre d'un jingle de JingleStar. Les réglages sont enregistrés avec le proj
 - **Points** : entrée, sortie et boucle en timecode HH:MM:SS:II (image calée sur la
   cadence du fichier) ; les fondus restent en secondes. On peut aussi taper MM:SS ou des secondes, puis Entrée.
 - **Égaliseur** : coupe-bas (12 ou 24 dB/oct), grave, deux bandes en cloche, aigu, comme dans
-  JingleStar ; le grave et l'aigu sont en shelf ou en cloche (ligne **Forme**). La forme d'onde du son s'affiche derrière la courbe.
+  JingleStar ; le grave et l'aigu sont en shelf ou en cloche (ligne **Type**). La forme d'onde du son s'affiche derrière la courbe.
 - Si le cue est à l'antenne, volume, égaliseur, fondus, boucle et rotation changent tout de
   suite, sans couper l'image.
 

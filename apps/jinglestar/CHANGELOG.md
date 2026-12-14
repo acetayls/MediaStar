@@ -44,7 +44,7 @@
   continuent. Un seul GO BACK par GO ; permis en mode Show. Adresses OSC `/jinglestar/goback` et
   `/jinglestar/module/<m>/goback`, action **Cuelist : GO BACK** pour le MIDI et les consoles, et
   dans le module Companion. Un jingle qui avait déjà la touche Retour arrière la garde.
-- **Égaliseur : grave et aigu en shelf ou en cloche**. Une ligne **Forme** sous les réglages
+- **Égaliseur : grave et aigu en shelf ou en cloche**. Une ligne **Type** sous les réglages
   fait passer chacune des deux bandes extrêmes du plateau (shelf) à une cloche paramétrique,
   avec la même fréquence, le même gain et le même Q. Les projets existants restent en shelf.
 - **Égaliseur du module réglable hors mode édition** : le bouton **EQ** de l'en-tête du module
