@@ -28,6 +28,7 @@ export function jingleTree(prefix, modules) {
 	const add = (p, n) => insert(root, `${prefix}${p}`, n)
 	add('/stop_all', trig())
 	add('/go', trig())
+	add('/goback', trig())
 	add('/subscribe', leaf('i', 2))
 	modules.forEach((m, mi) => {
 		const base = `/module/${mi + 1}`
@@ -38,6 +39,7 @@ export function jingleTree(prefix, modules) {
 		if (m.mode === 'go') {
 			const c = m.cues
 			add(`${base}/go`, trig())
+			add(`${base}/goback`, trig())
 			add(`${base}/cue/next`, trig())
 			add(`${base}/cue/previous`, trig())
 			add(`${base}/cue/standby`, leaf('i', 3, c.standby < c.names.length ? c.standby + 1 : 0))
@@ -104,6 +106,7 @@ export function cueTree(prefix, s) {
 	add('cuelist/running_name', leaf('s', 1, s.running_name))
 	add('cuelist/cues', leaf('i', 1, s.cues))
 	add('cuelist/goto', leaf('i', 2))
+	add('cuelist/goback', trig())
 	add('cuelist/loop', leaf(b(s.loop), 3, s.loop))
 	add('cuelist/transition', leaf('sf', 2))
 	for (const t of ['play', 'pause', 'toggle', 'stop', 'next', 'prev']) add(`diaporama/${t}`, trig())

@@ -10,6 +10,9 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
   verrouillée pendant le spectacle, GO, arrêts, volumes, textes et télécommandes restent actifs ;
   sortie du mode avec confirmation ; adresses OSC `/jinglestar/show` et `/cuestar/show`. Option
   (décochée par défaut) pour reprendre le show après un arrêt inattendu, sans rien relancer.
+- **JingleStar et CueStar : GO BACK.** Annule un GO parti trop tôt : ce qu'il a lancé s'arrête
+  avec un court fondu et son cue revient en attente. Bouton à côté du GO, touche Retour arrière,
+  adresses OSC `goback`, action pour le MIDI, les consoles et Companion.
 
 ## 0.0.5 (13 décembre 2026)
 

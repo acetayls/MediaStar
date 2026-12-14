@@ -94,6 +94,11 @@ export function actions(self) {
 			options: [],
 			callback: () => send('/go'),
 		},
+		go_back_first: {
+			name: 'GO BACK (first GO module): undo the last GO',
+			options: [],
+			callback: () => send('/goback'),
+		},
 		module_stop: {
 			name: 'Module: stop',
 			options: [moduleOpt],
@@ -211,6 +216,11 @@ export function actions(self) {
 			name: 'Cue list: GO',
 			options: [moduleOpt],
 			callback: ({ options }) => send(`${m(options)}/go`),
+		},
+		cue_go_back: {
+			name: 'Cue list: GO BACK (undo the last GO: fade it out, cue back in standby)',
+			options: [moduleOpt],
+			callback: ({ options }) => send(`${m(options)}/goback`),
 		},
 		cue: {
 			name: 'Cue list: standby / pause',
@@ -435,6 +445,7 @@ export function presets(self) {
 
 	button('stop_all', 'JingleStar', 'Stop all', 'STOP\\nALL', press('stop_all'), [], { bgcolor: RED })
 	button('go_first', 'JingleStar', 'GO', 'GO', press('go_first'), [], { bgcolor: GREEN })
+	button('go_back_first', 'JingleStar', 'GO BACK', 'GO\\nBACK', press('go_back_first'), [], { bgcolor: ORANGE })
 
 	for (let mi = 1; mi <= MODULES; mi++) {
 		const v = (id) => `$(${L}:m${mi}_${id})`
@@ -495,6 +506,17 @@ export function presets(self) {
 			press('cue_go', { module: mi }),
 			[{ feedbackId: 'cue_playing', options: { module: mi } }],
 			{ bgcolor: combineRgb(0, 90, 0) },
+		)
+		button(
+			`m${mi}_go_back`,
+			ccat,
+			'GO BACK (undo the last GO)',
+			'GO\\nBACK',
+			press('cue_go_back', { module: mi }),
+			[],
+			{
+				bgcolor: ORANGE,
+			},
 		)
 		button(`m${mi}_cue_prev`, ccat, 'Previous cue', 'PREV\\nCUE', press('cue', { module: mi, action: 'previous' }))
 		button(`m${mi}_cue_next`, ccat, 'Next cue', 'NEXT\\nCUE', press('cue', { module: mi, action: 'next' }))

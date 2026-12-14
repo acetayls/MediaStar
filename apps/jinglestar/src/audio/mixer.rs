@@ -37,6 +37,8 @@ pub fn is_playlist_slot(slot: usize) -> bool {
 pub const NOT_PLAYING: u64 = u64::MAX;
 
 const FADE_OUT_SECS: f32 = 0.010;
+/// Fondu du GO BACK, en rampes d'arrêt : 50 × 10 ms = 0,5 s.
+const GO_BACK_FADE_RAMPS: usize = 50;
 const GAIN_SMOOTH_SECS: f32 = 0.005;
 /// Rampe minimale quand un son démarre ou s'arrête au milieu du fichier.
 const DECLICK_SECS: f32 = 0.003;
@@ -113,6 +115,8 @@ pub enum Command {
     /// Modifie la zone d'un son en cours (réglage des points de boucle pendant la lecture).
     SetRegion { module: usize, slot: usize, region: Region },
     Stop { module: usize, slot: usize },
+    /// Arrêt avec un fondu court et fixe (GO BACK), quel que soit le fondu de sortie réglé.
+    FadeStop { module: usize, slot: usize },
     StopModule { module: usize },
     StopAll,
     /// Arrêt d'urgence des jingles de tous les modules (Échap) : fondu court, playlists intactes.
@@ -548,6 +552,13 @@ impl Mixer {
                 }
             }
             Command::Stop { module, slot } => self.fade(module, slot, true),
+            Command::FadeStop { module, slot } => {
+                let frames = self.ramps.stop * GO_BACK_FADE_RAMPS;
+                if let Some(v) = self.modules[module].voices[slot].as_mut().filter(|v| v.fade_left.is_none()) {
+                    v.fade_len = frames;
+                    v.fade_left = Some(frames);
+                }
+            }
             Command::StopModule { module } => {
                 self.clear_next(module);
                 self.clear_follows(module);
@@ -1117,6 +1128,25 @@ mod tests {
             assert!((l[59] - 0.25).abs() < 1e-6);
             assert_eq!(l[60], 0.0);
         }
+    }
+
+    #[test]
+    fn fade_stop_takes_half_a_second_whatever_the_cue_fade() {
+        let (mut mx, tx, ev) = setup(2);
+        let a = Arc::new(AudioBuffer::from_planar(vec![0.5; 3000], vec![0.5; 3000], 1000));
+        tx.send(Command::Play { module: 0, slot: 0, id: 1, region: Region::full(&a), buffer: a, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        let mut out = vec![0.0; 2 * 50];
+        mx.process(&mut out);
+        tx.send(Command::FadeStop { module: 0, slot: 0 }).unwrap();
+        let mut levels = Vec::new();
+        for _ in 0..12 {
+            mx.process(&mut out);
+            levels.push(out[0].abs());
+        }
+        // 0,5 s à 1000 Hz : 500 images, soit 10 blocs de 50.
+        assert!(levels[0] > 0.4 && levels[4] > 0.1 && levels[4] < 0.4, "le son baisse peu à peu : {levels:?}");
+        assert_eq!(levels[11], 0.0, "silence au bout du fondu : {levels:?}");
+        assert!(matches!(ev.try_recv(), Ok(Event::Ended { id: 1, follow: None, .. })));
     }
 
     #[test]

@@ -817,4 +817,42 @@ mod tests {
         c.on_event(Event::Ended { module: 0, slot: next.slot, id: next.id, follow: Some((third.slot, third.id)) });
         assert!(c.gos[0].planned.iter().all(|p| p.after_id != third.id));
     }
+
+    #[test]
+    fn go_back_stops_what_the_last_go_started_and_puts_its_cue_back() {
+        let mut p = Project::default();
+        p.modules[0].mode = ModuleMode::Go;
+        p.modules[0].cues = (0..4).map(|i| Cue::new(format!("/show/{i}.wav").into())).collect();
+        p.modules[0].cues[1].follow = CueFollow::Continue;
+        p.preferences.double_go_ms = 0;
+        let mut c = headless(p);
+        for i in 0..4 {
+            let buf = Arc::new(AudioBuffer::from_planar(vec![0.1; 480], vec![0.1; 480], 48_000));
+            c.cache.insert(format!("/show/{i}.wav").into(), buf);
+        }
+        assert!(!c.cue_go_back_ready(0), "rien à annuler avant le premier GO");
+        c.cue_go(0);
+        let (s0, _) = (0..JINGLE_SLOTS).find_map(|s| c.gos[0].slots[s].map(|(i, id)| (s, (i, id)))).unwrap();
+        // Le GO suivant, trop tôt : cue 1 (qui enchaîne sur le cue 2).
+        c.cue_go(0);
+        assert_eq!(c.gos[0].standby, 2);
+        let s1 = (0..JINGLE_SLOTS).find(|&s| c.gos[0].slots[s].is_some_and(|(i, _)| i == 1)).unwrap();
+        let (_, id1) = c.gos[0].slots[s1].unwrap();
+        let next = c.gos[0].planned.iter().find(|p| p.after_id == id1).copied().expect("enchaînement prévu");
+        assert_eq!(c.cue_go_back_target(0), Some(1));
+        c.cue_go_back(0);
+        assert_eq!(c.gos[0].standby, 1, "le cue 1 revient en attente");
+        assert!(c.gos[0].stopping[s1], "le cue 1 s'arrête");
+        assert!(!c.gos[0].stopping[s0], "le cue 0, lancé avant, continue");
+        assert!(!c.cue_go_back_ready(0), "un seul GO BACK par GO");
+        // Le mixeur avait déjà lancé la suite : elle s'éteint aussi, sans faire avancer la conduite.
+        c.on_event(Event::Ended { module: 0, slot: s1, id: id1, follow: Some((next.slot, next.id)) });
+        assert!(c.gos[0].stopping[next.slot]);
+        assert_eq!(c.gos[0].standby, 1);
+        assert!(c.gos[0].planned.iter().all(|p| p.after_id != next.id), "pas d'enchaînement après la suite annulée");
+        // Le GO suivant relance le cue 1.
+        c.cue_go(0);
+        assert_eq!(c.gos[0].standby, 2);
+        assert_eq!(c.cue_go_back_target(0), Some(1));
+    }
 }

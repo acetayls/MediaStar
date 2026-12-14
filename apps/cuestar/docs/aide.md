@@ -80,6 +80,10 @@ Lecteur la retrouve à la suite de la conduite, en cues enchaînés, avec sa tra
   glisser des fichiers et des dossiers sur la liste.
 - **GO** (ou **Espace**) lance le cue en attente et met le suivant en attente. Si le cue en
   cours est en pause, le GO le reprend.
+- **GO BACK** (sous le GO, ou **Retour arrière**) annule un GO parti trop tôt : ce que la Cuelist
+  passe s'arrête avec un court fondu au noir (0,5 s) et le cue lancé par le dernier GO revient en
+  attente. Le GO suivant le relance comme si de rien n'était. Un seul GO BACK par GO ; il ne coupe
+  pas un diaporama ou une présentation lancés depuis leur onglet. Permis en mode Show.
 - **⏮ / ⏭** (ou **Flèche Haut / Bas**) changent le cue en attente sans le lancer.
 - **Pause** (ou **P**) suspend et reprend le cue qui joue. **■ Arrêter** arrête la Cuelist et
   coupe l'image si c'est elle qui passe (un diaporama ou une présentation lancés depuis leur onglet
@@ -480,6 +484,7 @@ du Diaporama d'origine (`/diaporama/…`) sont aussi acceptées, comme celles de
 | `/cuestar/cuelist/loop` | bool | Boucler la conduite |
 | `/cuestar/cuelist/transition` | `cut`, `fade`, `black`, `dip`, `push`, `cover`, `uncover`, `wipe`, `iris` ou `zoom`, puis float (s) | Transition du cue en attente et durée |
 | `/cuestar/cuelist/go` | — | Lance le cue en attente (ou reprend) |
+| `/cuestar/cuelist/goback` | — | GO BACK : arrête en fondu ce que le dernier GO a lancé et remet ce cue en attente |
 | `/cuestar/cuelist/play`, `pause`, `toggle`, `stop` | — | Transport de la Cuelist |
 | `/cuestar/cuelist/next`, `prev` | — | Cue en attente suivant / précédent |
 | `/cuestar/cuelist/standby` | int | Met le cue n° en attente |
@@ -545,7 +550,7 @@ X32 aux actions de CueStar, comme dans JingleStar :
 2. Dans **Correspondances**, ajoutez une ligne, choisissez l'action, cliquez sur **Apprendre** puis
    touchez la note, le contrôleur ou la touche de la console.
 
-Actions disponibles : GO, cue suivant, précédent, pause, arrêt, lancer le cue n° (selon la
+Actions disponibles : GO, GO BACK, cue suivant, précédent, pause, arrêt, lancer le cue n° (selon la
 valeur reçue) et boucler la conduite pour la Cuelist ; lancer, pause, arrêt, suivant, précédent
 pour le Diaporama ; **Noir** ; remise à zéro du compteur d'images perdues. Les correspondances
 de l'ancien Lecteur déjà enregistrées agissent sur la Cuelist.
@@ -561,6 +566,7 @@ n'agissent pas pendant la saisie d'un texte.
 | Fenêtre de sortie (quand elle a le clavier) : quitter le plein écran | **Échap** ou **F** deux fois en moins de 1,5 s |
 | Ouvrir ou fermer l'aide | **F1** |
 | GO de la Cuelist ; lancer / pause du Diaporama | **Espace** |
+| GO BACK de la Cuelist (annuler le dernier GO) | **Retour arrière** |
 | Pause / reprise de la Cuelist | **P** |
 | Cue précédent / suivant en attente | **Flèche Haut / Bas** |
 | Média précédent / suivant du Diaporama | **Flèche Gauche / Droite** |

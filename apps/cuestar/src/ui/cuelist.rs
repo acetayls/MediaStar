@@ -75,7 +75,15 @@ pub struct Cuelist {
     text_go: Option<usize>,
     /// Présence des médias de la conduite (marquage des cues incomplets).
     presence: missing::Presence,
+    /// Cue lancé par le dernier GO (n°, média, nom) : le GO BACK l'arrête et le remet en attente.
+    go_mark: Option<(usize, Option<PathBuf>, String)>,
+    /// GO BACK : fin du fondu au noir ; le cue en attente n'est pas préparé avant (la sortie
+    /// s'arrête au bout du fondu).
+    back_until: Option<std::time::Instant>,
 }
+
+/// Durée du fondu au noir du GO BACK.
+pub(crate) const GO_BACK_FADE: f64 = 0.5;
 
 /// Ce que deviennent les fichiers choisis dans une boîte de la Cuelist.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -116,6 +124,28 @@ fn go_button(ui: &mut egui::Ui, rect: Rect, id: Id, enabled: bool) -> egui::Resp
     let size = (rect.height() * 0.36).clamp(16.0, 32.0);
     p.text(rect.center() - vec2(0.0, 7.0), Align2::CENTER_CENTER, "GO", FontId::proportional(size), fg);
     p.text(rect.center() + vec2(0.0, size * 0.5 + 4.0), Align2::CENTER_CENTER, tr("Espace", "Space"), FontId::proportional(11.0), fg.gamma_multiply(0.7));
+    resp
+}
+
+/// Bouton GO BACK, sous le GO : annule le dernier GO ; éteint quand il n'y a rien à annuler.
+fn go_back_button(ui: &mut egui::Ui, rect: Rect, id: Id, enabled: bool) -> egui::Response {
+    let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
+    let p = ui.painter_at(rect.expand(1.0));
+    let r = CornerRadius::same(4);
+    let base = if enabled { ACCENT.gamma_multiply(0.85) } else { PANEL_HI };
+    let fill = if !enabled {
+        base
+    } else if resp.is_pointer_button_down_on() {
+        base.gamma_multiply(0.8)
+    } else if resp.hovered() {
+        ACCENT
+    } else {
+        base
+    };
+    p.rect_filled(rect, r, fill);
+    p.rect_stroke(rect, r, Stroke::new(1.0, Color32::from_black_alpha(110)), StrokeKind::Inside);
+    let fg = if enabled { Color32::BLACK } else { TEXT_DIM };
+    p.text(rect.center(), Align2::CENTER_CENTER, "GO BACK", FontId::proportional(14.0), fg);
     resp
 }
 
@@ -161,6 +191,7 @@ impl Cuelist {
         self.running = None;
         self.at_end = false;
         self.editor = None;
+        self.go_mark = None;
     }
 
     /// Projet d'avant la suppression du Lecteur : sa playlist devient des cues enchaînés,
@@ -309,23 +340,65 @@ impl Cuelist {
 
     /// GO : reprend si en pause, sinon lance le cue en attente et passe au suivant.
     fn go(&mut self, out: &mut OutputLink) {
-        if !super::go_allowed() {
-            return;
+        if super::go_allowed() {
+            self.go_now(out);
         }
-        self.advance(out);
+    }
+
+    /// GO accepté : le cue lancé est celui que le GO BACK remettra en attente.
+    fn go_now(&mut self, out: &mut OutputLink) {
+        if let Some(i) = self.advance(out) {
+            self.go_mark = Some((i, self.cues[i].path.clone(), self.cues[i].name.clone()));
+        }
     }
 
     /// GO sans la protection contre le double appui (enchaînement automatique).
-    fn advance(&mut self, out: &mut OutputLink) {
+    fn advance(&mut self, out: &mut OutputLink) -> Option<usize> {
         if out.state.paused && out.state.current.is_some() && !self.at_end && self.running.is_some() {
             out.send(Command::Play);
-            return;
+            return None;
         }
         if self.standby < self.cues.len() {
             let i = self.standby;
             self.play(i, out);
             self.standby = self.next_index(i).unwrap_or(self.cues.len());
+            return Some(i);
         }
+        None
+    }
+
+    /// Cue que le GO BACK remettrait en attente (le dernier lancé par un GO), s'il est encore
+    /// dans la conduite.
+    fn go_back_target(&self) -> Option<usize> {
+        let (i, path, name) = self.go_mark.as_ref()?;
+        let same = |c: &CueData| c.path == *path && c.name == *name;
+        // La conduite a pu changer depuis (cue déplacé, ajouté ou retiré avant lui).
+        if self.cues.get(*i).is_some_and(same) {
+            return Some(*i);
+        }
+        self.cues.iter().position(same)
+    }
+
+    /// GO BACK possible : un GO a lancé un cue depuis le dernier GO BACK.
+    pub(crate) fn go_back_ready(&self) -> bool {
+        self.go_back_target().is_some()
+    }
+
+    /// GO BACK (GO parti trop tôt) : ce que la Cuelist passe s'arrête avec un court fondu au
+    /// noir, et le cue lancé par le dernier GO revient en attente. Le GO suivant le relance
+    /// comme si de rien n'était.
+    pub(crate) fn go_back(&mut self, out: &mut OutputLink) {
+        let Some(i) = self.go_back_target() else { return };
+        self.go_mark = None;
+        if self.running.is_some() && out.state.owner == Some(Owner::Cuelist) {
+            out.send(Command::FadeStop { secs: GO_BACK_FADE });
+            self.back_until = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(GO_BACK_FADE + 0.2));
+        }
+        self.running = None;
+        self.at_end = false;
+        self.text_go = None;
+        self.prepared = None;
+        self.standby = i;
     }
 
     /// Le cue en attente est ouvert d'avance sur la sortie : le GO part sans attendre le fichier.
@@ -334,6 +407,10 @@ impl Cuelist {
         if !out.state.ready || out.state.slide.is_some() {
             return;
         }
+        if self.back_until.is_some_and(|t| t > std::time::Instant::now()) {
+            return;
+        }
+        self.back_until = None;
         let Some(c) = self.cues.get(self.standby) else { return };
         let Some(p) = &c.path else { return };
         let quick = c.transition.kind != TransitionKind::Black;
@@ -387,6 +464,7 @@ impl Cuelist {
     pub fn handle_osc(&mut self, cmd: &str, m: &crate::osc::Msg, out: &mut OutputLink) {
         match cmd {
             "go" => self.go(out),
+            "goback" | "go_back" => self.go_back(out),
             "stop" => self.stop(out),
             "pause" => out.send(Command::Pause),
             "play" | "resume" => out.send(Command::Play),
@@ -452,11 +530,20 @@ impl Cuelist {
     pub fn ui(&mut self, ui: &mut egui::Ui, out: &mut OutputLink, typing: bool) {
         if !typing {
             let none = egui::Modifiers::NONE;
-            let (go, pause, up, down) = ui.input_mut(|i| {
-                (star_ui::widgets::consume_press(i, Key::Space), star_ui::widgets::consume_press(i, Key::P), i.consume_key(none, Key::ArrowUp), i.consume_key(none, Key::ArrowDown))
+            let (go, pause, up, down, back) = ui.input_mut(|i| {
+                (
+                    star_ui::widgets::consume_press(i, Key::Space),
+                    star_ui::widgets::consume_press(i, Key::P),
+                    i.consume_key(none, Key::ArrowUp),
+                    i.consume_key(none, Key::ArrowDown),
+                    star_ui::widgets::consume_press(i, Key::Backspace),
+                )
             });
             if go {
                 self.go(out);
+            }
+            if back {
+                self.go_back(out);
             }
             if pause {
                 self.toggle_pause(out);
@@ -786,5 +873,67 @@ mod tests {
         };
         l.import_lecteur(&d);
         assert!(l.loop_all && l.cues.len() == 1 && l.cues[0].follow == CueFollow::Continue && l.cues[0].transition.kind == TransitionKind::Crossfade);
+    }
+    #[test]
+    fn go_back_fades_out_what_the_last_go_started_and_puts_it_back_on_standby() {
+        let mut out = OutputLink::new();
+        let mut l = list(vec![cue("a", CueFollow::Stop, false), cue("b", CueFollow::Stop, false), cue("c", CueFollow::Stop, false)], false);
+        assert!(!l.go_back_ready(), "rien à annuler avant le premier GO");
+        l.go_now(&mut out);
+        playing(&mut out);
+        l.go_now(&mut out);
+        playing(&mut out);
+        assert_eq!(loaded(&out).as_deref(), Some("b"));
+        assert_eq!(l.standby, 2);
+        assert!(l.go_back_ready());
+        l.go_back(&mut out);
+        assert!(matches!(out.sent.last(), Some(Command::FadeStop { secs }) if *secs == GO_BACK_FADE));
+        assert_eq!(l.standby, 1, "b revient en attente");
+        assert_eq!(l.running, None);
+        assert_eq!(out.state.owner, None);
+        // Un second GO BACK n'a plus rien à annuler.
+        assert!(!l.go_back_ready());
+        let n = out.sent.len();
+        l.go_back(&mut out);
+        assert_eq!(out.sent.len(), n);
+        // Le GO suivant relance b comme si de rien n'était.
+        out.state.current = None;
+        l.go_now(&mut out);
+        assert_eq!(loaded(&out).as_deref(), Some("b"));
+        assert_eq!(l.standby, 2);
+    }
+
+    #[test]
+    fn go_back_follows_its_cue_when_the_list_changes_and_targets_the_go_not_the_chain() {
+        let mut out = OutputLink::new();
+        let mut l = list(vec![cue("a", CueFollow::Continue, false), cue("b", CueFollow::Stop, false), cue("c", CueFollow::Stop, false)], false);
+        l.go_now(&mut out);
+        playing(&mut out);
+        // a enchaîne sur b tout seul : le GO BACK revient quand même sur a, le cue du GO.
+        end(&mut out);
+        l.tick(&mut out);
+        assert_eq!(loaded(&out).as_deref(), Some("b"));
+        playing(&mut out);
+        // Un cue ajouté en tête décale la conduite : le GO BACK retrouve a.
+        l.cues.insert(0, cue("z", CueFollow::Stop, false));
+        l.running = l.running.map(|r| r + 1);
+        l.go_back(&mut out);
+        assert!(matches!(out.sent.last(), Some(Command::FadeStop { .. })));
+        assert_eq!(l.standby, 1);
+        assert_eq!(l.cues[l.standby].name, "a");
+    }
+
+    #[test]
+    fn go_back_does_not_cut_another_module_and_waits_before_preparing() {
+        let mut out = OutputLink::new();
+        let mut l = list(vec![cue("a", CueFollow::Stop, false), cue("b", CueFollow::Stop, false)], false);
+        l.go_now(&mut out);
+        playing(&mut out);
+        // La sortie est passée à un autre module (diaporama) : le GO BACK ne la coupe pas.
+        out.claim(Owner::Diaporama);
+        let n = out.sent.len();
+        l.go_back(&mut out);
+        assert!(no_load_or_stop(&out.sent[n..]) && !out.sent[n..].iter().any(|c| matches!(c, Command::FadeStop { .. })));
+        assert_eq!(l.standby, 0);
     }
 }

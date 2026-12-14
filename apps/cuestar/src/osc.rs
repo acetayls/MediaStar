@@ -247,6 +247,7 @@ pub fn tree(prefix: &str, snap: &Snapshot) -> Value {
     add("cuelist/running_name", read("s", "Dernier cue lancé", json!(c.running_name)));
     add("cuelist/cues", read("i", "Nombre de cues", json!(c.cues)));
     add("cuelist/goto", idx("Lance tout de suite le cue n° i", c.cues));
+    add("cuelist/goback", trigger_leaf("GO BACK : arrête en fondu ce que le dernier GO a lancé et remet ce cue en attente"));
     add("cuelist/loop", flag("Boucler la conduite", c.looping));
     add("cuelist/paused", read(bool_type(snap.cuelist_paused()), "Cuelist en pause", json!(snap.cuelist_paused())));
     add("owner", read("s", "Module qui tient la sortie (cuelist, diaporama, presentation, autre ; vide : rien)", json!(snap.owner)));
@@ -375,6 +376,7 @@ pub const HELP: &[(&str, &str)] = &[
     ("lecteur/loop <0|1>", "tout boucler"),
     ("lecteur/transition <cut|black|fade> [s]", "transition et durée"),
     ("cuelist/go", "lance le cue en attente (ou reprend)"),
+    ("cuelist/goback", "GO BACK : arrête en fondu ce que le dernier GO a lancé et le remet en attente"),
     ("cuelist/pause | play | toggle | stop", "transport de la Cuelist"),
     ("cuelist/next | prev", "cue en attente suivant / précédent"),
     ("cuelist/standby <i>", "met le cue n° i en attente"),

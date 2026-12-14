@@ -177,7 +177,7 @@ impl OutputApp {
             // Première image du nouveau média : fondu d'ouverture, ou fondu enchaîné.
             if self.pending.is_none() {
                 if let Some(secs) = self.fade_in_after.take() {
-                    self.anim = Some(FadeAnim { from: self.fade_level, to: 1.0, start: Instant::now(), secs, audio: std::mem::take(&mut self.fade_in_audio) });
+                    self.anim = Some(FadeAnim { from: self.fade_level, to: 1.0, start: Instant::now(), secs, audio: std::mem::take(&mut self.fade_in_audio), then_stop: false });
                 }
             }
             if let (Some(secs), Some(from)) = (self.xfade_after.take(), self.outgoing) {
@@ -267,7 +267,7 @@ impl OutputApp {
             return;
         }
         self.out_fade_started = true;
-        self.anim = Some(FadeAnim { from: self.fade_level, to: 0.0, start: Instant::now(), secs: (end - t).max(0.05), audio: true });
+        self.anim = Some(FadeAnim { from: self.fade_level, to: 0.0, start: Instant::now(), secs: (end - t).max(0.05), audio: true, then_stop: false });
     }
 
     /// Point de sortie atteint après une boucle décochée : la lecture s'arrête sur cette image

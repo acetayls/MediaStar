@@ -4,6 +4,10 @@
 
 ### Nouveautés
 
+- **GO BACK** (il faut JingleStar ou CueStar 0.0.6) : annule le dernier GO d'une Cuelist (ce
+  qu'il a lancé s'arrête en fondu, son cue revient en attente). Actions **GO BACK (first GO
+  module)** et **Cue list: GO BACK** pour JingleStar, choix **GO BACK** dans **Cue list:
+  transport** pour CueStar ; boutons tout prêts **GO BACK** (orange) à côté des GO.
 - **CueStar : nouveautés de la 0.0.5 pilotables** (il faut CueStar 0.0.6) : actions **Sortie
   NDI : marche / arrêt / bascule**, **Diaporama : masquer / réafficher le média n°** et
   **Cuelist : texte du cue Texte n°** (variables acceptées, `\n` pour aller à la ligne).

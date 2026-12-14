@@ -244,6 +244,11 @@ fired one by one.
 - **GO** (or the **space bar**): fires the standby cue and puts the next one on standby. Fired cues
   keep playing together until they end. The double-GO protection from the preferences also guards
   this button. After the last cue the frame shows **End of the cue list** and GO goes dark.
+- **GO BACK** (right of GO, or **Backspace** for the first Cuelist): undoes a GO fired too early.
+  What the last GO started (and what chained since) stops with a short fade (0.5 s) and that cue
+  goes back on standby; the next GO plays it again as if nothing had happened. Cues started before
+  that GO keep playing. One GO BACK per GO; allowed in Show mode. A jingle that already had
+  Backspace as its shortcut keeps it.
 - **Pause** (or the **P** key): pauses the cues that are playing without losing their place; the frame shows
   **PAUSED**. **P** or **GO** resumes (GO resumes, then plays the standby cue). A chained cue waits for the resume.
 - **Previous** / **Next** (or the **Up / Down arrows**): move the standby cue without firing anything. **Click** a cue to put it
@@ -269,8 +274,8 @@ fired one by one.
 - In **edit mode** (✏), cue names are directly editable and **🗑** clears the list.
 
 The space bar drives the first Cuelist on screen (except while typing text). Remote controls have
-the **Cuelist: GO**, **Cuelist: next cue** and **Cuelist: previous cue** actions, and OSC has the
-`go` and `cue/…` addresses (see [OSC control](#osc-control)).
+the **Cuelist: GO**, **Cuelist: GO BACK**, **Cuelist: next cue** and **Cuelist: previous cue** actions, and OSC has the
+`go`, `goback` and `cue/…` addresses (see [OSC control](#osc-control)).
 
 ## The equalizer
 
@@ -445,6 +450,7 @@ default prefix.
 | `/jinglestar/module/<m>/playlist/loop` | bool | Loop the list |
 | `/jinglestar/go` | — | GO of the first Cuelist |
 | `/jinglestar/module/<m>/go` | — | GO: fires the standby cue, moves to the next |
+| `/jinglestar/goback`, `/jinglestar/module/<m>/goback` | — | GO BACK: fades out what the last GO started, puts that cue back on standby |
 | `/jinglestar/module/<m>/cue/next` | — | Next cue on standby |
 | `/jinglestar/module/<m>/cue/previous` | — | Previous cue on standby |
 | `/jinglestar/module/<m>/cue/standby` | int | Puts cue no. on standby |
@@ -617,6 +623,7 @@ The list of keys is also in **Remote → Shortcuts**.
 | Open a project | **Ctrl+O** |
 | Close the project (blank project, after confirmation) | **Ctrl+W** or **Ctrl+N** |
 | GO of the first Cuelist | **Space** (except while typing text) |
+| GO BACK of the first Cuelist (undo the last GO) | **Backspace** (except while typing text) |
 | Pause / resume the first Cuelist | **P** (except while typing text) |
 | Previous / next standby cue, without playing it | **Up / Down arrow** (except while typing text) |
 | Reorder the cue list | Drag a cue (by its number in edit mode) |

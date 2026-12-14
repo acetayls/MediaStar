@@ -38,6 +38,7 @@ fn reserved(mods: Modifiers, key: Key) -> Option<&'static str> {
         return match key {
             Key::Space => Some(tr("GO de la Cuelist", "Cuelist GO")),
             Key::P => Some(tr("pause de la Cuelist", "Cuelist pause")),
+            Key::Backspace => Some(tr("GO BACK de la Cuelist", "Cuelist GO BACK")),
             Key::ArrowUp | Key::ArrowDown => Some(tr("cue précédent / suivant", "previous / next cue")),
             Key::ArrowLeft | Key::ArrowRight => Some(tr("flèches réservées", "reserved arrows")),
             Key::Escape => Some(tr("tout arrêter", "stop all")),
@@ -115,7 +116,7 @@ impl JingleStarApp {
     }
 
     /// Le jingle (module, emplacement, nom) qui porte ce raccourci, sauf `except`.
-    fn jingle_with_hotkey(&self, h: &str, except: Option<(usize, usize)>) -> Option<(usize, usize, String)> {
+    pub(super) fn jingle_with_hotkey(&self, h: &str, except: Option<(usize, usize)>) -> Option<(usize, usize, String)> {
         let p = &self.ctrl.project;
         p.modules.iter().enumerate().take(p.module_count).find_map(|(m, module)| {
             module.jingles.iter().enumerate().find_map(|(s, j)| {

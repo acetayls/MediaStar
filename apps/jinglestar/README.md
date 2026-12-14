@@ -149,6 +149,7 @@ ci-dessous sont données avec le préfixe par défaut.
 | `/jinglestar/module/<m>/playlist/loop` | bool | Boucle sur la liste |
 | `/jinglestar/go` | — | GO de la première Cuelist |
 | `/jinglestar/module/<m>/go` | — | GO : lance le cue en attente, passe au suivant |
+| `/jinglestar/goback`, `/jinglestar/module/<m>/goback` | — | GO BACK : arrête en fondu ce que le dernier GO a lancé, remet ce cue en attente |
 | `/jinglestar/module/<m>/cue/next` | — | Cue suivant en attente |
 | `/jinglestar/module/<m>/cue/previous` | — | Cue précédent en attente |
 | `/jinglestar/module/<m>/cue/standby` | int | Met le cue n° en attente |

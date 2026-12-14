@@ -303,7 +303,7 @@ impl OutputLink {
         #[cfg(test)]
         self.sent.push(cmd.clone());
         match &cmd {
-            Command::Stop => self.state.owner = None,
+            Command::Stop | Command::FadeStop { .. } => self.state.owner = None,
             Command::Blackout { on } => self.state.blackout = *on,
             _ => {}
         }
@@ -311,7 +311,7 @@ impl OutputLink {
         if matches!(cmd, Command::Load { .. }) {
             self.load_sent = Some(Instant::now());
         }
-        if matches!(cmd, Command::Load { .. } | Command::Stop | Command::Slideshow { .. } | Command::Pattern { .. }) {
+        if matches!(cmd, Command::Load { .. } | Command::Stop | Command::FadeStop { .. } | Command::Slideshow { .. } | Command::Pattern { .. }) {
             self.generation += 1;
         }
         let mut line = match serde_json::to_string(&cmd) {

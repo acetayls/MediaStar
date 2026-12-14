@@ -32,17 +32,19 @@ pub enum ActionKind {
     CueStop,
     Black,
     ResetDrops,
+    CueGoBack,
 }
 
 impl ActionKind {
     /// Actions proposées (les anciennes du Lecteur restent lues dans les réglages enregistrés).
-    pub const ALL: [ActionKind; 14] = [
+    pub const ALL: [ActionKind; 15] = [
         ActionKind::DiaporamaPlay,
         ActionKind::DiaporamaPause,
         ActionKind::DiaporamaStop,
         ActionKind::DiaporamaNext,
         ActionKind::DiaporamaPrevious,
         ActionKind::CueGo,
+        ActionKind::CueGoBack,
         ActionKind::CueNext,
         ActionKind::CuePrevious,
         ActionKind::CuePause,
@@ -69,6 +71,7 @@ impl ActionKind {
             ActionKind::DiaporamaNext => star_core::i18n::tr("Diaporama : suivant", "Slideshow: next"),
             ActionKind::DiaporamaPrevious => star_core::i18n::tr("Diaporama : précédent", "Slideshow: previous"),
             ActionKind::CueGo => star_core::i18n::tr("Cuelist : GO", "Cuelist: GO"),
+            ActionKind::CueGoBack => star_core::i18n::tr("Cuelist : GO BACK (annuler le dernier GO)", "Cuelist: GO BACK (undo the last GO)"),
             ActionKind::CueNext => star_core::i18n::tr("Cuelist : cue suivant", "Cuelist: next cue"),
             ActionKind::CuePrevious => star_core::i18n::tr("Cuelist : cue précédent", "Cuelist: previous cue"),
             ActionKind::CuePause => star_core::i18n::tr("Cuelist : pause / reprise", "Cuelist: pause / resume"),
@@ -122,6 +125,7 @@ impl Mapping {
             ActionKind::DiaporamaNext => press("diaporama/next"),
             ActionKind::DiaporamaPrevious => press("diaporama/prev"),
             ActionKind::CueGo => press("cuelist/go"),
+            ActionKind::CueGoBack => press("cuelist/goback"),
             ActionKind::CueNext => press("cuelist/next"),
             ActionKind::CuePrevious => press("cuelist/prev"),
             ActionKind::CuePause => press("cuelist/toggle"),

@@ -8,7 +8,7 @@ use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, RichText, Se
 use star_ui::theme::*;
 use star_ui::widgets::{add_button, loop_icon, mode_chip, transport_button, TransportIcon};
 
-use super::{go_button, media_filter, cue_span, Cuelist, FilePick};
+use super::{go_back_button, go_button, media_filter, cue_span, Cuelist, FilePick};
 
 impl Cuelist {
     pub(super) fn layout(&mut self, ui: &mut egui::Ui, out: &mut OutputLink) {
@@ -201,9 +201,22 @@ impl Cuelist {
                 }
             });
 
-            // Précédent, pause, arrêter, suivant.
+            // Précédent, pause, arrêter, suivant ; GO BACK sous le GO.
             let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 34.0), Sense::hover());
             let gap = 6.0;
+            let back_r = Rect::from_min_max(pos2(row.right() - go_w, row.top()), row.right_bottom());
+            let back_tip = match self.go_back_target() {
+                Some(i) => trf!(
+                    "GO BACK : arrête avec un court fondu ce que le dernier GO a lancé et remet le cue {} en attente (Retour arrière)",
+                    "GO BACK: stops what the last GO started with a short fade and puts cue {} back on standby (Backspace)",
+                    i + 1
+                ),
+                None => tr("GO BACK : annule le dernier GO (rien à annuler pour l'instant)", "GO BACK: undoes the last GO (nothing to undo yet)").into(),
+            };
+            if go_back_button(ui, back_r, ui.make_persistent_id("cl-go-back"), self.go_back_ready()).on_hover_text(back_tip).clicked() {
+                self.go_back(out);
+            }
+            let row = Rect::from_min_max(row.left_top(), pos2(back_r.left() - gap, row.bottom()));
             let w = (row.width() - 3.0 * gap) / 4.0;
             let labels = w >= 100.0;
             let label = |t: &'static str| labels.then_some(t);

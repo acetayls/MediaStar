@@ -477,6 +477,35 @@ class Recette:
         m.envoyer("Stop")
         self.a_l_ecran(0.5)
 
+    def e_goback(self):
+        self.titre("GO BACK (arrêt en fondu)")
+        m = self.m
+        if not self.med("a_h264_1080p30.mp4"):
+            return
+        self.assurer()
+        t, on = self.jouer("a_h264_1080p30.mp4", garder=True, boucle=True)
+        plein = self.a_l_ecran(0.8)
+        t = m.envoyer({"FadeStop": {"secs": 1.0}})
+        time.sleep(0.5)
+        milieu = m.derniere()
+        noir = self.a_l_ecran(1.2)
+        baisse = plein is not None and milieu is not None and noir is not None and noir.lum < milieu.lum < plein.lum
+        self.verifier("l'image baisse peu à peu puis passe au noir", baisse and noir.lum < 5 and m.vivant() and not m.erreurs(t),
+                      f"luminosité {plein.lum if plein else 0:.0f}, puis {milieu.lum if milieu else 0:.0f}, puis {noir.lum if noir else 0:.0f}")
+        self.verifier("la sortie est arrêtée au bout du fondu", bool(m.evs(t, 1e9, {"Idle"})) or self.secours)
+        # GO pendant le fondu : le nouveau média l'emporte, rien ne s'arrête après.
+        self.jouer("a_h264_1080p30.mp4", garder=True, boucle=True)
+        self.a_l_ecran(0.8)
+        m.envoyer({"FadeStop": {"secs": 1.0}})
+        time.sleep(0.3)
+        cible = "b_h264_1080p25.mp4" if self.med("b_h264_1080p25.mp4") else "a_h264_1080p30.mp4"
+        t2, _ = self.jouer(cible, garder=True, boucle=True)
+        v = self.a_l_ecran(2.0)
+        self.verifier("GO pendant le fondu : le cue suivant reste à l'écran", v is not None and v.lum > 20 and not m.evs(t2, 1e9, {"Idle"}),
+                      f"luminosité {v.lum if v else 0:.0f}")
+        m.envoyer("Stop")
+        self.a_l_ecran(0.5)
+
     def e_fermeture(self):
         self.titre("Fermeture")
         self.assurer()
@@ -496,7 +525,7 @@ class Recette:
             self.verifier("le moteur se ferme si la régie disparaît", False, "toujours en marche après 6 s")
 
 
-ESSAIS = ["lecture", "derniere_image", "points", "fondus", "transitions", "transitions_formes", "preparation", "boucle", "rotation", "pause", "image_son", "illisibles", "navigation", "rafales", "mires", "noir", "fermeture"]
+ESSAIS = ["lecture", "derniere_image", "points", "fondus", "transitions", "transitions_formes", "preparation", "boucle", "rotation", "pause", "image_son", "illisibles", "navigation", "rafales", "mires", "noir", "goback", "fermeture"]
 
 
 def main():

@@ -282,12 +282,19 @@ impl OutputApp {
             let k = if a.secs <= 0.0 { 1.0 } else { (a.start.elapsed().as_secs_f64() / a.secs).min(1.0) };
             let v = a.from + (a.to - a.from) * k;
             let audio = a.audio;
+            let then_stop = a.then_stop;
             self.set_fade(v);
             if audio && self.xfade.is_none() {
                 let _ = self.m().set_property("volume", &format!("{:.1}", self.volume * v));
             }
             if k < 1.0 {
                 busy = true;
+            } else if then_stop {
+                // GO BACK : image et son au noir, la lecture s'arrête.
+                self.anim = None;
+                if let Err(e) = self.stop_now() {
+                    emit(&Event::Error { message: e });
+                }
             } else {
                 self.anim = None;
                 if let Some(l) = self.pending.take() {

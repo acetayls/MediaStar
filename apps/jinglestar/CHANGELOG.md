@@ -20,6 +20,13 @@
   ou dont la sortie son manque (aucune carte son ouverte, carte choisie absente, paire de sorties
   du module au-delà des voies de la carte), s'affiche en rouge avec un triangle d'alerte ; le
   survol dit ce qui manque. Le signalement s'efface tout seul quand le fichier ou la carte revient.
+- **GO BACK** dans les Cuelist : un GO parti trop tôt s'annule. Le bouton **GO BACK**, à droite
+  du GO (ou la touche **Retour arrière** pour la première Cuelist), arrête avec un fondu court
+  (0,5 s) ce que le dernier GO a lancé, y compris ce qui a enchaîné depuis, et remet ce cue en
+  attente : le GO suivant le relance comme si de rien n'était. Les cues lancés avant ce GO
+  continuent. Un seul GO BACK par GO ; permis en mode Show. Adresses OSC `/jinglestar/goback` et
+  `/jinglestar/module/<m>/goback`, action **Cuelist : GO BACK** pour le MIDI et les consoles, et
+  dans le module Companion. Un jingle qui avait déjà la touche Retour arrière la garde.
 
 ## 0.0.5 (13 décembre 2026)
 

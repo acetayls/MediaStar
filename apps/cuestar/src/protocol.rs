@@ -39,6 +39,9 @@ pub enum Command {
     Pause,
     /// Arrête la lecture : écran noir.
     Stop,
+    /// Arrête la lecture après un fondu au noir de l'image et du son (GO BACK) ; sans fondu
+    /// possible (rien à l'écran, affichage de secours), comme `Stop`.
+    FadeStop { secs: f64 },
     /// Calque noir au-dessus des médias : l'image disparaît, la lecture continue dessous ;
     /// `on` faux la fait revenir telle qu'elle est à ce moment-là.
     Blackout { on: bool },
@@ -798,6 +801,7 @@ mod tests_aller_retour {
             Command::Play,
             Command::Pause,
             Command::Stop,
+            Command::FadeStop { secs: 0.5 },
             Command::Blackout { on: true },
             Command::Seek { seconds: 12.5 },
             Command::Volume { value: 80.0 },

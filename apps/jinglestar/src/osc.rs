@@ -42,6 +42,8 @@ pub enum OscCommand {
     PlaylistLoop(usize, bool),
     /// GO d'une conduite ; `None` : le premier module GO.
     CueGo(Option<usize>),
+    /// GO BACK d'une conduite : annule le dernier GO.
+    CueGoBack(usize),
     /// Déplace le cue en attente.
     CueStep(usize, isize),
     /// Met le cue n° en attente.
@@ -144,6 +146,7 @@ pub fn parse(prefix: &str, msg: &OscMessage) -> Result<Option<OscCommand>, Strin
     match segs.as_slice() {
         ["stop_all"] => trigger(OscCommand::StopAll),
         ["go"] => trigger(OscCommand::CueGo(None)),
+        ["goback"] => trigger(OscCommand::CueGoBack(FIRST)),
         // `/show 1` ou `/show 0` impose le mode ; sans argument, il bascule.
         ["show"] if args.is_empty() => Ok(Some(OscCommand::Show(None))),
         ["show"] => Ok(Some(OscCommand::Show(Some(flag()?)))),
@@ -167,6 +170,7 @@ pub fn parse(prefix: &str, msg: &OscMessage) -> Result<Option<OscCommand>, Strin
                     Ok(Some(OscCommand::ModuleMode(m, mode)))
                 }
                 ["go"] => trigger(OscCommand::CueGo(Some(m))),
+                ["goback"] => trigger(OscCommand::CueGoBack(m)),
                 ["cue", action] => match *action {
                     "next" => trigger(OscCommand::CueStep(m, 1)),
                     "previous" => trigger(OscCommand::CueStep(m, -1)),
@@ -250,6 +254,7 @@ pub fn tree(prefix: &str, snap: &Snapshot) -> Value {
     add("/stop_all".into(), trigger_leaf("Arrête tous les sons"));
     add("/show".into(), leaf("i", ACCESS_RW, "Mode Show : 1 verrouille l'édition, 0 la rend ; sans argument, bascule", Some(json!(snap.show as i32)), Some(json!({ "MIN": 0, "MAX": 1 }))));
     add("/go".into(), trigger_leaf("GO du premier module GO"));
+    add("/goback".into(), trigger_leaf("GO BACK du premier module GO : annule le dernier GO"));
     add("/cue/next".into(), trigger_leaf("Cue suivant en attente (première Cuelist)"));
     add("/cue/previous".into(), trigger_leaf("Cue précédent en attente (première Cuelist)"));
     add("/cue/pause".into(), trigger_leaf("Pause / reprise des cues qui sonnent (première Cuelist)"));
@@ -297,6 +302,7 @@ pub fn tree(prefix: &str, snap: &Snapshot) -> Value {
             ModuleMode::Go => {
                 let c = &m.cues;
                 add(format!("{base}/go"), trigger_leaf("Lance le cue en attente et passe au suivant"));
+                add(format!("{base}/goback"), trigger_leaf("GO BACK : arrête en fondu ce que le dernier GO a lancé et remet ce cue en attente"));
                 add(format!("{base}/cue/next"), trigger_leaf("Cue suivant en attente"));
                 add(format!("{base}/cue/previous"), trigger_leaf("Cue précédent en attente"));
                 add(
@@ -507,6 +513,8 @@ mod tests {
         assert_eq!(parse(p, &msg("/jinglestar/module/2/playlist/pause", vec![])), Ok(Some(OscCommand::PlaylistPause(1, None))));
         assert_eq!(parse(p, &msg("/jinglestar/go", vec![])), Ok(Some(OscCommand::CueGo(None))));
         assert_eq!(parse(p, &msg("/jinglestar/module/4/go", vec![OscType::Int(1)])), Ok(Some(OscCommand::CueGo(Some(3)))));
+        assert_eq!(parse(p, &msg("/jinglestar/goback", vec![])), Ok(Some(OscCommand::CueGoBack(FIRST))));
+        assert_eq!(parse(p, &msg("/jinglestar/module/2/goback", vec![])), Ok(Some(OscCommand::CueGoBack(1))));
         assert_eq!(parse(p, &msg("/jinglestar/module/4/go", vec![OscType::Int(0)])), Ok(None));
         assert_eq!(parse(p, &msg("/jinglestar/module/4/cue/previous", vec![])), Ok(Some(OscCommand::CueStep(3, -1))));
         assert_eq!(parse(p, &msg("/jinglestar/module/4/cue/standby", vec![OscType::Int(5)])), Ok(Some(OscCommand::CueStandby(3, 4))));

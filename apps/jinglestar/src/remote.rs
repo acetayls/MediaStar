@@ -33,10 +33,11 @@ pub enum ActionKind {
     CuePrevious,
     CuePause,
     StopAll,
+    CueGoBack,
 }
 
 impl ActionKind {
-    pub const ALL: [ActionKind; 19] = [
+    pub const ALL: [ActionKind; 20] = [
         ActionKind::JingleToggle,
         ActionKind::JinglePlay,
         ActionKind::JingleStop,
@@ -52,6 +53,7 @@ impl ActionKind {
         ActionKind::PlaylistShuffle,
         ActionKind::PlaylistLoop,
         ActionKind::CueGo,
+        ActionKind::CueGoBack,
         ActionKind::CueNext,
         ActionKind::CuePrevious,
         ActionKind::CuePause,
@@ -75,6 +77,7 @@ impl ActionKind {
             ActionKind::PlaylistShuffle => tr("Playlist : aléatoire", "Playlist: shuffle"),
             ActionKind::PlaylistLoop => tr("Playlist : boucle", "Playlist: loop"),
             ActionKind::CueGo => tr("Cuelist : GO", "Cuelist: GO"),
+            ActionKind::CueGoBack => tr("Cuelist : GO BACK (annuler le dernier GO)", "Cuelist: GO BACK (undo the last GO)"),
             ActionKind::CueNext => tr("Cuelist : cue suivant", "Cuelist: next cue"),
             ActionKind::CuePrevious => tr("Cuelist : cue précédent", "Cuelist: previous cue"),
             ActionKind::CuePause => tr("Cuelist : pause / reprise", "Cuelist: pause / resume"),
@@ -93,7 +96,7 @@ impl ActionKind {
             JingleToggle | JinglePlay | JingleStop | JingleVolume => Some(ModuleMode::Jingle),
             PlaylistPlay | PlaylistStop | PlaylistPause | PlaylistNext | PlaylistPrevious | PlaylistTrack | PlaylistShuffle
             | PlaylistLoop => Some(ModuleMode::Playlist),
-            CueGo | CueNext | CuePrevious | CuePause => Some(ModuleMode::Go),
+            CueGo | CueGoBack | CueNext | CuePrevious | CuePause => Some(ModuleMode::Go),
             ModuleStop | ModuleVolume | StopAll => None,
         }
     }
@@ -145,6 +148,7 @@ impl Mapping {
             ActionKind::PlaylistNext => press(OscCommand::PlaylistStep(m, 1)),
             ActionKind::PlaylistPrevious => press(OscCommand::PlaylistStep(m, -1)),
             ActionKind::CueGo => press(OscCommand::CueGo(Some(m))),
+            ActionKind::CueGoBack => press(OscCommand::CueGoBack(m)),
             ActionKind::CueNext => press(OscCommand::CueStep(m, 1)),
             ActionKind::CuePrevious => press(OscCommand::CueStep(m, -1)),
             ActionKind::CuePause => press(OscCommand::CuePause(m, None)),

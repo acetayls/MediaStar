@@ -150,6 +150,8 @@ struct FadeAnim {
     secs: f64,
     /// Le son suit l'image (fondus d'un élément édité ; la transition « Noir » ne touche qu'à l'image).
     audio: bool,
+    /// Arrivé au bout, la lecture s'arrête (GO BACK) ; un autre fondu ou un chargement l'annule.
+    then_stop: bool,
 }
 
 /// Fondu enchaîné en cours : de `from` vers `to` (lecteurs).
@@ -403,7 +405,7 @@ impl ApplicationHandler<UserEv> for OutputApp {
             let secs = self.clips[self.active.min(1)].sound.fade_out;
             if self.anim.is_none() && self.xfade.is_none() && !self.out_fade_started {
                 self.out_fade_started = true;
-                self.anim = Some(FadeAnim { from: self.fade_level, to: 0.0, start: Instant::now(), secs, audio: true });
+                self.anim = Some(FadeAnim { from: self.fade_level, to: 0.0, start: Instant::now(), secs, audio: true, then_stop: false });
             }
         }
         let fading = self.step_anims();

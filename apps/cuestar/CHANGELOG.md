@@ -31,6 +31,12 @@
   plus le média NEXT du Diaporama et le temps avant lui (`diaporama/next_name`,
   `diaporama/next_in`), la page NEXT de la Présentation (`presentation/next_page`), l'état de la
   sortie NDI et le nombre de récepteurs connectés (`ndi/on`, `ndi/receivers`).
+- **GO BACK** : un GO parti trop tôt s'annule. Le bouton **GO BACK**, sous le GO (ou la touche
+  **Retour arrière**), arrête avec un court fondu au noir (image et son, 0,5 s) ce que le dernier
+  GO a lancé et remet ce cue en attente : le GO suivant le relance comme si de rien n'était. Le
+  bouton s'éteint quand il n'y a rien à annuler (un seul GO BACK par GO). Il reste permis en
+  mode Show. Adresse OSC `/cuestar/cuelist/goback`, action **Cuelist : GO BACK** pour le MIDI et
+  les consoles, et dans le module Companion.
 
 ### Améliorations
 

@@ -78,6 +78,10 @@ transition.
   You can also drop files and folders on the list.
 - **GO** (or **Space**) plays the standby cue and puts the next one on standby. If the current
   cue is paused, GO resumes it.
+- **GO BACK** (under GO, or **Backspace**) undoes a GO fired too early: what the Cuelist plays
+  stops with a short fade to black (0.5 s) and the cue the last GO started goes back on standby.
+  The next GO plays it again as if nothing had happened. One GO BACK per GO; it does not cut a
+  slideshow or presentation started from its own tab. Allowed in Show mode.
 - **⏮ / ⏭** (or **Up / Down arrow**) change the standby cue without playing it.
 - **Pause** (or **P**) pauses and resumes the playing cue. **■ Arrêter** stops the Cuelist and
   cuts the picture if the Cuelist is on air (a slideshow or presentation started from its own tab
@@ -460,6 +464,7 @@ addresses (`/diaporama/…`) are accepted too, and so are the former Player's
 | `/cuestar/cuelist/loop` | bool | Loop the running order |
 | `/cuestar/cuelist/transition` | `cut`, `fade`, `black`, `dip`, `push`, `cover`, `uncover`, `wipe`, `iris` or `zoom`, then float (s) | Standby cue transition and duration |
 | `/cuestar/cuelist/go` | — | Plays the standby cue (or resumes) |
+| `/cuestar/cuelist/goback` | — | GO BACK: fades out what the last GO started and puts that cue back on standby |
 | `/cuestar/cuelist/play`, `pause`, `toggle`, `stop` | — | Cuelist transport |
 | `/cuestar/cuelist/next`, `prev` | — | Next / previous standby cue |
 | `/cuestar/cuelist/standby` | int | Puts cue number n on standby |
@@ -525,7 +530,7 @@ CueStar's actions, as in JingleStar:
 2. In **Mappings**, add a row, pick the action, click **Learn**, then touch the note, the
    controller or the console key.
 
-Available actions: GO, next cue, previous cue, pause, stop, play cue number (from the value
+Available actions: GO, GO BACK, next cue, previous cue, pause, stop, play cue number (from the value
 received) and loop the running order for the Cuelist; play, pause, stop, next, previous for the
 Slideshow; **Black**; dropped frame counter reset. Saved mappings of the former Player act on
 the Cuelist.
@@ -541,6 +546,7 @@ in a text field.
 | Output window (when it has the keyboard): leave full screen | **Esc** or **F** twice within 1.5 s |
 | Open or close help | **F1** |
 | Cuelist GO; Slideshow play / pause | **Space** |
+| Cuelist GO BACK (undo the last GO) | **Backspace** |
 | Cuelist pause / resume | **P** |
 | Previous / next standby item or cue | **Up / Down arrow** |
 | Slideshow previous / next media | **Left / Right arrow** |

@@ -246,6 +246,11 @@ Le mode **Cuelist** suit une conduite de spectacle, à la façon de QLab : une l
   Les cues lancés continuent de jouer ensemble jusqu'à leur fin. Le délai anti double-GO des
   préférences protège aussi ce bouton. Après le dernier cue, le cadre affiche **Fin de la
   conduite** et GO s'éteint.
+- **GO BACK** (à droite du GO, ou **Retour arrière** pour la première Cuelist) : annule un GO parti
+  trop tôt. Ce que le dernier GO a lancé (et ce qui a enchaîné depuis) s'arrête avec un fondu
+  court (0,5 s), et ce cue revient en attente ; le GO suivant le relance comme si de rien n'était.
+  Les cues lancés avant ce GO continuent. Un seul GO BACK par GO ; permis en mode Show. Un jingle
+  qui avait déjà la touche Retour arrière comme raccourci la garde.
 - **Pause** (ou la touche **P**) : met en pause les cues qui sonnent, sans perdre leur place ; le cadre affiche
   **EN PAUSE**. **P** ou **GO** reprend (GO reprend puis lance le cue en attente). Un enchaînement attend la reprise.
 - **Précédent** / **Suivant** (ou les **flèches Haut / Bas**) : déplacent le cue en attente sans rien lancer. Un **clic** sur un
@@ -275,8 +280,8 @@ Le mode **Cuelist** suit une conduite de spectacle, à la façon de QLab : une l
 - En **mode édition** (✏), les noms des cues se modifient directement et **🗑** vide la conduite.
 
 La barre d'espace pilote la première Cuelist de l'écran (sauf pendant la saisie d'un texte).
-Les télécommandes ont les actions **Cuelist : GO**, **Cuelist : cue suivant** et **Cuelist :
-cue précédent**, et l'OSC les adresses `go` et `cue/…` (voir [Pilotage OSC](#pilotage-osc)).
+Les télécommandes ont les actions **Cuelist : GO**, **Cuelist : GO BACK**, **Cuelist : cue suivant** et **Cuelist :
+cue précédent**, et l'OSC les adresses `go`, `goback` et `cue/…` (voir [Pilotage OSC](#pilotage-osc)).
 
 ## L'égaliseur
 
@@ -459,6 +464,7 @@ données avec le préfixe par défaut.
 | `/jinglestar/module/<m>/playlist/loop` | bool | Boucle sur la liste |
 | `/jinglestar/go` | — | GO de la première Cuelist |
 | `/jinglestar/module/<m>/go` | — | GO : lance le cue en attente, passe au suivant |
+| `/jinglestar/goback`, `/jinglestar/module/<m>/goback` | — | GO BACK : arrête en fondu ce que le dernier GO a lancé, remet ce cue en attente |
 | `/jinglestar/module/<m>/cue/next` | — | Cue suivant en attente |
 | `/jinglestar/module/<m>/cue/previous` | — | Cue précédent en attente |
 | `/jinglestar/module/<m>/cue/standby` | int | Met le cue n° en attente |
@@ -637,6 +643,7 @@ La liste des touches est aussi dans **Télécommandes → Raccourcis**.
 | Ouvrir un projet | **Ctrl+O** |
 | Fermer le projet (projet vierge, après confirmation) | **Ctrl+W** ou **Ctrl+N** |
 | GO de la première Cuelist | **Espace** (sauf pendant la saisie d'un texte) |
+| GO BACK de la première Cuelist (annuler le dernier GO) | **Retour arrière** (sauf pendant la saisie d'un texte) |
 | Pause / reprise de la première Cuelist | **P** (sauf pendant la saisie d'un texte) |
 | Cue précédent / suivant en attente, sans le lancer | **Flèche Haut / Bas** (sauf pendant la saisie d'un texte) |
 | Changer l'ordre de la conduite | Glisser un cue (par son numéro en mode édition) |

@@ -110,6 +110,7 @@ impl Controller {
             },
             OscCommand::PlaylistStep(m, d) if m < n && mode(self, m) == ModuleMode::Playlist => self.playlist_step(m, d),
             OscCommand::CueGo(Some(m)) if m < n && mode(self, m) == ModuleMode::Go => self.cue_go(m),
+            OscCommand::CueGoBack(m) if m < n && mode(self, m) == ModuleMode::Go => self.cue_go_back(m),
             OscCommand::CueStep(m, d) if m < n && mode(self, m) == ModuleMode::Go => self.cue_step(m, d),
             OscCommand::CueStandby(m, i) if m < n && mode(self, m) == ModuleMode::Go => self.set_standby(m, i),
             OscCommand::CuePause(m, state) if m < n && mode(self, m) == ModuleMode::Go => match state {
@@ -138,6 +139,7 @@ impl Controller {
         let pl = || self.first_playlist_module().ok_or_else(|| tr("aucun module en mode Playlist", "no module in Playlist mode").to_string());
         Ok(match cmd {
             CueGo(None) => CueGo(Some(go()?)),
+            CueGoBack(m) if m == f => CueGoBack(go()?),
             CueStep(m, d) if m == f => CueStep(go()?, d),
             CueStandby(m, i) if m == f => CueStandby(go()?, i),
             CuePause(m, p) if m == f => CuePause(go()?, p),

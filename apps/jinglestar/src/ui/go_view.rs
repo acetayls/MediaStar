@@ -18,6 +18,32 @@ pub(super) struct CuePayload {
 
 const ROW_H: f32 = 26.0;
 
+/// Bouton GO BACK, à droite du GO : annule le dernier GO ; éteint quand il n'y a rien à annuler.
+fn go_back_button(ui: &mut egui::Ui, rect: Rect, id: Id, enabled: bool, key: bool) -> egui::Response {
+    let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
+    let p = ui.painter_at(rect.expand(1.0));
+    let r = CornerRadius::same(6);
+    let base = if enabled { ACCENT.gamma_multiply(0.85) } else { PANEL_HI };
+    let fill = if !enabled {
+        base
+    } else if resp.is_pointer_button_down_on() {
+        base.gamma_multiply(0.8)
+    } else if resp.hovered() {
+        ACCENT
+    } else {
+        base
+    };
+    p.rect_filled(rect, r, fill);
+    p.rect_stroke(rect, r, Stroke::new(1.0, Color32::from_black_alpha(110)), StrokeKind::Inside);
+    let fg = if enabled { Color32::BLACK } else { TEXT_DIM };
+    let size = (rect.height() * 0.28).clamp(13.0, 20.0);
+    p.text(rect.center(), Align2::CENTER_CENTER, "GO BACK", FontId::proportional(size), fg);
+    if key {
+        p.text(rect.right_bottom() + vec2(-8.0, -5.0), Align2::RIGHT_BOTTOM, tr("Retour arr.", "Backspace"), FontId::proportional(10.5), fg.gamma_multiply(0.7));
+    }
+    resp
+}
+
 /// Gros bouton GO, éteint quand la conduite est terminée.
 fn go_button(ui: &mut egui::Ui, rect: Rect, id: Id, enabled: bool) -> egui::Response {
     let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
@@ -152,6 +178,11 @@ impl JingleStarApp {
         }
         if down {
             self.ctrl.cue_step(m, 1);
+        }
+        // Retour arrière : GO BACK, sauf si un jingle a déjà cette touche (projet d'avant).
+        let back = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Key { key: egui::Key::Backspace, pressed: true, repeat: false, modifiers, .. } if modifiers.is_none())));
+        if back && self.jingle_with_hotkey("Backspace", None).is_none() {
+            self.ctrl.cue_go_back(m);
         }
     }
 
@@ -309,11 +340,27 @@ impl JingleStarApp {
         } else {
             tr("Lance le cue en attente et passe au suivant", "Plays the standby cue and moves to the next one")
         };
+        // GO BACK à droite du GO : annule un GO parti trop tôt.
+        let back_w = (go_r.width() * 0.24).clamp(80.0, 150.0);
+        let back_r = Rect::from_min_max(pos2(go_r.right() - back_w, go_r.top()), go_r.right_bottom());
+        let go_r = Rect::from_min_max(go_r.left_top(), pos2(back_r.left() - 6.0, go_r.bottom()));
         if go_button(ui, go_r, ui.make_persistent_id(("go", m)), self.ctrl.cue_go_ready(m))
             .on_hover_text(format!("{go_tip}{}", key(tr("barre d'espace", "space bar"))))
             .clicked()
         {
             self.ctrl.cue_go(m);
+        }
+        let back_tip = match self.ctrl.cue_go_back_target(m) {
+            Some(i) => format!(
+                "{} {}{}",
+                tr("GO BACK : arrête avec un court fondu ce que le dernier GO a lancé et remet en attente le cue", "GO BACK: stops what the last GO started with a short fade and puts back on standby cue"),
+                i + 1,
+                key(tr("Retour arrière", "Backspace"))
+            ),
+            None => tr("GO BACK : annule le dernier GO (rien à annuler pour l'instant)", "GO BACK: undoes the last GO (nothing to undo yet)").to_string(),
+        };
+        if go_back_button(ui, back_r, ui.make_persistent_id(("go-back", m)), self.ctrl.cue_go_back_ready(m), first).on_hover_text(back_tip).clicked() {
+            self.ctrl.cue_go_back(m);
         }
 
         // Précédent, pause, tout arrêter, suivant. Trop étroit : les icônes seules.

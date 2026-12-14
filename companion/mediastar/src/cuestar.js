@@ -61,6 +61,7 @@ export function actions(self) {
 					default: 'go',
 					choices: [
 						{ id: 'go', label: 'GO (cue in standby, or resume)' },
+						{ id: 'goback', label: 'GO BACK (undo the last GO: fade it out, cue back in standby)' },
 						{ id: 'play', label: 'Play' },
 						{ id: 'pause', label: 'Pause' },
 						{ id: 'toggle', label: 'Play / pause' },
@@ -434,6 +435,9 @@ export function presets(self) {
 			bgcolor: combineRgb(0, 90, 0),
 		},
 	)
+	button('goback', c, 'GO BACK (undo the last GO)', 'GO\\nBACK', press('cuelist', { action: 'goback' }), [], {
+		bgcolor: combineRgb(160, 90, 0),
+	})
 	button('prev', c, 'Previous cue', 'PREV\\nCUE', press('cuelist', { action: 'prev' }))
 	button('next', c, 'Next cue', 'NEXT\\nCUE', press('cuelist', { action: 'next' }))
 	button('toggle', c, 'Play / pause', `PLAY\\nPAUSE\\n${v('remaining')}`, press('cuelist', { action: 'toggle' }), [

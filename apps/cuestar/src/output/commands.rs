@@ -139,7 +139,7 @@ impl OutputApp {
                     let fade_in = item_in.unwrap_or(half);
                     if on_air && self.fade_level > 0.0 && half > 0.0 {
                         // Fondu sortant, puis chargement, puis fondu d'ouverture.
-                        self.anim = Some(FadeAnim { from: self.fade_level, to: 0.0, start: Instant::now(), secs: half, audio: false });
+                        self.anim = Some(FadeAnim { from: self.fade_level, to: 0.0, start: Instant::now(), secs: half, audio: false, then_stop: false });
                         self.pending = Some(load);
                         self.fade_in_after = Some(fade_in);
                         Ok(())
@@ -164,24 +164,24 @@ impl OutputApp {
                 self.emit_slide_timer();
                 self.m().set_property("pause", "yes")
             }
-            Command::Stop => {
+            Command::Stop => self.stop_now(),
+            Command::FadeStop { secs } => {
+                // Rien à l'écran, déjà au noir, ou fondu impossible : arrêt tout de suite.
+                if !(secs > 0.0) || self.current.is_none() || self.fade_level <= 0.0 || self.show.is_some() || !self.out().can_fade() {
+                    let r = self.stop_now();
+                    return self.finish(r);
+                }
+                // Le fondu part de l'image telle qu'elle est : fondu enchaîné terminé d'abord,
+                // chargement en attente et préparation abandonnés.
+                self.finish_xfade();
+                self.pending = None;
+                self.fade_in_after = None;
                 self.prepare_after = None;
                 self.end_at = None;
-                self.end_show();
-                self.cancel_transitions();
-                self.set_fade(1.0);
-                self.current = None;
-                let n = self.out().decks();
-                if matches!(self.out(), Out::Composite(_)) {
-                    for i in 0..n {
-                        self.park(i);
-                    }
-                    emit(&Event::Idle);
-                    Ok(())
-                } else {
-                    self.stop_warming(0);
-                    self.m().command(&["stop"])
-                }
+                self.out_fade_started = true;
+                self.image_fade_at = None;
+                self.anim = Some(FadeAnim { from: self.fade_level, to: 0.0, start: Instant::now(), secs, audio: true, then_stop: true });
+                Ok(())
             }
             Command::Seek { seconds } => {
                 // Retour avant le fondu de sortie : l'image et le son reviennent.
@@ -340,8 +340,33 @@ impl OutputApp {
             }
             Command::Pattern { .. } | Command::Warp { .. } | Command::Monitor { .. } | Command::Fullscreen { .. } | Command::Blackout { .. } | Command::Ndi { .. } | Command::Quit => Ok(()),
         };
+        self.finish(res);
+    }
+
+    fn finish(&self, res: Result<(), String>) {
         if let Err(e) = res {
             emit(&Event::Error { message: e });
+        }
+    }
+
+    /// Arrête la lecture : écran noir (Stop, et fin du fondu d'un FadeStop).
+    pub(super) fn stop_now(&mut self) -> Result<(), String> {
+        self.prepare_after = None;
+        self.end_at = None;
+        self.end_show();
+        self.cancel_transitions();
+        self.set_fade(1.0);
+        self.current = None;
+        let n = self.out().decks();
+        if matches!(self.out(), Out::Composite(_)) {
+            for i in 0..n {
+                self.park(i);
+            }
+            emit(&Event::Idle);
+            Ok(())
+        } else {
+            self.stop_warming(0);
+            self.m().command(&["stop"])
         }
     }
 }

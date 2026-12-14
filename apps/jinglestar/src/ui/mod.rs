@@ -808,8 +808,9 @@ fn settings_viewport() -> egui::ViewportId {
 
 /// Onglet « Raccourcis » des Télécommandes : la liste de toutes les touches.
 fn shortcuts_page(ui: &mut egui::Ui) {
-    let rows: [(&str, &str, &str, &str); 14] = [
+    let rows: [(&str, &str, &str, &str); 15] = [
         ("Espace", "Space", "GO de la première Cuelist", "GO of the first Cuelist"),
+        ("Retour arrière", "Backspace", "GO BACK de la première Cuelist : annule le dernier GO", "GO BACK of the first Cuelist: undoes the last GO"),
         ("P", "P", "Pause / reprise de la première Cuelist", "Pause / resume the first Cuelist"),
         ("↑ / ↓", "↑ / ↓", "Cue précédent / suivant en attente, sans le lancer", "Previous / next standby cue, without playing it"),
         ("Échap", "Esc", "Tout arrêter (jingles, et playlists selon le réglage)", "Stop all (jingles, and playlists if set)"),

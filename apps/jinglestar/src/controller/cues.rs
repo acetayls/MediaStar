@@ -26,13 +26,19 @@ pub struct GoRuntime {
     /// Cue joué par chaque emplacement de voix, avec l'identifiant de la voix.
     pub(super) slots: [Option<(usize, u64)>; JINGLE_SLOTS],
     /// Emplacements arrêtés à la main : leur fin ne fait pas enchaîner le cue suivant.
-    stopping: [bool; JINGLE_SLOTS],
+    pub(super) stopping: [bool; JINGLE_SLOTS],
     /// Heure d'attribution de chaque emplacement : tant que le mixeur n'a pas traité le Play,
     /// la voix n'apparaît pas encore dans la télémétrie, l'emplacement n'est pas libre pour autant.
     assigned: [Option<Instant>; JINGLE_SLOTS],
     /// Cues lancés avant la fin de leur chargement.
     pending: Vec<usize>,
     last_go: Option<Instant>,
+    /// Dernier GO : cue lancé et premier identifiant de voix possible pour ce GO (les voix
+    /// d'identifiant supérieur ou égal sont parties depuis, enchaînements compris).
+    go_mark: Option<(usize, u64)>,
+    /// Voix annulées par le dernier GO BACK (identifiants de..à, exclu) : un enchaînement parti
+    /// dans le mixeur juste avant n'a pas de suite.
+    cancelled: Option<(u64, u64)>,
     /// En pause : les cues qui sonnaient gardent leur place et reprennent sans clic.
     pub paused: bool,
     /// Enchaînements confiés au mixeur : à la fin de la voix `after_id`, le cue `index`
@@ -58,6 +64,7 @@ impl GoRuntime {
             *s = s.and_then(|(i, id)| f(i).map(|j| (j, id)));
         }
         self.pending = self.pending.iter().filter_map(|&i| f(i)).collect();
+        self.go_mark = self.go_mark.and_then(|(i, id)| f(i).map(|j| (j, id)));
         self.planned.retain_mut(|p| match f(p.index) {
             Some(j) => {
                 p.index = j;
@@ -116,7 +123,53 @@ impl Controller {
         }
         self.gos[m].last_go = Some(Instant::now());
         self.gos[m].standby = i + 1;
+        self.gos[m].go_mark = Some((i, self.next_voice + 1));
         self.start_cue(m, i);
+    }
+
+    /// GO BACK possible : un GO a lancé un cue depuis le dernier GO BACK.
+    pub fn cue_go_back_ready(&self, m: usize) -> bool {
+        self.gos[m].go_mark.is_some_and(|(i, _)| i < self.cues(m).len())
+    }
+
+    /// Cue que le GO BACK remettrait en attente.
+    pub fn cue_go_back_target(&self, m: usize) -> Option<usize> {
+        self.gos[m].go_mark.map(|(i, _)| i).filter(|&i| i < self.cues(m).len())
+    }
+
+    /// GO BACK (GO parti trop tôt) : ce que le dernier GO a lancé (et ce qui a enchaîné depuis)
+    /// s'arrête avec un fondu court, et son cue revient en attente. Les cues lancés avant ce GO
+    /// continuent.
+    pub fn cue_go_back(&mut self, m: usize) {
+        let Some(i) = self.cue_go_back_target(m) else { return };
+        let Some((_, first)) = self.gos[m].go_mark.take() else { return };
+        let paused = self.gos[m].paused;
+        let rt = &mut self.gos[m];
+        rt.pending.retain(|&p| p < i);
+        let mut stops = Vec::new();
+        for s in 0..JINGLE_SLOTS {
+            if rt.slots[s].is_some_and(|(_, id)| id >= first) && !rt.stopping[s] {
+                rt.stopping[s] = true;
+                stops.push(s);
+            }
+        }
+        // Enchaînements prévus depuis ce GO : leur emplacement s'arrête aussi (le mixeur a pu
+        // lancer la suite avant d'avoir reçu l'arrêt).
+        for p in rt.planned.iter().filter(|p| p.id >= first) {
+            if !stops.contains(&p.slot) {
+                stops.push(p.slot);
+            }
+        }
+        rt.cancelled = Some((first, self.next_voice + 1));
+        rt.standby = i;
+        rt.last_go = None;
+        for slot in stops {
+            // En pause, la voix ne joue pas son fondu : arrêt direct.
+            self.engine.send(if paused { Command::Stop { module: m, slot } } else { Command::FadeStop { module: m, slot } });
+        }
+        if self.gos[m].slots.iter().zip(self.gos[m].stopping.iter()).all(|(s, st)| s.is_none() || *st) {
+            self.gos[m].paused = false;
+        }
     }
 
     /// GO possible : un cue est en attente, ou une pause à reprendre.
@@ -285,6 +338,12 @@ impl Controller {
             self.gos[m].stopping[slot] = false;
             self.gos[m].slots[p.slot] = Some((p.index, p.id));
             self.gos[m].assigned[p.slot] = Some(Instant::now());
+            // Suite partie juste avant un GO BACK : elle s'éteint avec le reste, sans enchaîner.
+            if self.gos[m].cancelled.is_some_and(|(a, b)| (a..b).contains(&p.id)) {
+                self.gos[m].stopping[p.slot] = true;
+                self.engine.send(Command::FadeStop { module: m, slot: p.slot });
+                return;
+            }
             self.gos[m].stopping[p.slot] = false;
             // Parti juste avant la pause : il la rejoint.
             if self.gos[m].paused {

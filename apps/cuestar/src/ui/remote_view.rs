@@ -192,6 +192,7 @@ pub fn shortcuts(ui: &mut Ui) {
     ui.heading(tr("Raccourcis clavier", "Keyboard shortcuts"));
     let rows: &[(&str, &str)] = &[
         (tr("Espace", "Space"), tr("GO de la Cuelist ; lancer / pause du Diaporama", "Cuelist GO; Slideshow start / pause")),
+        (tr("Retour arrière", "Backspace"), tr("Cuelist : GO BACK, annule le dernier GO", "Cuelist: GO BACK, undoes the last GO")),
         ("P", tr("Cuelist : pause / reprise", "Cuelist: pause / resume")),
         ("↑ / ↓", tr("Cuelist : cue précédent / suivant en attente", "Cuelist: previous / next cue on standby")),
         ("← / →", tr("Diaporama : média précédent / suivant", "Slideshow: previous / next media")),
