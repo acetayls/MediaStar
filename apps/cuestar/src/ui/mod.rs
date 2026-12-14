@@ -8,7 +8,7 @@ mod framing;
 mod timefmt;
 mod preview;
 mod media_editor;
-mod missing;
+pub(crate) mod missing;
 mod monitor_view;
 mod notes;
 mod osc_window;

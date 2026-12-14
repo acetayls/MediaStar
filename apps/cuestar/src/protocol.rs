@@ -693,6 +693,15 @@ pub enum Event {
     /// Sorties audio disponibles : (nom mpv, description).
     AudioDevices { list: Vec<(String, String)> },
     Error { message: String },
+    /// Média illisible (fichier abîmé, format non pris en charge) : la régie le marque dans ses
+    /// listes et le journal. `restored` : le média resté à l'antenne à sa place (le précédent,
+    /// qui attendait la première image du nouveau) ; None : la sortie a dit ce qu'elle montre
+    /// (Idle, ou média suivant du diaporama).
+    Unreadable {
+        path: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        restored: Option<String>,
+    },
     /// Touche appuyée dans la fenêtre de sortie (télécommande de présentation, clavier).
     Key { key: RemoteKey },
     /// La fenêtre de sortie vient de passer en plein écran (true) ou dans une fenêtre (false).
@@ -852,6 +861,7 @@ mod tests_aller_retour {
             Event::SlideTimer { next: None, manual: true, timer: None },
             Event::AudioDevices { list: vec![("auto".into(), "Automatique".into())] },
             Event::Error { message: "erreur « x »".into() },
+            Event::Unreadable { path: "/a.mp4".into(), restored: Some("/b.mp4".into()) },
             Event::Key { key: RemoteKey::StartHere },
             Event::Fullscreen { on: false },
             Event::Alive,

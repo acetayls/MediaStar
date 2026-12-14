@@ -300,6 +300,10 @@ impl OutputLink {
             Command::Volume { value } => *value = if value.is_finite() { value.clamp(0.0, 100.0) } else { 100.0 },
             _ => {}
         }
+        if let Command::Load { path, .. } = &cmd {
+            // Nouvel essai (fichier peut-être remplacé) : la sortie redira s'il est illisible.
+            crate::ui::missing::set_unreadable(std::path::Path::new(path), false);
+        }
         #[cfg(test)]
         self.sent.push(cmd.clone());
         match &cmd {
@@ -399,6 +403,14 @@ impl OutputLink {
                     s.pos_at = None;
                 }
                 Event::Error { message } => s.last_error = Some(message),
+                Event::Unreadable { path, restored } => {
+                    star_core::log::warn(&trf!("Média illisible (fichier abîmé ou format non pris en charge) : {path}", "Unreadable media (damaged file or unsupported format): {path}"));
+                    crate::ui::missing::set_unreadable(std::path::Path::new(&path), true);
+                    // Le média précédent est resté à l'antenne : c'est lui qui joue, pas l'illisible.
+                    if let Some(p) = restored {
+                        s.current = Some(p);
+                    }
+                }
                 Event::AudioDevices { list } => s.audio_devices = list,
                 Event::Fps { video, display } => {
                     s.video_fps = video;

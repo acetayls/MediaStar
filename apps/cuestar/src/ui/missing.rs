@@ -1,10 +1,13 @@
 //! Marquage du manque : un cue dont le média est introuvable (fichier déplacé, supprimé, disque
 //! débranché), ou dont l'écran ou la sortie son manque, est signalé directement dans la liste.
 //!
+//! Un média que la sortie n'a pas pu lire (fichier abîmé, format non pris en charge) est marqué
+//! de même, jusqu'au prochain essai de le lire.
+//!
 //! Le disque n'est jamais lu pendant le dessin : la présence des médias est relevée en tâche de
 //! fond toutes les 2 s (un disque réseau lent ne fige pas la régie).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
@@ -78,6 +81,24 @@ pub struct OutputGaps {
 
 static GAPS: Mutex<Option<OutputGaps>> = Mutex::new(None);
 
+/// Médias que la sortie n'a pas pu lire, tels qu'envoyés (chemin du cue).
+static UNREADABLE: Mutex<Option<HashSet<PathBuf>>> = Mutex::new(None);
+
+/// La sortie n'a pas pu lire ce média.
+pub fn set_unreadable(p: &Path, bad: bool) {
+    let mut g = UNREADABLE.lock().unwrap_or_else(|e| e.into_inner());
+    let set = g.get_or_insert_with(HashSet::new);
+    if bad {
+        set.insert(p.to_path_buf());
+    } else {
+        set.remove(p);
+    }
+}
+
+pub fn unreadable(p: &Path) -> bool {
+    UNREADABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|s| s.contains(p))
+}
+
 impl OutputGaps {
     /// Écran demandé absent de la liste des écrans, sortie son demandée absente de la liste des
     /// sorties (listes vides : la sortie ne les a pas encore données, rien n'est signalé).
@@ -102,9 +123,11 @@ pub fn gaps() -> OutputGaps {
 /// `picture` / `sound` : le cue montre une image, fait du son.
 pub fn describe(media: Option<&Path>, media_missing: bool, picture: bool, sound: bool, g: &OutputGaps) -> Option<String> {
     let mut v: Vec<String> = Vec::new();
+    let p = media.map(|p| p.display().to_string()).unwrap_or_default();
     if media_missing {
-        let p = media.map(|p| p.display().to_string()).unwrap_or_default();
         v.push(format!("{}\n{p}", tr("Média introuvable (déplacé, supprimé ou disque débranché) :", "Media not found (moved, deleted or drive unplugged):")));
+    } else if media.is_some_and(unreadable) {
+        v.push(format!("{}\n{p}", tr("Média illisible (fichier abîmé ou format non pris en charge) : la sortie n'a rien pu en montrer.", "Unreadable media (damaged file or unsupported format): the output could not show anything of it.")));
     }
     if picture {
         if let Some(n) = &g.screen {
@@ -137,6 +160,17 @@ mod tests {
         assert!(son.contains("Carte") && !son.contains("HDMI"));
         let fichier = describe(Some(Path::new("/x/a.wav")), true, false, true, &OutputGaps::default()).unwrap();
         assert!(fichier.contains("/x/a.wav"));
+    }
+
+    #[test]
+    fn unreadable_media_is_reported_until_cleared() {
+        // Chemin propre à ce test : la liste est commune à tous les tests.
+        let p = Path::new("/essai-illisible/abime.mp4");
+        assert_eq!(describe(Some(p), false, true, true, &OutputGaps::default()), None);
+        set_unreadable(p, true);
+        assert!(describe(Some(p), false, true, true, &OutputGaps::default()).unwrap().contains("abime.mp4"));
+        set_unreadable(p, false);
+        assert_eq!(describe(Some(p), false, true, true, &OutputGaps::default()), None);
     }
 
     #[test]

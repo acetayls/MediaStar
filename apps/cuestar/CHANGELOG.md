@@ -133,6 +133,14 @@
 
 ### Améliorations et corrections
 
+- **Média abîmé : plus affiché « en cours » alors que rien ne passe.** Un média que la sortie ne
+  peut pas lire (fichier abîmé, format non pris en charge), y compris un fichier qui s'ouvre
+  mais dont rien ne se décode (avant : écran noir, aucune erreur, cue affiché en lecture), est
+  maintenant signalé : message dans la barre d'état et ligne « Média illisible » dans l'onglet
+  Log, cue marqué en rouge dans la conduite et le Diaporama (le survol dit « Média illisible »),
+  dès sa préparation en attente. Si un cue passait avant le GO, il reste à l'écran et redevient
+  le cue **EN COURS** ; sinon la sortie est au noir et plus rien n'est affiché en lecture. Le
+  signalement tombe au prochain essai de lecture du fichier (s'il a été remplacé entre-temps).
 - **Paquet macOS Intel** : libmpv et MediaInfo viennent maintenant de MacPorts, Homebrew ne
   fournissant plus de bibliothèques compilées pour les Mac Intel (le paquet Intel ne se
   construisait plus). macOS 15 minimum, comme avant.

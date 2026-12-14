@@ -75,7 +75,8 @@ def main():
     if not os.path.exists(son):
         lancer(ffmpeg, ["-f", "lavfi", "-i", "sine=f=440:d=5:r=48000", son])
         print("fabriqué : j_son.wav")
-    # Fichiers illisibles : bruit, et un MP4 coupé (son index est à la fin du fichier).
+    # Fichiers illisibles : bruit, un MP4 coupé (son index est à la fin du fichier) et un MP4
+    # aux données effacées.
     bruit = os.path.join(dossier, "x_bruit.mp4")
     if not os.path.exists(bruit):
         with open(bruit, "wb") as f:
@@ -85,6 +86,17 @@ def main():
     if not os.path.exists(coupe) and os.path.exists(source):
         with open(source, "rb") as f, open(coupe, "wb") as g:
             g.write(f.read(300_000))
+    # MP4 à l'en-tête intact mais aux données effacées : il s'ouvre, puis rien ne se décode.
+    abime = os.path.join(dossier, "x_abime.mp4")
+    if not os.path.exists(abime) and os.path.exists(source):
+        with open(source, "rb") as f:
+            d = bytearray(f.read())
+        debut, fin = d.find(b"mdat") + 4, d.find(b"moov") - 4
+        if fin < debut:
+            fin = len(d)
+        d[debut:fin] = bytes(fin - debut)
+        with open(abime, "wb") as g:
+            g.write(d)
     print("Médias prêts dans", os.path.abspath(dossier))
 
 

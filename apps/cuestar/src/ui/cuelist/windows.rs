@@ -39,6 +39,7 @@ impl Cuelist {
             self.standby -= 1;
         }
         self.running = self.running.and_then(|r| if r == i { None } else if r > i { Some(r - 1) } else { Some(r) });
+        self.before_go = self.before_go.and_then(|(r, e)| if r == i { None } else if r > i { Some((r - 1, e)) } else { Some((r, e)) });
         self.editor = self.editor.filter(|e| *e < i);
     }
 

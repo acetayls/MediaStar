@@ -37,6 +37,9 @@ pub struct Cuelist {
     standby: usize,
     /// Cue envoyé à la sortie en dernier.
     running: Option<usize>,
+    /// Cue qui passait avant le dernier GO, et s'il était arrivé au bout : si le nouveau
+    /// média est illisible, la sortie le garde à l'antenne et il redevient le cue en cours.
+    before_go: Option<(usize, bool)>,
     seen_end: u64,
     editor: Option<usize>,
     /// « Réglages… » demandé alors que l'éditeur est déjà ouvert : le ramener au premier plan.
@@ -189,6 +192,7 @@ impl Cuelist {
         self.loop_all = d.loop_all;
         self.standby = 0;
         self.running = None;
+        self.before_go = None;
         self.at_end = false;
         self.editor = None;
         self.go_mark = None;
@@ -282,6 +286,7 @@ impl Cuelist {
             self.send_cue(i, out);
         }
         out.claim(Owner::Cuelist);
+        self.before_go = self.running.filter(|_| out.state.current.is_some()).map(|r| (r, self.at_end));
         self.running = Some(i);
         self.at_end = false;
         self.seen_end = out.state.ended;
@@ -395,6 +400,7 @@ impl Cuelist {
             self.back_until = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(GO_BACK_FADE + 0.2));
         }
         self.running = None;
+        self.before_go = None;
         self.at_end = false;
         self.text_go = None;
         self.prepared = None;
@@ -566,6 +572,18 @@ impl Cuelist {
         // Conduite en boucle : après le dernier cue, le premier attend.
         if self.loop_all && len > 0 && self.standby >= len {
             self.standby = 0;
+        }
+        // Média du cue lancé illisible (fichier abîmé) : rien de lui n'est à l'antenne. Le cue
+        // d'avant, gardé par la sortie, redevient le cue en cours ; sinon plus rien ne passe.
+        if let Some(p) = self.running.and_then(|i| self.cues.get(i)).and_then(|c| c.path.as_deref()) {
+            let on_air = out.state.current.as_deref() == Some(&*p.to_string_lossy());
+            if on_air {
+                self.before_go = None;
+            } else if super::missing::unreadable(p) {
+                let back = self.before_go.take().filter(|_| out.state.current.is_some());
+                self.running = back.map(|b| b.0);
+                self.at_end = back.is_some_and(|b| b.1);
+            }
         }
         // Fin du cue en cours : enchaînement s'il est réglé ainsi, sinon sa dernière image
         // reste et le prochain GO lance le cue en attente.
@@ -754,6 +772,32 @@ mod tests {
         // La sortie est en pause sur la dernière image : le GO lance c (pas « reprendre »).
         l.advance(&mut out);
         assert_eq!(loaded(&out).as_deref(), Some("c"));
+    }
+
+    #[test]
+    fn unreadable_media_is_not_shown_as_playing() {
+        // Chemins propres à ce test : la liste des médias illisibles est commune à tous les tests.
+        let mut out = OutputLink::new();
+        let mut l = list(vec![cue("illisible-avant", CueFollow::Stop, false), cue("illisible-abime", CueFollow::Stop, false)], false);
+        l.advance(&mut out);
+        out.state.current = Some("/v/illisible-avant.mp4".into());
+        l.tick(&mut out);
+        // GO sur le média abîmé : la sortie le signale et garde le précédent à l'antenne.
+        l.advance(&mut out);
+        assert_eq!(l.running, Some(1));
+        super::super::missing::set_unreadable(Path::new("/v/illisible-abime.mp4"), true);
+        l.tick(&mut out);
+        assert_eq!(l.running, Some(0));
+        // Nouvel essai : la marque tombe à l'envoi, le cue est de nouveau lancé.
+        l.standby = 1;
+        l.advance(&mut out);
+        assert!(!super::super::missing::unreadable(Path::new("/v/illisible-abime.mp4")));
+        assert_eq!(l.running, Some(1));
+        // Illisible, et plus rien avant : la sortie est au noir, aucun cue en cours.
+        super::super::missing::set_unreadable(Path::new("/v/illisible-abime.mp4"), true);
+        out.state.current = None;
+        l.tick(&mut out);
+        assert_eq!(l.running, None);
     }
 
     #[test]

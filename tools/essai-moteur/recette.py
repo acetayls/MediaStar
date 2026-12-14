@@ -345,7 +345,7 @@ class Recette:
         m = self.m
         if not self.med("a_h264_1080p30.mp4"):
             return self.note("média absent : sauté")
-        for nom in ("absent.mp4", "x_bruit.mp4", "x_coupe.mp4"):
+        for nom in ("absent.mp4", "x_bruit.mp4", "x_coupe.mp4", "x_abime.mp4"):
             chemin = os.path.join(self.dossier, nom)
             if nom != "absent.mp4" and not os.path.exists(chemin):
                 continue

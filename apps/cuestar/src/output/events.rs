@@ -25,6 +25,8 @@ impl OutputApp {
         let mut park_after = false;
         let mut failed_prep = false;
         let mut failed_load = false;
+        // Média illisible hors diaporama : son chemin, signalé une fois la sortie remise en ordre.
+        let mut unreadable: Option<String> = None;
         {
             let m = out.deck(deck);
             while let Some(ev) = m.next_event() {
@@ -70,6 +72,13 @@ impl OutputApp {
                     // Lecteur en préparation : il se tait, on note seulement qu'il est prêt.
                     match ev.event_id {
                         mpv::EVENT_PLAYBACK_RESTART => p.ready = true,
+                        // Arrivé au bout sans rien décoder (données abîmées) : illisible aussi.
+                        mpv::EVENT_PROPERTY_CHANGE if ev.reply_userdata % 100 == P_EOF => {
+                            let r = unsafe { &*(ev.data as *const mpv::RawProperty) };
+                            if r.format == mpv::FORMAT_FLAG && !r.data.is_null() && unsafe { *(r.data as *const c_int) } != 0 && nothing_decoded(m) {
+                                failed_prep = true;
+                            }
+                        }
                         mpv::EVENT_END_FILE => {
                             let end = unsafe { &*(ev.data as *const mpv::RawEndFile) };
                             if end.reason == mpv::END_FILE_ERROR {
@@ -91,8 +100,10 @@ impl OutputApp {
                     mpv::EVENT_END_FILE if mine => {
                         let end = unsafe { &*(ev.data as *const mpv::RawEndFile) };
                         if end.reason == mpv::END_FILE_ERROR {
-                            emit(&Event::Error { message: format!("lecture impossible ({})", self.current.clone().unwrap_or_default()) });
+                            let path = self.current.clone().unwrap_or_default();
+                            emit(&Event::Error { message: format!("lecture impossible ({path})") });
                             if let Some(s) = &mut self.show {
+                                emit(&Event::Unreadable { path, restored: None });
                                 s.failures += 1;
                                 // Un média illisible est sauté, sauf si plus rien ne passe.
                                 if s.failures < s.len().max(1) {
@@ -102,6 +113,7 @@ impl OutputApp {
                                 }
                             } else {
                                 failed_load = true;
+                                unreadable = Some(path);
                             }
                         }
                         if end.reason == mpv::END_FILE_EOF {
@@ -121,7 +133,19 @@ impl OutputApp {
                     }
                     mpv::EVENT_PROPERTY_CHANGE if mine => {
                         let p = unsafe { &*(ev.data as *const mpv::RawProperty) };
-                        self.property(ev.reply_userdata % 100, p, live);
+                        let id = ev.reply_userdata % 100;
+                        // Fichier ouvert (en-tête intact) mais données abîmées : mpv arrive au bout
+                        // sans avoir décodé une image ni un son, et le garde « à l'écran » (noir)
+                        // sans signaler d'erreur. C'est un média illisible.
+                        let eof = id == P_EOF && p.format == mpv::FORMAT_FLAG && !p.data.is_null() && unsafe { *(p.data as *const c_int) } != 0;
+                        if eof && live && self.show.is_none() && !failed_load && nothing_decoded(m) {
+                            let path = self.current.clone().unwrap_or_default();
+                            emit(&Event::Error { message: format!("lecture impossible, fichier abîmé ({path})") });
+                            failed_load = true;
+                            unreadable = Some(path);
+                            continue;
+                        }
+                        self.property(id, p, live);
                     }
                     _ => {}
                 }
@@ -144,11 +168,29 @@ impl OutputApp {
             self.check_end_at(t);
         }
         if failed_load {
+            // Ouvert puis illisible dans le même passage : il n'a jamais été à l'antenne.
+            loaded = false;
             self.load_failed(deck);
+            // La régie a pu recevoir `Loaded` du média illisible (fichier ouvert, puis décodage
+            // impossible) : elle apprend ce qui est vraiment à l'antenne.
+            if let Some(path) = unreadable {
+                let restored = self.current.clone().filter(|c| *c != path);
+                let back = restored.is_some();
+                emit(&Event::Unreadable { path, restored });
+                if back {
+                    // Le lecteur abandonné a pu se dire en pause (arrivé au bout sans rien montrer).
+                    let active = self.active;
+                    let paused = self.out().deck(active).get_property("pause").as_deref() == Some("yes");
+                    emit(&Event::Paused { paused });
+                }
+            }
         }
         if failed_prep {
-            // Média illisible : le GO le chargera normalement (et signalera l'erreur).
-            self.prepared = None;
+            // Média illisible : marqué dans la liste dès maintenant ; le GO le chargera
+            // normalement (et signalera l'erreur).
+            if let Some(p) = self.prepared.take() {
+                emit(&Event::Unreadable { path: p.req.path, restored: None });
+            }
             self.park(deck);
         }
         if park_after && matches!(self.out, Some(Out::Composite(_))) {
@@ -352,4 +394,9 @@ impl OutputApp {
             _ => {}
         }
     }
+}
+
+/// Rien n'est sorti du décodeur : ni image arrivée à l'affichage, ni son décodé.
+fn nothing_decoded(m: &mpv::Mpv) -> bool {
+    m.get_property("video-out-params/w").is_none() && m.get_property("audio-params/samplerate").is_none()
 }

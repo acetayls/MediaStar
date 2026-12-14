@@ -280,6 +280,7 @@ impl Cuelist {
                 let fix = |k: usize| if k == from { to } else if from < k && k <= to { k - 1 } else if to <= k && k < from { k + 1 } else { k };
                 self.standby = fix(self.standby).min(self.cues.len());
                 self.running = self.running.map(fix);
+                self.before_go = self.before_go.map(|(k, e)| (fix(k), e));
             }
         }
         match action {
