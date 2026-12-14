@@ -103,7 +103,9 @@ impl CueStarApp {
             .filter(|p| !p.starts_with("av://"))
             .map(preview::file_name);
         let on_air_line = on_air.as_ref().map(|name| format!("{} « {name} »", tr("À l'écran :", "On screen:")));
-        let warning = on_air_line.as_deref().map(|line| (line, tr("L'image s'arrêtera en quittant.", "The picture will stop when quitting.")));
+        let warning = on_air_line.as_deref().map(|line| (line, tr("L'image s'arrêtera en quittant.", "The picture will stop when quitting."))).or_else(|| {
+            star_core::show::is_on().then(|| (tr("Mode Show actif.", "Show mode is on."), tr("Cliquez sur Quitter pour fermer CueStar.", "Click Quit to close CueStar.")))
+        });
         // Échap ou clic à côté : on reste (Échap ne met pas la sortie au noir au passage).
         let answer = star_ui::project_flow::quit_dialog(ctx, "cuestar-confirm-quit", tr("Quitter CueStar ?", "Quit CueStar?"), tr("La fenêtre de sortie se ferme.", "The output window closes."), warning);
         match answer {

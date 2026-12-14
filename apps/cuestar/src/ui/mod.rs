@@ -156,6 +156,13 @@ pub struct CueStarApp {
     // ---- module Texte, sur le côté
     notes: notes::NotesPanel,
     show_notes: bool,
+    // ---- mode Show
+    /// « Quitter le mode Show ? » affiché.
+    show_exit: bool,
+    /// Mode Show et cue en attente, gardés pour une reprise après un arrêt inattendu.
+    show_file: star_core::show::ShowFile,
+    /// Reprise après un arrêt inattendu : la sortie s'ouvre à la première image.
+    show_recovered: bool,
 }
 
 impl CueStarApp {
@@ -167,6 +174,7 @@ impl CueStarApp {
         }
         let prefs = MachinePrefs::load();
         star_core::i18n::set_lang(prefs.language);
+        let (show_file, recovery) = star_core::show::ShowFile::open(project::APP);
         timefmt::set_timecode(prefs.timecode);
         let mut app = Self {
             tab: Tab::Cuelist,
@@ -223,6 +231,9 @@ impl CueStarApp {
             osc_published: std::time::Instant::now(),
             notes: Default::default(),
             show_notes: true,
+            show_exit: false,
+            show_file,
+            show_recovered: false,
         };
         // Session restaurée au lancement (copie datée gardée), comme JingleStar.
         if let Some(p) = app.autosave.clone() {
@@ -246,6 +257,16 @@ impl CueStarApp {
             app.start = Some((name, resume));
         } else {
             app.start = Some((None, false));
+        }
+        // Arrêt inattendu en mode Show (option des Préférences) : pas d'accueil, la session
+        // restaurée est celle du spectacle ; le cue en attente revient, rien ne joue.
+        if let Some(r) = recovery.filter(|_| app.autosave.is_some()) {
+            app.start = None;
+            app.show_recovered = true;
+            if let Some(&i) = r.standby.first() {
+                app.cuelist.set_standby(i);
+            }
+            app.alert = Some(star_ui::show_mode::recovered_message().into());
         }
         // La sortie s'ouvre une fois le projet choisi (voir `ensure_output`).
         app
@@ -305,6 +326,22 @@ impl CueStarApp {
         if self.start.is_some() {
             return;
         }
+        if std::mem::take(&mut self.show_recovered) {
+            self.ensure_output();
+        }
+        // Mode Show : rien de ce qui modifie le projet ne reste ouvert ; état noté pour une reprise.
+        if star_core::show::is_on() {
+            self.renaming = None;
+            self.confirm_new = false;
+            self.osc_open = false;
+            self.output_view.open = false;
+            self.cuelist.show_lock();
+            self.diaporama.show_lock();
+            self.presentation.show_lock();
+        } else {
+            self.show_exit = false;
+        }
+        self.show_file.update(vec![self.cuelist.standby()]);
         // Présentation (rendus, télécommande) et Cuelist, quel que soit l'onglet affiché.
         self.resume_output();
         self.presentation.tick(ctx, &mut self.out);
@@ -351,8 +388,10 @@ impl CueStarApp {
         if !typing && !self.confirm_windowed && !egui::Popup::is_any_open(&ctx) && self.prefs.escape_black && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.out.send(Command::Stop);
         }
-        // F : sortie en plein écran ou dans une fenêtre, sans toucher à la lecture (pas pendant une saisie).
-        if !typing && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::F)) {
+        // F : sortie en plein écran ou dans une fenêtre, sans toucher à la lecture (pas pendant une
+        // saisie ; pas en mode Show, où la sortie reste en plein écran).
+        let locked = star_core::show::is_on();
+        if !typing && !locked && ctx.input(|i| i.modifiers.is_none() && i.key_pressed(Key::F)) {
             self.out.send(Command::Fullscreen { on: None });
         }
         // Raccourcis de fichier habituels. Ctrl+Maj+S d'abord : Ctrl+S l'attraperait aussi.
@@ -364,15 +403,16 @@ impl CueStarApp {
             let new = i.consume_key(cmd, Key::N);
             (save_as, save, open, new)
         });
-        if save_as {
+        // Mode Show : ni Ouvrir, ni Nouveau, ni Enregistrer sous.
+        if save_as && !locked {
             self.dialogs.show(&ctx, Pick::SaveProject, Kind::SaveProject);
         } else if save {
             self.save(&ctx);
         }
-        if open {
+        if open && !locked {
             self.dialogs.show(&ctx, Pick::OpenProject, Kind::OpenProject);
         }
-        if new {
+        if new && !locked {
             self.confirm_new = true;
         }
 
@@ -466,9 +506,13 @@ impl CueStarApp {
         self.monitor.show(&ctx, &mut self.out, warp);
         self.help.show(&ctx);
         self.osc_window(&ctx);
-        if let output_view::Action::Restart = self.output_view.show(&ctx, &mut self.prefs, &mut self.out, &mut self.pattern) {
+        if let output_view::Action::Restart = self.output_view.show(&ctx, &mut self.prefs, &mut self.show_file, &mut self.out, &mut self.pattern) {
             self.restart_output();
         }
+        if self.show_exit && star_ui::show_mode::exit_dialog(&ctx, "cuestar-show-exit").is_some() {
+            self.show_exit = false;
+        }
+        star_ui::show_mode::paint_frame(&ctx);
         match self.tab {
             Tab::Cuelist => self.cuelist.handle_drops(&ctx),
             Tab::Diaporama | Tab::Presentation => {}
@@ -502,6 +546,7 @@ impl eframe::App for CueStarApp {
     fn on_exit(&mut self) {
         // Fermé depuis l'accueil : la session restaurée reste telle quelle.
         self.flush_session();
+        self.show_file.close();
         star_ui::floating::save_places();
         self.out.stop();
     }

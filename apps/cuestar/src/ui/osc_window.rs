@@ -28,6 +28,14 @@ impl CueStarApp {
                 // Calque noir : 1 (ou « on ») le met, 0 (« off ») le retire, sans valeur il bascule.
                 let on = if m.args.is_empty() { !self.out.state.blackout } else { m.flag() };
                 self.out.set_blackout(on);
+            } else if path == "show" {
+                // Mode Show : 1 l'active, 0 le quitte (sans confirmation : la télécommande est un
+                // geste voulu), sans valeur il bascule.
+                let on = if m.args.is_empty() { !star_core::show::is_on() } else { m.flag() };
+                if on != star_core::show::is_on() {
+                    star_core::show::set(on);
+                    star_core::log::write(&format!("Mode Show {} (OSC)", if on { "activé" } else { "quitté" }));
+                }
             } else if path == "output/drops/reset" {
                 self.out.reset_drops();
             } else if path == "ndi/on" {
@@ -78,6 +86,7 @@ impl CueStarApp {
                 slide_next,
                 slide_next_in,
                 ndi_on: self.prefs.ndi.enabled,
+                show: star_core::show::is_on(),
                 ndi_receivers: match &st.ndi {
                     crate::protocol::NdiState::On { connections, .. } => (*connections).max(0),
                     _ => 0,

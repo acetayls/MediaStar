@@ -246,7 +246,7 @@ impl CueStarApp {
                 let resp = ui
                     .add(egui::Label::new(RichText::new(&name).strong().size(20.0).color(Color32::WHITE)).truncate().sense(egui::Sense::click()))
                     .on_hover_text(tip);
-                if resp.double_clicked() {
+                if resp.double_clicked() && !star_core::show::is_on() {
                     self.renaming = Some(name);
                 }
                 if self.modified {
@@ -254,6 +254,8 @@ impl CueStarApp {
                 }
             }
             ui.menu_button(RichText::new("▾").color(TEXT_DIM), |ui| {
+                // Mode Show : seule la langue reste.
+                ui.add_enabled_ui(!star_core::show::is_on(), |ui| {
                 if ui.button(tr("Nouveau (Ctrl+N)", "New (Ctrl+N)")).on_hover_text(tr("Projet vierge (les préférences de la machine sont gardées). Pensez à enregistrer le projet en cours.", "Blank project (the machine preferences are kept). Remember to save the current project.")).clicked() {
                     self.confirm_new = true;
                     ui.close();
@@ -271,6 +273,7 @@ impl CueStarApp {
                     self.renaming = Some(self.display_name().unwrap_or_default());
                     ui.close();
                 }
+                });
                 ui.separator();
                 ui.horizontal(|ui| {
                     use star_core::i18n::Lang;

@@ -48,6 +48,8 @@ pub enum OscCommand {
     CueStandby(usize, usize),
     /// Pause des cues qui sonnent : état imposé, ou bascule (`None`).
     CuePause(usize, Option<bool>),
+    /// Mode Show : état imposé, ou bascule (`None`).
+    Show(Option<bool>),
 }
 
 // ------------------------------------------------------------------ état publié
@@ -56,6 +58,8 @@ pub enum OscCommand {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Snapshot {
     pub modules: Vec<ModuleState>,
+    /// Mode Show actif.
+    pub show: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -140,6 +144,9 @@ pub fn parse(prefix: &str, msg: &OscMessage) -> Result<Option<OscCommand>, Strin
     match segs.as_slice() {
         ["stop_all"] => trigger(OscCommand::StopAll),
         ["go"] => trigger(OscCommand::CueGo(None)),
+        // `/show 1` ou `/show 0` impose le mode ; sans argument, il bascule.
+        ["show"] if args.is_empty() => Ok(Some(OscCommand::Show(None))),
+        ["show"] => Ok(Some(OscCommand::Show(Some(flag()?)))),
         ["module", ..] | ["cue", _] | ["playlist", _] => {
             // Sans numéro de module (`/cue/next`, `/playlist/pause`…) : premier module du bon mode.
             let (m, tail) = match segs.as_slice() {
@@ -241,6 +248,7 @@ pub fn tree(prefix: &str, snap: &Snapshot) -> Value {
     let mut root = star_remote::osc::root("JingleStar");
     let mut add = |path: String, node: Value| insert(&mut root, &format!("{p}{path}"), node);
     add("/stop_all".into(), trigger_leaf("Arrête tous les sons"));
+    add("/show".into(), leaf("i", ACCESS_RW, "Mode Show : 1 verrouille l'édition, 0 la rend ; sans argument, bascule", Some(json!(snap.show as i32)), Some(json!({ "MIN": 0, "MAX": 1 }))));
     add("/go".into(), trigger_leaf("GO du premier module GO"));
     add("/cue/next".into(), trigger_leaf("Cue suivant en attente (première Cuelist)"));
     add("/cue/previous".into(), trigger_leaf("Cue précédent en attente (première Cuelist)"));
@@ -411,7 +419,7 @@ pub fn send_state(server: &OscServer, snap: &Snapshot) {
         addr: format!("{p}{addr}"),
         args: vec![OscType::Float(v.map(|r| (r.max(0.0) * 10.0).round() / 10.0).unwrap_or(-1.0))],
     };
-    let mut messages = Vec::new();
+    let mut messages = vec![OscMessage { addr: format!("{p}/show"), args: vec![OscType::Int(snap.show as i32)] }];
     if let Some(m) = snap.modules.iter().find(|m| m.mode == ModuleMode::Go) {
         let c = &m.cues;
         messages.push(s("/cue/name", c.names.get(c.standby).cloned().unwrap_or_default()));
@@ -474,6 +482,9 @@ mod tests {
     fn parses_commands() {
         let p = "/jinglestar";
         assert_eq!(parse(p, &msg("/jinglestar/stop_all", vec![])), Ok(Some(OscCommand::StopAll)));
+        assert_eq!(parse(p, &msg("/jinglestar/show", vec![])), Ok(Some(OscCommand::Show(None))));
+        assert_eq!(parse(p, &msg("/jinglestar/show", vec![OscType::Int(1)])), Ok(Some(OscCommand::Show(Some(true)))));
+        assert_eq!(parse(p, &msg("/jinglestar/show", vec![OscType::Int(0)])), Ok(Some(OscCommand::Show(Some(false)))));
         assert_eq!(parse(p, &msg("/jinglestar/module/2/jingle/12/play", vec![])), Ok(Some(OscCommand::JinglePlay(1, 11))));
         assert_eq!(
             parse(p, &msg("/jinglestar/module/1/volume", vec![OscType::Float(-6.0)])),
@@ -576,6 +587,7 @@ mod tests {
                     },
                 },
             ],
+            show: true,
         }
     }
 
@@ -598,6 +610,8 @@ mod tests {
         assert_eq!((code, v), (200, json!({ "VALUE": [2] })));
         let (_, v) = answer("/jinglestar/module/3/cue/name?VALUE", &settings, &snap);
         assert_eq!(v, json!({ "VALUE": ["Pluie"] }));
+        let (_, v) = answer("/jinglestar/show?VALUE", &settings, &snap);
+        assert_eq!(v, json!({ "VALUE": [1] }));
         assert_eq!(jingle["CONTENTS"]["color"]["VALUE"][0], "#ff8000");
         assert_eq!(jingle["CONTENTS"]["progress"]["VALUE"][0].as_f64(), Some(0.25));
         assert_eq!(jingle["CONTENTS"]["remaining"]["VALUE"][0].as_f64(), Some(4.3f32 as f64));

@@ -36,6 +36,7 @@ Supported formats: WAV, AIFF, MP3, FLAC, OGG/Vorbis, AAC/M4A.
 - **Remote**: a tabbed window, one tab per protocol (**OSC**, **MIDI**, **Yamaha**, **Midas M32 / X32**), plus **Mappings** (learn mode) and **Shortcuts** (the list of keys). See [MIDI control](#midi-control), [Control from a Yamaha console](#control-from-a-yamaha-console) and [Control from a Midas M32 / Behringer X32](#control-from-a-midas-m32--behringer-x32).
 - **⚙ Preferences**: audio, language and sleep prevention.
 - **? Help** (**F1** key): this manual. The **🔍 Search** field at the top (or **Ctrl+F**) shows only the passages containing the typed words, ignoring accents and case; **✕** goes back to the contents.
+- **🔒 SHOW**: Show mode, editing is locked during the show. See [Show mode](#show-mode).
 - **■ STOP ALL**: stops every sound in every module (**Esc** key).
 
 ### Bottom bar
@@ -340,6 +341,31 @@ nothing changed in the audio settings, playback is not interrupted.
 At the bottom of the window, the **build version** (version, commit and build date) tells you which
 update is installed; click it to copy it.
 
+## Show mode
+
+During the show, **Show mode** locks everything a stray click could damage. The **🔒 SHOW**
+button in the top bar enters it in one click; it turns red and a **red frame** surrounds the
+window. To leave it, click again: the “Leave Show mode?” question needs a click on **Leave Show
+mode** (Enter is not enough, Esc or **Stay in Show** cancels). Playback goes on either way.
+
+**What keeps working**: jingles, GO, pause, next or previous cue, playlist play and stop (with
+Shuffle and Loop all), **STOP ALL**, Esc, module faders, jingle hotkeys, **Text** modules (always
+editable), Save (Ctrl+S), Help, and all OSC, MIDI, console and Companion control.
+
+**What is locked**: edit mode (✏, replaced by a padlock), + Module, renaming, choosing a sound,
+jingle level, right-click menus (except **Play**, **Play now** and **Put on standby**), file drag
+and drop and reordering, adding, removing and clearing jingles, tracks and cues, cue settings,
+playlist transition and level matching, module output, module widths, New, Open, Save as,
+**Preferences** and **Remote**. Over OSC, changing a module type is refused.
+
+When quitting JingleStar in Show mode, the “Quit JingleStar?” question says so, and Enter does not
+quit: click **Quit**.
+
+**Resume the show after an unexpected shutdown** (Preferences → System, off by default): if
+JingleStar stops abruptly in Show mode (crash, power cut), the next launch skips the start screen,
+reopens the last session in Show mode and puts each Cuelist back on its standby cue. **Nothing
+restarts by itself**; a banner says so. A normal exit, even in Show mode, does not resume.
+
 ## Projects and saving
 
 - **At startup**: Open last project, New project or Open a project… The session is also **saved automatically**: if it has unsaved changes (closed without saving, crash), **Resume unsaved changes** brings it back (modules, jingles, playlists).
@@ -391,6 +417,7 @@ default prefix.
 | Address | Argument | Effect |
 |---|---|---|
 | `/jinglestar/stop_all` | — | Stops everything |
+| `/jinglestar/show` | — or int (0, 1) | Show mode: no value toggles, 1 turns it on, 0 leaves it (no confirmation); the state is sent to subscribers (`/jinglestar/show`) |
 | `/jinglestar/module/<m>/stop` | — | Stops the module |
 | `/jinglestar/module/<m>/volume` | float, dB (-60 to +10) | Module volume |
 | `/jinglestar/module/<m>/mode` | `jingle`, `playlist`, `text` or `go` | Changes the module mode |

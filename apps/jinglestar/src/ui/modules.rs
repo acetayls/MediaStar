@@ -59,7 +59,8 @@ impl JingleStarApp {
                 }
             }
         }
-        if changed {
+        // Mode Show : la disposition des modules ne bouge pas.
+        if changed && !star_core::show::is_on() {
             self.ctrl.set_module_widths(&weights);
         }
         ui.allocate_rect(area, egui::Sense::hover());
@@ -178,7 +179,7 @@ impl JingleStarApp {
                 let resp = ui
                     .add(egui::Label::new(RichText::new(&name).strong()).sense(egui::Sense::click()))
                     .on_hover_text(tr("Double-clic pour renommer", "Double-click to rename"));
-                if resp.double_clicked() {
+                if resp.double_clicked() && !star_core::show::is_on() {
                     self.renaming = Some((m, name));
                 }
             }
@@ -188,8 +189,10 @@ impl JingleStarApp {
                     .on_hover_text(tr("Type du module : se change en mode édition (✏)", "Module type: change it in edit mode (✏)"));
             }
             // Crayon juste à droite du type : on voit tout de suite ce qu'il modifie.
-            let edit = ui.selectable_label(editing, icons::atom(Icon::Pencil)).on_hover_text(tr("Mode édition", "Edit mode"));
-            if edit.clicked() {
+            // Mode Show : pas de mode édition, le crayon laisse place au cadenas.
+            if star_core::show::is_on() {
+                icons::icon_only(ui, Icon::Lock, TEXT_DIM).on_hover_text(star_ui::show_mode::locked_tip());
+            } else if ui.selectable_label(editing, icons::atom(Icon::Pencil)).on_hover_text(tr("Mode édition", "Edit mode")).clicked() {
                 self.edit_mode[m] = !editing;
                 self.confirm_delete = None;
                 self.mode_draft = None;
@@ -221,7 +224,7 @@ impl JingleStarApp {
                 } else if eq_on {
                     ui.label(eq_text.small()).on_hover_text(tr("Égaliseur du module actif", "Module equalizer on"));
                 }
-                self.output_combo(ui, m);
+                ui.add_enabled_ui(!star_core::show::is_on(), |ui| self.output_combo(ui, m));
             });
         });
         // Le type du module ne se change qu'en mode édition, et après validation :

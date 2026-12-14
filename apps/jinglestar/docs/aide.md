@@ -39,6 +39,7 @@ Formats lus : WAV, AIFF, MP3, FLAC, OGG/Vorbis, AAC/M4A.
 - **Télécommandes** : une fenêtre à onglets, un par protocole (**OSC**, **MIDI**, **Yamaha**, **Midas M32 / X32**), plus **Assignations** (mode apprendre) et **Raccourcis** (la liste des touches). Voir [Pilotage MIDI](#pilotage-midi), [Pilotage depuis une console Yamaha](#pilotage-depuis-une-console-yamaha) et [Pilotage depuis une Midas M32 / Behringer X32](#pilotage-depuis-une-midas-m32--behringer-x32).
 - **⚙ Préférences** : audio, langue et anti-veille.
 - **? Aide** (touche **F1**) : ce manuel. Le champ **🔍 Rechercher** en haut (ou **Ctrl+F**) n'affiche que les passages qui contiennent les mots tapés, sans tenir compte des accents ni des majuscules ; **✕** revient au sommaire.
+- **🔒 SHOW** : mode Show, l'édition est verrouillée pendant le spectacle. Voir [Mode Show](#mode-show).
 - **■ TOUT ARRÊTER** : arrête tous les sons de tous les modules (touche **Échap**).
 
 ### Barre du bas
@@ -348,6 +349,35 @@ rien n'a changé dans l'audio, la lecture n'est pas interrompue.
 En bas de la fenêtre, la **version de build** (version, commit et date de compilation) permet de
 vérifier quelle mise à jour est installée ; un clic la copie.
 
+## Mode Show
+
+Pendant le spectacle, le **mode Show** verrouille tout ce qui pourrait abîmer la conduite par un
+clic malheureux. Le bouton **🔒 SHOW** de la barre du haut y entre d'un clic ; il passe alors au
+rouge et un **cadre rouge** entoure la fenêtre. Pour en sortir, recliquez : la question
+« Quitter le mode Show ? » demande un clic sur **Quitter le mode Show** (Entrée ne suffit pas,
+Échap ou **Rester en Show** annule). La lecture continue dans les deux sens.
+
+**Ce qui reste actif** : jingles, GO, pause, cue suivant ou précédent, lecture et arrêt des
+playlists (avec Aléatoire et Tout boucler), **TOUT ARRÊTER**, Échap, faders des modules,
+raccourcis clavier des jingles, modules **Texte** (toujours modifiables), Enregistrer (Ctrl+S),
+Aide, et tout le pilotage OSC, MIDI, consoles et Companion.
+
+**Ce qui est verrouillé** : mode édition (✏, remplacé par un cadenas), + Module, renommages,
+choix d'un son, volume d'un jingle, menus du clic droit (sauf **Lire**, **Lancer maintenant** et
+**Mettre en attente**), glisser-déposer de fichiers et réordonnancement, ajout, retrait et vidage
+de jingles, de morceaux et de cues, réglages des cues, transition et équilibrage des playlists,
+sortie d'un module, largeur des modules, Nouveau, Ouvrir, Enregistrer sous, **Préférences** et
+**Télécommandes**. Par OSC, le changement de type de module est refusé.
+
+En quittant JingleStar en mode Show, la question « Quitter JingleStar ? » le rappelle, et Entrée
+ne quitte pas : il faut cliquer sur **Quitter**.
+
+**Reprendre le show après un arrêt inattendu** (Préférences → Système, décochée par défaut) : si
+JingleStar s'arrête brutalement en mode Show (plantage, coupure de courant), le lancement suivant
+saute l'écran d'accueil, rouvre la dernière session en mode Show et remet chaque Cuelist sur son
+cue en attente. **Rien ne se relance tout seul** ; un bandeau le signale. Une fermeture normale,
+même en mode Show, n'entraîne pas de reprise.
+
 ## Projets et sauvegarde
 
 - **Au lancement** : Ouvrir le dernier projet, Nouveau projet ou Ouvrir un projet… La session est aussi **enregistrée automatiquement** : si elle a des modifications non enregistrées (fermeture sans enregistrer, arrêt brutal), **Reprendre les modifications non enregistrées** la retrouve (modules, jingles, playlists).
@@ -401,6 +431,7 @@ données avec le préfixe par défaut.
 | Adresse | Argument | Effet |
 |---|---|---|
 | `/jinglestar/stop_all` | — | Arrête tout |
+| `/jinglestar/show` | — ou int (0, 1) | Mode Show : sans valeur il bascule, 1 l'active, 0 le quitte (sans confirmation) ; l'état est renvoyé aux abonnés (`/jinglestar/show`) |
 | `/jinglestar/module/<m>/stop` | — | Arrête le module |
 | `/jinglestar/module/<m>/volume` | float, dB (-60 à +10) | Volume du module |
 | `/jinglestar/module/<m>/mode` | `jingle`, `playlist`, `text` ou `go` | Change le mode du module |

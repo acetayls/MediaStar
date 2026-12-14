@@ -241,7 +241,17 @@ impl Diaporama {
 
     /// Fichiers ou dossiers glissés depuis l'Explorateur : ajoutés à la liste.
     /// Un dossier déposé alors qu'aucun n'est choisi devient le dossier du diaporama.
+    /// Mode Show : referme les fenêtres de cadrage.
+    pub fn show_lock(&mut self) {
+        self.framing_edit = None;
+        self.global_edit = false;
+    }
+
     fn handle_drops(&mut self, ctx: &egui::Context) {
+        // Mode Show : les fichiers lâchés sur la fenêtre sont ignorés.
+        if star_core::show::is_on() {
+            return;
+        }
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
         if dropped.is_empty() {
             return;
@@ -599,6 +609,10 @@ impl Diaporama {
         let before = (self.s.clone(), self.s.fit);
         egui::Frame::new().fill(PANEL).corner_radius(4).inner_margin(12).show(ui, |ui| {
             ui.set_width(ui.available_width());
+            // Mode Show : dossier et réglages verrouillés (lecture, pause, suivant restent).
+            if star_core::show::is_on() {
+                ui.disable();
+            }
             egui::Grid::new("diapo").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
                 ui.label(tr("Dossier", "Folder"));
                 ui.horizontal(|ui| {
@@ -759,7 +773,9 @@ impl Diaporama {
                             goto = Some(k);
                         }
                     }
-                    resp.context_menu(|ui| self.media_menu(ui, p, &mut action));
+                    if !star_core::show::is_on() {
+                        resp.context_menu(|ui| self.media_menu(ui, p, &mut action));
+                    }
                 }
             });
             if let Some(k) = goto {
@@ -946,7 +962,9 @@ impl Diaporama {
                     if resp.double_clicked() && !self.s.shuffle {
                         goto = self.play_index(i);
                     }
-                    resp.context_menu(|ui| self.media_menu(ui, p, &mut action));
+                    if !star_core::show::is_on() {
+                        resp.context_menu(|ui| self.media_menu(ui, p, &mut action));
+                    }
                 }
             }
         });

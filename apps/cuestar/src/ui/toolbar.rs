@@ -107,12 +107,17 @@ impl CueStarApp {
                     self.out.set_blackout(!black);
                 }
                 ui.add_space(4.0);
+                // Mode Show : un clic y entre ; pour en sortir, une confirmation.
+                if star_ui::show_mode::button(ui).clicked() {
+                    self.show_exit = star_ui::show_mode::toggle_or_ask();
+                }
+                let locked = star_core::show::is_on();
                 if grouped {
                     let menu = app_bar::text_button("Menu ▾", false);
                     egui::containers::menu::MenuButton::from_button(menu)
                         .ui(ui, |ui| {
                             // Fenêtres flottantes : un clic les ouvre, un second clic les referme.
-                            if ui.selectable_label(self.output_view.open, tr("Préférences", "Preferences")).clicked() {
+                            if ui.add_enabled(!locked, egui::Button::selectable(self.output_view.open, tr("Préférences", "Preferences"))).clicked() {
                                 self.output_view.toggle();
                                 ui.close();
                             }
@@ -120,7 +125,7 @@ impl CueStarApp {
                                 self.monitor.toggle(&mut self.out);
                                 ui.close();
                             }
-                            if ui.selectable_label(self.osc_open, tr("Télécommandes", "Remotes")).clicked() {
+                            if ui.add_enabled(!locked, egui::Button::selectable(self.osc_open, tr("Télécommandes", "Remotes"))).clicked() {
                                 self.osc_open = !self.osc_open;
                                 ui.close();
                             }
@@ -137,10 +142,12 @@ impl CueStarApp {
                     if app_bar::icon_button(ui, Icon::Book, self.help.open, tr("Aide (F1)", "Help (F1)")).clicked() {
                         self.help.toggle();
                     }
-                    if app_bar::icon_button(ui, Icon::Gear, self.output_view.open, tr("Préférences : écran et moteur de sortie, audio, mires de test, mapping 4 coins, système", "Preferences: output screen and engine, audio, test patterns, 4-corner mapping, system")).clicked() {
+                    let gear_tip = if locked { star_ui::show_mode::locked_tip() } else { tr("Préférences : écran et moteur de sortie, audio, mires de test, mapping 4 coins, système", "Preferences: output screen and engine, audio, test patterns, 4-corner mapping, system") };
+                    if ui.add_enabled_ui(!locked, |ui| app_bar::icon_button(ui, Icon::Gear, self.output_view.open, gear_tip)).inner.clicked() {
                         self.output_view.toggle();
                     }
-                    if app_bar::icon_button(ui, Icon::Remote, self.osc_open, tr("Télécommandes : OSC, MIDI, consoles Yamaha et Midas, correspondances, raccourcis", "Remotes: OSC, MIDI, Yamaha and Midas consoles, mappings, shortcuts")).clicked() {
+                    let remote_tip = if locked { star_ui::show_mode::locked_tip() } else { tr("Télécommandes : OSC, MIDI, consoles Yamaha et Midas, correspondances, raccourcis", "Remotes: OSC, MIDI, Yamaha and Midas consoles, mappings, shortcuts") };
+                    if ui.add_enabled_ui(!locked, |ui| app_bar::icon_button(ui, Icon::Remote, self.osc_open, remote_tip)).inner.clicked() {
                         self.osc_open = !self.osc_open;
                     }
                     if ui
@@ -257,6 +264,8 @@ impl CueStarApp {
                     self.prefs.save();
                 }
                 self.restart_output();
+            } else if on && star_core::show::is_on() {
+                // Mode Show : la sortie reste en plein écran (le public verrait le bureau).
             } else if on {
                 self.confirm_windowed = true;
             } else {

@@ -224,6 +224,10 @@ impl Cuelist {
     }
 
     pub fn handle_drops(&mut self, ctx: &egui::Context) {
+        // Mode Show : les fichiers lâchés sur la fenêtre sont ignorés.
+        if star_core::show::is_on() {
+            return;
+        }
         let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
         if !dropped.is_empty() {
             self.add(dropped, None);

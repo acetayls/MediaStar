@@ -398,6 +398,13 @@ impl Presentation {
     }
 
     /// PDF fermé (projet sans présentation).
+    /// Mode Show : referme les fenêtres de cadrage.
+    pub fn show_lock(&mut self) {
+        self.framing_open = false;
+        self.slide_edit = None;
+        self.menu_pick = None;
+    }
+
     fn close(&mut self) {
         self.gen += 1;
         self.path = None;
@@ -905,7 +912,8 @@ impl Presentation {
             }
         }
         // Un PDF glissé sur l'onglet est ouvert ; un PowerPoint est refusé avec un message.
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect());
+        // Mode Show : les fichiers lâchés sur la fenêtre sont ignorés.
+        let dropped: Vec<PathBuf> = if star_core::show::is_on() { Vec::new() } else { ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).collect()) };
         // Les fichiers cachés (`._…` de macOS) et illisibles sont écartés.
         let dropped: Vec<PathBuf> = dropped.into_iter().filter(|p| !super::media_editor::is_hidden(p) && super::media_editor::is_readable(p)).collect();
         if let Some(p) = dropped.iter().find(|p| is_deck_file(p)) {
@@ -1014,6 +1022,10 @@ impl Presentation {
             egui::Grid::new("pptx").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
                 ui.label(tr("Fichier", "File"));
                 ui.horizontal(|ui| {
+                    // Mode Show : pas d'autre PDF.
+                    if star_core::show::is_on() {
+                        ui.disable();
+                    }
                     let txt = self.path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| "aucun".into());
                     ui.add(egui::Label::new(RichText::new(txt).color(if self.path.is_some() { TEXT } else { TEXT_DIM })).truncate());
                     let picking = self.dialogs.open.is_some();
@@ -1047,6 +1059,10 @@ impl Presentation {
                 });
                 ui.end_row();
 
+                // Mode Show : « Aller à » reste, les réglages qui suivent sont verrouillés.
+                if star_core::show::is_on() {
+                    ui.disable();
+                }
                 ui.label("Transition").on_hover_text(tr("Passage d'une diapositive à la suivante", "From one slide to the next"));
                 super::transition::picker(ui, "presentation", &mut self.s.transition, 5.0);
                 ui.end_row();
@@ -1190,6 +1206,9 @@ impl Presentation {
             self.selected = i;
         }
         let (cur, fit) = (own.and_then(|o| o.fit), self.s.fit);
+        if star_core::show::is_on() {
+            return resp.double_clicked();
+        }
         resp.context_menu(|ui| {
             if let Some(pick) = super::framing::item_menu(ui, cur, tr("la présentation", "the presentation"), fit) {
                 self.menu_pick = Some((i, pick));

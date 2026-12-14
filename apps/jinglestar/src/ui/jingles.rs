@@ -20,6 +20,8 @@ impl JingleStarApp {
         let w = (area.width() - gap * (cols as f32 - 1.0)) / cols as f32;
         let h = (area.height() - gap * (rows as f32 - 1.0)) / rows as f32;
         let hover_pos = self.drag_pos;
+        // Mode Show : les jingles partent, mais rien ne s'y change (son, volume, menu, glisser).
+        let locked = star_core::show::is_on();
         for s in 0..JINGLE_SLOTS {
             let (r, c) = (s / cols, s % cols);
             let rect = Rect::from_min_size(area.min + vec2(c as f32 * (w + gap), r as f32 * (h + gap)), vec2(w, h));
@@ -81,12 +83,12 @@ impl JingleStarApp {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             }
             if let Some(j) = &slot {
-                if let Some(v) = jingle_volume(ui, ui.make_persistent_id(("jingle_db", m, s)), rect, j.sound.volume_db, pos.is_some()) {
+                if let Some(v) = jingle_volume(ui, ui.make_persistent_id(("jingle_db", m, s)), rect, j.sound.volume_db, pos.is_some()).filter(|_| !locked) {
                     self.ctrl.update_jingle(m, s, |j| j.sound.volume_db = v);
                 }
             }
             // Morceau glissé depuis une playlist : il devient le son de ce bouton.
-            if let Some(track) = dropped::<TrackPayload>(&resp) {
+            if let Some(track) = dropped::<TrackPayload>(&resp).filter(|_| !locked) {
                 self.ctrl.assign_jingle(m, s, track.path.clone());
                 continue;
             }
@@ -106,7 +108,7 @@ impl JingleStarApp {
                 if pressed(ui, &resp) {
                     self.ctrl.trigger_jingle(m, s);
                 }
-            } else if resp.clicked() {
+            } else if resp.clicked() && !locked {
                 if self.edit_mode[m] {
                     if slot.is_none() {
                         self.pick_jingle_file(&ui.ctx().clone(), m, s);
@@ -116,6 +118,9 @@ impl JingleStarApp {
                     // Bouton vide : on propose directement de choisir un son.
                     self.pick_jingle_file(&ui.ctx().clone(), m, s);
                 }
+            }
+            if locked {
+                continue;
             }
             resp.context_menu(|ui| {
                 if ui.button(tr("Choisir un fichier…", "Choose a file…")).clicked() {

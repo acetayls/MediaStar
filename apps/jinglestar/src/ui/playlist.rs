@@ -21,8 +21,11 @@ impl JingleStarApp {
         let editing = self.edit_mode[m];
         let pl = self.ctrl.project.modules[m].playlist.clone();
         let rt = self.ctrl.playlists[m].clone();
+        // Mode Show : lecture, pause, morceau suivant et modes de lecture seulement.
+        let locked = star_core::show::is_on();
 
         ui.horizontal(|ui| {
+            ui.add_enabled_ui(!locked, |ui| {
             // Fichiers ou dossiers ajoutés à la suite de la liste en cours, ou dossier qui la remplace.
             let add = add_button(ui, tr("Ajouter", "Add"), true);
             egui::Popup::menu(&add).show(|ui| {
@@ -56,6 +59,7 @@ impl JingleStarApp {
                     self.confirm_clear = Some(m);
                 }
             }
+            });
             let name = pl
                 .folder
                 .as_ref()
@@ -213,7 +217,7 @@ impl JingleStarApp {
         }
 
         // Transition, toujours visible.
-        {
+        ui.add_enabled_ui(!locked, |ui| {
             // Retour à la ligne si le module est étroit (sinon le champ déborde sous le fader).
             ui.horizontal_wrapped(|ui| {
                 let mut p2 = pl.clone();
@@ -236,11 +240,10 @@ impl JingleStarApp {
                     self.ctrl.update_playlist(m, |c| *c = p2);
                 }
             });
-        }
-
-        // Équilibrage du niveau des morceaux.
-        // Toujours visible : la case suffit pour l'activer, le réglage fin se fait en mode édition.
-        self.normalize_controls(ui, m, editing);
+            // Équilibrage du niveau des morceaux.
+            // Toujours visible : la case suffit pour l'activer, le réglage fin se fait en mode édition.
+            self.normalize_controls(ui, m, editing);
+        });
 
         // Liste des morceaux, avec le gain d'équilibrage de chacun.
         // Largeur fixée sur celle du module : le gain de chaque morceau reste visible à droite.
@@ -284,12 +287,13 @@ impl JingleStarApp {
                         tr("Lire ce morceau en boucle", "Loop this track")
                     })
                     .clicked()
+                    && !locked
                 {
                     self.ctrl.set_track_looping(m, i, !loops);
                 }
                 // Gain du morceau : double-clic pour le régler à la main.
                 let gid = ui.make_persistent_id(("track_gain", m, i));
-                if let Some(db) = db_value_shown(ui, gid, anchor, egui::Align2::RIGHT_CENTER, gdb, -60.0, -60.0..=20.0, FontId::monospace(11.0), gcol, gtxt, Some(gtip)) {
+                if let Some(db) = db_value_shown(ui, gid, anchor, egui::Align2::RIGHT_CENTER, gdb, -60.0, -60.0..=20.0, FontId::monospace(11.0), gcol, gtxt, Some(gtip)).filter(|_| !locked) {
                     self.ctrl.set_track_gain(m, i, Some(db));
                 }
                 if resp.double_clicked() {
@@ -297,12 +301,17 @@ impl JingleStarApp {
                 } else if resp.clicked() {
                     self.ctrl.select_track(m, i);
                 }
-                resp.dnd_set_drag_payload(TrackPayload { path: path.clone(), module: m, index: i });
+                if !locked {
+                    resp.dnd_set_drag_payload(TrackPayload { path: path.clone(), module: m, index: i });
+                }
                 rows.push(resp.rect);
                 resp.context_menu(|ui| {
                     if ui.button(tr("Lire", "Play")).clicked() {
                         self.ctrl.playlist_play(m, i);
                         ui.close();
+                    }
+                    if locked {
+                        return;
                     }
                     let loop_txt = if loops { tr("Lire une seule fois", "Play once") } else { tr("Lire en boucle", "Loop") };
                     if ui.button(loop_txt).clicked() {

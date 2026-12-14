@@ -2,6 +2,20 @@
 
 ## 0.0.6 (non publiée)
 
+### Nouveautés
+
+- **Mode Show** : bouton **🔒 SHOW** dans la barre du haut. Un clic verrouille tout ce qui
+  modifie le projet pendant le spectacle (mode édition, ajout et retrait de jingles, morceaux,
+  cues et modules, glisser-déposer, menus du clic droit, renommages, Nouveau, Ouvrir,
+  Préférences, Télécommandes) ; jingles, GO, pause, arrêts, faders, modules Texte et pilotage
+  OSC, MIDI, consoles et Companion restent actifs. Un cadre rouge entoure la fenêtre. En sortir
+  demande une confirmation (un clic, Entrée ne suffit pas), et en mode Show Entrée ne quitte plus
+  JingleStar. Adresse OSC `/jinglestar/show` (1, 0, ou sans valeur pour basculer), avec l'état
+  renvoyé aux abonnés et dans OSCQuery.
+- **Reprendre le show après un arrêt inattendu** (Préférences → Système, décochée par défaut) :
+  après un plantage ou une coupure en mode Show, JingleStar repart directement sur la dernière
+  session, en mode Show, chaque Cuelist sur son cue en attente, sans rien relancer.
+
 ## 0.0.5 (13 décembre 2026)
 
 ### Nouveautés

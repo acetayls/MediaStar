@@ -183,15 +183,34 @@ pub struct JingleStarApp {
     quit_ask: bool,
     /// Fermeture acceptée (ou enregistrement demandé à la fermeture) : ne plus demander.
     quit_ok: bool,
+    /// « Quitter le mode Show ? » affiché.
+    show_exit: bool,
+    /// Mode Show et cues en attente, gardés pour une reprise après un arrêt inattendu.
+    show_file: star_core::show::ShowFile,
 }
 
 impl JingleStarApp {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::apply(&cc.egui_ctx);
         let ctx = cc.egui_ctx.clone();
-        let ctrl = Controller::new(move || ctx.request_repaint());
-        let start = Some(ctrl.startup_state());
+        let mut ctrl = Controller::new(move || ctx.request_repaint());
+        let (show_file, recovery) = star_core::show::ShowFile::open(crate::project::APP);
+        // Arrêt inattendu en mode Show (option des Préférences) : pas d'accueil, la session
+        // restaurée est celle du spectacle ; les cues en attente reviennent, rien ne joue.
+        let start = if let Some(r) = recovery {
+            for (m, &i) in r.standby.iter().enumerate().take(MAX_MODULES) {
+                if ctrl.project.modules[m].mode == crate::project::ModuleMode::Go {
+                    ctrl.set_standby(m, i);
+                }
+            }
+            ctrl.alert = Some(star_ui::show_mode::recovered_message().into());
+            None
+        } else {
+            Some(ctrl.startup_state())
+        };
         Self {
+            show_exit: false,
+            show_file,
             start,
             close: CloseGuard::default(),
             quit_ask: false,
@@ -364,7 +383,7 @@ impl JingleStarApp {
             let mut prefs = false;
             banner(ui, STOP, text, &mut |ui| {
                 reconnect |= ui.button(tr("Reconnecter", "Reconnect")).clicked();
-                prefs |= ui.button(tr("Préférences…", "Preferences…")).clicked();
+                prefs |= !star_core::show::is_on() && ui.button(tr("Préférences…", "Preferences…")).clicked();
             });
             if reconnect {
                 if self.ctrl.device_lost {
@@ -387,7 +406,7 @@ impl JingleStarApp {
             let mut prefs = false;
             banner(ui, Color32::from_rgb(0xb0, 0x62, 0x10), text, &mut |ui| {
                 ui.label(RichText::new(tr("(reprise automatique dès qu'elle revient)", "(switches back as soon as it returns)")).color(Color32::WHITE));
-                prefs |= ui.button(tr("Préférences…", "Preferences…")).clicked();
+                prefs |= !star_core::show::is_on() && ui.button(tr("Préférences…", "Preferences…")).clicked();
             });
             if prefs {
                 self.open_settings(ui.ctx());
@@ -407,6 +426,10 @@ impl JingleStarApp {
     // ---------------------------------------------------------- glisser-déposer
 
     fn handle_drops(&mut self, ctx: &egui::Context) {
+        // Mode Show : les fichiers lâchés sur la fenêtre sont ignorés.
+        if star_core::show::is_on() {
+            return;
+        }
         let files: Vec<PathBuf> = ctx.input(|i| {
             i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect()
         });
@@ -594,6 +617,7 @@ impl eframe::App for JingleStarApp {
         self.ctrl.lock();
         self.ctrl.stop_all();
         self.ctrl.flush();
+        self.show_file.close();
     }
 }
 
@@ -610,7 +634,13 @@ impl JingleStarApp {
             return false;
         }
         let playing = self.ctrl.anything_playing();
-        let warning = playing.then(|| (tr("Un son est en cours de lecture.", "A sound is playing."), tr("Il sera coupé en quittant.", "It will be cut off when quitting.")));
+        let warning = if playing {
+            Some((tr("Un son est en cours de lecture.", "A sound is playing."), tr("Il sera coupé en quittant.", "It will be cut off when quitting.")))
+        } else if star_core::show::is_on() {
+            Some((tr("Mode Show actif.", "Show mode is on."), tr("Cliquez sur Quitter pour fermer JingleStar.", "Click Quit to close JingleStar.")))
+        } else {
+            None
+        };
         match star_ui::project_flow::quit_dialog(ctx, "jinglestar-quit", tr("Quitter JingleStar ?", "Quit JingleStar?"), tr("Rien à enregistrer.", "Nothing to save."), warning) {
             Some(true) => {
                 self.quit_ask = false;
@@ -641,6 +671,7 @@ impl JingleStarApp {
             self.start_screen(ui);
             return;
         }
+        self.show_lock(&ctx);
         let name = self.project_name().unwrap_or_default();
         if let Some(CloseAction::Save) = self.close.update(&ctx, self.ctrl.modified, &name) {
             // La fenêtre se fermera seule une fois enregistré : pas de seconde question.
@@ -685,16 +716,18 @@ impl JingleStarApp {
             let new = i.consume_key(cmd, Key::N) | i.consume_key(cmd, Key::W);
             (save_as, save, open, new)
         });
-        if save_as {
+        if save_as && !star_core::show::is_on() {
             self.dialogs.show(&ctx, Pick::SaveProject, Kind::SaveProject);
         } else if save {
             self.save(&ctx);
         }
-        if open {
+        // Mode Show : ni Ouvrir, ni Nouveau, ni Enregistrer sous.
+        let locked = star_core::show::is_on();
+        if open && !locked {
             self.dialogs.show(&ctx, Pick::OpenProject, Kind::OpenProject);
         }
         // Fermer / Nouveau : la confirmation « Remplacer le projet ? » s'affiche en haut.
-        if new {
+        if new && !locked {
             self.confirm_new = true;
         }
         if ctx.input(|i| i.key_pressed(Key::F1)) {
@@ -730,9 +763,41 @@ impl JingleStarApp {
         self.help.show(&ctx);
         self.remote.show(&ctx, &mut self.ctrl);
         self.handle_drops(&ctx);
+        if self.show_exit && star_ui::show_mode::exit_dialog(&ctx, "jinglestar-show-exit").is_some() {
+            self.show_exit = false;
+        }
+        star_ui::show_mode::paint_frame(&ctx);
 
         let busy = self.ctrl.anything_playing() || self.meters.iter().flatten().any(|d| *d > -100.0);
         ctx.request_repaint_after(Duration::from_millis(if busy { 16 } else { 250 }));
+    }
+}
+
+impl JingleStarApp {
+    /// Mode Show : referme tout ce qui modifie le projet (mode édition, éditeurs, Préférences,
+    /// Télécommandes, renommages, confirmations), et note l'état pour une reprise éventuelle.
+    fn show_lock(&mut self, ctx: &egui::Context) {
+        if star_core::show::is_on() {
+            self.edit_mode = [false; MAX_MODULES];
+            self.selected = None;
+            self.cue_editor = None;
+            self.module_eq = None;
+            self.renaming = None;
+            self.project_renaming = None;
+            self.confirm_new = false;
+            self.confirm_delete = None;
+            self.confirm_clear = None;
+            self.mode_draft = None;
+            self.hotkey_capture = None;
+            if self.settings.take().is_some() || self.remote.open {
+                self.remote.open = false;
+                ctx.request_repaint();
+            }
+        } else {
+            self.show_exit = false;
+        }
+        let standby = (0..MAX_MODULES).map(|m| self.ctrl.gos[m].standby).collect();
+        self.show_file.update(standby);
     }
 }
 

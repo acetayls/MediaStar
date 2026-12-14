@@ -107,7 +107,7 @@ fn open_display_settings() -> Result<(), String> {
 }
 
 /// Onglet Système, comme celui de JingleStar : appliqué tout de suite, sans relancer la sortie.
-fn system(ui: &mut egui::Ui, prefs: &mut MachinePrefs) {
+fn system(ui: &mut egui::Ui, prefs: &mut MachinePrefs, show_file: &mut star_core::show::ShowFile) {
     use star_core::i18n::{tr, Lang};
     section(ui, tr("Système", "System"), |ui| {
         let before = prefs.clone();
@@ -142,6 +142,10 @@ fn system(ui: &mut egui::Ui, prefs: &mut MachinePrefs) {
             ui.label(tr("Veille", "Sleep"));
             ui.checkbox(&mut prefs.prevent_sleep, tr("Empêcher la mise en veille", "Prevent sleep"))
                 .on_hover_text(tr("Ni l'écran ni l'ordinateur ne se mettent en veille tant que CueStar est ouvert", "Neither the screen nor the computer sleeps while CueStar is open"));
+            ui.end_row();
+
+            ui.label(tr("Mode Show", "Show mode"));
+            star_ui::show_mode::resume_checkbox(ui, show_file);
             ui.end_row();
         });
         if *prefs != before {
@@ -186,7 +190,7 @@ impl OutputView {
     }
 
     /// Fenêtre flottante du système (peut sortir de la régie).
-    pub fn show(&mut self, ctx: &egui::Context, prefs: &mut MachinePrefs, out: &mut OutputLink, pattern: &mut Option<PatternKind>) -> Action {
+    pub fn show(&mut self, ctx: &egui::Context, prefs: &mut MachinePrefs, show_file: &mut star_core::show::ShowFile, out: &mut OutputLink, pattern: &mut Option<PatternKind>) -> Action {
         if !self.open {
             self.sync_guides(prefs, out, false);
             return Action::None;
@@ -200,7 +204,7 @@ impl OutputView {
             let typing = ui.ctx().egui_wants_keyboard_input();
             egui::CentralPanel::default()
                 .frame(egui::Frame::new().fill(BG).inner_margin(10))
-                .show(ui, |ui| self.ui(ui, prefs, out, pattern, typing))
+                .show(ui, |ui| self.ui(ui, prefs, show_file, out, pattern, typing))
                 .inner
         });
         if close {
@@ -212,7 +216,7 @@ impl OutputView {
         action
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink, pattern: &mut Option<PatternKind>, typing: bool) -> Action {
+    fn ui(&mut self, ui: &mut egui::Ui, prefs: &mut MachinePrefs, show_file: &mut star_core::show::ShowFile, out: &mut OutputLink, pattern: &mut Option<PatternKind>, typing: bool) -> Action {
         let mut action = Action::None;
         ui.horizontal_wrapped(|ui| {
             for (tab, label) in tabs() {
@@ -236,7 +240,7 @@ impl OutputView {
                 Tab::Patterns => self.patterns(ui, out, pattern),
                 Tab::Mapping => self.mapping(ui, prefs, out, pattern, typing),
                 Tab::Ndi => ndi(ui, prefs, out),
-                Tab::System => system(ui, prefs),
+                Tab::System => system(ui, prefs, show_file),
                 Tab::Log => {}
             });
         }

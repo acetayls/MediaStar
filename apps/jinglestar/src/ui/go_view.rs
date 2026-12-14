@@ -162,9 +162,11 @@ impl JingleStarApp {
         let len = cues.len();
         let standby = self.ctrl.gos[m].standby.min(len);
         let rate = self.ctrl.device.as_ref().map(|d| d.sample_rate).unwrap_or(48_000) as f64;
+        // Mode Show : GO, attente, lecture et arrêt seulement ; la conduite ne change pas.
+        let locked = star_core::show::is_on();
 
         ui.horizontal(|ui| {
-            if add_button(ui, tr("Ajouter des sons…", "Add sounds…"), true).clicked() {
+            if add_button(ui, tr("Ajouter des sons…", "Add sounds…"), !locked).clicked() {
                 self.dialogs.show(ui.ctx(), Pick::CueFiles(m), Kind::AudioMany);
             }
             if editing && len > 0 && ui.button(star_ui::icons::atom(star_ui::icons::Icon::Trash)).on_hover_text(tr("Vider la conduite", "Clear the cue list")).clicked() {
@@ -514,13 +516,15 @@ impl JingleStarApp {
                 } else if resp.clicked() {
                     action = Some((i, CueAction::Standby));
                 }
-                resp.dnd_set_drag_payload(CuePayload { module: m, index: i, name: c.name.clone() });
+                if !locked {
+                    resp.dnd_set_drag_payload(CuePayload { module: m, index: i, name: c.name.clone() });
+                }
                 resp.context_menu(|ui| {
                     if ui.button(tr("Lancer maintenant", "Play now")).clicked() {
                         action = Some((i, CueAction::Play));
                         ui.close();
                     }
-                    if ui.button(tr("Réglages…", "Settings…")).clicked() {
+                    if !locked && ui.button(tr("Réglages…", "Settings…")).clicked() {
                         action = Some((i, CueAction::Edit));
                         ui.close();
                     }
@@ -528,7 +532,7 @@ impl JingleStarApp {
                         action = Some((i, CueAction::Standby));
                         ui.close();
                     }
-                    if ui.button(tr("Retirer de la conduite", "Remove from the list")).clicked() {
+                    if !locked && ui.button(tr("Retirer de la conduite", "Remove from the list")).clicked() {
                         action = Some((i, CueAction::Remove));
                         ui.close();
                     }
@@ -590,10 +594,12 @@ impl JingleStarApp {
             }
         });
 
-        if let Some((from, to)) = moved {
+        // Mode Show : seules les actions de lecture passent.
+        let action = action.filter(|(_, a)| !locked || matches!(a, CueAction::Standby | CueAction::Play | CueAction::Stop | CueAction::Go));
+        if let Some((from, to)) = moved.filter(|_| !locked) {
             self.ctrl.move_cue(m, from, to);
         }
-        if let Some((path, at)) = track_drop {
+        if let Some((path, at)) = track_drop.filter(|_| !locked) {
             self.ctrl.add_cues(m, vec![path], Some(at));
         }
         match action {

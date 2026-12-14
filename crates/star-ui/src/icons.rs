@@ -53,6 +53,8 @@ pub enum Icon {
     Remote,
     /// livre ouvert (aide)
     Book,
+    /// 🔒 cadenas (mode Show)
+    Lock,
 }
 
 impl Icon {
@@ -79,6 +81,7 @@ impl Icon {
             '★' => Icon::Star,
             '♪' => Icon::Note,
             '▾' => Icon::Caret,
+            '🔒' => Icon::Lock,
             _ => return None,
         })
     }
@@ -308,6 +311,20 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, col: Color32) {
             p.add(poly(vec![pt(-0.95, -0.65), pt(-0.08, -0.5), pt(-0.08, 0.8), pt(-0.95, 0.62)]));
             p.add(poly(vec![pt(0.08, -0.5), pt(0.95, -0.65), pt(0.95, 0.62), pt(0.08, 0.8)]));
         }
+        Icon::Lock => {
+            // Corps plein, anse en arc au-dessus.
+            p.rect_filled(Rect::from_min_max(pt(-0.7, -0.1), pt(0.7, 0.9)), CornerRadius::same((0.15 * h) as u8), col);
+            let arc: Vec<Pos2> = (0..=16)
+                .map(|k| {
+                    let a = std::f32::consts::PI * (1.0 + k as f32 / 16.0);
+                    pt(0.42 * a.cos(), -0.45 + 0.42 * a.sin())
+                })
+                .collect();
+            let mut anse = vec![pt(-0.42, -0.1)];
+            anse.extend(arc);
+            anse.push(pt(0.42, -0.1));
+            p.add(line(anse, 1.1));
+        }
         Icon::Note => {
             p.circle_filled(pt(-0.3, 0.5), 0.36 * h, col);
             p.line_segment([pt(0.05, 0.5), pt(0.05, -0.85)], stroke(1.0));
@@ -322,7 +339,7 @@ mod tests {
 
     #[test]
     fn symbols_map_to_icons() {
-        for c in "■●▶⏸⏮⏭⚙✏🗑✓✕＋⟳⟲⚠ⓘ🔍★♪▾".chars() {
+        for c in "■●▶⏸⏮⏭⚙✏🗑✓✕＋⟳⟲⚠ⓘ🔍★♪▾🔒".chars() {
             assert!(Icon::from_char(c).is_some(), "{c}");
         }
         assert_eq!(Icon::from_char('a'), None);

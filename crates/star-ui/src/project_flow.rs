@@ -284,7 +284,9 @@ pub fn quit_dialog(ctx: &egui::Context, id: &str, title: &str, subtitle: &str, w
         ui.add_space(18.0);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let quit = ui.add(Button::new(RichText::new(tr("Quitter", "Quit")).strong().color(Color32::WHITE)).fill(STOP).corner_radius(6).min_size(vec2(120.0, 32.0)));
-            if quit.clicked() || ui.input(|i| i.key_pressed(Key::Enter)) {
+            // Mode Show : Entrée ne quitte pas, il faut cliquer (une touche frappée par réflexe
+            // ne coupe pas le spectacle).
+            if quit.clicked() || (!crate::show_mode::is_on() && ui.input(|i| i.key_pressed(Key::Enter))) {
                 answer = Some(true);
             }
             ui.add_space(4.0);

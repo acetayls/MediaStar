@@ -45,6 +45,7 @@ GIF, TIFF, WebP) et sons (MP3, WAV, FLAC, AAC/M4A, OGG). Le décodage passe par 
 | **Préférences** | Fenêtre en onglets : écran et moteur de sortie, audio, mires de test, mapping 4 coins |
 | **Monitoring** | Fenêtre flottante qui montre l'image envoyée sur la sortie ; **Mapping actif** la montre déformée comme sur l'écran (CURRENT reste toujours droit) |
 | **Télécommandes** | OSC, MIDI, consoles Yamaha et Midas, correspondances, raccourcis |
+| **🔒 SHOW** | Mode Show : l'édition est verrouillée pendant le spectacle, voir [Mode Show](#mode-show) |
 | **NOIR** | Noir par-dessus l'image, la lecture continue dessous ; recliquer fait revenir l'image (le bouton clignote tant que le noir est posé). **Échap** arrête la lecture |
 
 ### Barre du bas
@@ -385,6 +386,37 @@ comme avant et l'onglet l'indique.
 
 NDI® is a registered trademark of Vizrt NDI AB.
 
+## Mode Show
+
+Pendant le spectacle, le **mode Show** verrouille tout ce qui pourrait abîmer la conduite par un
+clic malheureux. Le bouton **🔒 SHOW** de la barre du haut y entre d'un clic ; il passe alors au
+rouge et un **cadre rouge** entoure la fenêtre. Pour en sortir, recliquez : la question
+« Quitter le mode Show ? » demande un clic sur **Quitter le mode Show** (Entrée ne suffit pas,
+Échap ou **Rester en Show** annule). La sortie et la lecture continuent dans les deux sens.
+
+**Ce qui reste actif** : GO, pause, arrêt, cue suivant ou précédent, mise en attente,
+**Lancer maintenant**, Boucler la conduite, lecture du Diaporama (précédent, suivant, Aléatoire,
+Tout boucler), navigation de la Présentation (Aller à, suivante, précédente, télécommande),
+**NOIR**, Échap, Monitoring, passage de la sortie **en** plein écran, le panneau **Texte** et le
+**texte des cues Texte** (Réglages… du cue Texte), Enregistrer (Ctrl+S), Aide, et tout le
+pilotage OSC, MIDI, consoles et Companion.
+
+**Ce qui est verrouillé** : ajout et retrait de cues, glisser-déposer de fichiers et
+réordonnancement, renommage, réglages des cues médias et Noir, transition du cue en attente,
+dossier et réglages du Diaporama, masquage et cadrage des médias, fichier et réglages de la
+Présentation, cadrage des diapositives, nom du projet, Nouveau, Ouvrir, Enregistrer sous,
+**Préférences**, **Télécommandes**, et la sortie de la sortie du plein écran (bouton et touche F).
+
+En quittant CueStar en mode Show, la question « Quitter CueStar ? » le rappelle, et Entrée ne
+quitte pas : il faut cliquer sur **Quitter**.
+
+**Reprendre le show après un arrêt inattendu** (Préférences → Système, décochée par défaut) : si
+CueStar s'arrête brutalement en mode Show (plantage, coupure de courant), le lancement suivant
+saute l'écran d'accueil, rouvre la dernière session en mode Show, rouvre la sortie et remet la
+Cuelist sur son cue en attente. **Rien ne se relance tout seul** : l'écran reste noir jusqu'au
+prochain GO ; un bandeau le signale. Une fermeture normale, même en mode Show, n'entraîne pas de
+reprise.
+
 ## Projets et sauvegarde
 
 - **Au lancement** : Ouvrir le dernier projet, Nouveau projet ou Ouvrir un projet… La session
@@ -431,6 +463,7 @@ du Diaporama d'origine (`/diaporama/…`) sont aussi acceptées, comme celles de
 
 | Adresse | Argument | Effet |
 |---|---|---|
+| `/cuestar/show` | — ou int (0, 1) | Mode Show : sans valeur il bascule, 1 l'active, 0 le quitte (sans confirmation) ; l'état est dans le retour d'état (`show`) |
 | `/cuestar/noir` | — ou int (0, 1) | Noir par-dessus l'image : sans valeur il bascule, 1 le pose, 0 fait revenir l'image |
 | `/cuestar/output/drops/reset` | — | Remet à zéro le compteur d'images perdues et retardées |
 | `/cuestar/ndi/on` | — ou bool | Sortie NDI : sans valeur elle bascule, 1 l'allume, 0 la coupe (comme la case des Préférences ; refusé, avec un message au journal, si la bibliothèque NDI est introuvable) |

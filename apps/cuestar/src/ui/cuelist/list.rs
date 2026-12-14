@@ -169,17 +169,22 @@ impl Cuelist {
                 } else if resp.clicked() {
                     action = Some((i, CueAction::Standby));
                 }
-                resp.dnd_set_drag_payload(CuePayload { index: i, name: c.name.clone() });
+                // Mode Show : ni glisser, ni renommer, ni retirer ; les réglages seulement pour
+                // un cue Texte (son texte reste modifiable).
+                let locked = star_core::show::is_on();
+                if !locked {
+                    resp.dnd_set_drag_payload(CuePayload { index: i, name: c.name.clone() });
+                }
                 resp.context_menu(|ui| {
                     if ui.button(tr("Lancer maintenant", "Play now")).clicked() {
                         action = Some((i, CueAction::Play));
                         ui.close();
                     }
-                    if ui.button(tr("Renommer…", "Rename…")).clicked() {
+                    if !locked && ui.button(tr("Renommer…", "Rename…")).clicked() {
                         action = Some((i, CueAction::Rename));
                         ui.close();
                     }
-                    if ui.button(tr("Réglages…", "Settings…")).clicked() {
+                    if (!locked || c.text.is_some()) && ui.button(tr("Réglages…", "Settings…")).clicked() {
                         action = Some((i, CueAction::Edit));
                         ui.close();
                     }
@@ -187,7 +192,7 @@ impl Cuelist {
                         action = Some((i, CueAction::Info));
                         ui.close();
                     }
-                    if ui.button(tr("Retirer de la conduite", "Remove from the cuelist")).clicked() {
+                    if !locked && ui.button(tr("Retirer de la conduite", "Remove from the cuelist")).clicked() {
                         action = Some((i, CueAction::Remove));
                         ui.close();
                     }
@@ -236,7 +241,12 @@ impl Cuelist {
             }
         });
 
-        if let Some((from, to)) = moved {
+        // Mode Show : seules les actions de lecture passent (et l'éditeur d'un cue Texte).
+        let locked = star_core::show::is_on();
+        let action = action.filter(|(i, a)| {
+            !locked || matches!(a, CueAction::Standby | CueAction::Play | CueAction::Info | CueAction::Go) || (matches!(a, CueAction::Edit) && self.cues.get(*i).is_some_and(|c| c.text.is_some()))
+        });
+        if let Some((from, to)) = moved.filter(|_| !locked) {
             if from < self.cues.len() {
                 let c = self.cues.remove(from);
                 let to = if to > from { to - 1 } else { to }.min(self.cues.len());

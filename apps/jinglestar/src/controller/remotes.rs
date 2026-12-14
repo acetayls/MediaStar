@@ -84,6 +84,16 @@ impl Controller {
             OscCommand::StopAll => self.stop_all(),
             OscCommand::ModuleStop(m) if m < n => self.stop_module(m),
             OscCommand::ModuleVolume(m, db) if m < n => self.set_module_volume(m, db),
+            OscCommand::Show(on) => {
+                let on = on.unwrap_or(!star_core::show::is_on());
+                star_core::show::set(on);
+                star_core::log::write(&format!("Mode Show {} ({source})", if on { "activé" } else { "quitté" }));
+                (self.repaint)();
+            }
+            // Mode Show : le type d'un module ne change pas.
+            OscCommand::ModuleMode(..) if star_core::show::is_on() => {
+                self.status = Some(format!("{source} : {}", tr("type de module verrouillé en mode Show", "module type locked in Show mode")));
+            }
             OscCommand::ModuleMode(m, md) if m < n => self.set_module_mode(m, md),
             OscCommand::JinglePlay(m, s) if m < n && mode(self, m) == ModuleMode::Jingle => self.start_jingle(m, s),
             OscCommand::JingleStop(m, s) if m < n && mode(self, m) == ModuleMode::Jingle => self.stop_jingle(m, s),
@@ -332,6 +342,6 @@ impl Controller {
                 }
             })
             .collect();
-        osc::Snapshot { modules }
+        osc::Snapshot { modules, show: star_core::show::is_on() }
     }
 }

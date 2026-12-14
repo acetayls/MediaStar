@@ -163,6 +163,8 @@ pub struct Snapshot {
     pub ndi_on: bool,
     /// Récepteurs NDI connectés (0 quand la source n'est pas sur le réseau).
     pub ndi_receivers: i32,
+    /// Mode Show actif.
+    pub show: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -274,6 +276,7 @@ pub fn tree(prefix: &str, snap: &Snapshot) -> Value {
     add("presentation/count", read("i", "Nombre de pages", json!(snap.presentation.1)));
     add("presentation/next_page", read("i", "Page que « suivante » affichera (0 : noir de fin, fin ou rien)", json!(snap.presentation_next)));
     add("cuelist/text", leaf("is", ACCESS_WRITE, "Remplace le texte du cue Texte n° i", None, None));
+    add("show", flag("Mode Show : sans valeur il bascule, 1 verrouille l'édition, 0 la rend", snap.show));
     add("ndi/on", flag("Sortie NDI : sans valeur elle bascule, 1 l'allume, 0 la coupe", snap.ndi_on));
     add("ndi/receivers", read("i", "Récepteurs NDI connectés", json!(snap.ndi_receivers)));
     root
@@ -314,6 +317,7 @@ pub fn feedback(prefix: &str, snap: &Snapshot) -> Vec<OscMessage> {
         m("diaporama/next_name", OscType::String(snap.slide_next.clone())),
         m("diaporama/next_in", OscType::Float(snap.slide_next_in as f32)),
         m("ndi/on", OscType::Bool(snap.ndi_on)),
+        m("show", OscType::Bool(snap.show)),
         m("ndi/receivers", OscType::Int(snap.ndi_receivers)),
     ]
 }

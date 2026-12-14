@@ -53,6 +53,11 @@ impl JingleStarApp {
                     self.ctrl.stop_all();
                 }
                 ui.add_space(8.0);
+                // Mode Show : un clic y entre ; pour en sortir, une confirmation.
+                if star_ui::show_mode::button(ui).clicked() {
+                    self.show_exit = star_ui::show_mode::toggle_or_ask();
+                }
+                let locked = star_core::show::is_on();
                 // Aide et Préférences : un clic les ouvre, un second clic les referme.
                 // Télécommandes : un clic l'ouvre, ou la ramène devant si elle est déjà ouverte.
                 // Icônes cadrées (barre commune) : le nom est dans l'infobulle.
@@ -63,20 +68,22 @@ impl JingleStarApp {
                     "Télécommandes : pilotage MIDI et console Yamaha, assignations et mode apprendre",
                     "Remote: MIDI and Yamaha console control, mappings and learn mode",
                 );
-                if star_ui::app_bar::icon_button(ui, Icon::Remote, self.remote.open, remote_tip).clicked() {
+                let remote_tip = if locked { star_ui::show_mode::locked_tip() } else { remote_tip };
+                if ui.add_enabled_ui(!locked, |ui| star_ui::app_bar::icon_button(ui, Icon::Remote, self.remote.open, remote_tip)).inner.clicked() {
                     self.remote.open_or_raise(ui.ctx());
                 }
-                if star_ui::app_bar::icon_button(ui, Icon::Gear, self.settings.is_some(), tr("Préférences", "Preferences")).clicked() {
+                let gear_tip = if locked { star_ui::show_mode::locked_tip() } else { tr("Préférences", "Preferences") };
+                if ui.add_enabled_ui(!locked, |ui| star_ui::app_bar::icon_button(ui, Icon::Gear, self.settings.is_some(), gear_tip)).inner.clicked() {
                     self.toggle_settings();
                 }
                 ui.add_space(8.0);
                 let n = self.ctrl.project.module_count;
                 ui.label(RichText::new(format!("{n}/{MAX_MODULES}")).color(TEXT_DIM));
                 // Un « + » épais et orange, dessiné : le bouton se repère d'un coup d'œil.
-                let can_add = n < MAX_MODULES;
+                let can_add = n < MAX_MODULES && !locked;
                 let add = add_button(ui, tr("Module", "Module"), can_add)
                     .on_hover_text(tr("Ajouter un module", "Add a module"))
-                    .on_disabled_hover_text(tr("4 modules au maximum", "4 modules maximum"));
+                    .on_disabled_hover_text(if locked { star_ui::show_mode::locked_tip() } else { tr("4 modules au maximum", "4 modules maximum") });
                 if add.clicked() {
                     self.ctrl.add_module();
                 }
@@ -114,14 +121,14 @@ impl JingleStarApp {
                     let resp = ui
                         .add(egui::Label::new(RichText::new(&name).strong().size(20.0).color(Color32::WHITE)).truncate().sense(egui::Sense::click()))
                         .on_hover_text(tip);
-                    if resp.double_clicked() {
+                    if resp.double_clicked() && !star_core::show::is_on() {
                         self.project_renaming = Some(name);
                     }
                     if self.ctrl.modified {
                         icons::icon_only(ui, Icon::Dot, ACCENT).on_hover_text(tr("Modifications non enregistrées", "Unsaved changes"));
                     }
                 }
-                ui.menu_button(icons::atom_colored(Icon::Caret, TEXT_DIM), |ui| {
+                ui.add_enabled_ui(!star_core::show::is_on(), |ui| ui.menu_button(icons::atom_colored(Icon::Caret, TEXT_DIM), |ui| {
                     if ui.button(tr("Nouveau (Ctrl+N)", "New (Ctrl+N)")).on_hover_text(tr(
                         "Projet vierge : un module Jingles et un module Playlist (les préférences sont gardées). Pensez à enregistrer le projet en cours.",
                         "Blank project: one Jingles module and one Playlist module (preferences are kept). Save the current project first.",
@@ -144,7 +151,7 @@ impl JingleStarApp {
                     }
                 })
                 .response
-                .on_hover_text(tr("Nouveau, Ouvrir, Enregistrer sous", "New, Open, Save as"));
+                .on_hover_text(tr("Nouveau, Ouvrir, Enregistrer sous", "New, Open, Save as")));
             });
         });
     }

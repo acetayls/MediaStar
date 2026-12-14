@@ -4,6 +4,13 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 
 ## 0.0.6 (non publiée)
 
+### Nouveautés
+
+- **JingleStar et CueStar : mode Show.** Bouton **🔒 SHOW** dans la barre du haut : l'édition est
+  verrouillée pendant le spectacle, GO, arrêts, volumes, textes et télécommandes restent actifs ;
+  sortie du mode avec confirmation ; adresses OSC `/jinglestar/show` et `/cuestar/show`. Option
+  (décochée par défaut) pour reprendre le show après un arrêt inattendu, sans rien relancer.
+
 ## 0.0.5 (13 décembre 2026)
 
 > **macOS : non testé.** Les paquets macOS de cette version n'ont pas été essayés sur un Mac.

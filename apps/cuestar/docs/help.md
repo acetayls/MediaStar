@@ -43,6 +43,7 @@ TIFF, WebP) and sounds (MP3, WAV, FLAC, AAC/M4A, OGG). Decoding goes through lib
 | **Préférences** | Tabbed window: output screen and engine, audio, test patterns, 4-corner mapping |
 | **Monitoring** | Floating window showing the picture sent to the output; **Mapping actif** shows it warped as on the screen (CURRENT always stays straight) |
 | **Télécommandes** | OSC, MIDI, Yamaha and Midas consoles, mappings, shortcuts |
+| **🔒 SHOW** | Show mode: editing is locked during the show, see [Show mode](#show-mode) |
 | **NOIR** | Black over the picture, playback goes on underneath; click again to bring the picture back (the button blinks while black is on). **Esc** stops playback |
 
 ### Bottom bar
@@ -370,6 +371,34 @@ so.
 
 NDI® is a registered trademark of Vizrt NDI AB.
 
+## Show mode
+
+During the show, **Show mode** locks everything a stray click could damage. The **🔒 SHOW**
+button in the top bar enters it in one click; it turns red and a **red frame** surrounds the
+window. To leave it, click again: the “Leave Show mode?” question needs a click on **Leave Show
+mode** (Enter is not enough, Esc or **Stay in Show** cancels). Output and playback go on either way.
+
+**What keeps working**: GO, pause, stop, next or previous cue, standby, **Play now**, Loop the
+cuelist, Slideshow playback (previous, next, Shuffle, Loop all), Presentation navigation (Go to,
+next, previous, clicker), **BLACK**, Esc, Monitoring, switching the output **to** full screen, the
+**Text** panel and the **text of Text cues** (Settings… of the Text cue), Save (Ctrl+S), Help, and
+all OSC, MIDI, console and Companion control.
+
+**What is locked**: adding and removing cues, file drag and drop and reordering, renaming,
+settings of media and Black cues, the standby cue's transition, Slideshow folder and settings,
+hiding and framing media, Presentation file and settings, slide framing, project name, New,
+Open, Save as, **Preferences**, **Remotes**, and taking the output out of full screen (button and
+F key).
+
+When quitting CueStar in Show mode, the “Quit CueStar?” question says so, and Enter does not
+quit: click **Quit**.
+
+**Resume the show after an unexpected shutdown** (Preferences → System, off by default): if
+CueStar stops abruptly in Show mode (crash, power cut), the next launch skips the start screen,
+reopens the last session in Show mode, reopens the output and puts the Cuelist back on its
+standby cue. **Nothing restarts by itself**: the screen stays black until the next GO; a banner
+says so. A normal exit, even in Show mode, does not resume.
+
 ## Projects and saving
 
 - **At startup**: Open last project, New project or Open a project… The session (lists,
@@ -414,6 +443,7 @@ addresses (`/diaporama/…`) are accepted too, and so are the former Player's
 
 | Address | Argument | Effect |
 |---|---|---|
+| `/cuestar/show` | — or int (0, 1) | Show mode: no value toggles, 1 turns it on, 0 leaves it (no confirmation); the state is in the feedback (`show`) |
 | `/cuestar/noir` | — or int (0, 1) | Black over the picture: no value toggles, 1 puts it on, 0 brings the picture back |
 | `/cuestar/output/drops/reset` | — | Resets the dropped and delayed frame counter |
 | `/cuestar/ndi/on` | — or bool | NDI output: with no value it toggles, 1 turns it on, 0 off (like the Preferences checkbox; refused, with a log message, if the NDI library is not found) |

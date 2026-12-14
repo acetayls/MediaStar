@@ -130,6 +130,7 @@ impl JingleStarApp {
                         self.ctrl.set_double_go_ms(ms);
                     }
                 });
+                star_ui::show_mode::resume_checkbox(ui, &mut self.show_file);
                 let mut ps = self.ctrl.project.preferences.prevent_sleep;
                 if ui.checkbox(&mut ps, tr("Empêcher la mise en veille pendant la lecture", "Prevent sleep during playback")).changed() {
                     self.ctrl.set_prevent_sleep(ps);

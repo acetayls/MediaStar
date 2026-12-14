@@ -4,6 +4,19 @@
 
 ### Nouveautés
 
+- **Mode Show** : bouton **🔒 SHOW** dans la barre du haut. Un clic verrouille tout ce qui
+  modifie le projet pendant le spectacle (ajout, retrait et réordonnancement des cues,
+  glisser-déposer, renommages, réglages des cues, du Diaporama et de la Présentation, cadrages,
+  Nouveau, Ouvrir, Préférences, Télécommandes, sortie du plein écran) ; GO, pause, arrêt,
+  NOIR, navigation, Monitoring, panneau Texte, texte des cues Texte et pilotage OSC, MIDI,
+  consoles et Companion restent actifs. Un cadre rouge entoure la fenêtre. En sortir demande une
+  confirmation (un clic, Entrée ne suffit pas), et en mode Show Entrée ne quitte plus CueStar.
+  Adresse OSC `/cuestar/show` (1, 0, ou sans valeur pour basculer), avec l'état dans le retour
+  d'état et OSCQuery.
+- **Reprendre le show après un arrêt inattendu** (Préférences → Système, décochée par défaut) :
+  après un plantage ou une coupure en mode Show, CueStar repart directement sur la dernière
+  session, en mode Show, sortie rouverte au noir et Cuelist sur son cue en attente, sans rien
+  relancer.
 - **Nouvelles adresses OSC** pour les nouveautés de la 0.0.5 (et pour Companion) :
   `/cuestar/ndi/on` allume, coupe ou bascule la sortie NDI (refusé si la bibliothèque NDI est
   introuvable) ; `/cuestar/diaporama/hide <n°> [0|1]` masque ou réaffiche un média du

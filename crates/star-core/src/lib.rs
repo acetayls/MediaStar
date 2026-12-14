@@ -14,6 +14,7 @@ pub mod num;
 pub mod osc_bytes;
 pub mod prefs;
 pub mod session;
+pub mod show;
 pub mod sound;
 pub mod time;
 

@@ -34,7 +34,7 @@ impl Cuelist {
             ui.set_width(width);
             ui.set_min_height(area.height() - 16.0);
             ui.horizontal(|ui| {
-                let add = add_button(ui, tr("Ajouter des médias", "Add media"), true);
+                let add = add_button(ui, tr("Ajouter des médias", "Add media"), !star_core::show::is_on());
                 egui::Popup::menu(&add).show(|ui| {
                     let free = self.dialogs.open.is_none();
                     if ui.add_enabled(free, egui::Button::new(tr("Des fichiers…", "Files…"))).clicked() {
@@ -244,6 +244,10 @@ impl Cuelist {
             // Transition du cue en attente (chaque cue garde la sienne).
             let mut to_all = None;
             ui.horizontal_wrapped(|ui| {
+                // Mode Show : la transition du cue en attente ne se règle plus.
+                if star_core::show::is_on() {
+                    ui.disable();
+                }
                 match self.cues.get_mut(standby) {
                     Some(c) => {
                         ui.label(RichText::new(trf!("Entrée du cue {}", "Cue {} entry", standby + 1)).color(TEXT_DIM))

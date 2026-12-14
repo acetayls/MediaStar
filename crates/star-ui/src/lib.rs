@@ -11,6 +11,7 @@ pub mod help;
 pub mod icons;
 pub mod notes;
 pub mod project_flow;
+pub mod show_mode;
 pub mod sound_editor;
 pub mod theme;
 pub mod widgets;

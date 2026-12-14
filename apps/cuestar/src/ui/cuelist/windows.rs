@@ -10,6 +10,25 @@ use star_ui::theme::*;
 use super::{media_filter, Cuelist, FilePick};
 
 impl Cuelist {
+    /// Mode Show : referme Renommer, la confirmation de retrait et l'éditeur, sauf celui d'un
+    /// cue Texte (son texte reste modifiable pendant le spectacle).
+    pub fn show_lock(&mut self) {
+        self.renaming = None;
+        self.confirm_remove = None;
+        if self.editor.is_some_and(|i| self.cues.get(i).is_none_or(|c| c.text.is_none())) {
+            self.editor = None;
+        }
+    }
+
+    /// Cue en attente (reprise après un arrêt inattendu en mode Show).
+    pub fn standby(&self) -> usize {
+        self.standby
+    }
+
+    pub fn set_standby(&mut self, i: usize) {
+        self.standby = i.min(self.cues.len());
+    }
+
     /// Petite fenêtre « Renommer » (clic droit sur un cue) : Entrée valide, Échap annule.
     pub(super) fn remove_cue(&mut self, i: usize) {
         if i >= self.cues.len() {
