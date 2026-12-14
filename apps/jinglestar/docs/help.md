@@ -290,12 +290,20 @@ It has five bands:
 | Band | Settings |
 |---|---|
 | Low cut | frequency, 12 or 24 dB/oct slope |
-| Low shelf | frequency, gain, Q |
+| Low shelf | frequency, gain, Q, shelf or bell shape |
 | Peak 1 | frequency, gain, Q |
 | Peak 2 | frequency, gain, Q |
-| High shelf | frequency, gain, Q |
+| High shelf | frequency, gain, Q, shelf or bell shape |
 
 Gain ranges from -18 to +18 dB, frequency from 20 Hz to 20 kHz, Q from 0.1 to 18.
+
+The low and high bands are **shelves**: they raise or lower everything below (low) or above
+(high) their frequency. The **Shape** row turns them into a **Bell**, like the peak bands: only
+the area around the frequency changes, with Q setting its width. The band button then reads
+**Low bell** or **High bell**.
+
+On the curve, an active low cut makes the response dive to the bottom of the graph below its
+frequency.
 
 ### With the mouse, on the curve
 
@@ -306,7 +314,7 @@ Gain ranges from -18 to +18 dB, frequency from 20 Hz to 20 kHz, Q from 0.1 to 18
 ### With the fields
 
 Below the curve, each band has a button (on / off) and **Freq.**, **Gain** and **Q / slope** fields
-to drag or type into. A click (or double-click) on a value lets you type it: Enter confirms, Escape cancels. Changing a value turns the band on.
+to drag or type into (plus **Shape** for the low and high bands). A click (or double-click) on a value lets you type it: Enter confirms, Escape cancels. Changing a value turns the band on.
 
 - **EQ enabled**: master switch. When off, the sound passes untouched but the settings are kept (the curve stays visible, dimmed).
 - **Reset**: back to a flat equalizer.

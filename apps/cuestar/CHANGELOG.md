@@ -38,8 +38,14 @@
   mode Show. Adresse OSC `/cuestar/cuelist/goback`, action **Cuelist : GO BACK** pour le MIDI et
   les consoles, et dans le module Companion.
 
+- **Égaliseur : grave et aigu en shelf ou en cloche** (comme dans JingleStar). Une ligne
+  **Forme** sous les réglages fait passer chacune des deux bandes extrêmes du plateau (shelf) à
+  une cloche paramétrique. Les projets existants restent en shelf.
+
 ### Améliorations
 
+- **Courbe de l'égaliseur** : le coupe-bas actif fait plonger la courbe vers le bas du graphe
+  sous sa fréquence, au lieu de s'aplatir en bas de l'échelle.
 - **Aperçu NEXT cadré comme la sortie** : dans le Diaporama, la Présentation et la Cuelist,
   l'aperçu NEXT montre le média suivant avec son cadrage (ajustement, taille, position et
   rognage, réglés pour le média ou pour tout le module), comme il partira à l'écran. L'aperçu

@@ -1,7 +1,7 @@
 //! Volume et égaliseur d'un élément traduits en filtres son de mpv (filtres ffmpeg).
 //!
 //! Mêmes bandes que l'égaliseur de JingleStar (`star_core::eq`) : coupe-bas 12 ou 24 dB/oct,
-//! shelf grave, deux cloches, shelf aigu. Les filtres ffmpeg suivent les mêmes formules (biquads
+//! shelf grave, deux cloches, shelf aigu (grave et aigu peuvent passer en cloche). Les filtres ffmpeg suivent les mêmes formules (biquads
 //! RBJ), la courbe affichée dans l'éditeur reste donc juste. Chaque filtre porte une étiquette :
 //! un changement de fréquence, de gain ou de Q part par `af-command`, sans reconstruire la chaîne.
 
@@ -75,6 +75,10 @@ pub fn eq_stages(eq: &EqSettings) -> Vec<Stage> {
                     v.push(shaped("cs_lc2", "highpass", 1.306_563, None));
                 }
             },
+            // Bande extrême passée en cloche : même étiquette, filtre « equalizer » (la chaîne est
+            // reconstruite au changement de forme, `live_commands` voyant un autre filtre).
+            BandKind::LowShelf if eq.is_bell(k) => v.push(shaped("cs_ls", "equalizer", q, Some(g))),
+            BandKind::HighShelf if eq.is_bell(k) => v.push(shaped("cs_hs", "equalizer", q, Some(g))),
             BandKind::LowShelf => v.push(shaped("cs_ls", "lowshelf", q, Some(g))),
             BandKind::Peak1 => v.push(shaped("cs_p1", "equalizer", q, Some(g))),
             BandKind::Peak2 => v.push(shaped("cs_p2", "equalizer", q, Some(g))),
@@ -169,6 +173,23 @@ mod tests {
         s.eq.peak2.q = 0.0;
         let st = stages(&s);
         assert_eq!(st[0].params, vec![("f", "1000".to_string()), ("t", "q".into()), ("w", "0.1".into()), ("g", GAIN_RANGE.to_string())]);
+    }
+
+    #[test]
+    fn shelf_bands_can_be_bells() {
+        let mut s = SoundSettings::default();
+        s.eq.enabled = true;
+        s.eq.low_shelf.on = true;
+        s.eq.low_shelf.freq = 120.0;
+        s.eq.low_shelf.gain_db = 3.0;
+        s.eq.low_shelf.q = 1.0;
+        let shelf = stages(&s);
+        assert_eq!(af_value(&shelf), "@cs_ls:lavfi-lowshelf=f=120:t=q:w=1:g=3");
+        s.eq.low_shelf_mode = star_core::eq::ShelfMode::Bell;
+        let bell = stages(&s);
+        assert_eq!(af_value(&bell), "@cs_ls:lavfi-equalizer=f=120:t=q:w=1:g=3");
+        // Changer de forme reconstruit la chaîne.
+        assert_eq!(live_commands(&shelf, &bell), None);
     }
 
     #[test]

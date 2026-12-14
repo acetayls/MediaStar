@@ -27,11 +27,17 @@
   continuent. Un seul GO BACK par GO ; permis en mode Show. Adresses OSC `/jinglestar/goback` et
   `/jinglestar/module/<m>/goback`, action **Cuelist : GO BACK** pour le MIDI et les consoles, et
   dans le module Companion. Un jingle qui avait déjà la touche Retour arrière la garde.
+- **Égaliseur : grave et aigu en shelf ou en cloche**. Une ligne **Forme** sous les réglages
+  fait passer chacune des deux bandes extrêmes du plateau (shelf) à une cloche paramétrique,
+  avec la même fréquence, le même gain et le même Q. Les projets existants restent en shelf.
 
 ### Améliorations
 
 - **Type du module** : en mode édition, le choix Jingle, Playlist, Cuelist ou Texte se fait dans l'en-tête du module, juste à droite du crayon, au lieu d'une ligne en dessous.
 - **Licences** : JingleStar est livré avec ses licences (MIT, texte complet des licences des bibliothèques et des polices) ; sous Windows, le téléchargement devient un zip (programme et dossier licences).
+- **Courbe de l'égaliseur** : le coupe-bas actif fait maintenant plonger la courbe vers le bas
+  du graphe sous sa fréquence, comme sur un vrai égaliseur, au lieu de s'aplatir en bas de
+  l'échelle.
 
 ## 0.0.5 (13 décembre 2026)
 

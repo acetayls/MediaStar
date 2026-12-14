@@ -1,4 +1,5 @@
 //! Égaliseur : coupe-bas, shelf grave, deux bandes paramétriques, shelf aigu.
+//! Les deux bandes extrêmes peuvent aussi passer en cloche (`ShelfMode::Bell`).
 //!
 //! Les réglages (`EqSettings`) sont sauvegardés dans le projet ; le contrôleur
 //! les convertit en coefficients de biquads (`EqCoeffs`, formules RBJ) au taux
@@ -63,6 +64,22 @@ pub enum CutSlope {
     Db24,
 }
 
+/// Forme des bandes extrêmes (grave, aigu) : plateau (shelf) ou cloche (paramétrique).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum ShelfMode {
+    #[default]
+    #[serde(rename = "shelf")]
+    Shelf,
+    #[serde(rename = "bell")]
+    Bell,
+}
+
+impl ShelfMode {
+    pub fn is_shelf(&self) -> bool {
+        *self == ShelfMode::Shelf
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct EqSettings {
@@ -74,6 +91,13 @@ pub struct EqSettings {
     pub peak1: Band,
     pub peak2: Band,
     pub high_shelf: Band,
+    /// Forme de la bande grave. Shelf par défaut, et alors non écrite : les projets d'avant
+    /// se relisent et se réécrivent à l'identique.
+    #[serde(skip_serializing_if = "ShelfMode::is_shelf")]
+    pub low_shelf_mode: ShelfMode,
+    /// Forme de la bande aiguë.
+    #[serde(skip_serializing_if = "ShelfMode::is_shelf")]
+    pub high_shelf_mode: ShelfMode,
 }
 
 impl Default for EqSettings {
@@ -86,6 +110,8 @@ impl Default for EqSettings {
             peak1: Band::new(400.0, 1.0),
             peak2: Band::new(2500.0, 1.0),
             high_shelf: Band::new(8000.0, std::f32::consts::FRAC_1_SQRT_2),
+            low_shelf_mode: ShelfMode::Shelf,
+            high_shelf_mode: ShelfMode::Shelf,
         }
     }
 }
@@ -121,6 +147,28 @@ impl EqSettings {
         }
     }
 
+    /// Forme d'une bande extrême (None pour le coupe-bas et les bandes paramétriques).
+    pub fn shelf_mode(&self, k: BandKind) -> Option<ShelfMode> {
+        match k {
+            BandKind::LowShelf => Some(self.low_shelf_mode),
+            BandKind::HighShelf => Some(self.high_shelf_mode),
+            _ => None,
+        }
+    }
+
+    pub fn shelf_mode_mut(&mut self, k: BandKind) -> Option<&mut ShelfMode> {
+        match k {
+            BandKind::LowShelf => Some(&mut self.low_shelf_mode),
+            BandKind::HighShelf => Some(&mut self.high_shelf_mode),
+            _ => None,
+        }
+    }
+
+    /// Vrai si la bande filtre en cloche (bandes paramétriques, ou bande extrême passée en cloche).
+    pub fn is_bell(&self, k: BandKind) -> bool {
+        matches!(k, BandKind::Peak1 | BandKind::Peak2) || self.shelf_mode(k) == Some(ShelfMode::Bell)
+    }
+
     /// Une bande modifie le son : coupe-bas allumé, ou gain non nul.
     pub fn band_active(&self, k: BandKind) -> bool {
         let b = self.band(k);
@@ -150,6 +198,7 @@ impl EqSettings {
                 // Butterworth d'ordre 4 : deux cellules aux Q de 0,54 et 1,31.
                 CutSlope::Db24 => vec![Biquad::high_pass(f, 0.541_196, sr), Biquad::high_pass(f, 1.306_563, sr)],
             },
+            _ if self.is_bell(k) => vec![Biquad::peak(f, g, q, sr)],
             BandKind::LowShelf => vec![Biquad::low_shelf(f, g, q, sr)],
             BandKind::Peak1 | BandKind::Peak2 => vec![Biquad::peak(f, g, q, sr)],
             BandKind::HighShelf => vec![Biquad::high_shelf(f, g, q, sr)],
@@ -486,6 +535,35 @@ mod tests {
         assert!((c.response_db(25.0, SR as f64) + 6.0).abs() < 0.3);
         assert!((c.response_db(18_000.0, SR as f64) - 4.0).abs() < 0.3);
         assert!(c.response_db(1000.0, SR as f64).abs() < 1.0);
+    }
+
+    #[test]
+    fn shelves_can_become_bells() {
+        let mut eq = EqSettings::default();
+        eq.low_shelf = Band { on: true, freq: 200.0, gain_db: -6.0, q: 1.0 };
+        eq.high_shelf = Band { on: true, freq: 5000.0, gain_db: 4.0, q: 1.0 };
+        eq.low_shelf_mode = ShelfMode::Bell;
+        eq.high_shelf_mode = ShelfMode::Bell;
+        let c = eq.coeffs(SR);
+        let sr = SR as f64;
+        // Cloches : le gain est atteint à la fréquence, et l'on revient à 0 dB aux extrémités.
+        assert!((c.response_db(200.0, sr) + 6.0).abs() < 0.3);
+        assert!((c.response_db(5000.0, sr) - 4.0).abs() < 0.3);
+        assert!(c.response_db(20.0, sr).abs() < 0.5);
+        assert!(c.response_db(19_000.0, sr).abs() < 0.8);
+        assert!(eq.is_bell(BandKind::LowShelf) && !eq.is_bell(BandKind::LowCut));
+    }
+
+    #[test]
+    fn old_projects_keep_shelves() {
+        // Réglages enregistrés avant l'option : pas de champ de forme, on garde le shelf.
+        let json = r#"{"enabled":true,"low_shelf":{"on":true,"freq":150.0,"gain_db":3.0,"q":0.7}}"#;
+        let eq: EqSettings = serde_json::from_str(json).unwrap();
+        assert_eq!(eq.low_shelf_mode, ShelfMode::Shelf);
+        assert_eq!(eq.high_shelf_mode, ShelfMode::Shelf);
+        let back = serde_json::to_string(&EqSettings { low_shelf_mode: ShelfMode::Bell, ..eq }).unwrap();
+        assert!(back.contains(r#""low_shelf_mode":"bell""#), "{back}");
+        assert!(!back.contains("high_shelf_mode"), "{back}");
     }
 
     #[test]

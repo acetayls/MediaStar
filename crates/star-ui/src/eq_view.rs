@@ -7,7 +7,7 @@ use std::hash::Hash;
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui};
 
 use crate::theme::*;
-use star_core::eq::{BandKind, CutSlope, EqSettings, GAIN_RANGE, MAX_FREQ, MIN_FREQ};
+use star_core::eq::{BandKind, CutSlope, EqSettings, ShelfMode, GAIN_RANGE, MAX_FREQ, MIN_FREQ};
 use star_core::i18n::tr;
 
 fn band_color(k: BandKind) -> Color32 {
@@ -20,12 +20,15 @@ fn band_color(k: BandKind) -> Color32 {
     }
 }
 
-fn band_name(k: BandKind) -> &'static str {
+fn band_name(eq: &EqSettings, k: BandKind) -> &'static str {
+    let bell = eq.shelf_mode(k) == Some(ShelfMode::Bell);
     match k {
         BandKind::LowCut => tr("Coupe-bas", "Low cut"),
+        BandKind::LowShelf if bell => tr("Cloche grave", "Low bell"),
         BandKind::LowShelf => tr("Shelf grave", "Low shelf"),
         BandKind::Peak1 => tr("Param. 1", "Peak 1"),
         BandKind::Peak2 => tr("Param. 2", "Peak 2"),
+        BandKind::HighShelf if bell => tr("Cloche aiguë", "High bell"),
         BandKind::HighShelf => tr("Shelf aigu", "High shelf"),
     }
 }
@@ -82,6 +85,10 @@ fn curve(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, sample_rate: u32, selec
     let x_of = |f: f32| plot.left() + (f.clamp(MIN_FREQ, MAX_FREQ) / MIN_FREQ).ln() / span * plot.width();
     let f_of = |x: f32| MIN_FREQ * (((x - plot.left()) / plot.width()).clamp(0.0, 1.0) * span).exp();
     let y_of = |db: f32| plot.center().y - db.clamp(-GAIN_RANGE - 2.0, GAIN_RANGE + 2.0) / GAIN_RANGE * plot.height() / 2.0;
+    // Courbes : un coupe-bas plonge sous le bas du graphe (dessin rogné au cadre) au lieu de
+    // s'aplatir sur la butée de l'échelle.
+    let y_curve = |db: f64| plot.center().y - (db.clamp(-6.0 * GAIN_RANGE as f64, 6.0 * GAIN_RANGE as f64) as f32) / GAIN_RANGE * plot.height() / 2.0;
+    let pc = p.with_clip_rect(plot);
     let db_of = |y: f32| ((plot.center().y - y) / (plot.height() / 2.0) * GAIN_RANGE).clamp(-GAIN_RANGE, GAIN_RANGE);
 
     // Grille.
@@ -112,9 +119,9 @@ fn curve(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, sample_rate: u32, selec
         let zero = y_of(0.0);
         for (c, &f) in freqs.iter().enumerate() {
             let g: f64 = stages.iter().map(|s| s.magnitude(f as f64, sr)).product();
-            let y = y_of(20.0 * g.max(1e-9).log10() as f32);
+            let y = y_curve(20.0 * g.max(1e-9).log10());
             let x = plot.left() + c as f32;
-            p.line_segment([pos2(x, zero), pos2(x, y)], Stroke::new(1.0, col));
+            pc.line_segment([pos2(x, zero), pos2(x, y)], Stroke::new(1.0, col));
         }
     }
 
@@ -123,9 +130,9 @@ fn curve(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, sample_rate: u32, selec
     let pts: Vec<Pos2> = freqs
         .iter()
         .enumerate()
-        .map(|(c, &f)| pos2(plot.left() + c as f32, y_of(coeffs.response_db(f as f64, sr) as f32)))
+        .map(|(c, &f)| pos2(plot.left() + c as f32, y_curve(coeffs.response_db(f as f64, sr))))
         .collect();
-    p.add(Shape::line(pts, Stroke::new(2.0, ACCENT.gamma_multiply(alpha))));
+    pc.add(Shape::line(pts, Stroke::new(2.0, ACCENT.gamma_multiply(alpha))));
 
     // Points des bandes.
     let node = |k: BandKind| {
@@ -211,12 +218,13 @@ fn controls(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, selected: &mut BandK
     egui::Grid::new(id.with("grid")).num_columns(6).spacing([8.0, 4.0]).show(ui, |ui| {
         ui.label("");
         for k in BandKind::ALL {
-            let b = eq.band_mut(k);
             let col = band_color(k);
+            let name = band_name(eq, k);
+            let b = eq.band_mut(k);
             let button = if b.on {
-                egui::Button::new(RichText::new(band_name(k)).color(Color32::BLACK).strong()).fill(col)
+                egui::Button::new(RichText::new(name).color(Color32::BLACK).strong()).fill(col)
             } else {
-                egui::Button::new(RichText::new(band_name(k)).color(TEXT_DIM))
+                egui::Button::new(RichText::new(name).color(TEXT_DIM))
             };
             let r = ui.add(button).on_hover_text(tr("Activer / désactiver la bande", "Enable / disable band"));
             if r.clicked() {
@@ -265,6 +273,26 @@ fn controls(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, selected: &mut BandK
             }
             let b = eq.band_mut(k);
             if ui.add(egui::DragValue::new(&mut b.q).range(0.1..=18.0).speed(0.01).max_decimals(2)).changed() {
+                *selected = k;
+            }
+        }
+        ui.end_row();
+
+        // Bandes extrêmes : plateau (shelf) ou cloche.
+        ui.label(RichText::new(tr("Forme", "Shape")).color(TEXT_DIM));
+        for k in BandKind::ALL {
+            let Some(mode) = eq.shelf_mode_mut(k) else {
+                ui.label("");
+                continue;
+            };
+            let r = ui
+                .horizontal(|ui| {
+                    let a = ui.selectable_value(mode, ShelfMode::Shelf, "Shelf");
+                    let b = ui.selectable_value(mode, ShelfMode::Bell, tr("Cloche", "Bell"));
+                    a.changed() || b.changed()
+                })
+                .inner;
+            if r {
                 *selected = k;
             }
         }

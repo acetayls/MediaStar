@@ -200,7 +200,7 @@ jingle editor. Settings are saved with the project.
 - **Points**: in, out and loop as timecode HH:MM:SS:FF (frame matched to the file's
   frame rate); fades stay in seconds. You can also type MM:SS or seconds, then Enter.
 - **Equalizer**: low cut (12 or 24 dB/oct), low shelf, two bell bands, high shelf, as in
-  JingleStar. The sound's waveform shows behind the curve.
+  JingleStar; the low and high bands can be shelf or bell (**Shape** row). The sound's waveform shows behind the curve.
 - If the cue is on air, volume, equalizer, fades, loop and rotation change at once, without
   cutting the picture.
 
