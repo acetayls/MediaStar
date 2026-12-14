@@ -19,9 +19,13 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
   plante, le son continue sans effets et les plugins sont relancés avec leurs réglages. Retard
   ajouté d'environ 10 ms, seulement sur les modules qui ont des plugins. Barre du bas : charge
   audio avec son pic, plugins actifs et CPU des plugins.
+- **JingleStar et CueStar : égaliseur.** Grave et aigu en shelf ou en cloche (ligne **Type**) ;
+  boutons des bandes en symboles ; dans JingleStar, l'égaliseur du module s'ouvre aussi hors mode
+  édition.
 
 ### Améliorations
 
+- **Égaliseur** : le coupe-bas actif fait plonger la courbe sous sa fréquence (JingleStar, CueStar).
 - **Licences** : chaque paquet livre le texte complet des licences des bibliothèques et des polices utilisées ; JingleStar seul pour Windows est livré en zip (programme et dossier licences) ; le code source de libmpv, FFmpeg et de leurs dépendances (GPL) est publié à côté des paquets CueStar et MediaStar. Fichier LICENSE (MIT) à la racine du dépôt.
 
 ## 0.0.5 (13 décembre 2026)
