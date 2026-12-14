@@ -342,6 +342,8 @@ plugins; reverb and echo tails keep ringing after the sound ends. An **FX** tag 
 jingle tile and in the cue list. These plugins run in the module's process, with the same delay
 of about 10 ms.
 
+VST is a registered trademark of Steinberg Media Technologies GmbH.
+
 ## Output routing
 
 Each module plays on a **stereo pair**: 1-2, 3-4, 5-6… Pick it from the **Output** menu in the

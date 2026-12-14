@@ -351,6 +351,8 @@ les plugins du module ; les queues de réverb et d'écho continuent après la fi
 étiquette **FX** le signale sur la case du jingle et dans la liste des cues. Ces plugins
 tournent dans le processus du module, avec le même retard d'environ 10 ms.
 
+VST est une marque déposée de Steinberg Media Technologies GmbH.
+
 ## Le routage des sorties
 
 Chaque module sort sur une **paire stéréo** : 1-2, 3-4, 5-6… Le choix se fait dans le menu
