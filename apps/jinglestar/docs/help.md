@@ -325,8 +325,8 @@ to drag or type into (plus **Type** for the low and high bands). A click (or dou
 Each module can go through **4 VST3 plugins** (reverb, compressor, limiter…), processed in
 order, before the module equalizer and volume.
 
-- **Open**: in edit mode, **FX** button in the module header. Outside edit mode (and in Show
-  mode), a small orange **FX** label shows the module has plugins; clicking it opens the window too.
+- **Open**: **FX** button in the module header, next to the **EQ** button, in edit mode or not.
+  Orange when the module has plugins, red when they were stopped after crashes.
 - **Add… / Change…**: plugin menu: **Recent**, **By type** (reverb, dynamics, EQ…), **By
   vendor**, or **Search…** (by name). The plugin window opens right away, in front. The first time, JingleStar scans the system VST3
   folders (Windows: `C:\Program Files\Common Files\VST3`; macOS: `/Library/Audio/Plug-Ins/VST3`

@@ -333,8 +333,8 @@ valeur active la bande.
 Chaque module peut passer par **4 plugins VST3** (réverb, compresseur, limiteur…), traités dans
 l'ordre, avant l'égaliseur et le volume du module.
 
-- **Ouvrir** : en mode édition, bouton **FX** dans l'en-tête du module. Hors mode édition (et en
-  mode Show), une petite étiquette **FX** orange signale des plugins ; un clic ouvre aussi la fenêtre.
+- **Ouvrir** : bouton **FX** dans l'en-tête du module, à côté du bouton **EQ**, en mode édition
+  ou non. Orange quand le module a des plugins, rouge s'ils sont arrêtés après des plantages.
 - **Ajouter… / Changer…** : menu de choix du plugin : **Récents**, **Par type** (réverbe,
   dynamique, égaliseur…), **Par éditeur**, ou **Rechercher…** (recherche par nom). La fenêtre du
   plugin s'ouvre aussitôt, au premier plan. Au premier choix, JingleStar cherche les

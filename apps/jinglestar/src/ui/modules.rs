@@ -228,26 +228,22 @@ impl JingleStarApp {
                 if ui.selectable_label(open, eq_text).on_hover_text(hint).clicked() {
                     self.module_eq = if open { None } else { Some(m) };
                 }
-                // Plugins VST3 : réglables en mode édition, visibles (contournement, fenêtres)
-                // dès qu'il y en a, même en mode Show.
+                // Plugins VST3 : toujours visibles et réglables, comme l'égaliseur (en mode Show,
+                // la liste est verrouillée ; contournement et fenêtres restent accessibles).
                 let has_fx = self.module_has_plugins(m);
                 let fx_open = self.module_plugins == Some(m);
-                if editing || has_fx {
-                    let fx_color = if fx_open {
-                        Color32::BLACK
-                    } else if self.ctrl.plugins.suspended[m].is_some() {
-                        STOP
-                    } else if has_fx {
-                        ACCENT
-                    } else {
-                        TEXT_DIM
-                    };
-                    let fx_text = RichText::new("FX").color(fx_color).strong();
-                    let fx_text = if editing { fx_text } else { fx_text.small() };
-                    if ui.selectable_label(fx_open, fx_text).on_hover_text(tr("Plugins VST3 du module", "Module VST3 plugins")).clicked() {
-                        self.module_plugins = if fx_open { None } else { Some(m) };
-                        self.plugin_pick = None;
-                    }
+                let fx_color = if self.ctrl.plugins.suspended[m].is_some() {
+                    STOP
+                } else if has_fx {
+                    ACCENT
+                } else {
+                    TEXT_DIM
+                };
+                let fx_text = RichText::new("FX").color(fx_color).strong();
+                let fx_hint = if has_fx { tr("Plugins VST3 du module (actifs)", "Module VST3 plugins (on)") } else { tr("Plugins VST3 du module", "Module VST3 plugins") };
+                if ui.selectable_label(fx_open, fx_text).on_hover_text(fx_hint).clicked() {
+                    self.module_plugins = if fx_open { None } else { Some(m) };
+                    self.plugin_pick = None;
                 }
                 ui.add_enabled_ui(!star_core::show::is_on(), |ui| self.output_combo(ui, m));
             });

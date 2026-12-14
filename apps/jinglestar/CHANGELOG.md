@@ -4,7 +4,8 @@
 
 ### Nouveautés
 
-- **Plugins VST3 sur les modules** : bouton **FX** dans l'en-tête du module (mode édition),
+- **Plugins VST3 sur les modules** : bouton **FX** dans l'en-tête du module, toujours visible
+  à côté du bouton **EQ** (aussi hors mode édition),
   4 slots de plugins traités avant l'égaliseur et le volume du module. Choix du plugin dans un
   menu (Récents, Par type, Par éditeur, Rechercher…), sa fenêtre s'ouvre tout de suite au premier
   plan (**Éditer** la ramène devant), **BYPASS** sans clic, ordre modifiable ;
