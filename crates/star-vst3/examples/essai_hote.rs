@@ -13,7 +13,12 @@ fn main() {
     let exe = std::env::current_exe().unwrap();
     let t = Instant::now();
     let res = star_vst3::scan::scan(&exe, None, &[], |_, _| {});
-    println!("scan : {} plugins en {:?}, {} écartés", res.plugins.len(), t.elapsed(), res.failed.len());
+    println!(
+        "scan : {} plugins en {:?}, {} écartés",
+        res.plugins.len(),
+        t.elapsed(),
+        res.failed.len()
+    );
     for p in &res.plugins {
         println!("  {} — {} [{}]", p.vendor, p.name, p.category);
     }
@@ -23,18 +28,43 @@ fn main() {
         return;
     };
     let sr = 48000;
-    let mut host = PluginHost::spawn(&exe, "essai", 4, 0, sr, 4096, std::sync::Arc::new(|l: Option<&str>| if let Some(l) = l { eprintln!("hôte : {l}") })).unwrap();
+    let mut host = PluginHost::spawn(
+        &exe,
+        "essai",
+        4,
+        0,
+        sr,
+        4096,
+        std::sync::Arc::new(|l: Option<&str>| {
+            if let Some(l) = l {
+                eprintln!("hôte : {l}")
+            }
+        }),
+    )
+    .unwrap();
     let t = Instant::now();
     while host.health() == Health::Starting {
         std::thread::sleep(Duration::from_millis(10));
     }
     println!("hôte prêt en {:?} : {:?}", t.elapsed(), host.health());
-    host.send(&ToHost::Load { slot: 0, plugin: Some(info.to_ref()), state: SlotState::default() });
+    host.send(&ToHost::Load {
+        slot: 0,
+        plugin: Some(info.to_ref()),
+        state: SlotState::default(),
+    });
     let loaded = loop {
-        if let Some(m) = host.poll().into_iter().find(|m| matches!(m, FromHost::Loaded { .. })) {
+        if let Some(m) = host
+            .poll()
+            .into_iter()
+            .find(|m| matches!(m, FromHost::Loaded { .. }))
+        {
             break m;
         }
-        assert!(t.elapsed() < Duration::from_secs(20), "pas de réponse : {:?}", host.health());
+        assert!(
+            t.elapsed() < Duration::from_secs(20),
+            "pas de réponse : {:?}",
+            host.health()
+        );
         std::thread::sleep(Duration::from_millis(5));
     };
     println!("{loaded:?}");
@@ -75,7 +105,10 @@ fn main() {
     std::thread::sleep(Duration::from_millis(100));
     // Plantage de l'hôte : le son direct doit continuer sans attendre.
     port.link().set_bypass(0);
-    let _ = std::process::Command::new("kill").arg("-9").arg(host.pid().to_string()).status();
+    let _ = std::process::Command::new("kill")
+        .arg("-9")
+        .arg(host.pid().to_string())
+        .status();
     let t = Instant::now();
     let mut dry_ok = 0;
     for _ in 0..40 {
@@ -94,7 +127,11 @@ fn main() {
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    println!("après plantage : {dry_ok}/40 blocs en son direct, état {:?} vu en {:?}", seen, t.elapsed());
+    println!(
+        "après plantage : {dry_ok}/40 blocs en son direct, état {:?} vu en {:?}",
+        seen,
+        t.elapsed()
+    );
     host.stop();
     println!("arrêté");
 }

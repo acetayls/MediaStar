@@ -2,14 +2,11 @@
 
 use std::path::{Path, PathBuf};
 
-
 use crate::audio::mixer::PLAYLIST_SLOTS;
+use crate::project::{ModuleMode, Project};
 use star_core::i18n::{set_lang, tr};
-use crate::project::{
-    ModuleMode, Project,
-};
 
-use super::{Controller, MachinePrefs, machine_path};
+use super::{machine_path, Controller, MachinePrefs};
 
 impl Controller {
     // --------------------------------------------------------------- projet
@@ -27,7 +24,13 @@ impl Controller {
                 self.modified = false;
                 let mut msg = tr("Projet ouvert", "Project opened").to_string();
                 if moved > 0 {
-                    msg += &format!(" ({moved} {})", tr("son(s) retrouvé(s) près du projet", "sound(s) found next to the project"));
+                    msg += &format!(
+                        " ({moved} {})",
+                        tr(
+                            "son(s) retrouvé(s) près du projet",
+                            "sound(s) found next to the project"
+                        )
+                    );
                 }
                 if repaired {
                     self.alert = Some(tr(
@@ -37,7 +40,12 @@ impl Controller {
                 }
                 self.status = Some(msg);
             }
-            Err(e) => self.status = Some(format!("{} : {e}", tr("Ouverture impossible", "Cannot open"))),
+            Err(e) => {
+                self.status = Some(format!(
+                    "{} : {e}",
+                    tr("Ouverture impossible", "Cannot open")
+                ))
+            }
         }
     }
 
@@ -51,7 +59,11 @@ impl Controller {
     }
 
     fn blank_project(&self) -> Project {
-        let mut p = Project { audio: self.project.audio.clone(), preferences: self.project.preferences.clone(), ..Project::default() };
+        let mut p = Project {
+            audio: self.project.audio.clone(),
+            preferences: self.project.preferences.clone(),
+            ..Project::default()
+        };
         p.module_count = 2;
         p.modules[0].mode = ModuleMode::Jingle;
         p.modules[1].mode = ModuleMode::Playlist;
@@ -72,7 +84,12 @@ impl Controller {
             other.preferences = self.project.preferences.clone();
             serde_json::to_value(&other).ok() == serde_json::to_value(&self.project).ok()
         };
-        let name = self.recent_project.as_deref().and_then(load).map(|p| p.name.trim().to_string()).filter(|n| !n.is_empty());
+        let name = self
+            .recent_project
+            .as_deref()
+            .and_then(load)
+            .map(|p| p.name.trim().to_string())
+            .filter(|n| !n.is_empty());
         let unsaved = match self.project_path.as_deref().map(|p| (p, load(p))) {
             Some((_, Some(p))) => !same(p),
             // Fichier du projet disparu : la session est la seule copie.
@@ -110,7 +127,13 @@ impl Controller {
             .project
             .modules
             .iter()
-            .flat_map(|m| m.jingles.iter().flatten().map(|j| j.path.clone()).chain(m.cues.iter().map(|c| c.path.clone())))
+            .flat_map(|m| {
+                m.jingles
+                    .iter()
+                    .flatten()
+                    .map(|j| j.path.clone())
+                    .chain(m.cues.iter().map(|c| c.path.clone()))
+            })
             .collect();
         self.cache.retain(|p, _| used.contains(p));
         self.inputs.learn = None;
@@ -147,14 +170,23 @@ impl Controller {
     pub fn save_project_as(&mut self, path: PathBuf) {
         match self.project.save(&path) {
             Ok(()) => {
-                self.status = Some(format!("{} : {}", tr("Projet enregistré", "Project saved"), path.display()));
+                self.status = Some(format!(
+                    "{} : {}",
+                    tr("Projet enregistré", "Project saved"),
+                    path.display()
+                ));
                 self.recent_project = Some(path.clone());
                 self.project_path = Some(path);
                 self.modified = false;
                 // Le chemin du projet est retenu pour « Enregistrer » au prochain lancement.
                 self.mark_prefs_dirty();
             }
-            Err(e) => self.status = Some(format!("{} : {e}", tr("Enregistrement impossible", "Cannot save"))),
+            Err(e) => {
+                self.status = Some(format!(
+                    "{} : {e}",
+                    tr("Enregistrement impossible", "Cannot save")
+                ))
+            }
         }
     }
 

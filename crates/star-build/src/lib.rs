@@ -47,7 +47,10 @@ pub fn build_info() {
             println!("cargo:rerun-if-changed={dir}/{r}");
         }
     }
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     let (y, m, d) = civil_from_days((secs / 86_400) as i64);
     println!("cargo:rustc-env=STAR_GIT={hash}");
     println!("cargo:rustc-env=STAR_BUILD_DATE={y:04}-{m:02}-{d:02}");

@@ -45,7 +45,17 @@ pub struct Inputs {
 impl Inputs {
     /// Aucune source ouverte : les `restart_*` les lancent selon les réglages.
     pub fn new(app: App, repaint: Arc<dyn Fn() + Send + Sync>) -> Self {
-        Self { app, repaint, midi: None, midi_error: None, midi_retry: Instant::now(), console: None, m32: None, learn: None, last_input: None }
+        Self {
+            app,
+            repaint,
+            midi: None,
+            midi_error: None,
+            midi_retry: Instant::now(),
+            console: None,
+            m32: None,
+            learn: None,
+            last_input: None,
+        }
     }
 
     pub fn app(&self) -> App {
@@ -102,7 +112,10 @@ impl Inputs {
             match self.midi.as_ref().map(|l| l.port.clone()) {
                 Some(port) if !ports.contains(&port) => {
                     self.midi = None;
-                    self.midi_error = Some(format!("{} : {port}", tr("port MIDI débranché", "MIDI port unplugged")));
+                    self.midi_error = Some(format!(
+                        "{} : {port}",
+                        tr("port MIDI débranché", "MIDI port unplugged")
+                    ));
                 }
                 None if !ports.is_empty() => self.restart_midi(midi),
                 _ => {}
@@ -115,7 +128,11 @@ impl Inputs {
     pub fn receive(&mut self, source: &str, ev: &InputEvent) -> Learn {
         // Les déclencheurs des consoles portent déjà leur source (« QL · … », « M32 · … »).
         let labelled = matches!(ev, InputEvent::Console { .. } | InputEvent::Scene { .. });
-        self.last_input = Some(if labelled { ev.label() } else { format!("{source} · {}", ev.label()) });
+        self.last_input = Some(if labelled {
+            ev.label()
+        } else {
+            format!("{source} · {}", ev.label())
+        });
         match self.learn {
             None => Learn::Off,
             Some(_) if !ev.learnable() => Learn::Ignored,
@@ -143,13 +160,27 @@ mod tests {
     #[test]
     fn learning_takes_the_next_press() {
         let mut inputs = Inputs::new(App::new("Test"), Arc::new(|| {}));
-        let press = InputEvent::Note { channel: 0, note: 60, velocity: 100 };
-        let release = InputEvent::Note { channel: 0, note: 60, velocity: 0 };
+        let press = InputEvent::Note {
+            channel: 0,
+            note: 60,
+            velocity: 100,
+        };
+        let release = InputEvent::Note {
+            channel: 0,
+            note: 60,
+            velocity: 0,
+        };
         assert_eq!(inputs.receive("MIDI", &press), Learn::Off);
-        assert_eq!(inputs.last_input.as_deref(), Some(format!("MIDI · {}", press.label()).as_str()));
+        assert_eq!(
+            inputs.last_input.as_deref(),
+            Some(format!("MIDI · {}", press.label()).as_str())
+        );
         inputs.learn = Some(2);
         assert_eq!(inputs.receive("MIDI", &release), Learn::Ignored);
-        assert_eq!(inputs.receive("MIDI", &press), Learn::Learned(2, press.trigger()));
+        assert_eq!(
+            inputs.receive("MIDI", &press),
+            Learn::Learned(2, press.trigger())
+        );
         assert_eq!(inputs.learn, None);
         inputs.learn = Some(3);
         inputs.mapping_removed(1);

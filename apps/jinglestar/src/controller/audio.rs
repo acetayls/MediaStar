@@ -6,16 +6,16 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
 
-
 use crate::audio::buffer::{db_to_gain, AudioBuffer};
 use crate::audio::engine::DeviceInfo;
 use crate::audio::mixer::{is_playlist_slot, Command, Event, Queued, MAX_MODULES};
+use crate::project::{AudioSettings, Transition};
 use star_core::i18n::tr;
-use crate::project::{
-    AudioSettings, Transition,
-};
 
-use super::{Controller, Deferred, LoadDone, LoadJob, LoadKind, MemoryStatus, LONG_SOUND_SECS, modified, sound_region};
+use super::{
+    modified, sound_region, Controller, Deferred, LoadDone, LoadJob, LoadKind, MemoryStatus,
+    LONG_SOUND_SECS,
+};
 
 impl Controller {
     // ---------------------------------------------------------------- audio
@@ -31,7 +31,9 @@ impl Controller {
     /// (jamais de bascule silencieuse sur les haut-parleurs de l'ordinateur).
     fn request_open(&mut self, auto: bool) {
         let a = self.project.audio.clone();
-        let rx = self.engine.request_open(a.host, a.device, a.buffer_size, auto);
+        let rx = self
+            .engine
+            .request_open(a.host, a.device, a.buffer_size, auto);
         self.opening = Some((rx, auto));
     }
 
@@ -68,15 +70,31 @@ impl Controller {
             self.device_error = Some(err);
         }
         // Flux mort : le callback audio n'est plus appelé (carte débranchée, pilote arrêté).
-        let count = self.engine.telemetry.callbacks.load(std::sync::atomic::Ordering::Relaxed);
+        let count = self
+            .engine
+            .telemetry
+            .callbacks
+            .load(std::sync::atomic::Ordering::Relaxed);
         if count != self.heartbeat.0 {
             self.heartbeat = (count, Instant::now());
-        } else if self.device.is_some() && !self.device_lost && self.heartbeat.1.elapsed() > Duration::from_millis(1500) {
+        } else if self.device.is_some()
+            && !self.device_lost
+            && self.heartbeat.1.elapsed() > Duration::from_millis(1500)
+        {
             self.device_lost = true;
             self.next_reconnect = Instant::now();
-            let name = self.device.as_ref().map(|d| d.name.clone()).unwrap_or_default();
+            let name = self
+                .device
+                .as_ref()
+                .map(|d| d.name.clone())
+                .unwrap_or_default();
             star_core::log::warn(&format!("Sortie audio perdue : {name}"));
-            self.device_error.get_or_insert_with(|| format!("{} : {name}", tr("Sortie audio perdue", "Audio output lost")));
+            self.device_error.get_or_insert_with(|| {
+                format!(
+                    "{} : {name}",
+                    tr("Sortie audio perdue", "Audio output lost")
+                )
+            });
         }
         if self.opening.is_none() && Instant::now() >= self.next_reconnect {
             // Sortie perdue : nouvel essai toutes les 2 s.
@@ -85,7 +103,12 @@ impl Controller {
                 self.request_open(true);
             // Interface choisie absente au lancement : on la reprend dès qu'elle revient,
             // si rien ne joue sur la sortie de secours.
-            } else if self.device.as_ref().is_some_and(|d| d.wanted_missing.is_some()) && !self.anything_playing() {
+            } else if self
+                .device
+                .as_ref()
+                .is_some_and(|d| d.wanted_missing.is_some())
+                && !self.anything_playing()
+            {
                 self.next_reconnect = Instant::now() + Duration::from_secs(5);
                 self.request_open(true);
             }
@@ -99,19 +122,35 @@ impl Controller {
                 if auto {
                     star_core::log::write(&format!("Sortie audio rétablie : {}", info.name));
                     if self.device_lost {
-                        self.status = Some(format!("{} : {}", tr("Sortie audio rétablie", "Audio output restored"), info.name));
+                        self.status = Some(format!(
+                            "{} : {}",
+                            tr("Sortie audio rétablie", "Audio output restored"),
+                            info.name
+                        ));
                     }
                 }
                 self.device = Some(info);
                 self.device_error = None;
                 self.device_lost = false;
-                self.heartbeat = (self.engine.telemetry.callbacks.load(std::sync::atomic::Ordering::Relaxed), Instant::now());
+                self.heartbeat = (
+                    self.engine
+                        .telemetry
+                        .callbacks
+                        .load(std::sync::atomic::Ordering::Relaxed),
+                    Instant::now(),
+                );
             }
             Err(e) => {
                 if auto {
                     // Le périphérique n'est pas revenu : on garde l'état et on réessaie plus tard.
                     if self.device_lost {
-                        self.device_error = Some(format!("{} ({e})", tr("Sortie audio perdue, reconnexion…", "Audio output lost, reconnecting…")));
+                        self.device_error = Some(format!(
+                            "{} ({e})",
+                            tr(
+                                "Sortie audio perdue, reconnexion…",
+                                "Audio output lost, reconnecting…"
+                            )
+                        ));
                     }
                     return;
                 }
@@ -177,9 +216,18 @@ impl Controller {
 
     pub(super) fn apply_mixer_params(&self) {
         for (m, cfg) in self.project.modules.iter().enumerate() {
-            self.engine.send(Command::SetModuleGain { module: m, gain: db_to_gain(cfg.volume_db) });
-            self.engine.send(Command::SetModuleOutput { module: m, pair: cfg.output_pair });
-            self.engine.send(Command::SetModuleEq { module: m, eq: cfg.eq.coeffs(self.rate()) });
+            self.engine.send(Command::SetModuleGain {
+                module: m,
+                gain: db_to_gain(cfg.volume_db),
+            });
+            self.engine.send(Command::SetModuleOutput {
+                module: m,
+                pair: cfg.output_pair,
+            });
+            self.engine.send(Command::SetModuleEq {
+                module: m,
+                eq: cfg.eq.coeffs(self.rate()),
+            });
         }
     }
 
@@ -194,7 +242,13 @@ impl Controller {
             .project
             .modules
             .iter()
-            .flat_map(|m| m.jingles.iter().flatten().map(|j| j.path.clone()).chain(m.cues.iter().map(|c| c.path.clone())))
+            .flat_map(|m| {
+                m.jingles
+                    .iter()
+                    .flatten()
+                    .map(|j| j.path.clone())
+                    .chain(m.cues.iter().map(|c| c.path.clone()))
+            })
             .collect();
         for p in paths {
             self.request_jingle_load(&p);
@@ -209,7 +263,12 @@ impl Controller {
         self.urgent_sent.insert(path.to_path_buf());
         self.loading.insert(path.to_path_buf());
         self.load_errors.remove(path);
-        let _ = self.urgent.send(LoadJob { path: path.to_path_buf(), rate: self.rate(), kind: LoadKind::Jingle, analyze: false });
+        let _ = self.urgent.send(LoadJob {
+            path: path.to_path_buf(),
+            rate: self.rate(),
+            kind: LoadKind::Jingle,
+            analyze: false,
+        });
     }
 
     pub(super) fn request_jingle_load(&mut self, path: &Path) {
@@ -228,7 +287,12 @@ impl Controller {
         self.loading.insert(path.to_path_buf());
         self.load_errors.remove(path);
         self.load_warnings.remove(path);
-        let _ = self.jobs.send(LoadJob { path: path.to_path_buf(), rate: self.rate(), kind: LoadKind::Jingle, analyze: false });
+        let _ = self.jobs.send(LoadJob {
+            path: path.to_path_buf(),
+            rate: self.rate(),
+            kind: LoadKind::Jingle,
+            analyze: false,
+        });
     }
 
     /// État du préchargement des jingles et des cues, et mémoire occupée par les sons décodés.
@@ -238,12 +302,25 @@ impl Controller {
             .modules
             .iter()
             .take(self.project.module_count)
-            .flat_map(|m| m.jingles.iter().flatten().map(|j| j.path.as_path()).chain(m.cues.iter().map(|c| c.path.as_path())))
+            .flat_map(|m| {
+                m.jingles
+                    .iter()
+                    .flatten()
+                    .map(|j| j.path.as_path())
+                    .chain(m.cues.iter().map(|c| c.path.as_path()))
+            })
             .collect();
         paths.sort();
         paths.dedup();
-        let mut st = MemoryStatus { total: paths.len(), ..Default::default() };
-        let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let mut st = MemoryStatus {
+            total: paths.len(),
+            ..Default::default()
+        };
+        let name = |p: &Path| {
+            p.file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
         for p in paths {
             if self.cache.contains_key(p) {
                 st.ready += 1;
@@ -256,7 +333,12 @@ impl Controller {
         }
         let size = |b: &AudioBuffer| b.memory_bytes();
         st.bytes = self.cache.values().map(|b| size(b)).sum::<usize>()
-            + self.playlists.iter().filter_map(|rt| rt.armed.as_ref()).map(|(_, _, b)| size(b)).sum::<usize>();
+            + self
+                .playlists
+                .iter()
+                .filter_map(|rt| rt.armed.as_ref())
+                .map(|(_, _, b)| size(b))
+                .sum::<usize>();
         let limit = self.project.preferences.memory_warn_mb as usize * 1_000_000;
         st.over_limit = limit > 0 && st.bytes > limit;
         st
@@ -293,7 +375,10 @@ impl Controller {
         if dropped > 0 {
             let msg = format!(
                 "{dropped} {}",
-                tr("commande(s) audio perdue(s) : la sortie audio ne répond pas", "audio command(s) lost: the audio output is not responding")
+                tr(
+                    "commande(s) audio perdue(s) : la sortie audio ne répond pas",
+                    "audio command(s) lost: the audio output is not responding"
+                )
             );
             star_core::log::write(&msg);
             self.status = Some(msg);
@@ -304,7 +389,10 @@ impl Controller {
                 "{} : {:.0} ms {}",
                 tr("Lecture disque en retard", "Disk playback late"),
                 late as f64 * 1000.0 / self.rate().max(1) as f64,
-                tr("de silence (disque lent ou débranché ?)", "of silence (slow or unplugged drive?)")
+                tr(
+                    "de silence (disque lent ou débranché ?)",
+                    "of silence (slow or unplugged drive?)"
+                )
             );
             star_core::log::write(&msg);
             self.status = Some(msg);
@@ -328,7 +416,10 @@ impl Controller {
             self.dirty = false;
             if let Some(p) = self.autosave.clone() {
                 if let Err(e) = self.save_session(&p) {
-                    let msg = format!("{} : {e}", tr("Sauvegarde automatique impossible", "Autosave failed"));
+                    let msg = format!(
+                        "{} : {e}",
+                        tr("Sauvegarde automatique impossible", "Autosave failed")
+                    );
                     star_core::log::write(&msg);
                     self.status = Some(msg);
                 }
@@ -343,26 +434,53 @@ impl Controller {
     /// Relève en tâche de fond la date des sons en mémoire et des sons illisibles.
     /// Tous les médias des modules sont relevés aussi, pour signaler ceux qui manquent.
     fn start_file_check(&mut self) {
-        let mut paths: Vec<PathBuf> = self.cache.keys().chain(self.load_errors.keys()).cloned().collect();
-        paths.extend(self.project.modules.iter().take(self.project.module_count).flat_map(|m| {
-            m.jingles.iter().flatten().map(|j| j.path.clone()).chain(m.cues.iter().map(|c| c.path.clone())).chain(m.playlist.tracks.iter().cloned())
-        }));
+        let mut paths: Vec<PathBuf> = self
+            .cache
+            .keys()
+            .chain(self.load_errors.keys())
+            .cloned()
+            .collect();
+        paths.extend(
+            self.project
+                .modules
+                .iter()
+                .take(self.project.module_count)
+                .flat_map(|m| {
+                    m.jingles
+                        .iter()
+                        .flatten()
+                        .map(|j| j.path.clone())
+                        .chain(m.cues.iter().map(|c| c.path.clone()))
+                        .chain(m.playlist.tracks.iter().cloned())
+                }),
+        );
         paths.sort();
         paths.dedup();
         let (tx, rx) = crossbeam_channel::bounded(1);
-        let spawned = std::thread::Builder::new().name("dates-fichiers".into()).spawn(move || {
-            let _ = tx.send(paths.into_iter().map(|p| {
-                let date = modified(&p);
-                (p, date)
-            }).collect());
-        });
+        let spawned = std::thread::Builder::new()
+            .name("dates-fichiers".into())
+            .spawn(move || {
+                let _ = tx.send(
+                    paths
+                        .into_iter()
+                        .map(|p| {
+                            let date = modified(&p);
+                            (p, date)
+                        })
+                        .collect(),
+                );
+            });
         if spawned.is_ok() {
             self.file_dates = Some(rx);
         }
     }
 
     fn check_files(&mut self, dates: &HashMap<PathBuf, Option<SystemTime>>) {
-        self.missing = dates.iter().filter(|(_, d)| d.is_none()).map(|(p, _)| p.clone()).collect();
+        self.missing = dates
+            .iter()
+            .filter(|(_, d)| d.is_none())
+            .map(|(p, _)| p.clone())
+            .collect();
         // Date relevée en tâche de fond ; un son arrivé depuis attend le relevé suivant.
         let modified = |p: &Path| dates.get(p).copied().flatten();
         let known = |p: &Path| dates.contains_key(p);
@@ -371,7 +489,13 @@ impl Controller {
             .modules
             .iter()
             .take(self.project.module_count)
-            .flat_map(|m| m.jingles.iter().flatten().map(|j| j.path.as_path()).chain(m.cues.iter().map(|c| c.path.as_path())))
+            .flat_map(|m| {
+                m.jingles
+                    .iter()
+                    .flatten()
+                    .map(|j| j.path.as_path())
+                    .chain(m.cues.iter().map(|c| c.path.as_path()))
+            })
             .collect();
         self.cache.retain(|p, _| used.contains(p.as_path()));
         let back: Vec<PathBuf> = self
@@ -445,7 +569,6 @@ impl Controller {
         }
     }
 
-
     fn on_loaded(&mut self, done: LoadDone) {
         if let Some(l) = done.loudness {
             self.on_analyzed(done.path.clone(), Ok(l));
@@ -458,7 +581,13 @@ impl Controller {
             if let LoadKind::Jingle = done.kind {
                 self.loading.remove(&done.path);
                 self.request_jingle_load(&done.path);
-            } else if let LoadKind::Playlist { module, index, generation, start } = done.kind {
+            } else if let LoadKind::Playlist {
+                module,
+                index,
+                generation,
+                start,
+            } = done.kind
+            {
                 if generation == self.playlists[module].generation {
                     self.load_track(module, index, start);
                 }
@@ -483,7 +612,10 @@ impl Controller {
                                     "{} ({:.0} min) : {}",
                                     tr("son très long", "very long sound"),
                                     buf.duration_secs() / 60.0,
-                                    tr("tout le son reste en mémoire, préférez un module Playlist", "the whole sound stays in memory, prefer a Playlist module")
+                                    tr(
+                                        "tout le son reste en mémoire, préférez un module Playlist",
+                                        "the whole sound stays in memory, prefer a Playlist module"
+                                    )
                                 )
                             })
                         });
@@ -498,7 +630,11 @@ impl Controller {
                         self.start_pending_cues(&done.path, true);
                         let pending: Vec<_> = self.pending_play.drain().collect();
                         for ((m, s), from) in pending {
-                            if self.jingle(m, s).map(|j| j.path == done.path).unwrap_or(false) {
+                            if self
+                                .jingle(m, s)
+                                .map(|j| j.path == done.path)
+                                .unwrap_or(false)
+                            {
                                 self.play_jingle_from(m, s, from);
                             } else {
                                 self.pending_play.insert((m, s), from);
@@ -510,7 +646,10 @@ impl Controller {
                         self.stamps.insert(done.path.clone(), modified(&done.path));
                         self.start_pending_cues(&done.path, false);
                         self.pending_play.retain(|&(m, s), _| {
-                            self.project.modules[m].jingles[s].as_ref().map(|j| j.path != done.path).unwrap_or(true)
+                            self.project.modules[m].jingles[s]
+                                .as_ref()
+                                .map(|j| j.path != done.path)
+                                .unwrap_or(true)
                         });
                         self.load_errors.insert(done.path, e);
                     }
@@ -526,7 +665,12 @@ impl Controller {
                     rt.armed = Some((done.path, done.rate, buf));
                 }
             }
-            LoadKind::Playlist { module, index, generation, start } => {
+            LoadKind::Playlist {
+                module,
+                index,
+                generation,
+                start,
+            } => {
                 let rt = &mut self.playlists[module];
                 if generation != rt.generation {
                     return;
@@ -549,7 +693,8 @@ impl Controller {
                         rt.failures += 1;
                         // Tout un tour de liste sans morceau lisible (clé USB retirée…) : on
                         // s'arrête au lieu de réessayer sans fin.
-                        if rt.failures >= self.project.modules[module].playlist.tracks.len().max(1) {
+                        if rt.failures >= self.project.modules[module].playlist.tracks.len().max(1)
+                        {
                             rt.failures = 0;
                             if rt.voice.is_none() {
                                 rt.playing = false;
@@ -558,13 +703,20 @@ impl Controller {
                                 "{} {} : {}",
                                 tr("Playlist du module", "Playlist of module"),
                                 module + 1,
-                                tr("aucun morceau lisible, lecture arrêtée", "no readable track, playback stopped")
+                                tr(
+                                    "aucun morceau lisible, lecture arrêtée",
+                                    "no readable track, playback stopped"
+                                )
                             ));
                             return;
                         }
                         // On saute le morceau illisible.
                         if let Some(next) = self.next_index(module, index) {
-                            self.load_track(module, next, start || self.playlists[module].voice.is_none());
+                            self.load_track(
+                                module,
+                                next,
+                                start || self.playlists[module].voice.is_none(),
+                            );
                         } else if self.playlists[module].voice.is_none() {
                             self.playlists[module].playing = false;
                         }
@@ -585,10 +737,21 @@ impl Controller {
                     let pl = &self.project.modules[module].playlist;
                     let crossfade = match pl.transition {
                         Transition::Gapless => 0,
-                        Transition::Crossfade => (pl.crossfade_secs.max(0.0) as f64 * buf.sample_rate as f64) as usize,
+                        Transition::Crossfade => {
+                            (pl.crossfade_secs.max(0.0) as f64 * buf.sample_rate as f64) as usize
+                        }
                     };
-                    let next = Queued { buffer: buf, gain, id, crossfade, looping };
-                    self.engine.send(Command::QueueNext { module, next: Some(next) });
+                    let next = Queued {
+                        buffer: buf,
+                        gain,
+                        id,
+                        crossfade,
+                        looping,
+                    };
+                    self.engine.send(Command::QueueNext {
+                        module,
+                        next: Some(next),
+                    });
                 }
             }
         }
@@ -596,7 +759,9 @@ impl Controller {
 
     pub(super) fn on_event(&mut self, ev: Event) {
         match ev {
-            Event::Ended { module, slot, id, .. } if is_playlist_slot(slot) => {
+            Event::Ended {
+                module, slot, id, ..
+            } if is_playlist_slot(slot) => {
                 let rt = &mut self.playlists[module];
                 if rt.voice != Some(id) {
                     return;
@@ -614,7 +779,12 @@ impl Controller {
                     rt.duration = None;
                 }
             }
-            Event::Ended { module, slot, id, follow } => self.on_cue_ended(module, slot, id, follow),
+            Event::Ended {
+                module,
+                slot,
+                id,
+                follow,
+            } => self.on_cue_ended(module, slot, id, follow),
             Event::Advanced { module, id, slot } => {
                 let rt = &mut self.playlists[module];
                 if let Some((index, qid)) = rt.queued.take() {

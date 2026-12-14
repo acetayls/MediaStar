@@ -38,6 +38,12 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v7
+      - name: Vérifier la version de release
+        if: inputs.release != ''
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release }}
+        run: python tools/release.py check --tag "$RELEASE_TAG"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Dépendances Linux
@@ -108,6 +114,12 @@ jobs:
       MACOSX_DEPLOYMENT_TARGET: "10.13"
     steps:
       - uses: actions/checkout@v7
+      - name: Vérifier la version de release
+        if: inputs.release != ''
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ inputs.release }}
+        run: python tools/release.py check --tag "$RELEASE_TAG"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}

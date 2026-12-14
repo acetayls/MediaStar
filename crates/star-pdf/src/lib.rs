@@ -76,15 +76,30 @@ impl Document {
     /// Rend la page `index` (à partir de 0) dans une boîte `w × h`, sur fond blanc.
     pub fn render_page(&self, index: usize, w: u32, h: u32) -> Result<RgbaImage, Error> {
         let pages = self.pdf.pages();
-        let page = pages.get(index).ok_or_else(|| Error(format!("page {} absente", index + 1)))?;
-        let (fw, fh) = self.fit_size(index, w.max(1), h.max(1)).ok_or_else(|| Error(format!("page {} : taille invalide", index + 1)))?;
+        let page = pages
+            .get(index)
+            .ok_or_else(|| Error(format!("page {} absente", index + 1)))?;
+        let (fw, fh) = self
+            .fit_size(index, w.max(1), h.max(1))
+            .ok_or_else(|| Error(format!("page {} : taille invalide", index + 1)))?;
         let (pw, ph) = page.render_dimensions();
-        let settings = PixmapSettings { x_scale: fw as f32 / pw, y_scale: fh as f32 / ph, bg_color: WHITE };
+        let settings = PixmapSettings {
+            x_scale: fw as f32 / pw,
+            y_scale: fh as f32 / ph,
+            bg_color: WHITE,
+        };
         let cache = RenderCache::new();
-        let pixmap = hayro::render(page, &cache, &InterpreterSettings::default(), &RenderSettings::default(), &settings);
+        let pixmap = hayro::render(
+            page,
+            &cache,
+            &InterpreterSettings::default(),
+            &RenderSettings::default(),
+            &settings,
+        );
         let (pxw, pxh) = (pixmap.width() as u32, pixmap.height() as u32);
         // Fond blanc opaque : les données prémultipliées sont déjà les bonnes couleurs.
-        RgbaImage::from_raw(pxw, pxh, pixmap.data_as_u8_slice().to_vec()).ok_or_else(|| Error(format!("page {} : image invalide", index + 1)))
+        RgbaImage::from_raw(pxw, pxh, pixmap.data_as_u8_slice().to_vec())
+            .ok_or_else(|| Error(format!("page {} : image invalide", index + 1)))
     }
 }
 
@@ -99,7 +114,11 @@ mod tests {
             "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 4 0 R >>".to_string(),
-            format!("<< /Length {} >>\nstream\n{}\nendstream", content.len(), String::from_utf8_lossy(content)),
+            format!(
+                "<< /Length {} >>\nstream\n{}\nendstream",
+                content.len(),
+                String::from_utf8_lossy(content)
+            ),
         ];
         let mut out = b"%PDF-1.4\n".to_vec();
         let mut offsets = Vec::new();
@@ -108,11 +127,19 @@ mod tests {
             out.extend_from_slice(format!("{} 0 obj\n{o}\nendobj\n", i + 1).as_bytes());
         }
         let xref = out.len();
-        out.extend_from_slice(format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes());
+        out.extend_from_slice(
+            format!("xref\n0 {}\n0000000000 65535 f \n", objs.len() + 1).as_bytes(),
+        );
         for o in offsets {
             out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
         }
-        out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+        out.extend_from_slice(
+            format!(
+                "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+                objs.len() + 1
+            )
+            .as_bytes(),
+        );
         out
     }
 
@@ -123,7 +150,11 @@ mod tests {
         let img = doc.render_page(0, 1920, 1080).unwrap();
         // 842 × 595 dans 1920 × 1080 : la hauteur limite.
         assert_eq!(img.height(), 1080);
-        assert!((img.width() as i32 - 1528).abs() <= 1, "largeur {}", img.width());
+        assert!(
+            (img.width() as i32 - 1528).abs() <= 1,
+            "largeur {}",
+            img.width()
+        );
         // Coin haut gauche blanc ; le rectangle (100..300, 100..250 en points depuis le bas) est rouge.
         assert_eq!(img.get_pixel(5, 5).0, [255, 255, 255, 255]);
         let s = 1080.0 / 595.0;

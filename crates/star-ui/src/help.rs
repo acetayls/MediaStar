@@ -11,7 +11,6 @@ use egui::{vec2, Align, Color32, CornerRadius, FontId, RichText, Stroke};
 use crate::theme::*;
 use star_core::i18n::{is_en, tr};
 
-
 #[derive(Debug, Clone, PartialEq)]
 enum Span {
     Text(String),
@@ -43,9 +42,19 @@ fn image_texture(ctx: &egui::Context, name: &str) -> Option<egui::TextureHandle>
     if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id)) {
         return Some(t);
     }
-    let png = IMAGES.lock().ok()?.iter().find(|(n, _)| *n == name).map(|(_, b)| *b)?;
-    let img = image::load_from_memory_with_format(png, image::ImageFormat::Png).ok()?.to_rgba8();
-    let color = egui::ColorImage::from_rgba_unmultiplied([img.width() as usize, img.height() as usize], img.as_raw());
+    let png = IMAGES
+        .lock()
+        .ok()?
+        .iter()
+        .find(|(n, _)| *n == name)
+        .map(|(_, b)| *b)?;
+    let img = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .ok()?
+        .to_rgba8();
+    let color = egui::ColorImage::from_rgba_unmultiplied(
+        [img.width() as usize, img.height() as usize],
+        img.as_raw(),
+    );
     let tex = ctx.load_texture(format!("aide-{name}"), color, egui::TextureOptions::LINEAR);
     ctx.data_mut(|d| d.insert_temp(id, tex.clone()));
     Some(tex)
@@ -74,7 +83,17 @@ pub struct HelpWindow {
 impl HelpWindow {
     /// `fr` et `en` : le manuel en Markdown, en général lu avec `include_str!`.
     pub fn new(fr: &'static str, en: &'static str) -> Self {
-        Self { open: false, app: "", version: "", src_fr: fr, src_en: en, fr: OnceLock::new(), en: OnceLock::new(), jump: None, query: String::new() }
+        Self {
+            open: false,
+            app: "",
+            version: "",
+            src_fr: fr,
+            src_en: en,
+            fr: OnceLock::new(),
+            en: OnceLock::new(),
+            jump: None,
+            query: String::new(),
+        }
     }
 
     /// Image du manuel : `name` est le nom du fichier sans extension (`![…](…/name.png)`),
@@ -132,76 +151,130 @@ impl HelpWindow {
             (false, true) => self.app.to_string(),
             (false, false) => format!("{} v{}", self.app, self.version),
         };
-        let title = if name.is_empty() { tr("Aide", "Help").to_string() } else { format!("{name} — {}", tr("Aide", "Help")) };
-        let vp = egui::ViewportBuilder::default().with_title(title).with_inner_size([900.0, 680.0]).with_min_inner_size([560.0, 320.0]);
+        let title = if name.is_empty() {
+            tr("Aide", "Help").to_string()
+        } else {
+            format!("{name} — {}", tr("Aide", "Help"))
+        };
+        let vp = egui::ViewportBuilder::default()
+            .with_title(title)
+            .with_inner_size([900.0, 680.0])
+            .with_min_inner_size([560.0, 320.0]);
         let vp = crate::floating::placed(ctx, "aide", vp);
         let id = self.viewport_id();
         ctx.show_viewport_immediate(id, vp, |ui, _| {
             crate::floating::track(ui.ctx(), "aide");
             // Croix de la fenêtre, ou F1 quand l'aide a le focus : on ferme.
-            if ui.ctx().input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::F1)) {
+            if ui
+                .ctx()
+                .input(|i| i.viewport().close_requested() || i.key_pressed(egui::Key::F1))
+            {
                 open = false;
             }
             // Recherche : n'affiche que les passages qui contiennent les mots tapés.
-            egui::Panel::top("aide-recherche").frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin { left: 12, right: 12, top: 12, bottom: 4 })).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let ink = ui.visuals().text_color();
-                    crate::icons::icon_only(ui, crate::icons::Icon::Search, ink);
-                    let field = ui.add(
-                        egui::TextEdit::singleline(&mut self.query)
-                            .hint_text(tr("Rechercher dans l'aide…", "Search the help…"))
-                            .desired_width(320.0),
-                    );
-                    if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
-                        field.request_focus();
-                    }
-                    if !self.query.is_empty() && ui.small_button(crate::icons::atom_small(crate::icons::Icon::Close)).on_hover_text(tr("Effacer", "Clear")).clicked() {
-                        self.query.clear();
-                    }
-                    if !name.is_empty() {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.label(RichText::new(&name).color(TEXT_DIM));
-                        });
-                    }
+            egui::Panel::top("aide-recherche")
+                .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin {
+                    left: 12,
+                    right: 12,
+                    top: 12,
+                    bottom: 4,
+                }))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        let ink = ui.visuals().text_color();
+                        crate::icons::icon_only(ui, crate::icons::Icon::Search, ink);
+                        let field = ui.add(
+                            egui::TextEdit::singleline(&mut self.query)
+                                .hint_text(tr("Rechercher dans l'aide…", "Search the help…"))
+                                .desired_width(320.0),
+                        );
+                        if ui.input(|i| i.modifiers.command && i.key_pressed(egui::Key::F)) {
+                            field.request_focus();
+                        }
+                        if !self.query.is_empty()
+                            && ui
+                                .small_button(crate::icons::atom_small(crate::icons::Icon::Close))
+                                .on_hover_text(tr("Effacer", "Clear"))
+                                .clicked()
+                        {
+                            self.query.clear();
+                        }
+                        if !name.is_empty() {
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(RichText::new(&name).color(TEXT_DIM));
+                                },
+                            );
+                        }
+                    });
                 });
-            });
             // Sommaire, largeur fixe ; le texte prend toute la place qui reste et se replie
             // selon la largeur de la fenêtre.
-            egui::Panel::left("aide-sommaire").resizable(false).exact_size(200.0).frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin { left: 12, right: 8, top: 4, bottom: 12 })).show(ui, |ui| {
-                egui::ScrollArea::vertical().id_salt("help-toc").auto_shrink([false, false]).show(ui, |ui| {
-                    for (i, b) in blocks.iter().enumerate() {
-                        if let Block::Heading(2, title) = b {
-                            if ui.add(egui::Button::new(RichText::new(title).color(TEXT)).frame(false).wrap()).clicked() {
-                                self.query.clear();
-                                self.jump = Some(i);
+            egui::Panel::left("aide-sommaire")
+                .resizable(false)
+                .exact_size(200.0)
+                .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin {
+                    left: 12,
+                    right: 8,
+                    top: 4,
+                    bottom: 12,
+                }))
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("help-toc")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            for (i, b) in blocks.iter().enumerate() {
+                                if let Block::Heading(2, title) = b {
+                                    if ui
+                                        .add(
+                                            egui::Button::new(RichText::new(title).color(TEXT))
+                                                .frame(false)
+                                                .wrap(),
+                                        )
+                                        .clicked()
+                                    {
+                                        self.query.clear();
+                                        self.jump = Some(i);
+                                    }
+                                }
                             }
-                        }
-                    }
+                        });
                 });
-            });
             let words = search_words(&self.query);
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin { left: 12, right: 4, top: 4, bottom: 12 })).show(ui, |ui| {
-                egui::ScrollArea::vertical().id_salt("help-body").auto_shrink([false, false]).show(ui, |ui| {
-                    // Toute la largeur visible, ni plus (texte coupé) ni moins (colonne étroite).
-                    let w = ui.available_width() - 12.0;
-                    ui.set_width(w);
-                    ui.set_max_width(w);
-                    if !words.is_empty() {
-                        if let Some(target) = render_results(ui, blocks, &words) {
-                            // Lien suivi depuis un résultat : retour au manuel complet.
-                            self.query.clear();
-                            self.jump = find_anchor(blocks, &target);
-                        }
-                        return;
-                    }
-                    let jump = self.jump.take();
-                    for (i, b) in blocks.iter().enumerate() {
-                        if let Some(target) = render_block(ui, b, jump == Some(i)) {
-                            self.jump = find_anchor(blocks, &target);
-                        }
-                    }
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin {
+                    left: 12,
+                    right: 4,
+                    top: 4,
+                    bottom: 12,
+                }))
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("help-body")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| {
+                            // Toute la largeur visible, ni plus (texte coupé) ni moins (colonne étroite).
+                            let w = ui.available_width() - 12.0;
+                            ui.set_width(w);
+                            ui.set_max_width(w);
+                            if !words.is_empty() {
+                                if let Some(target) = render_results(ui, blocks, &words) {
+                                    // Lien suivi depuis un résultat : retour au manuel complet.
+                                    self.query.clear();
+                                    self.jump = find_anchor(blocks, &target);
+                                }
+                                return;
+                            }
+                            let jump = self.jump.take();
+                            for (i, b) in blocks.iter().enumerate() {
+                                if let Some(target) = render_block(ui, b, jump == Some(i)) {
+                                    self.jump = find_anchor(blocks, &target);
+                                }
+                            }
+                        });
                 });
-            });
         });
         if !open {
             self.open = false;
@@ -288,12 +361,28 @@ fn render_results(ui: &mut egui::Ui, blocks: &[Block], words: &[String]) -> Opti
                 }
                 continue;
             }
-            Block::Paragraph(s) | Block::Item(_, s) => matches(&spans_text(s), words).then(|| b.clone()),
+            Block::Paragraph(s) | Block::Item(_, s) => {
+                matches(&spans_text(s), words).then(|| b.clone())
+            }
             Block::Code(c) => matches(c, words).then(|| b.clone()),
             Block::Image(alt, _) => matches(alt, words).then(|| b.clone()),
             Block::Table(rows) => {
-                let found: Vec<_> = rows.iter().skip(1).filter(|r| matches(&r.iter().map(|c| spans_text(c)).collect::<Vec<_>>().join(" "), words)).cloned().collect();
-                (!found.is_empty()).then(|| Block::Table(rows.iter().take(1).cloned().chain(found).collect()))
+                let found: Vec<_> = rows
+                    .iter()
+                    .skip(1)
+                    .filter(|r| {
+                        matches(
+                            &r.iter()
+                                .map(|c| spans_text(c))
+                                .collect::<Vec<_>>()
+                                .join(" "),
+                            words,
+                        )
+                    })
+                    .cloned()
+                    .collect();
+                (!found.is_empty())
+                    .then(|| Block::Table(rows.iter().take(1).cloned().chain(found).collect()))
             }
         };
         if let Some(hit) = hit {
@@ -325,7 +414,9 @@ fn heading_text(b: &Block) -> String {
 
 fn find_anchor(blocks: &[Block], target: &str) -> Option<usize> {
     let anchor = target.strip_prefix('#')?;
-    blocks.iter().position(|b| matches!(b, Block::Heading(_, t) if slug(t) == anchor))
+    blocks
+        .iter()
+        .position(|b| matches!(b, Block::Heading(_, t) if slug(t) == anchor))
 }
 
 /// Ancre d'un titre, comme sur GitHub : minuscules, ponctuation retirée, espaces en tirets.
@@ -355,14 +446,20 @@ fn render_block(ui: &mut egui::Ui, block: &Block, scroll_here: bool) -> Option<S
             };
             ui.add_space(space);
             let color = if *level == 2 { ACCENT } else { Color32::WHITE };
-            let resp = ui.label(RichText::new(text).font(FontId::proportional(size)).strong().color(color));
+            let resp = ui.label(
+                RichText::new(text)
+                    .font(FontId::proportional(size))
+                    .strong()
+                    .color(color),
+            );
             if scroll_here {
                 resp.scroll_to_me(Some(Align::TOP));
             }
             if *level <= 2 {
                 let y = ui.cursor().top();
                 let r = ui.max_rect();
-                ui.painter().hline(r.left()..=r.right(), y, Stroke::new(1.0, BORDER));
+                ui.painter()
+                    .hline(r.left()..=r.right(), y, Stroke::new(1.0, BORDER));
                 ui.add_space(4.0);
             }
         }
@@ -374,7 +471,10 @@ fn render_block(ui: &mut egui::Ui, block: &Block, scroll_here: bool) -> Option<S
             ui.horizontal_top(|ui| {
                 ui.add_space(8.0);
                 let m = marker.clone().unwrap_or_else(|| "•".into());
-                ui.add_sized(vec2(18.0, 0.0), egui::Label::new(RichText::new(m).color(ACCENT)));
+                ui.add_sized(
+                    vec2(18.0, 0.0),
+                    egui::Label::new(RichText::new(m).color(ACCENT)),
+                );
                 ui.vertical(|ui| clicked = inline(ui, spans));
             });
             ui.add_space(2.0);
@@ -398,14 +498,21 @@ fn render_block(ui: &mut egui::Ui, block: &Block, scroll_here: bool) -> Option<S
             ui.add_space(8.0);
         }
         Block::Image(alt, path) => {
-            let name = std::path::Path::new(path).file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+            let name = std::path::Path::new(path)
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or_default();
             match image_texture(ui.ctx(), name) {
                 Some(tex) => {
                     // Dessinée à deux fois sa taille : jamais plus grande que nature, réduite si la
                     // fenêtre est étroite.
                     let natural = tex.size_vec2() / 2.0;
                     let w = natural.x.min(ui.available_width());
-                    ui.add(egui::Image::new((tex.id(), vec2(w, natural.y * w / natural.x)))).on_hover_text(alt.as_str());
+                    ui.add(egui::Image::new((
+                        tex.id(),
+                        vec2(w, natural.y * w / natural.x),
+                    )))
+                    .on_hover_text(alt.as_str());
                 }
                 None => {
                     ui.label(RichText::new(alt).italics().color(TEXT_DIM));
@@ -433,8 +540,17 @@ fn table(ui: &mut egui::Ui, rows: &[Vec<Vec<Span>>]) -> Option<String> {
             let w: f32 = cell
                 .iter()
                 .map(|s| {
-                    let f = if matches!(s, Span::Code(_)) { mono.clone() } else { font.clone() };
-                    ui.fonts_mut(|fonts| fonts.layout_no_wrap(span_text(s).to_owned(), f, TEXT).size().x)
+                    let f = if matches!(s, Span::Code(_)) {
+                        mono.clone()
+                    } else {
+                        font.clone()
+                    };
+                    ui.fonts_mut(|fonts| {
+                        fonts
+                            .layout_no_wrap(span_text(s).to_owned(), f, TEXT)
+                            .size()
+                            .x
+                    })
                 })
                 .sum();
             widths[c] = widths[c].max(w.ceil() + 2.0);
@@ -443,12 +559,17 @@ fn table(ui: &mut egui::Ui, rows: &[Vec<Vec<Span>>]) -> Option<String> {
     let avail = ui.available_width() - 2.0 * pad - gap * (cols as f32 - 1.0);
     let total: f32 = widths.iter().sum();
     if total > avail {
-        let widest = (0..cols).max_by(|&a, &b| widths[a].total_cmp(&widths[b])).unwrap_or(0);
+        let widest = (0..cols)
+            .max_by(|&a, &b| widths[a].total_cmp(&widths[b]))
+            .unwrap_or(0);
         widths[widest] = (widths[widest] - (total - avail)).max(120.0);
     }
 
     let mut clicked = None;
-    let frame = egui::Frame::new().stroke(Stroke::new(1.0, BORDER)).corner_radius(4).inner_margin(pad);
+    let frame = egui::Frame::new()
+        .stroke(Stroke::new(1.0, BORDER))
+        .corner_radius(4)
+        .inner_margin(pad);
     frame.show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         for (r, row) in rows.iter().enumerate() {
@@ -456,25 +577,36 @@ fn table(ui: &mut egui::Ui, rows: &[Vec<Vec<Span>>]) -> Option<String> {
             let resp = ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
                 for (c, w) in widths.iter().enumerate() {
-                    ui.allocate_ui_with_layout(vec2(*w, 0.0), egui::Layout::top_down(Align::Min), |ui| {
-                        ui.set_width(*w);
-                        ui.add_space(4.0);
-                        let cell = row.get(c).map(|v| v.as_slice()).unwrap_or(&[]);
-                        if r == 0 {
-                            let text: String = cell.iter().map(span_text).collect();
-                            ui.label(RichText::new(text).strong().color(Color32::WHITE));
-                        } else if let Some(t) = inline(ui, cell) {
-                            clicked = Some(t);
-                        }
-                        ui.add_space(4.0);
-                    });
+                    ui.allocate_ui_with_layout(
+                        vec2(*w, 0.0),
+                        egui::Layout::top_down(Align::Min),
+                        |ui| {
+                            ui.set_width(*w);
+                            ui.add_space(4.0);
+                            let cell = row.get(c).map(|v| v.as_slice()).unwrap_or(&[]);
+                            if r == 0 {
+                                let text: String = cell.iter().map(span_text).collect();
+                                ui.label(RichText::new(text).strong().color(Color32::WHITE));
+                            } else if let Some(t) = inline(ui, cell) {
+                                clicked = Some(t);
+                            }
+                            ui.add_space(4.0);
+                        },
+                    );
                 }
             });
             let rect = resp.response.rect.expand2(vec2(pad, 0.0));
             if r == 0 {
-                ui.painter().set(bg, egui::Shape::line_segment([rect.left_bottom(), rect.right_bottom()], Stroke::new(1.0, BORDER)));
+                ui.painter().set(
+                    bg,
+                    egui::Shape::line_segment(
+                        [rect.left_bottom(), rect.right_bottom()],
+                        Stroke::new(1.0, BORDER),
+                    ),
+                );
             } else if r % 2 == 0 {
-                ui.painter().set(bg, egui::Shape::rect_filled(rect, 0, PANEL_HI));
+                ui.painter()
+                    .set(bg, egui::Shape::rect_filled(rect, 0, PANEL_HI));
             }
         }
     });
@@ -500,10 +632,20 @@ fn inline(ui: &mut egui::Ui, spans: &[Span]) -> Option<String> {
                     crate::icons::text_with_icons(ui, t, |s| RichText::new(s), ink);
                 }
                 Span::Bold(t) => {
-                    crate::icons::text_with_icons(ui, t, |s| RichText::new(s).strong().color(Color32::WHITE), Color32::WHITE);
+                    crate::icons::text_with_icons(
+                        ui,
+                        t,
+                        |s| RichText::new(s).strong().color(Color32::WHITE),
+                        Color32::WHITE,
+                    );
                 }
                 Span::Code(t) => {
-                    ui.label(RichText::new(t).monospace().color(ACCENT).background_color(PANEL_HI));
+                    ui.label(
+                        RichText::new(t)
+                            .monospace()
+                            .color(ACCENT)
+                            .background_color(PANEL_HI),
+                    );
                 }
                 Span::Link(t, target) => {
                     if target.starts_with('#') {
@@ -562,7 +704,11 @@ fn parse(src: &str) -> Vec<Block> {
         } else if trimmed.starts_with('|') {
             flush(&mut para, &mut blocks);
             let mut rows = vec![table_row(trimmed)];
-            while let Some(l) = lines.peek().map(|l| l.trim()).filter(|l| l.starts_with('|')) {
+            while let Some(l) = lines
+                .peek()
+                .map(|l| l.trim())
+                .filter(|l| l.starts_with('|'))
+            {
                 if !l.chars().all(|c| matches!(c, '|' | '-' | ':' | ' ')) {
                     rows.push(table_row(l));
                 }
@@ -595,7 +741,9 @@ fn image_line(line: &str) -> Option<(&str, &str)> {
 fn heading(line: &str) -> Option<(u8, &str)> {
     let level = line.chars().take_while(|&c| c == '#').count();
     if (1..=4).contains(&level) {
-        line[level..].strip_prefix(' ').map(|t| (level as u8, t.trim()))
+        line[level..]
+            .strip_prefix(' ')
+            .map(|t| (level as u8, t.trim()))
     } else {
         None
     }
@@ -606,7 +754,9 @@ fn numbered(line: &str) -> Option<(String, &str)> {
     if digits == 0 {
         return None;
     }
-    line[digits..].strip_prefix(". ").map(|rest| (line[..digits + 1].to_string(), rest))
+    line[digits..]
+        .strip_prefix(". ")
+        .map(|rest| (line[..digits + 1].to_string(), rest))
 }
 
 fn table_row(line: &str) -> Vec<Vec<Span>> {
@@ -678,28 +828,51 @@ mod tests {
 
     #[test]
     fn image_alone_on_its_line() {
-        let b = parse("Texte.
+        let b = parse(
+            "Texte.
 
 ![Schéma de câblage](../docs/schemas/plan.png)
 
-Suite ![pas une image](x.png) dans le texte.");
-        assert_eq!(b[1], Block::Image("Schéma de câblage".into(), "../docs/schemas/plan.png".into()));
-        assert!(matches!(b[2], Block::Paragraph(_)), "image au milieu d'une phrase : texte");
+Suite ![pas une image](x.png) dans le texte.",
+        );
+        assert_eq!(
+            b[1],
+            Block::Image(
+                "Schéma de câblage".into(),
+                "../docs/schemas/plan.png".into()
+            )
+        );
+        assert!(
+            matches!(b[2], Block::Paragraph(_)),
+            "image au milieu d'une phrase : texte"
+        );
     }
 
     #[test]
     fn blocks_and_lists() {
         let blocks = parse("# Titre\n\nUn\nparagraphe.\n\n- puce\n  suite\n1. un\n\n| A | B |\n|---|---|\n| x | y |\n\n```\ncode\n```\n");
         assert_eq!(blocks[0], Block::Heading(1, "Titre".into()));
-        assert_eq!(blocks[1], Block::Paragraph(vec![Span::Text("Un paragraphe.".into())]));
-        assert_eq!(blocks[2], Block::Item(None, vec![Span::Text("puce suite".into())]));
-        assert_eq!(blocks[3], Block::Item(Some("1.".into()), vec![Span::Text("un".into())]));
+        assert_eq!(
+            blocks[1],
+            Block::Paragraph(vec![Span::Text("Un paragraphe.".into())])
+        );
+        assert_eq!(
+            blocks[2],
+            Block::Item(None, vec![Span::Text("puce suite".into())])
+        );
+        assert_eq!(
+            blocks[3],
+            Block::Item(Some("1.".into()), vec![Span::Text("un".into())])
+        );
         assert!(matches!(&blocks[4], Block::Table(rows) if rows.len() == 2 && rows[1].len() == 2));
         assert_eq!(blocks[5], Block::Code("code".into()));
     }
 
     #[test]
     fn broken_links_are_found() {
-        assert_eq!(broken_links("## Debut\n\nVoir [ici](#debut) et [là](#nulle-part).\n"), vec!["#nulle-part".to_string()]);
+        assert_eq!(
+            broken_links("## Debut\n\nVoir [ici](#debut) et [là](#nulle-part).\n"),
+            vec!["#nulle-part".to_string()]
+        );
     }
 }

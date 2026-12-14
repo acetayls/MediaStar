@@ -47,7 +47,13 @@ pub fn apply(ctx: &egui::Context) {
     w.hovered.weak_bg_fill = Color32::from_rgb(0x3a, 0x3a, 0x44);
     w.active.bg_fill = Color32::from_rgb(0x45, 0x45, 0x50);
     w.active.weak_bg_fill = Color32::from_rgb(0x45, 0x45, 0x50);
-    for s in [&mut w.noninteractive, &mut w.inactive, &mut w.hovered, &mut w.active, &mut w.open] {
+    for s in [
+        &mut w.noninteractive,
+        &mut w.inactive,
+        &mut w.hovered,
+        &mut w.active,
+        &mut w.open,
+    ] {
         s.corner_radius = CornerRadius::same(4);
     }
     ctx.set_visuals(v);
@@ -55,7 +61,9 @@ pub fn apply(ctx: &egui::Context) {
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert(
         "barlow".into(),
-        std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../assets/fonts/BarlowCondensed-SemiBold.ttf"))),
+        std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+            "../assets/fonts/BarlowCondensed-SemiBold.ttf"
+        ))),
     );
     fonts.families.insert(logo_family(), vec!["barlow".into()]);
     // Flèches et symboles absents des polices d'egui (→, ↑, ★, ⚠…) : sans elle, ils venaient
@@ -63,13 +71,21 @@ pub fn apply(ctx: &egui::Context) {
     // Sous-ensemble de DejaVu Sans renommé « Star Symbols » (licence dans assets/fonts).
     fonts.font_data.insert(
         "star-symbols".into(),
-        std::sync::Arc::new(egui::FontData::from_static(include_bytes!("../assets/fonts/StarSymbols.ttf")).tweak(egui::FontTweak {
-            scale: 0.85,
-            ..Default::default()
-        })),
+        std::sync::Arc::new(
+            egui::FontData::from_static(include_bytes!("../assets/fonts/StarSymbols.ttf")).tweak(
+                egui::FontTweak {
+                    scale: 0.85,
+                    ..Default::default()
+                },
+            ),
+        ),
     );
     for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
-        fonts.families.entry(family).or_default().push("star-symbols".into());
+        fonts
+            .families
+            .entry(family)
+            .or_default()
+            .push("star-symbols".into());
     }
     ctx.set_fonts(fonts);
     ctx.all_styles_mut(|s| {

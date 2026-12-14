@@ -46,7 +46,9 @@ pub struct Match<'a> {
 
 impl Match<'_> {
     pub fn is_empty(&self) -> bool {
-        self.title.trim().is_empty() && self.exe.iter().all(|e| e.trim().is_empty()) && self.path.trim().is_empty()
+        self.title.trim().is_empty()
+            && self.exe.iter().all(|e| e.trim().is_empty())
+            && self.path.trim().is_empty()
     }
 
     pub fn matches(&self, w: &WinInfo) -> bool {
@@ -55,10 +57,17 @@ impl Match<'_> {
         }
         let title = w.title.to_lowercase();
         let title_ok = self.title.trim().is_empty()
-            || self.title.split('|').map(|t| t.trim().to_lowercase()).any(|t| !t.is_empty() && title.contains(&t));
+            || self
+                .title
+                .split('|')
+                .map(|t| t.trim().to_lowercase())
+                .any(|t| !t.is_empty() && title.contains(&t));
         let exes: Vec<&String> = self.exe.iter().filter(|e| !e.trim().is_empty()).collect();
         let exe_ok = exes.is_empty() || exes.iter().any(|e| wildcard(e.trim(), &w.exe));
-        let path_ok = self.path.trim().is_empty() || w.path.to_lowercase().contains(&self.path.trim().to_lowercase());
+        let path_ok = self.path.trim().is_empty()
+            || w.path
+                .to_lowercase()
+                .contains(&self.path.trim().to_lowercase());
         title_ok && exe_ok && path_ok
     }
 }
@@ -110,7 +119,14 @@ pub struct DragTiming {
 
 impl Default for DragTiming {
     fn default() -> Self {
-        Self { before_down_ms: 50, hold_ms: 200, step_px: 8, step_ms: 12, before_up_ms: 100, after_up_ms: 15 }
+        Self {
+            before_down_ms: 50,
+            hold_ms: 200,
+            step_px: 8,
+            step_ms: 12,
+            before_up_ms: 100,
+            after_up_ms: 15,
+        }
     }
 }
 
@@ -129,7 +145,11 @@ fn drag_timing() -> DragTiming {
 
 /// Fenêtre qui correspond ; s'il y en a plusieurs, la principale : non réduite, la plus grande.
 pub fn find(m: &Match) -> Option<isize> {
-    list().into_iter().filter(|w| m.matches(w)).max_by_key(|w| (!w.minimized, w.area)).map(|w| w.id)
+    list()
+        .into_iter()
+        .filter(|w| m.matches(w))
+        .max_by_key(|w| (!w.minimized, w.area))
+        .map(|w| w.id)
 }
 
 #[cfg(windows)]
@@ -160,7 +180,14 @@ mod other {
     pub fn capture(_h: isize) -> Result<Frame, String> {
         Err("capture disponible seulement sous Windows et macOS".into())
     }
-    pub fn input(_h: isize, _mode: &str, _kind: &str, _x: i32, _y: i32, _wheel: i32) -> Result<(), String> {
+    pub fn input(
+        _h: isize,
+        _mode: &str,
+        _kind: &str,
+        _x: i32,
+        _y: i32,
+        _wheel: i32,
+    ) -> Result<(), String> {
         Err("clics disponibles seulement sous Windows et macOS".into())
     }
 }
@@ -174,22 +201,33 @@ mod win {
     use windows::core::BOOL;
     use windows::core::PWSTR;
     use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT, WPARAM};
-    use windows::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION};
     use windows::Win32::Graphics::Gdi::{
-        ClientToScreen, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, MapWindowPoints, ReleaseDC, SelectObject, BITMAPINFO,
-        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS,
+        ClientToScreen, CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC,
+        MapWindowPoints, ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+        DIB_RGB_COLORS,
     };
     use windows::Win32::Storage::Xps::{PrintWindow, PRINT_WINDOW_FLAGS, PW_CLIENTONLY};
-    use windows::Win32::UI::HiDpi::{SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2};
+    use windows::Win32::System::Threading::{
+        OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32,
+        PROCESS_QUERY_LIMITED_INFORMATION,
+    };
+    use windows::Win32::UI::HiDpi::{
+        SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+    };
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP, MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN,
-        MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL, MOUSEINPUT, MOUSE_EVENT_FLAGS, VK_MENU,
+        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, INPUT_MOUSE, KEYBDINPUT, KEYEVENTF_KEYUP,
+        MOUSEEVENTF_ABSOLUTE, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MOVE,
+        MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_VIRTUALDESK, MOUSEEVENTF_WHEEL,
+        MOUSEINPUT, MOUSE_EVENT_FLAGS, VK_MENU,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        ChildWindowFromPointEx, EnumWindows, GetClientRect, GetCursorPos, GetForegroundWindow, GetSystemMetrics, GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, GWL_EXSTYLE, WS_EX_TOOLWINDOW,
-        IsIconic, IsWindow, IsWindowVisible, PostMessageW, SetCursorPos, SetForegroundWindow, ShowWindow, CWP_SKIPDISABLED, CWP_SKIPINVISIBLE,
-        CWP_SKIPTRANSPARENT, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_RESTORE, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_RBUTTONDOWN, WM_RBUTTONUP,
-        WM_MOUSEMOVE, WM_MOUSEWHEEL,
+        ChildWindowFromPointEx, EnumWindows, GetClientRect, GetCursorPos, GetForegroundWindow,
+        GetSystemMetrics, GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId,
+        IsIconic, IsWindow, IsWindowVisible, PostMessageW, SetCursorPos, SetForegroundWindow,
+        ShowWindow, CWP_SKIPDISABLED, CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, GWL_EXSTYLE,
+        SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN, SW_RESTORE,
+        WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL,
+        WM_RBUTTONDOWN, WM_RBUTTONUP, WS_EX_TOOLWINDOW,
     };
 
     /// Rendu complet, contenu DirectX compris (constante absente des en-têtes anciens).
@@ -217,10 +255,18 @@ mod win {
     /// Chemin complet du programme d'un processus.
     fn exe_path(pid: u32) -> String {
         unsafe {
-            let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return String::new() };
+            let Ok(h) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else {
+                return String::new();
+            };
             let mut buf = [0u16; 1024];
             let mut len = buf.len() as u32;
-            let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len).is_ok();
+            let ok = QueryFullProcessImageNameW(
+                h,
+                PROCESS_NAME_WIN32,
+                PWSTR(buf.as_mut_ptr()),
+                &mut len,
+            )
+            .is_ok();
             let _ = CloseHandle(h);
             if ok {
                 String::from_utf16_lossy(&buf[..len as usize])
@@ -265,9 +311,20 @@ mod win {
             let path = paths.entry(pid).or_insert_with(|| exe_path(pid)).clone();
             let exe = path.rsplit(['\\', '/']).next().unwrap_or("").to_string();
             let mut r = RECT::default();
-            let area = if unsafe { GetWindowRect(h, &mut r) }.is_ok() { ((r.right - r.left) as i64 * (r.bottom - r.top) as i64).max(0) } else { 0 };
+            let area = if unsafe { GetWindowRect(h, &mut r) }.is_ok() {
+                ((r.right - r.left) as i64 * (r.bottom - r.top) as i64).max(0)
+            } else {
+                0
+            };
             let minimized = unsafe { IsIconic(h).as_bool() };
-            out.push(super::WinInfo { id: h.0 as isize, title, exe, path, minimized, area });
+            out.push(super::WinInfo {
+                id: h.0 as isize,
+                title,
+                exe,
+                path,
+                minimized,
+                area,
+            });
         }
         out
     }
@@ -310,18 +367,33 @@ mod win {
                 ..Default::default()
             };
             let mut bits: *mut core::ffi::c_void = std::ptr::null_mut();
-            let result = match CreateDIBSection(Some(mem), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
-                Ok(bmp) => {
-                    let old = SelectObject(mem, bmp.into());
-                    let ok = PrintWindow(hw, mem, PRINT_WINDOW_FLAGS(PW_CLIENTONLY.0 | PW_RENDERFULLCONTENT)).as_bool();
-                    let len = (w * hgt * 4) as usize;
-                    let data = if ok && !bits.is_null() { Some(std::slice::from_raw_parts(bits as *const u8, len).to_vec()) } else { None };
-                    SelectObject(mem, old);
-                    let _ = DeleteObject(bmp.into());
-                    data.map(|bgra| Frame { w: w as u32, h: hgt as u32, bgra }).ok_or_else(|| "PrintWindow a échoué".to_string())
-                }
-                Err(e) => Err(format!("image en mémoire impossible ({e})")),
-            };
+            let result =
+                match CreateDIBSection(Some(mem), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
+                    Ok(bmp) => {
+                        let old = SelectObject(mem, bmp.into());
+                        let ok = PrintWindow(
+                            hw,
+                            mem,
+                            PRINT_WINDOW_FLAGS(PW_CLIENTONLY.0 | PW_RENDERFULLCONTENT),
+                        )
+                        .as_bool();
+                        let len = (w * hgt * 4) as usize;
+                        let data = if ok && !bits.is_null() {
+                            Some(std::slice::from_raw_parts(bits as *const u8, len).to_vec())
+                        } else {
+                            None
+                        };
+                        SelectObject(mem, old);
+                        let _ = DeleteObject(bmp.into());
+                        data.map(|bgra| Frame {
+                            w: w as u32,
+                            h: hgt as u32,
+                            bgra,
+                        })
+                        .ok_or_else(|| "PrintWindow a échoué".to_string())
+                    }
+                    Err(e) => Err(format!("image en mémoire impossible ({e})")),
+                };
             let _ = DeleteDC(mem);
             ReleaseDC(None, screen);
             result
@@ -331,23 +403,53 @@ mod win {
     fn mouse(flags: MOUSE_EVENT_FLAGS, dx: i32, dy: i32, data: i32) -> INPUT {
         INPUT {
             r#type: INPUT_MOUSE,
-            Anonymous: INPUT_0 { mi: MOUSEINPUT { dx, dy, mouseData: data as u32, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
+            Anonymous: INPUT_0 {
+                mi: MOUSEINPUT {
+                    dx,
+                    dy,
+                    mouseData: data as u32,
+                    dwFlags: flags,
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
         }
     }
 
     fn key(up: bool) -> INPUT {
         INPUT {
             r#type: INPUT_KEYBOARD,
-            Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VK_MENU, wScan: 0, dwFlags: if up { KEYEVENTF_KEYUP } else { Default::default() }, time: 0, dwExtraInfo: 0 } },
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VK_MENU,
+                    wScan: 0,
+                    dwFlags: if up {
+                        KEYEVENTF_KEYUP
+                    } else {
+                        Default::default()
+                    },
+                    time: 0,
+                    dwExtraInfo: 0,
+                },
+            },
         }
     }
 
     /// Point de l'écran → coordonnées absolues de SendInput (0 à 65535 sur tout le bureau).
     fn absolute(p: POINT) -> (i32, i32) {
         unsafe {
-            let (vx, vy) = (GetSystemMetrics(SM_XVIRTUALSCREEN), GetSystemMetrics(SM_YVIRTUALSCREEN));
-            let (vw, vh) = (GetSystemMetrics(SM_CXVIRTUALSCREEN).max(2), GetSystemMetrics(SM_CYVIRTUALSCREEN).max(2));
-            (((p.x - vx) as i64 * 65535 / (vw - 1) as i64) as i32, ((p.y - vy) as i64 * 65535 / (vh - 1) as i64) as i32)
+            let (vx, vy) = (
+                GetSystemMetrics(SM_XVIRTUALSCREEN),
+                GetSystemMetrics(SM_YVIRTUALSCREEN),
+            );
+            let (vw, vh) = (
+                GetSystemMetrics(SM_CXVIRTUALSCREEN).max(2),
+                GetSystemMetrics(SM_CYVIRTUALSCREEN).max(2),
+            );
+            (
+                ((p.x - vx) as i64 * 65535 / (vw - 1) as i64) as i32,
+                ((p.y - vy) as i64 * 65535 / (vh - 1) as i64) as i32,
+            )
         }
     }
 
@@ -359,7 +461,10 @@ mod win {
             if GetForegroundWindow() != hw {
                 // Windows refuse le premier plan à un processus en arrière-plan, sauf juste après
                 // une touche : un appui sur Alt débloque SetForegroundWindow.
-                SendInput(&[key(false), key(true)], std::mem::size_of::<INPUT>() as i32);
+                SendInput(
+                    &[key(false), key(true)],
+                    std::mem::size_of::<INPUT>() as i32,
+                );
                 let _ = SetForegroundWindow(hw);
                 std::thread::sleep(std::time::Duration::from_millis(30));
             }
@@ -418,15 +523,28 @@ mod win {
         let abs = MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK | MOUSEEVENTF_MOVE;
         let Some(f) = from else {
             let (ax, ay) = absolute(to);
-            unsafe { SendInput(&[mouse(abs, ax, ay, 0)], std::mem::size_of::<INPUT>() as i32) };
+            unsafe {
+                SendInput(
+                    &[mouse(abs, ax, ay, 0)],
+                    std::mem::size_of::<INPUT>() as i32,
+                )
+            };
             return;
         };
         let dist = ((to.x - f.x).abs()).max((to.y - f.y).abs());
         let steps = (dist / t.step_px.max(1)).clamp(1, 60);
         for i in 1..=steps {
-            let p = POINT { x: f.x + (to.x - f.x) * i / steps, y: f.y + (to.y - f.y) * i / steps };
+            let p = POINT {
+                x: f.x + (to.x - f.x) * i / steps,
+                y: f.y + (to.y - f.y) * i / steps,
+            };
             let (ax, ay) = absolute(p);
-            unsafe { SendInput(&[mouse(abs, ax, ay, 0)], std::mem::size_of::<INPUT>() as i32) };
+            unsafe {
+                SendInput(
+                    &[mouse(abs, ax, ay, 0)],
+                    std::mem::size_of::<INPUT>() as i32,
+                )
+            };
             if i < steps {
                 std::thread::sleep(std::time::Duration::from_millis(t.step_ms));
             }
@@ -439,7 +557,14 @@ mod win {
 
     /// `kind` : down, move, up (glisser), click, dblclick, rclick (clic droit) ou wheel
     /// (`wheel` en crans de 120).
-    pub fn input(h: isize, mode: &str, kind: &str, x: i32, y: i32, wheel: i32) -> Result<(), String> {
+    pub fn input(
+        h: isize,
+        mode: &str,
+        kind: &str,
+        x: i32,
+        y: i32,
+        wheel: i32,
+    ) -> Result<(), String> {
         let hw = hwnd(h);
         let mut p = POINT { x, y };
         unsafe {
@@ -459,11 +584,19 @@ mod win {
             let r = unsafe {
                 match kind {
                     "down" => {
-                        *drag = Some(Drag { cursor: None, child: Some(target.0 as isize) });
+                        *drag = Some(Drag {
+                            cursor: None,
+                            child: Some(target.0 as isize),
+                        });
                         let _ = PostMessageW(Some(target), WM_MOUSEMOVE, WPARAM(0), lparam(cx, cy));
                         PostMessageW(Some(target), WM_LBUTTONDOWN, WPARAM(1), lparam(cx, cy))
                     }
-                    "move" => PostMessageW(Some(target), WM_MOUSEMOVE, WPARAM(if drag.is_some() { 1 } else { 0 }), lparam(cx, cy)),
+                    "move" => PostMessageW(
+                        Some(target),
+                        WM_MOUSEMOVE,
+                        WPARAM(if drag.is_some() { 1 } else { 0 }),
+                        lparam(cx, cy),
+                    ),
                     "up" => {
                         *drag = None;
                         PostMessageW(Some(target), WM_LBUTTONUP, WPARAM(0), lparam(cx, cy))
@@ -471,26 +604,35 @@ mod win {
                     "click" => {
                         *drag = None;
                         let _ = PostMessageW(Some(target), WM_MOUSEMOVE, WPARAM(0), lparam(cx, cy));
-                        let _ = PostMessageW(Some(target), WM_LBUTTONDOWN, WPARAM(1), lparam(cx, cy));
+                        let _ =
+                            PostMessageW(Some(target), WM_LBUTTONDOWN, WPARAM(1), lparam(cx, cy));
                         PostMessageW(Some(target), WM_LBUTTONUP, WPARAM(0), lparam(cx, cy))
                     }
                     // Séquence d'un vrai double-clic pour une fenêtre CS_DBLCLKS.
                     "dblclick" => {
                         *drag = None;
                         let _ = PostMessageW(Some(target), WM_MOUSEMOVE, WPARAM(0), lparam(cx, cy));
-                        let _ = PostMessageW(Some(target), WM_LBUTTONDOWN, WPARAM(1), lparam(cx, cy));
+                        let _ =
+                            PostMessageW(Some(target), WM_LBUTTONDOWN, WPARAM(1), lparam(cx, cy));
                         let _ = PostMessageW(Some(target), WM_LBUTTONUP, WPARAM(0), lparam(cx, cy));
-                        let _ = PostMessageW(Some(target), WM_LBUTTONDBLCLK, WPARAM(1), lparam(cx, cy));
+                        let _ =
+                            PostMessageW(Some(target), WM_LBUTTONDBLCLK, WPARAM(1), lparam(cx, cy));
                         PostMessageW(Some(target), WM_LBUTTONUP, WPARAM(0), lparam(cx, cy))
                     }
                     "rclick" => {
                         *drag = None;
                         let _ = PostMessageW(Some(target), WM_MOUSEMOVE, WPARAM(0), lparam(cx, cy));
-                        let _ = PostMessageW(Some(target), WM_RBUTTONDOWN, WPARAM(2), lparam(cx, cy));
+                        let _ =
+                            PostMessageW(Some(target), WM_RBUTTONDOWN, WPARAM(2), lparam(cx, cy));
                         PostMessageW(Some(target), WM_RBUTTONUP, WPARAM(0), lparam(cx, cy))
                     }
                     // La molette se donne en coordonnées de l'écran.
-                    "wheel" => PostMessageW(Some(target), WM_MOUSEWHEEL, WPARAM(((wheel as i16 as u16 as usize) << 16) as usize), lparam(p.x, p.y)),
+                    "wheel" => PostMessageW(
+                        Some(target),
+                        WM_MOUSEWHEEL,
+                        WPARAM(((wheel as i16 as u16 as usize) << 16) as usize),
+                        lparam(p.x, p.y),
+                    ),
                     _ => Ok(()),
                 }
             };
@@ -502,20 +644,36 @@ mod win {
             "down" => {
                 let mut cur = POINT::default();
                 let cursor = unsafe { GetCursorPos(&mut cur) }.ok().map(|_| cur);
-                *drag = Some(Drag { cursor, child: None });
+                *drag = Some(Drag {
+                    cursor,
+                    child: None,
+                });
                 bring_to_front(hw);
                 if let Ok(mut l) = LAST.lock() {
                     *l = Some(p);
                 }
                 // Comme une main : curseur posé, petite pause, bouton enfoncé, maintien.
                 let t = super::drag_timing();
-                unsafe { SendInput(&[mouse(abs, ax, ay, 0)], std::mem::size_of::<INPUT>() as i32) };
+                unsafe {
+                    SendInput(
+                        &[mouse(abs, ax, ay, 0)],
+                        std::mem::size_of::<INPUT>() as i32,
+                    )
+                };
                 std::thread::sleep(std::time::Duration::from_millis(t.before_down_ms));
-                let n = unsafe { SendInput(&[mouse(MOUSEEVENTF_LEFTDOWN, 0, 0, 0)], std::mem::size_of::<INPUT>() as i32) };
+                let n = unsafe {
+                    SendInput(
+                        &[mouse(MOUSEEVENTF_LEFTDOWN, 0, 0, 0)],
+                        std::mem::size_of::<INPUT>() as i32,
+                    )
+                };
                 hold(n != 0);
                 std::thread::sleep(std::time::Duration::from_millis(t.hold_ms));
                 if n == 0 {
-                    return Err("SendInput refusé (fenêtre d'un programme lancé en administrateur ?)".into());
+                    return Err(
+                        "SendInput refusé (fenêtre d'un programme lancé en administrateur ?)"
+                            .into(),
+                    );
                 }
                 vec![]
             }
@@ -532,16 +690,25 @@ mod win {
                 hold(false);
                 let from = LAST.lock().ok().and_then(|mut l| l.take());
                 glide(from, p);
-                std::thread::sleep(std::time::Duration::from_millis(super::drag_timing().before_up_ms));
+                std::thread::sleep(std::time::Duration::from_millis(
+                    super::drag_timing().before_up_ms,
+                ));
                 vec![mouse(abs, ax, ay, 0), mouse(MOUSEEVENTF_LEFTUP, 0, 0, 0)]
             }
             // Clics complets en un seul envoi : le double-clic tombe bien sous GetDoubleClickTime().
             "click" | "dblclick" | "rclick" => {
                 let mut cur = POINT::default();
                 let cursor = unsafe { GetCursorPos(&mut cur) }.ok().map(|_| cur);
-                *drag = Some(Drag { cursor, child: None });
+                *drag = Some(Drag {
+                    cursor,
+                    child: None,
+                });
                 bring_to_front(hw);
-                let (d, u) = if kind == "rclick" { (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP) } else { (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP) };
+                let (d, u) = if kind == "rclick" {
+                    (MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP)
+                } else {
+                    (MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP)
+                };
                 let mut v = vec![mouse(abs, ax, ay, 0), mouse(d, 0, 0, 0), mouse(u, 0, 0, 0)];
                 if kind == "dblclick" {
                     v.push(mouse(d, 0, 0, 0));
@@ -555,12 +722,23 @@ mod win {
             }
             _ => vec![],
         };
-        let sent = if inputs.is_empty() { 0 } else { unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) } };
+        let sent = if inputs.is_empty() {
+            0
+        } else {
+            unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) }
+        };
 
         if matches!(kind, "up" | "click" | "dblclick" | "rclick") {
-            if let Some(Drag { cursor: Some(c), .. }) = drag.take() {
+            if let Some(Drag {
+                cursor: Some(c), ..
+            }) = drag.take()
+            {
                 // Après un glisser, on laisse l'appli finir le dépôt avant de bouger la souris.
-                let wait = if kind == "up" { super::drag_timing().after_up_ms } else { 15 };
+                let wait = if kind == "up" {
+                    super::drag_timing().after_up_ms
+                } else {
+                    15
+                };
                 std::thread::sleep(std::time::Duration::from_millis(wait));
                 unsafe {
                     let _ = SetCursorPos(c.x, c.y);
@@ -568,7 +746,9 @@ mod win {
             }
         }
         if (sent as usize) < inputs.len() {
-            return Err("SendInput refusé (fenêtre d'un programme lancé en administrateur ?)".into());
+            return Err(
+                "SendInput refusé (fenêtre d'un programme lancé en administrateur ?)".into(),
+            );
         }
         Ok(())
     }
@@ -578,7 +758,13 @@ mod win {
         let mut cur = top;
         let mut pt = client;
         for _ in 0..16 {
-            let child = unsafe { ChildWindowFromPointEx(cur, pt, CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT) };
+            let child = unsafe {
+                ChildWindowFromPointEx(
+                    cur,
+                    pt,
+                    CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT,
+                )
+            };
             if child.0.is_null() || child == cur {
                 break;
             }

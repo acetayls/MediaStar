@@ -76,7 +76,11 @@ struct Lib {
 /// le PATH, où une DLL piégée posée à côté d'un projet serait chargée.
 fn candidates() -> Vec<PathBuf> {
     let names: &[&str] = if cfg!(windows) {
-        if cfg!(target_arch = "aarch64") { &["Processing.NDI.Lib.arm64.dll"] } else { &["Processing.NDI.Lib.x64.dll"] }
+        if cfg!(target_arch = "aarch64") {
+            &["Processing.NDI.Lib.arm64.dll"]
+        } else {
+            &["Processing.NDI.Lib.x64.dll"]
+        }
     } else if cfg!(target_os = "macos") {
         &["libndi.dylib", "libndi_advanced.dylib"]
     } else {
@@ -93,16 +97,29 @@ fn candidates() -> Vec<PathBuf> {
     let mut lib = super::mpv::library_candidates(names);
     // Dossiers d'installation (sous Windows, la variable du Runtime suffit d'habitude).
     if cfg!(windows) {
-        let pf = std::env::var_os("ProgramFiles").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
-        let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
-        for base in [pf.join(r"NDI\NDI 6 Runtime\v6"), pf.join(r"NDI\NDI 6 SDK\Bin").join(arch), pf.join(r"NDI\NDI 5 Runtime\v5")] {
+        let pf = std::env::var_os("ProgramFiles")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(r"C:\Program Files"));
+        let arch = if cfg!(target_arch = "aarch64") {
+            "arm64"
+        } else {
+            "x64"
+        };
+        for base in [
+            pf.join(r"NDI\NDI 6 Runtime\v6"),
+            pf.join(r"NDI\NDI 6 SDK\Bin").join(arch),
+            pf.join(r"NDI\NDI 5 Runtime\v5"),
+        ] {
             for n in names {
                 lib.push(base.join(n));
             }
         }
     } else if cfg!(target_os = "macos") {
         // /opt/homebrew/lib et /usr/local/lib sont déjà dans la liste de libmpv.
-        for base in ["/Library/NDI SDK for Apple/lib/macOS", "/Library/NDI Advanced SDK for Apple/lib/macOS"] {
+        for base in [
+            "/Library/NDI SDK for Apple/lib/macOS",
+            "/Library/NDI Advanced SDK for Apple/lib/macOS",
+        ] {
             for n in names {
                 lib.push(PathBuf::from(base).join(n));
             }
@@ -137,16 +154,32 @@ fn load() -> Result<Lib, String> {
 /// Démarre la bibliothèque NDI `l` (chargée depuis `p`) et lit ses fonctions.
 unsafe fn open(l: Library, p: &std::path::Path) -> Result<Lib, String> {
     let sym = |n: &[u8]| -> Result<*const c_void, String> {
-        l.get::<*const c_void>(n).map(|s| *s).map_err(|e| format!("{} : {e}", p.display()))
+        l.get::<*const c_void>(n)
+            .map(|s| *s)
+            .map_err(|e| format!("{} : {e}", p.display()))
     };
-    let initialize: unsafe extern "C" fn() -> bool = std::mem::transmute(sym(b"NDIlib_initialize\0")?);
-    let supported: unsafe extern "C" fn() -> bool = std::mem::transmute(sym(b"NDIlib_is_supported_CPU\0")?);
-    let version: unsafe extern "C" fn() -> *const c_char = std::mem::transmute(sym(b"NDIlib_version\0")?);
+    let initialize: unsafe extern "C" fn() -> bool =
+        std::mem::transmute(sym(b"NDIlib_initialize\0")?);
+    let supported: unsafe extern "C" fn() -> bool =
+        std::mem::transmute(sym(b"NDIlib_is_supported_CPU\0")?);
+    let version: unsafe extern "C" fn() -> *const c_char =
+        std::mem::transmute(sym(b"NDIlib_version\0")?);
     // Toutes les fonctions lues avant de démarrer la bibliothèque.
-    let send_create = std::mem::transmute::<*const c_void, unsafe extern "C" fn(*const SendCreate) -> Instance>(sym(b"NDIlib_send_create\0")?);
-    let send_destroy = std::mem::transmute::<*const c_void, unsafe extern "C" fn(Instance)>(sym(b"NDIlib_send_destroy\0")?);
-    let send_video_v2 = std::mem::transmute::<*const c_void, unsafe extern "C" fn(Instance, *const VideoFrameV2)>(sym(b"NDIlib_send_send_video_v2\0")?);
-    let send_get_no_connections = std::mem::transmute::<*const c_void, unsafe extern "C" fn(Instance, u32) -> c_int>(sym(b"NDIlib_send_get_no_connections\0")?);
+    let send_create = std::mem::transmute::<
+        *const c_void,
+        unsafe extern "C" fn(*const SendCreate) -> Instance,
+    >(sym(b"NDIlib_send_create\0")?);
+    let send_destroy = std::mem::transmute::<*const c_void, unsafe extern "C" fn(Instance)>(sym(
+        b"NDIlib_send_destroy\0",
+    )?);
+    let send_video_v2 = std::mem::transmute::<
+        *const c_void,
+        unsafe extern "C" fn(Instance, *const VideoFrameV2),
+    >(sym(b"NDIlib_send_send_video_v2\0")?);
+    let send_get_no_connections = std::mem::transmute::<
+        *const c_void,
+        unsafe extern "C" fn(Instance, u32) -> c_int,
+    >(sym(b"NDIlib_send_get_no_connections\0")?);
     if !supported() {
         return Err("NDI : processeur non pris en charge (SSE4.2 requis)".into());
     }
@@ -154,8 +187,19 @@ unsafe fn open(l: Library, p: &std::path::Path) -> Result<Lib, String> {
         return Err("NDI : la bibliothèque n'a pas pu démarrer".into());
     }
     let v = version();
-    let version = if v.is_null() { String::new() } else { CStr::from_ptr(v).to_string_lossy().into_owned() };
-    Ok(Lib { send_create, send_destroy, send_video_v2, send_get_no_connections, version, _lib: l })
+    let version = if v.is_null() {
+        String::new()
+    } else {
+        CStr::from_ptr(v).to_string_lossy().into_owned()
+    };
+    Ok(Lib {
+        send_create,
+        send_destroy,
+        send_video_v2,
+        send_get_no_connections,
+        version,
+        _lib: l,
+    })
 }
 
 /// Bibliothèque NDI, chargée une fois (jamais déchargée : le SDK le déconseille).
@@ -238,13 +282,21 @@ pub struct NdiOut {
 
 /// Nom de la source pour un nom saisi (vide : « CueStar »).
 pub fn source_name(name: &str) -> &str {
-    if name.trim().is_empty() { "CueStar" } else { name.trim() }
+    if name.trim().is_empty() {
+        "CueStar"
+    } else {
+        name.trim()
+    }
 }
 
 /// Une image de l'écran sur combien envoyer, et cadence annoncée, pour un écran à `hz` :
 /// 60 images par seconde au plus.
 pub fn rate_for(hz: f64) -> (u32, (i32, i32)) {
-    let hz = if hz.is_finite() && hz >= 1.0 { hz } else { 60.0 };
+    let hz = if hz.is_finite() && hz >= 1.0 {
+        hz
+    } else {
+        60.0
+    };
     let every = (hz / MAX_FPS).ceil().max(1.0) as u32;
     (every, frame_rate(hz / every as f64))
 }
@@ -252,9 +304,17 @@ pub fn rate_for(hz: f64) -> (u32, (i32, i32)) {
 /// Cadence choisie `fps` sur un écran à `hz` : une image de l'écran sur combien lire pour en
 /// avoir au moins autant que d'images NDI à envoyer.
 pub fn every_for(hz: f64, fps: (i32, i32)) -> u32 {
-    let hz = if hz.is_finite() && hz >= 1.0 { hz } else { 60.0 };
+    let hz = if hz.is_finite() && hz >= 1.0 {
+        hz
+    } else {
+        60.0
+    };
     let f = fps.0 as f64 / fps.1.max(1) as f64;
-    if f <= 0.0 { 1 } else { ((hz + 0.01) / f).floor().max(1.0) as u32 }
+    if f <= 0.0 {
+        1
+    } else {
+        ((hz + 0.01) / f).floor().max(1.0) as u32
+    }
 }
 
 /// Cadence annoncée (numérateur, dénominateur) d'après la fréquence de l'écran de sortie.
@@ -264,7 +324,11 @@ pub fn frame_rate(hz: f64) -> (i32, i32) {
             return (n, d);
         }
     }
-    let hz = if hz.is_finite() && hz >= 1.0 { hz } else { 60.0 };
+    let hz = if hz.is_finite() && hz >= 1.0 {
+        hz
+    } else {
+        60.0
+    };
     ((hz * 1000.0).round() as i32, 1000)
 }
 
@@ -278,7 +342,9 @@ fn host_name() -> String {
         }
         let mut buf = [0 as c_char; 256];
         if unsafe { gethostname(buf.as_mut_ptr(), buf.len() - 1) } == 0 {
-            let s = unsafe { CStr::from_ptr(buf.as_ptr()) }.to_string_lossy().into_owned();
+            let s = unsafe { CStr::from_ptr(buf.as_ptr()) }
+                .to_string_lossy()
+                .into_owned();
             // NDI montre le nom court (sans « .local » ni domaine).
             let short = s.split('.').next().unwrap_or("").to_string();
             if !short.is_empty() {
@@ -286,7 +352,9 @@ fn host_name() -> String {
             }
         }
     }
-    std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME")).unwrap_or_default()
+    std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_default()
 }
 
 impl NdiOut {
@@ -297,7 +365,12 @@ impl NdiOut {
         let cname = CString::new(name).map_err(|_| "NDI : nom invalide".to_string())?;
         // L'ancienne source du même nom (sortie refaite, NDI recoché) part d'abord.
         wait_gone(name, Duration::from_secs(2));
-        let create = SendCreate { p_ndi_name: cname.as_ptr(), p_groups: std::ptr::null(), clock_video: false, clock_audio: false };
+        let create = SendCreate {
+            p_ndi_name: cname.as_ptr(),
+            p_groups: std::ptr::null(),
+            clock_video: false,
+            clock_audio: false,
+        };
         let inst = unsafe { (lib.send_create)(&create) };
         if inst.is_null() {
             return Err("NDI : la source n'a pas pu être créée".into());
@@ -329,8 +402,17 @@ impl NdiOut {
                 format!("NDI : {e}")
             })?;
         let host = host_name();
-        let source = if host.is_empty() { name.to_string() } else { format!("{} ({name})", host.to_uppercase()) };
-        let out = Self { guard: Arc::new(Guard { shared }), source, name: name.to_string(), version: lib.version.clone() };
+        let source = if host.is_empty() {
+            name.to_string()
+        } else {
+            format!("{} ({name})", host.to_uppercase())
+        };
+        let out = Self {
+            guard: Arc::new(Guard { shared }),
+            source,
+            name: name.to_string(),
+            version: lib.version.clone(),
+        };
         out.set_rate(hz);
         Ok(out)
     }
@@ -355,8 +437,15 @@ impl NdiOut {
     /// 60 i/s au plus, ou la cadence choisie).
     pub fn set_rate(&self, hz: f64) {
         let sh = &self.guard.shared;
-        let fixed = (sh.fixed_n.load(Ordering::Relaxed), sh.fixed_d.load(Ordering::Relaxed).max(1));
-        let (every, (n, d)) = if fixed.0 > 0 { (every_for(hz, fixed), fixed) } else { rate_for(hz) };
+        let fixed = (
+            sh.fixed_n.load(Ordering::Relaxed),
+            sh.fixed_d.load(Ordering::Relaxed).max(1),
+        );
+        let (every, (n, d)) = if fixed.0 > 0 {
+            (every_for(hz, fixed), fixed)
+        } else {
+            rate_for(hz)
+        };
         sh.every.store(every, Ordering::Relaxed);
         sh.rate_n.store(n, Ordering::Relaxed);
         sh.rate_d.store(d, Ordering::Relaxed);
@@ -385,7 +474,12 @@ impl NdiOut {
             return;
         }
         let row = w * 4;
-        let mut data = sh.pool.lock().ok().and_then(|mut p| p.pop()).unwrap_or_default();
+        let mut data = sh
+            .pool
+            .lock()
+            .ok()
+            .and_then(|mut p| p.pop())
+            .unwrap_or_default();
         data.resize(row * h, 0);
         if !flip && pitch == row {
             // Lignes jointives (cas courant sous Direct3D) : une seule copie.
@@ -414,17 +508,30 @@ fn send_loop(lib: &'static Lib, inst: Instance, sh: Arc<Shared>) {
     let mut last: Option<Frame> = None;
     let mut next = Instant::now();
     loop {
-        let fixed = (sh.fixed_n.load(Ordering::Relaxed), sh.fixed_d.load(Ordering::Relaxed).max(1));
+        let fixed = (
+            sh.fixed_n.load(Ordering::Relaxed),
+            sh.fixed_d.load(Ordering::Relaxed).max(1),
+        );
         let frame = {
             let Ok(g) = sh.st.lock() else { break };
             let g = if fixed.0 > 0 {
                 // Horloge propre : on attend l'heure de l'image, quoi qu'il arrive entre-temps.
                 let wait = next.saturating_duration_since(Instant::now());
-                let Ok((g, _)) = sh.cv.wait_timeout_while(g, wait, |g| !g.1 && Instant::now() < next) else { break };
+                let Ok((g, _)) = sh
+                    .cv
+                    .wait_timeout_while(g, wait, |g| !g.1 && Instant::now() < next)
+                else {
+                    break;
+                };
                 g
             } else {
                 // Réveil régulier pour tenir à jour le nombre de récepteurs.
-                let Ok((g, _)) = sh.cv.wait_timeout_while(g, Duration::from_millis(500), |g| g.0.is_none() && !g.1) else { break };
+                let Ok((g, _)) = sh
+                    .cv
+                    .wait_timeout_while(g, Duration::from_millis(500), |g| g.0.is_none() && !g.1)
+                else {
+                    break;
+                };
                 g
             };
             let mut g = g;
@@ -463,7 +570,10 @@ fn send_loop(lib: &'static Lib, inst: Instance, sh: Arc<Shared>) {
             }
             next = Instant::now();
             if let Some(f) = frame {
-                let rate = (sh.rate_n.load(Ordering::Relaxed), sh.rate_d.load(Ordering::Relaxed));
+                let rate = (
+                    sh.rate_n.load(Ordering::Relaxed),
+                    sh.rate_d.load(Ordering::Relaxed),
+                );
                 send_frame(lib, inst, &f, rate);
                 recycle(&sh, f.data);
             }
@@ -513,10 +623,22 @@ pub fn grab_size(out: (u32, u32), custom: Option<(u32, u32)>) -> (u32, u32) {
 pub fn fit_rect(out: (u32, u32), grab: (u32, u32)) -> (u32, u32, u32, u32) {
     let (ow, oh) = (out.0.max(1) as u64, out.1.max(1) as u64);
     let (gw, gh) = (grab.0 as u64, grab.1 as u64);
-    let (w, h) = if ow * gh > oh * gw { (gw, (oh * gw / ow).max(1)) } else { ((ow * gh / oh).max(1), gh) };
+    let (w, h) = if ow * gh > oh * gw {
+        (gw, (oh * gw / ow).max(1))
+    } else {
+        ((ow * gh / oh).max(1), gh)
+    };
     // Une différence d'un pixel n'est pas une bande : l'image remplit alors tout.
-    let (w, h) = (if gw - w <= 1 { gw } else { w }, if gh - h <= 1 { gh } else { h });
-    (((gw - w) / 2) as u32, ((gh - h) / 2) as u32, w as u32, h as u32)
+    let (w, h) = (
+        if gw - w <= 1 { gw } else { w },
+        if gh - h <= 1 { gh } else { h },
+    );
+    (
+        ((gw - w) / 2) as u32,
+        ((gh - h) / 2) as u32,
+        w as u32,
+        h as u32,
+    )
 }
 
 #[cfg(test)]
@@ -542,7 +664,10 @@ mod tests {
         if let Err(e) = lib() {
             assert!(e.contains("NDI"), "{e}");
             assert!(NdiOut::start("Essai", 60.0).is_err());
-            assert!(e.starts_with(NOT_FOUND) || !e.contains("introuvable"), "{e}");
+            assert!(
+                e.starts_with(NOT_FOUND) || !e.contains("introuvable"),
+                "{e}"
+            );
             // Rechargement : même réponse, sans nouvel essai de chargement.
             assert_eq!(lib().err(), Some(e));
         }

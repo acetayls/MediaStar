@@ -129,20 +129,29 @@ impl Controller {
 
     /// GO BACK possible : un GO a lancé un cue depuis le dernier GO BACK.
     pub fn cue_go_back_ready(&self, m: usize) -> bool {
-        self.gos[m].go_mark.is_some_and(|(i, _)| i < self.cues(m).len())
+        self.gos[m]
+            .go_mark
+            .is_some_and(|(i, _)| i < self.cues(m).len())
     }
 
     /// Cue que le GO BACK remettrait en attente.
     pub fn cue_go_back_target(&self, m: usize) -> Option<usize> {
-        self.gos[m].go_mark.map(|(i, _)| i).filter(|&i| i < self.cues(m).len())
+        self.gos[m]
+            .go_mark
+            .map(|(i, _)| i)
+            .filter(|&i| i < self.cues(m).len())
     }
 
     /// GO BACK (GO parti trop tôt) : ce que le dernier GO a lancé (et ce qui a enchaîné depuis)
     /// s'arrête avec un fondu court, et son cue revient en attente. Les cues lancés avant ce GO
     /// continuent.
     pub fn cue_go_back(&mut self, m: usize) {
-        let Some(i) = self.cue_go_back_target(m) else { return };
-        let Some((_, first)) = self.gos[m].go_mark.take() else { return };
+        let Some(i) = self.cue_go_back_target(m) else {
+            return;
+        };
+        let Some((_, first)) = self.gos[m].go_mark.take() else {
+            return;
+        };
         let paused = self.gos[m].paused;
         let rt = &mut self.gos[m];
         rt.pending.retain(|&p| p < i);
@@ -165,9 +174,18 @@ impl Controller {
         rt.last_go = None;
         for slot in stops {
             // En pause, la voix ne joue pas son fondu : arrêt direct.
-            self.engine.send(if paused { Command::Stop { module: m, slot } } else { Command::FadeStop { module: m, slot } });
+            self.engine.send(if paused {
+                Command::Stop { module: m, slot }
+            } else {
+                Command::FadeStop { module: m, slot }
+            });
         }
-        if self.gos[m].slots.iter().zip(self.gos[m].stopping.iter()).all(|(s, st)| s.is_none() || *st) {
+        if self.gos[m]
+            .slots
+            .iter()
+            .zip(self.gos[m].stopping.iter())
+            .all(|(s, st)| s.is_none() || *st)
+        {
             self.gos[m].paused = false;
         }
     }
@@ -186,7 +204,12 @@ impl Controller {
     /// Des cues sonnent (ou attendent leur chargement) dans le module.
     pub fn cues_sounding(&self, m: usize) -> bool {
         let rt = &self.gos[m];
-        !rt.pending.is_empty() || (0..JINGLE_SLOTS).any(|s| rt.slots[s].is_some() && !rt.stopping[s] && self.engine.telemetry.position(m, s).is_some())
+        !rt.pending.is_empty()
+            || (0..JINGLE_SLOTS).any(|s| {
+                rt.slots[s].is_some()
+                    && !rt.stopping[s]
+                    && self.engine.telemetry.position(m, s).is_some()
+            })
     }
 
     /// Pause ou reprise de tous les cues du module, sans perdre leur place.
@@ -197,7 +220,11 @@ impl Controller {
         }
         self.gos[m].paused = paused;
         for slot in 0..JINGLE_SLOTS {
-            self.engine.send(Command::SetPaused { module: m, slot, paused });
+            self.engine.send(Command::SetPaused {
+                module: m,
+                slot,
+                paused,
+            });
         }
     }
 
@@ -217,7 +244,9 @@ impl Controller {
         if self.defer(super::Deferred::Cue(m, i, from)) {
             return;
         }
-        let Some(cue) = self.cues(m).get(i).cloned() else { return };
+        let Some(cue) = self.cues(m).get(i).cloned() else {
+            return;
+        };
         if cue.stop_others {
             self.stop_other_cues(m, i);
         }
@@ -239,11 +268,32 @@ impl Controller {
         let chain = self.clip_chain(m, i);
         self.set_slot_chain(m, slot, chain);
         self.engine.send(match from {
-            Some(from) => Command::PlayFrom { module: m, slot, id, buffer, gain, region, eq, from },
-            None => Command::Play { module: m, slot, id, buffer, gain, region, eq },
+            Some(from) => Command::PlayFrom {
+                module: m,
+                slot,
+                id,
+                buffer,
+                gain,
+                region,
+                eq,
+                from,
+            },
+            None => Command::Play {
+                module: m,
+                slot,
+                id,
+                buffer,
+                gain,
+                region,
+                eq,
+            },
         });
         if self.gos[m].paused {
-            self.engine.send(Command::SetPaused { module: m, slot, paused: true });
+            self.engine.send(Command::SetPaused {
+                module: m,
+                slot,
+                paused: true,
+            });
         }
         self.plan_follow(m, i, slot, id);
     }
@@ -253,19 +303,40 @@ impl Controller {
         let rt = &self.gos[m];
         let tel = &self.engine.telemetry;
         let usable = |s: usize| Some(s) != except && !rt.reserved(s);
-        let just_assigned = |s: usize| rt.assigned[s].is_some_and(|t| t.elapsed() < Duration::from_millis(200));
+        let just_assigned =
+            |s: usize| rt.assigned[s].is_some_and(|t| t.elapsed() < Duration::from_millis(200));
         (0..JINGLE_SLOTS)
-            .find(|&s| usable(s) && (rt.slots[s].is_none() || (tel.position(m, s).is_none() && !just_assigned(s))))
+            .find(|&s| {
+                usable(s)
+                    && (rt.slots[s].is_none()
+                        || (tel.position(m, s).is_none() && !just_assigned(s)))
+            })
             .unwrap_or_else(|| {
-                (0..JINGLE_SLOTS).filter(|&s| usable(s)).min_by_key(|&s| rt.slots[s].map_or(0, |(_, id)| id)).unwrap_or(0)
+                (0..JINGLE_SLOTS)
+                    .filter(|&s| usable(s))
+                    .min_by_key(|&s| rt.slots[s].map_or(0, |(_, id)| id))
+                    .unwrap_or(0)
             })
     }
 
-    fn cue_voice(&self, cue: &Cue, slot: usize, id: u64, buf: std::sync::Arc<crate::audio::buffer::AudioBuffer>) -> FollowOn {
+    fn cue_voice(
+        &self,
+        cue: &Cue,
+        slot: usize,
+        id: u64,
+        buf: std::sync::Arc<crate::audio::buffer::AudioBuffer>,
+    ) -> FollowOn {
         // Un cue en boucle tourne jusqu'à son arrêt : il ne finit jamais de lui-même,
         // donc n'enchaîne pas (boucle décochée pendant la lecture : il va au bout, puis enchaîne).
         let region = sound_region(&cue.sound, &buf);
-        FollowOn { slot, id, gain: db_to_gain(cue.sound.volume_db), region, eq: cue.sound.eq.coeffs(self.rate()), buffer: buf }
+        FollowOn {
+            slot,
+            id,
+            gain: db_to_gain(cue.sound.volume_db),
+            region,
+            eq: cue.sound.eq.coeffs(self.rate()),
+            buffer: buf,
+        }
     }
 
     /// Cue `i` lancé sur `slot` (voix `id`) : s'il enchaîne et que le suivant est chargé,
@@ -273,7 +344,13 @@ impl Controller {
     fn plan_follow(&mut self, m: usize, i: usize, slot: usize, id: u64) {
         let cues = self.cues(m);
         let follows = cues.get(i).is_some_and(|c| c.follow == CueFollow::Continue);
-        let Some(next) = cues.get(i + 1).cloned().filter(|_| follows && self.project.modules[m].mode == ModuleMode::Go) else { return };
+        let Some(next) = cues
+            .get(i + 1)
+            .cloned()
+            .filter(|_| follows && self.project.modules[m].mode == ModuleMode::Go)
+        else {
+            return;
+        };
         let Some(buf) = self.cache.get(&next.path).cloned() else {
             // Pas encore chargé : l'enchaînement se fera à la fin du cue, dès que possible.
             self.request_jingle_load(&next.path);
@@ -284,22 +361,41 @@ impl Controller {
         let voice = self.cue_voice(&next, next_slot, next_id, buf);
         let chain = self.clip_chain(m, i + 1);
         self.set_slot_chain(m, next_slot, chain);
-        self.gos[m].planned.push(Planned { after_id: id, after_slot: slot, index: i + 1, slot: next_slot, id: next_id, active: true });
-        self.engine.send(Command::PlayAfter { module: m, after_slot: slot, after_id: id, next: voice });
+        self.gos[m].planned.push(Planned {
+            after_id: id,
+            after_slot: slot,
+            index: i + 1,
+            slot: next_slot,
+            id: next_id,
+            active: true,
+        });
+        self.engine.send(Command::PlayAfter {
+            module: m,
+            after_slot: slot,
+            after_id: id,
+            next: voice,
+        });
     }
 
     /// Les cues ont changé (réglages, ordre, chargement) : les enchaînements prévus sont refaits.
     pub(super) fn replan_follows(&mut self, m: usize) {
-        if self.gos[m].planned.iter().all(|p| !p.active) && self.gos[m].slots.iter().all(|s| s.is_none()) {
+        if self.gos[m].planned.iter().all(|p| !p.active)
+            && self.gos[m].slots.iter().all(|s| s.is_none())
+        {
             return;
         }
         for p in self.gos[m].planned.iter_mut().filter(|p| p.active) {
             p.active = false;
-            self.engine.send(Command::CancelFollow { module: m, slot: p.after_slot });
+            self.engine.send(Command::CancelFollow {
+                module: m,
+                slot: p.after_slot,
+            });
         }
         for slot in 0..JINGLE_SLOTS {
             let rt = &self.gos[m];
-            let Some((i, id)) = rt.slots[slot] else { continue };
+            let Some((i, id)) = rt.slots[slot] else {
+                continue;
+            };
             if !rt.stopping[slot] && self.engine.telemetry.position(m, slot).is_some() {
                 self.plan_follow(m, i, slot, id);
             }
@@ -332,27 +428,54 @@ impl Controller {
         }
     }
 
-    pub(super) fn on_cue_ended(&mut self, m: usize, slot: usize, id: u64, follow: Option<(usize, u64)>) {
+    pub(super) fn on_cue_ended(
+        &mut self,
+        m: usize,
+        slot: usize,
+        id: u64,
+        follow: Option<(usize, u64)>,
+    ) {
         // Le mixeur a déjà lancé le cue suivant, à l'image près.
-        let planned: Vec<Planned> = self.gos[m].planned.iter().copied().filter(|p| p.after_id == id).collect();
+        let planned: Vec<Planned> = self.gos[m]
+            .planned
+            .iter()
+            .copied()
+            .filter(|p| p.after_id == id)
+            .collect();
         self.gos[m].planned.retain(|p| p.after_id != id);
-        if let Some(p) = follow.and_then(|(fs, fid)| planned.iter().find(|p| p.slot == fs && p.id == fid)) {
-            if let Some(s) = self.gos[m].slots.get_mut(slot).filter(|s| s.is_some_and(|(_, sid)| sid == id)) {
+        if let Some(p) =
+            follow.and_then(|(fs, fid)| planned.iter().find(|p| p.slot == fs && p.id == fid))
+        {
+            if let Some(s) = self.gos[m]
+                .slots
+                .get_mut(slot)
+                .filter(|s| s.is_some_and(|(_, sid)| sid == id))
+            {
                 *s = None;
             }
             self.gos[m].stopping[slot] = false;
             self.gos[m].slots[p.slot] = Some((p.index, p.id));
             self.gos[m].assigned[p.slot] = Some(Instant::now());
             // Suite partie juste avant un GO BACK : elle s'éteint avec le reste, sans enchaîner.
-            if self.gos[m].cancelled.is_some_and(|(a, b)| (a..b).contains(&p.id)) {
+            if self.gos[m]
+                .cancelled
+                .is_some_and(|(a, b)| (a..b).contains(&p.id))
+            {
                 self.gos[m].stopping[p.slot] = true;
-                self.engine.send(Command::FadeStop { module: m, slot: p.slot });
+                self.engine.send(Command::FadeStop {
+                    module: m,
+                    slot: p.slot,
+                });
                 return;
             }
             self.gos[m].stopping[p.slot] = false;
             // Parti juste avant la pause : il la rejoint.
             if self.gos[m].paused {
-                self.engine.send(Command::SetPaused { module: m, slot: p.slot, paused: true });
+                self.engine.send(Command::SetPaused {
+                    module: m,
+                    slot: p.slot,
+                    paused: true,
+                });
             }
             if self.gos[m].standby == p.index {
                 self.gos[m].standby = p.index + 1;
@@ -360,13 +483,24 @@ impl Controller {
             self.plan_follow(m, p.index, p.slot, p.id);
             return;
         }
-        let Some(s) = self.gos[m].slots.get_mut(slot) else { return };
-        let Some((i, _)) = s.filter(|&(_, sid)| sid == id) else { return };
+        let Some(s) = self.gos[m].slots.get_mut(slot) else {
+            return;
+        };
+        let Some((i, _)) = s.filter(|&(_, sid)| sid == id) else {
+            return;
+        };
         *s = None;
         let stopped = std::mem::take(&mut self.gos[m].stopping[slot]);
         // Fin naturelle d'un cue « Enchaîner » : le suivant part tout seul.
-        let follow = self.cues(m).get(i).is_some_and(|c| c.follow == CueFollow::Continue);
-        if follow && !stopped && self.project.modules[m].mode == ModuleMode::Go && i + 1 < self.cues(m).len() {
+        let follow = self
+            .cues(m)
+            .get(i)
+            .is_some_and(|c| c.follow == CueFollow::Continue);
+        if follow
+            && !stopped
+            && self.project.modules[m].mode == ModuleMode::Go
+            && i + 1 < self.cues(m).len()
+        {
             if self.gos[m].standby == i + 1 {
                 self.gos[m].standby = i + 2;
             }
@@ -393,13 +527,17 @@ impl Controller {
     /// Emplacements qui jouent le cue `i`.
     fn cue_slots(&self, m: usize, i: usize) -> Vec<usize> {
         (0..JINGLE_SLOTS)
-            .filter(|&s| self.gos[m].slots[s].is_some_and(|(c, _)| c == i) && self.engine.telemetry.position(m, s).is_some())
+            .filter(|&s| {
+                self.gos[m].slots[s].is_some_and(|(c, _)| c == i)
+                    && self.engine.telemetry.position(m, s).is_some()
+            })
             .collect()
     }
 
     /// Position (images) du dernier lancement du cue `i`, s'il joue.
     pub fn cue_position(&self, m: usize, i: usize) -> Option<(u64, u64)> {
-        self.cue_playing_slot(m, i).and_then(|s| self.engine.telemetry.position(m, s))
+        self.cue_playing_slot(m, i)
+            .and_then(|s| self.engine.telemetry.position(m, s))
     }
 
     /// Cue en cours : le dernier lancé qui sonne encore, avec sa position et sa longueur (images).
@@ -538,11 +676,19 @@ impl Controller {
     }
 
     pub fn set_cue_volume(&mut self, m: usize, i: usize, db: f32) {
-        let Some(db) = super::clean_db(db, crate::osc::JINGLE_DB) else { return };
-        let Some(c) = self.project.modules[m].cues.get_mut(i) else { return };
+        let Some(db) = super::clean_db(db, crate::osc::JINGLE_DB) else {
+            return;
+        };
+        let Some(c) = self.project.modules[m].cues.get_mut(i) else {
+            return;
+        };
         c.sound.volume_db = db;
         for slot in self.cue_slots(m, i) {
-            self.engine.send(Command::SetSlotGain { module: m, slot, gain: db_to_gain(db) });
+            self.engine.send(Command::SetSlotGain {
+                module: m,
+                slot,
+                gain: db_to_gain(db),
+            });
         }
         self.replan_follows(m);
         self.mark_dirty();
@@ -551,7 +697,9 @@ impl Controller {
     /// Modifie un cue ; s'il joue, volume, égaliseur et points s'appliquent tout de suite.
     pub fn update_cue(&mut self, m: usize, i: usize, f: impl FnOnce(&mut Cue)) {
         let rate = self.rate();
-        let Some(c) = self.project.modules[m].cues.get_mut(i) else { return };
+        let Some(c) = self.project.modules[m].cues.get_mut(i) else {
+            return;
+        };
         let before = c.clone();
         f(c);
         if !c.sound.volume_db.is_finite() {
@@ -562,12 +710,24 @@ impl Controller {
         }
         let c = c.clone();
         for slot in self.cue_slots(m, i) {
-            self.engine.send(Command::SetSlotGain { module: m, slot, gain: db_to_gain(c.sound.volume_db) });
+            self.engine.send(Command::SetSlotGain {
+                module: m,
+                slot,
+                gain: db_to_gain(c.sound.volume_db),
+            });
             if c.sound.eq != before.sound.eq {
-                self.engine.send(Command::SetSlotEq { module: m, slot, eq: c.sound.eq.coeffs(rate) });
+                self.engine.send(Command::SetSlotEq {
+                    module: m,
+                    slot,
+                    eq: c.sound.eq.coeffs(rate),
+                });
             }
             if let Some(buf) = self.cache.get(&c.path) {
-                self.engine.send(Command::SetRegion { module: m, slot, region: sound_region(&c.sound, buf) });
+                self.engine.send(Command::SetRegion {
+                    module: m,
+                    slot,
+                    region: sound_region(&c.sound, buf),
+                });
             }
         }
         if c.path != before.path {
@@ -584,7 +744,11 @@ impl Controller {
     pub fn cue_seek(&mut self, m: usize, i: usize, frame: usize) {
         if self.cue_position(m, i).is_some() {
             if let Some(slot) = self.cue_playing_slot(m, i) {
-                self.engine.send(Command::Seek { module: m, slot, frame });
+                self.engine.send(Command::Seek {
+                    module: m,
+                    slot,
+                    frame,
+                });
             }
         } else {
             self.cue_set_paused(m, false);
@@ -595,7 +759,9 @@ impl Controller {
     /// Emplacement du dernier lancement du cue `i`, s'il joue.
     fn cue_playing_slot(&self, m: usize, i: usize) -> Option<usize> {
         let rt = &self.gos[m];
-        self.cue_slots(m, i).into_iter().max_by_key(|&s| rt.slots[s].map_or(0, |(_, id)| id))
+        self.cue_slots(m, i)
+            .into_iter()
+            .max_by_key(|&s| rt.slots[s].map_or(0, |(_, id)| id))
     }
 
     pub fn rename_cue(&mut self, m: usize, i: usize, name: String) {
@@ -627,10 +793,24 @@ mod tests {
         p.modules[0].cues = vec![Cue::new("/show/a.wav".into())];
         p.modules[0].cues[0].sound.looping = true;
         let c = Controller::with_project(p, None, || {});
-        let buf = std::sync::Arc::new(crate::audio::buffer::AudioBuffer::from_planar(vec![0.1; 480], vec![0.1; 480], 48_000));
+        let buf = std::sync::Arc::new(crate::audio::buffer::AudioBuffer::from_planar(
+            vec![0.1; 480],
+            vec![0.1; 480],
+            48_000,
+        ));
         let cue = c.project.modules[0].cues[0].clone();
-        assert_eq!(c.cue_voice(&cue, 0, 1, buf.clone()).region.looping, Some((0, 480)), "le cue entier tourne en boucle");
-        let once = Cue { sound: crate::project::SoundSettings { looping: false, ..cue.sound.clone() }, ..cue };
+        assert_eq!(
+            c.cue_voice(&cue, 0, 1, buf.clone()).region.looping,
+            Some((0, 480)),
+            "le cue entier tourne en boucle"
+        );
+        let once = Cue {
+            sound: crate::project::SoundSettings {
+                looping: false,
+                ..cue.sound.clone()
+            },
+            ..cue
+        };
         assert_eq!(c.cue_voice(&once, 0, 1, buf).region.looping, None);
     }
 
@@ -681,12 +861,17 @@ mod tests {
     fn show(n: usize) -> Controller {
         let mut p = crate::project::Project::default();
         p.modules[0].mode = ModuleMode::Go;
-        p.modules[0].cues = (0..n).map(|i| Cue::new(format!("/introuvable/{i}.wav").into())).collect();
+        p.modules[0].cues = (0..n)
+            .map(|i| Cue::new(format!("/introuvable/{i}.wav").into()))
+            .collect();
         Controller::with_project(p, None, || {})
     }
 
     fn names(c: &Controller) -> Vec<String> {
-        c.cues(0).iter().map(|c| c.path.file_stem().unwrap().to_string_lossy().into_owned()).collect()
+        c.cues(0)
+            .iter()
+            .map(|c| c.path.file_stem().unwrap().to_string_lossy().into_owned())
+            .collect()
     }
 
     #[test]

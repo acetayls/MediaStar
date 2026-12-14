@@ -3,14 +3,11 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-
 use crate::audio::buffer::db_to_gain;
 use crate::audio::mixer::{Command, JINGLE_SLOTS};
-use crate::project::{
-    JingleSlot, DEFAULT_COLORS,
-};
+use crate::project::{JingleSlot, DEFAULT_COLORS};
 
-use super::{Controller, Deferred, clean_db, sound_region};
+use super::{clean_db, sound_region, Controller, Deferred};
 
 impl Controller {
     // -------------------------------------------------------------- jingles
@@ -27,7 +24,11 @@ impl Controller {
     pub fn trigger_jingle(&mut self, m: usize, s: usize) {
         // Anti double-GO : un second déclenchement trop rapproché est ignoré.
         let guard = Duration::from_millis(self.project.preferences.double_go_ms as u64);
-        if self.last_trigger.get(&(m, s)).is_some_and(|t| t.elapsed() < guard) {
+        if self
+            .last_trigger
+            .get(&(m, s))
+            .is_some_and(|t| t.elapsed() < guard)
+        {
             return;
         }
         self.last_trigger.insert((m, s), Instant::now());
@@ -57,7 +58,9 @@ impl Controller {
 
     /// Lance le jingle, depuis son début ou depuis l'image `from` (bouton −4 s de l'éditeur).
     pub(super) fn play_jingle_from(&mut self, m: usize, s: usize, from: Option<usize>) {
-        let Some(j) = self.jingle(m, s).cloned() else { return };
+        let Some(j) = self.jingle(m, s).cloned() else {
+            return;
+        };
         if self.defer(Deferred::Jingle(m, s, from)) {
             return;
         }
@@ -72,8 +75,25 @@ impl Controller {
             let chain = self.clip_chain(m, s);
             self.set_slot_chain(m, s, chain);
             self.engine.send(match from {
-                Some(from) => Command::PlayFrom { module: m, slot: s, id, buffer: buf, gain, region, eq, from },
-                None => Command::Play { module: m, slot: s, id, buffer: buf, gain, region, eq },
+                Some(from) => Command::PlayFrom {
+                    module: m,
+                    slot: s,
+                    id,
+                    buffer: buf,
+                    gain,
+                    region,
+                    eq,
+                    from,
+                },
+                None => Command::Play {
+                    module: m,
+                    slot: s,
+                    id,
+                    buffer: buf,
+                    gain,
+                    region,
+                    eq,
+                },
             });
         } else {
             self.pending_play.insert((m, s), from);
@@ -92,7 +112,10 @@ impl Controller {
     }
 
     pub fn assign_jingle(&mut self, m: usize, s: usize, path: PathBuf) {
-        let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_stem()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let color = self.project.modules[m].jingles[s]
             .as_ref()
             .map(|j| j.color)
@@ -138,13 +161,25 @@ impl Controller {
             }
             let old_eq = old.eq;
             let gain = db_to_gain(j.sound.volume_db);
-            self.engine.send(Command::SetSlotGain { module: m, slot: s, gain });
+            self.engine.send(Command::SetSlotGain {
+                module: m,
+                slot: s,
+                gain,
+            });
             if j.sound.eq != old_eq {
-                self.engine.send(Command::SetSlotEq { module: m, slot: s, eq: j.sound.eq.coeffs(rate) });
+                self.engine.send(Command::SetSlotEq {
+                    module: m,
+                    slot: s,
+                    eq: j.sound.eq.coeffs(rate),
+                });
             }
             if let Some(buf) = self.cache.get(&j.path) {
                 let region = sound_region(&j.sound, buf);
-                self.engine.send(Command::SetRegion { module: m, slot: s, region });
+                self.engine.send(Command::SetRegion {
+                    module: m,
+                    slot: s,
+                    region,
+                });
             }
             // Point d'entrée ou boucle déplacés : prêts en mémoire tout de suite.
             self.update_stream_pins();

@@ -3,8 +3,8 @@
 use crate::prefs::MachinePrefs;
 use crate::protocol::{Command, Event, Monitor};
 use std::io::{BufRead, BufReader, Write};
-use std::process::{Child, ChildStdin, Stdio};
 use std::net::TcpListener;
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -100,7 +100,17 @@ pub struct SlideTimer {
 impl SlideTimer {
     /// (durée, temps restant maintenant, décompte en marche) d'une photo minutée.
     pub fn photo_left(&self) -> Option<(f64, f64, bool)> {
-        self.timer.map(|(total, left, run)| (total, if run { (left - self.at.elapsed().as_secs_f64()).max(0.0) } else { left }, run))
+        self.timer.map(|(total, left, run)| {
+            (
+                total,
+                if run {
+                    (left - self.at.elapsed().as_secs_f64()).max(0.0)
+                } else {
+                    left
+                },
+                run,
+            )
+        })
     }
 }
 
@@ -156,7 +166,16 @@ impl OutputState {
 
 impl OutputLink {
     pub fn new() -> Self {
-        Self { child: None, stdin: None, rx: None, load_sent: None, last_seen: None, crashed: false, generation: 0, state: OutputState::default(), monitor: Arc::new(Mutex::new(MonitorFrame::default())),
+        Self {
+            child: None,
+            stdin: None,
+            rx: None,
+            load_sent: None,
+            last_seen: None,
+            crashed: false,
+            generation: 0,
+            state: OutputState::default(),
+            monitor: Arc::new(Mutex::new(MonitorFrame::default())),
             #[cfg(test)]
             sent: Vec::new(),
         }
@@ -169,12 +188,16 @@ impl OutputLink {
         let exe = match std::env::current_exe() {
             Ok(e) => e,
             Err(e) => {
-                self.state.last_error = Some(trf!("exécutable introuvable : {e}", "executable not found: {e}"));
+                self.state.last_error = Some(trf!(
+                    "exécutable introuvable : {e}",
+                    "executable not found: {e}"
+                ));
                 return;
             }
         };
         let mut cmd = std::process::Command::new(exe);
-        cmd.arg("--output").arg(serde_json::to_string(prefs).unwrap_or_default());
+        cmd.arg("--output")
+            .arg(serde_json::to_string(prefs).unwrap_or_default());
         // Canal du monitoring : la sortie s'y connecte quand la régie demande des vignettes.
         if let Ok(listener) = TcpListener::bind(("127.0.0.1", 0)) {
             if let Ok(addr) = listener.local_addr() {
@@ -187,7 +210,9 @@ impl OutputLink {
                     .ok();
             }
         }
-        cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        cmd.stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -223,7 +248,10 @@ impl OutputLink {
         self.child = Some(child);
         self.rx = Some(rx);
         self.last_seen = Some(Instant::now());
-        self.state = OutputState { running: true, ..Default::default() };
+        self.state = OutputState {
+            running: true,
+            ..Default::default()
+        };
     }
 
     /// La sortie vient de planter (une seule fois par plantage).
@@ -291,13 +319,21 @@ impl OutputLink {
     pub fn send(&mut self, mut cmd: Command) {
         // Jamais de valeur non finie : écrite « null », la commande serait illisible à l'arrivée.
         match &mut cmd {
-            Command::Load { clip, transition, .. } => {
+            Command::Load {
+                clip, transition, ..
+            } => {
                 clip.sanitize();
                 transition.sanitize(crate::project::TRANSITION_MAX_SECS);
             }
             Command::SetClip { clip } => clip.sanitize(),
             Command::Seek { seconds } if !seconds.is_finite() => *seconds = 0.0,
-            Command::Volume { value } => *value = if value.is_finite() { value.clamp(0.0, 100.0) } else { 100.0 },
+            Command::Volume { value } => {
+                *value = if value.is_finite() {
+                    value.clamp(0.0, 100.0)
+                } else {
+                    100.0
+                }
+            }
             _ => {}
         }
         if let Command::Load { path, .. } = &cmd {
@@ -311,22 +347,38 @@ impl OutputLink {
             Command::Blackout { on } => self.state.blackout = *on,
             _ => {}
         }
-        let Some(stdin) = self.stdin.as_mut() else { return };
+        let Some(stdin) = self.stdin.as_mut() else {
+            return;
+        };
         if matches!(cmd, Command::Load { .. }) {
             self.load_sent = Some(Instant::now());
         }
-        if matches!(cmd, Command::Load { .. } | Command::Stop | Command::FadeStop { .. } | Command::Slideshow { .. } | Command::Pattern { .. }) {
+        if matches!(
+            cmd,
+            Command::Load { .. }
+                | Command::Stop
+                | Command::FadeStop { .. }
+                | Command::Slideshow { .. }
+                | Command::Pattern { .. }
+        ) {
             self.generation += 1;
         }
         let mut line = match serde_json::to_string(&cmd) {
             Ok(l) => l,
             Err(e) => {
-                self.state.last_error = Some(trf!("commande pour la sortie impossible à écrire ({e})", "cannot write the command to the output ({e})"));
+                self.state.last_error = Some(trf!(
+                    "commande pour la sortie impossible à écrire ({e})",
+                    "cannot write the command to the output ({e})"
+                ));
                 return;
             }
         };
         line.push('\n');
-        if stdin.write_all(line.as_bytes()).and_then(|_| stdin.flush()).is_err() {
+        if stdin
+            .write_all(line.as_bytes())
+            .and_then(|_| stdin.flush())
+            .is_err()
+        {
             self.stdin = None;
         }
     }
@@ -348,10 +400,16 @@ impl OutputLink {
                 Event::Closing => s.closing = true,
                 Event::OnScreen => {
                     if let Some(t) = self.load_sent.take() {
-                        s.go_latency_ms = Some(at.saturating_duration_since(t).as_secs_f64() * 1000.0);
+                        s.go_latency_ms =
+                            Some(at.saturating_duration_since(t).as_secs_f64() * 1000.0);
                     }
                 }
-                Event::Ready { mpv, monitor, fullscreen, monitors } => {
+                Event::Ready {
+                    mpv,
+                    monitor,
+                    fullscreen,
+                    monitors,
+                } => {
                     s.ready = true;
                     s.mpv = mpv;
                     s.monitor = Some(monitor);
@@ -379,12 +437,20 @@ impl OutputLink {
                     s.pos_at = Some(at);
                 }
                 Event::Hwdec { name } => s.hwdec = name,
-                Event::Drops { dropped, delayed, busy } => {
+                Event::Drops {
+                    dropped,
+                    delayed,
+                    busy,
+                } => {
                     s.drops_busy = busy;
                     // mpv repart de zéro à chaque fichier (et chaque lecteur a ses compteurs) :
                     // un compteur qui baisse est un nouveau départ, sa valeur s'ajoute entière.
-                    let step = |last: i64, now: i64| if now >= last { now - last } else { now.max(0) };
-                    let (d0, d1) = (step(s.media_dropped, dropped), step(s.media_delayed, delayed));
+                    let step =
+                        |last: i64, now: i64| if now >= last { now - last } else { now.max(0) };
+                    let (d0, d1) = (
+                        step(s.media_dropped, dropped),
+                        step(s.media_delayed, delayed),
+                    );
                     s.dropped += d0;
                     s.delayed += d1;
                     s.drops_unlogged.0 += d0;
@@ -404,7 +470,10 @@ impl OutputLink {
                 }
                 Event::Error { message } => s.last_error = Some(message),
                 Event::Unreadable { path, restored } => {
-                    star_core::log::warn(&trf!("Média illisible (fichier abîmé ou format non pris en charge) : {path}", "Unreadable media (damaged file or unsupported format): {path}"));
+                    star_core::log::warn(&trf!(
+                        "Média illisible (fichier abîmé ou format non pris en charge) : {path}",
+                        "Unreadable media (damaged file or unsupported format): {path}"
+                    ));
                     crate::ui::missing::set_unreadable(std::path::Path::new(&path), true);
                     // Le média précédent est resté à l'antenne : c'est lui qui joue, pas l'illisible.
                     if let Some(p) = restored {
@@ -422,13 +491,34 @@ impl OutputLink {
                     }
                     s.slide = (count > 0).then_some((index, count, path));
                 }
-                Event::SlideTimer { next, manual, timer } => s.slide_timer = Some(SlideTimer { next, manual, timer, at: Instant::now() }),
+                Event::SlideTimer {
+                    next,
+                    manual,
+                    timer,
+                } => {
+                    s.slide_timer = Some(SlideTimer {
+                        next,
+                        manual,
+                        timer,
+                        at: Instant::now(),
+                    })
+                }
                 Event::Key { key } => s.keys.push(key),
                 Event::Fullscreen { on } => s.fullscreen = on,
                 Event::Ndi { state } => {
-                    if let (crate::protocol::NdiState::On { connections: a, .. }, crate::protocol::NdiState::On { connections: b, source, .. }) = (&s.ndi, &state) {
+                    if let (
+                        crate::protocol::NdiState::On { connections: a, .. },
+                        crate::protocol::NdiState::On {
+                            connections: b,
+                            source,
+                            ..
+                        },
+                    ) = (&s.ndi, &state)
+                    {
                         if a != b {
-                            star_core::log::write(&format!("Sortie NDI « {source} » : {b} récepteur(s)"));
+                            star_core::log::write(&format!(
+                                "Sortie NDI « {source} » : {b} récepteur(s)"
+                            ));
                         }
                     }
                     s.ndi = state;
@@ -449,7 +539,11 @@ impl OutputLink {
     }
 }
 
-fn monitor_reader(listener: TcpListener, frame: Arc<Mutex<MonitorFrame>>, repaint: Arc<dyn Fn() + Send + Sync>) {
+fn monitor_reader(
+    listener: TcpListener,
+    frame: Arc<Mutex<MonitorFrame>>,
+    repaint: Arc<dyn Fn() + Send + Sync>,
+) {
     // La sortie se reconnecte quand le monitoring est coupé puis rallumé : on accepte de nouveau.
     while let Ok((s, _)) = listener.accept() {
         // Seule la sortie, sur cette machine, envoie des vignettes.
@@ -459,7 +553,11 @@ fn monitor_reader(listener: TcpListener, frame: Arc<Mutex<MonitorFrame>>, repain
     }
 }
 
-fn read_monitor(mut s: std::net::TcpStream, frame: &Mutex<MonitorFrame>, repaint: &Arc<dyn Fn() + Send + Sync>) {
+fn read_monitor(
+    mut s: std::net::TcpStream,
+    frame: &Mutex<MonitorFrame>,
+    repaint: &Arc<dyn Fn() + Send + Sync>,
+) {
     use std::io::Read;
     let mut head = [0u8; 8];
     while s.read_exact(&mut head).is_ok() {
@@ -492,22 +590,52 @@ impl OutputLink {
     /// en était : une ligne par seconde au plus, regroupant ce qui est arrivé entre-temps.
     fn log_drops(&mut self) {
         let s = &mut self.state;
-        if s.drops_unlogged == (0, 0) || s.drops_logged_at.is_some_and(|t| t.elapsed() < Duration::from_secs(1)) {
+        if s.drops_unlogged == (0, 0)
+            || s.drops_logged_at
+                .is_some_and(|t| t.elapsed() < Duration::from_secs(1))
+        {
             return;
         }
         let (d, l) = std::mem::take(&mut s.drops_unlogged);
         s.drops_logged_at = Some(Instant::now());
-        let media = s.current.as_deref().filter(|p| !p.starts_with("av://")).map(|p| std::path::Path::new(p).file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()).unwrap_or_else(|| "—".into());
+        let media = s
+            .current
+            .as_deref()
+            .filter(|p| !p.starts_with("av://"))
+            .map(|p| {
+                std::path::Path::new(p)
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            })
+            .unwrap_or_else(|| "—".into());
         let mut parts = Vec::new();
         if d > 0 {
-            parts.push(format!("{d} image{} perdue{}", if d > 1 { "s" } else { "" }, if d > 1 { "s" } else { "" }));
+            parts.push(format!(
+                "{d} image{} perdue{}",
+                if d > 1 { "s" } else { "" },
+                if d > 1 { "s" } else { "" }
+            ));
         }
         if l > 0 {
-            parts.push(format!("{l} image{} retardée{}", if l > 1 { "s" } else { "" }, if l > 1 { "s" } else { "" }));
+            parts.push(format!(
+                "{l} image{} retardée{}",
+                if l > 1 { "s" } else { "" },
+                if l > 1 { "s" } else { "" }
+            ));
         }
         let pct = |v: Option<f32>| v.map(|v| format!("{v:.0} %")).unwrap_or_else(|| "—".into());
-        let busy = [s.drops_busy.as_str(), s.regie_busy.as_str()].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join(", ");
-        let busy = if busy.is_empty() { "rien d'autre".to_string() } else { busy };
+        let busy = [s.drops_busy.as_str(), s.regie_busy.as_str()]
+            .iter()
+            .filter(|t| !t.is_empty())
+            .copied()
+            .collect::<Vec<_>>()
+            .join(", ");
+        let busy = if busy.is_empty() {
+            "rien d'autre".to_string()
+        } else {
+            busy
+        };
         star_core::log::debug(&format!(
             "Sortie : {} — {media} à {} (total {} perdues, {} retardées) · média {} i/s, écran {} Hz · en même temps : {busy} · CPU {}, GPU {}",
             parts.join(", "),
@@ -534,7 +662,14 @@ mod tests {
 
     #[test]
     fn position_glides_between_updates() {
-        let mut s = OutputState { current: Some("a.mp4".into()), duration: 10.0, pos_raw: 2.0, time: 2.0, pos_at: Some(Instant::now() - Duration::from_millis(80)), ..Default::default() };
+        let mut s = OutputState {
+            current: Some("a.mp4".into()),
+            duration: 10.0,
+            pos_raw: 2.0,
+            time: 2.0,
+            pos_at: Some(Instant::now() - Duration::from_millis(80)),
+            ..Default::default()
+        };
         s.interpolate_time();
         assert!(s.time > 2.07 && s.time < 2.2, "{}", s.time);
         // Sortie muette : pas plus de 0,3 s d'avance.
@@ -579,7 +714,9 @@ mod tests {
     fn non_finite_values_are_cleaned_before_sending() {
         let mut link = OutputLink::new();
         link.send(Command::Volume { value: f64::NAN });
-        link.send(Command::Seek { seconds: f64::INFINITY });
+        link.send(Command::Seek {
+            seconds: f64::INFINITY,
+        });
         for c in &link.sent {
             let line = serde_json::to_string(c).unwrap();
             assert!(!line.contains("null"), "{line}");

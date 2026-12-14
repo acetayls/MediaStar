@@ -35,7 +35,9 @@ fn default_value(addr: &str, x: u32, y: u32) -> Option<String> {
         "InCh/ToMix/Level" => "-32768".into(),
         "InCh/PEQ/Band/Gain" => "0".into(),
         // Hz × 10 et Q × 1000, comme les échelles par défaut d'OldStar.
-        "InCh/PEQ/Band/Freq" => ["1250", "10000", "40000", "100000"].get(y as usize)?.to_string(),
+        "InCh/PEQ/Band/Freq" => ["1250", "10000", "40000", "100000"]
+            .get(y as usize)?
+            .to_string(),
         "InCh/PEQ/Band/Q" => "700".into(),
         // 0 : en cloche ; 1 : plateau (LOW, HIGH) ; 2 : coupe-haut (HIGH). Supposé.
         "InCh/PEQ/Band/Type" => "0".into(),
@@ -66,7 +68,10 @@ fn fake_level(ch: u32, t: f64, on: bool, fader_db: f64) -> u32 {
         return 0;
     }
     let base = 70.0 + 30.0 * (t * (0.7 + ch as f64 * 0.13)).sin() * (t * 2.3 + ch as f64).cos();
-    let jitter = ((t * 37.0 + ch as f64 * 7.7).sin() * 43758.5453).fract().abs() * 25.0;
+    let jitter = ((t * 37.0 + ch as f64 * 7.7).sin() * 43758.5453)
+        .fract()
+        .abs()
+        * 25.0;
     (base + jitter + fader_db / 2.0).clamp(0.0, 127.0) as u32
 }
 
@@ -91,7 +96,10 @@ pub fn run(port: u16) {
 }
 
 fn value(c: &Console, addr: &str, x: u32, y: u32) -> Option<String> {
-    c.params.get(&(addr.to_string(), x, y)).cloned().or_else(|| default_value(addr, x, y))
+    c.params
+        .get(&(addr.to_string(), x, y))
+        .cloned()
+        .or_else(|| default_value(addr, x, y))
 }
 
 /// Mouvements « en façade » et niveaux factices.
@@ -112,11 +120,17 @@ fn ticker(console: Arc<Mutex<Console>>) {
             let addr = format!("{IN}/Fader/Level");
             c.params.insert((addr.clone(), ch, 0), level.to_string());
             let v = level.to_string();
-            lines.push((format!("NOTIFY set {addr} {ch} 0 {v} \"{}\"", text_of(&addr, &v)), false));
+            lines.push((
+                format!("NOTIFY set {addr} {ch} 0 {v} \"{}\"", text_of(&addr, &v)),
+                false,
+            ));
         }
         let fader = |c: &Console, base: &str, ch: u32| {
             let on = value(c, &format!("{base}/Fader/On"), ch, 0).as_deref() == Some("1");
-            let db = value(c, &format!("{base}/Fader/Level"), ch, 0).and_then(|v| v.parse::<f64>().ok()).unwrap_or(-32768.0) / 100.0;
+            let db = value(c, &format!("{base}/Fader/Level"), ch, 0)
+                .and_then(|v| v.parse::<f64>().ok())
+                .unwrap_or(-32768.0)
+                / 100.0;
             (on, db)
         };
         let inch: Vec<String> = (0..CHANNELS)
@@ -131,14 +145,32 @@ fn ticker(console: Arc<Mutex<Console>>) {
                 (fake_level(m + 100, t, on, db.max(-90.0)) * 9 / 10).to_string()
             })
             .collect();
-        lines.push((format!("NOTIFY mtr MIXER:Current/Meter/InCh PostOn {}", inch.join(" ")), true));
-        lines.push((format!("NOTIFY mtr MIXER:Current/Meter/Mix PostOn {}", mix.join(" ")), true));
+        lines.push((
+            format!(
+                "NOTIFY mtr MIXER:Current/Meter/InCh PostOn {}",
+                inch.join(" ")
+            ),
+            true,
+        ));
+        lines.push((
+            format!(
+                "NOTIFY mtr MIXER:Current/Meter/Mix PostOn {}",
+                mix.join(" ")
+            ),
+            true,
+        ));
         // Les « get » des vu-mètres (mode poll) lisent ces valeurs.
         for (ch, v) in inch.iter().enumerate() {
-            c.params.insert(("MIXER:Current/Meter/InCh/PostOn".into(), ch as u32, 0), v.clone());
+            c.params.insert(
+                ("MIXER:Current/Meter/InCh/PostOn".into(), ch as u32, 0),
+                v.clone(),
+            );
         }
         for (m, v) in mix.iter().enumerate() {
-            c.params.insert(("MIXER:Current/Meter/Mix/PostOn".into(), m as u32, 0), v.clone());
+            c.params.insert(
+                ("MIXER:Current/Meter/Mix/PostOn".into(), m as u32, 0),
+                v.clone(),
+            );
         }
         c.clients.retain_mut(|(_, s, metered)| {
             for (l, is_meter) in &lines {
@@ -155,9 +187,14 @@ fn ticker(console: Arc<Mutex<Console>>) {
 }
 
 fn client(console: Arc<Mutex<Console>>, stream: TcpStream) {
-    let peer = stream.peer_addr().map(|a| a.to_string()).unwrap_or_default();
+    let peer = stream
+        .peer_addr()
+        .map(|a| a.to_string())
+        .unwrap_or_default();
     crate::journal::info(&format!("Simulateur : client connecté ({peer})"));
-    let Ok(writer) = stream.try_clone() else { return };
+    let Ok(writer) = stream.try_clone() else {
+        return;
+    };
     let id = {
         let Ok(mut c) = console.lock() else { return };
         c.next_id += 1;
@@ -181,10 +218,22 @@ fn client(console: Arc<Mutex<Console>>, stream: TcpStream) {
                 },
                 _ => reply.push("ERROR get InvalidArgument".into()),
             },
-            ["set", addr, x, y, v] => match (x.parse::<u32>(), y.parse::<u32>(), default_value(addr, 0, 0)) {
+            ["set", addr, x, y, v] => match (
+                x.parse::<u32>(),
+                y.parse::<u32>(),
+                default_value(addr, 0, 0),
+            ) {
                 (Ok(x), Ok(y), Some(_)) => {
-                    let v = if v.starts_with('"') { v.to_string() } else { v.to_string() };
-                    let v = if addr.ends_with("/Name") { format!("\"{}\"", v.trim_matches('"')) } else { v };
+                    let v = if v.starts_with('"') {
+                        v.to_string()
+                    } else {
+                        v.to_string()
+                    };
+                    let v = if addr.ends_with("/Name") {
+                        format!("\"{}\"", v.trim_matches('"'))
+                    } else {
+                        v
+                    };
                     c.params.insert((addr.to_string(), x, y), v.clone());
                     let text = text_of(addr, &v);
                     reply.push(format!("OK set {addr} {x} {y} {v} \"{text}\""));

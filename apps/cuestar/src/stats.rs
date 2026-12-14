@@ -23,7 +23,10 @@ pub fn start() -> Arc<Mutex<Load>> {
                     s.refresh_cpu_usage();
                     s.global_cpu_usage()
                 });
-                let load = Load { cpu, gpu: gpu.as_mut().and_then(|g| g.sample()) };
+                let load = Load {
+                    cpu,
+                    gpu: gpu.as_mut().and_then(|g| g.sample()),
+                };
                 if let Ok(mut l) = out.lock() {
                     *l = load;
                 }
@@ -76,13 +79,26 @@ mod gpu {
                     return None;
                 }
                 let (mut size, mut count) = (0u32, 0u32);
-                PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut count, std::ptr::null_mut());
+                PdhGetFormattedCounterArrayW(
+                    self.counter,
+                    PDH_FMT_DOUBLE,
+                    &mut size,
+                    &mut count,
+                    std::ptr::null_mut(),
+                );
                 if size == 0 {
                     return Some(0.0);
                 }
                 let mut buf = vec![0u8; size as usize];
                 let items = buf.as_mut_ptr() as *mut PDH_FMT_COUNTERVALUE_ITEM_W;
-                if PdhGetFormattedCounterArrayW(self.counter, PDH_FMT_DOUBLE, &mut size, &mut count, items) != 0 {
+                if PdhGetFormattedCounterArrayW(
+                    self.counter,
+                    PDH_FMT_DOUBLE,
+                    &mut size,
+                    &mut count,
+                    items,
+                ) != 0
+                {
                     return None;
                 }
                 let mut per_gpu: HashMap<String, f64> = HashMap::new();
@@ -94,7 +110,12 @@ mod gpu {
                     }
                     let name = String::from_utf16_lossy(std::slice::from_raw_parts(it.szName, n));
                     // « pid_123_luid_0x…_0x…_phys_0_eng_0_engtype_3D » : la carte = son luid.
-                    let luid = name.split("_phys").next().and_then(|s| s.split("luid_").nth(1)).unwrap_or("").to_string();
+                    let luid = name
+                        .split("_phys")
+                        .next()
+                        .and_then(|s| s.split("luid_").nth(1))
+                        .unwrap_or("")
+                        .to_string();
                     *per_gpu.entry(luid).or_default() += it.FmtValue.Anonymous.doubleValue;
                 }
                 Some(per_gpu.values().cloned().fold(0.0, f64::max).min(100.0) as f32)

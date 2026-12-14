@@ -2,23 +2,33 @@
 
 use crate::project::CueFollow;
 use crate::protocol::TransitionKind;
-use star_core::i18n::tr;
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke};
+use star_core::i18n::tr;
 use star_ui::theme::*;
 use star_ui::widgets::{cue_progress_back, cue_progress_front, loop_icon};
 
-use super::{follow_icon, fmt_fps, cue_span, CueAction, CuePayload, Cuelist, ROW_H};
+use super::{cue_span, fmt_fps, follow_icon, CueAction, CuePayload, Cuelist, ROW_H};
 
 impl Cuelist {
     /// La conduite : clic = mettre en attente, double-clic = GO sur ce cue, glisser = changer l'ordre.
-    pub(super) fn list(&mut self, ui: &mut egui::Ui, running: Option<usize>, s: &crate::link::OutputState) {
+    pub(super) fn list(
+        &mut self,
+        ui: &mut egui::Ui,
+        running: Option<usize>,
+        s: &crate::link::OutputState,
+    ) {
         let standby = self.standby;
         let len = self.cues.len();
         let mut moved: Option<(usize, usize)> = None;
         let mut action: Option<(usize, CueAction)> = None;
         // Cadence des vidéos (lue avec la vignette, quelques-unes à la fois) : affichée quand
         // elle ne tombe pas juste sur la fréquence de l'écran de sortie (saccades possibles).
-        let hz = s.monitor.as_ref().map(|m| m.refresh_hz).filter(|hz| *hz > 1.0).or((s.display_fps > 1.0).then_some(s.display_fps));
+        let hz = s
+            .monitor
+            .as_ref()
+            .map(|m| m.refresh_hz)
+            .filter(|hz| *hz > 1.0)
+            .or((s.display_fps > 1.0).then_some(s.display_fps));
         let ctx = ui.ctx().clone();
         let mut pending = self.thumbs.pending();
         // (cadence, rattrapée par un recalage de vitesse de moins de 1 %).
@@ -26,7 +36,10 @@ impl Cuelist {
             .cues
             .iter()
             .map(|c| {
-                let p = c.path.as_deref().filter(|p| !super::media_editor::is_image(p))?;
+                let p = c
+                    .path
+                    .as_deref()
+                    .filter(|p| !super::media_editor::is_image(p))?;
                 let hz = hz?;
                 if !self.thumbs.known(p) {
                     if pending >= 4 {
@@ -45,15 +58,25 @@ impl Cuelist {
             .collect();
         // Marquage du manque : média introuvable, écran ou sortie son absents.
         let gaps = super::missing::gaps();
-        self.presence.watch(&ctx, self.cues.iter().filter_map(cue_media));
+        self.presence
+            .watch(&ctx, self.cues.iter().filter_map(cue_media));
         let lacks: Vec<Option<String>> = self
             .cues
             .iter()
             .map(|c| {
                 let media = cue_media(c);
                 let picture = !media.is_some_and(super::media_editor::is_audio);
-                let sound = c.text.is_none() && c.path.as_deref().is_some_and(|p| !super::media_editor::is_image(p));
-                super::missing::describe(media, media.is_some_and(|p| self.presence.missing(p)), picture, sound, &gaps)
+                let sound = c.text.is_none()
+                    && c.path
+                        .as_deref()
+                        .is_some_and(|p| !super::media_editor::is_image(p));
+                super::missing::describe(
+                    media,
+                    media.is_some_and(|p| self.presence.missing(p)),
+                    picture,
+                    sound,
+                    &gaps,
+                )
             })
             .collect();
         egui::ScrollArea::vertical().id_salt("cl-list").auto_shrink([false, false]).show(ui, |ui| {
@@ -269,7 +292,13 @@ impl Cuelist {
         // Mode Show : seules les actions de lecture passent (et l'éditeur d'un cue Texte).
         let locked = star_core::show::is_on();
         let action = action.filter(|(i, a)| {
-            !locked || matches!(a, CueAction::Standby | CueAction::Play | CueAction::Info | CueAction::Go) || (matches!(a, CueAction::Edit) && self.cues.get(*i).is_some_and(|c| c.text.is_some()))
+            !locked
+                || matches!(
+                    a,
+                    CueAction::Standby | CueAction::Play | CueAction::Info | CueAction::Go
+                )
+                || (matches!(a, CueAction::Edit)
+                    && self.cues.get(*i).is_some_and(|c| c.text.is_some()))
         });
         if let Some((from, to)) = moved.filter(|_| !locked) {
             if from < self.cues.len() {
@@ -277,7 +306,17 @@ impl Cuelist {
                 let to = if to > from { to - 1 } else { to }.min(self.cues.len());
                 self.cues.insert(to, c);
                 // Le cue en attente et celui en cours suivent leur cue.
-                let fix = |k: usize| if k == from { to } else if from < k && k <= to { k - 1 } else if to <= k && k < from { k + 1 } else { k };
+                let fix = |k: usize| {
+                    if k == from {
+                        to
+                    } else if from < k && k <= to {
+                        k - 1
+                    } else if to <= k && k < from {
+                        k + 1
+                    } else {
+                        k
+                    }
+                };
                 self.standby = fix(self.standby).min(self.cues.len());
                 self.running = self.running.map(fix);
                 self.before_go = self.before_go.map(|(k, e)| (fix(k), e));
@@ -298,7 +337,9 @@ impl Cuelist {
                 self.raise_editor = self.editor.is_some();
                 self.editor = Some(i);
             }
-            Some((i, CueAction::Rename)) => self.renaming = Some((i, self.cues[i].name.clone(), true)),
+            Some((i, CueAction::Rename)) => {
+                self.renaming = Some((i, self.cues[i].name.clone(), true))
+            }
             Some((i, CueAction::Info)) => {
                 if let Some(p) = self.cues[i].path.clone() {
                     super::file_info::open_once(&mut self.infos, &p);

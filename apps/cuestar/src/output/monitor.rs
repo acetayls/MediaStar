@@ -15,7 +15,14 @@ enum Frame {
     /// Trame prête (en-tête + RGBA).
     Ready(Vec<u8>),
     /// Pixels bruts de la carte graphique, convertis par le fil d'envoi (pas par l'affichage).
-    Raw { w: usize, h: usize, pitch: usize, bgra: bool, flip: bool, data: Vec<u8> },
+    Raw {
+        w: usize,
+        h: usize,
+        pitch: usize,
+        bgra: bool,
+        flip: bool,
+        data: Vec<u8>,
+    },
 }
 
 fn encode(w: usize, h: usize, pitch: usize, bgra: bool, flip: bool, data: &[u8]) -> Vec<u8> {
@@ -62,14 +69,19 @@ impl MonitorFeed {
     pub fn connect(port: u16) -> Self {
         let tx = TcpStream::connect(("127.0.0.1", port)).ok().map(|mut s| {
             let _ = s.set_nodelay(true);
-            let b = Arc::new(Mailbox { st: Mutex::new((None, false, false)), cv: Condvar::new() });
+            let b = Arc::new(Mailbox {
+                st: Mutex::new((None, false, false)),
+                cv: Condvar::new(),
+            });
             let rx = b.clone();
             std::thread::Builder::new()
                 .name("sortie-monitoring".into())
                 .spawn(move || loop {
                     let frame = {
                         let Ok(g) = rx.st.lock() else { return };
-                        let Ok(mut g) = rx.cv.wait_while(g, |g| g.0.is_none() && !g.1) else { return };
+                        let Ok(mut g) = rx.cv.wait_while(g, |g| g.0.is_none() && !g.1) else {
+                            return;
+                        };
                         match g.0.take() {
                             Some(f) => f,
                             None => return,
@@ -77,7 +89,14 @@ impl MonitorFeed {
                     };
                     let bytes = match frame {
                         Frame::Ready(b) => b,
-                        Frame::Raw { w, h, pitch, bgra, flip, data } => encode(w, h, pitch, bgra, flip, &data),
+                        Frame::Raw {
+                            w,
+                            h,
+                            pitch,
+                            bgra,
+                            flip,
+                            data,
+                        } => encode(w, h, pitch, bgra, flip, &data),
                     };
                     if s.write_all(&bytes).is_err() {
                         if let Ok(mut g) = rx.st.lock() {
@@ -142,7 +161,12 @@ impl MonitorFeed {
                     }
                 }
                 let n = n.max(1);
-                buf.extend_from_slice(&[(acc[0] / n) as u8, (acc[1] / n) as u8, (acc[2] / n) as u8, 255]);
+                buf.extend_from_slice(&[
+                    (acc[0] / n) as u8,
+                    (acc[1] / n) as u8,
+                    (acc[2] / n) as u8,
+                    255,
+                ]);
             }
         }
         self.post(Frame::Ready(buf));
@@ -150,8 +174,23 @@ impl MonitorFeed {
 
     /// Vignette déjà à la bonne taille, lue sur la carte graphique : la conversion des pixels
     /// (ordre BGRA, image retournée) se fait dans le fil d'envoi.
-    pub fn send_raw(&mut self, w: usize, h: usize, pitch: usize, bgra: bool, flip: bool, data: Vec<u8>) {
-        self.post(Frame::Raw { w, h, pitch, bgra, flip, data });
+    pub fn send_raw(
+        &mut self,
+        w: usize,
+        h: usize,
+        pitch: usize,
+        bgra: bool,
+        flip: bool,
+        data: Vec<u8>,
+    ) {
+        self.post(Frame::Raw {
+            w,
+            h,
+            pitch,
+            bgra,
+            flip,
+            data,
+        });
     }
 
     /// Image noire (rien à l'antenne).

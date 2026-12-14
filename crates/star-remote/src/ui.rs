@@ -22,21 +22,39 @@ pub enum Apply<S> {
 
 /// Réglages MIDI : `midi` est modifié sur place (à comparer avec l'ancien). Renvoie vrai si
 /// l'on a demandé de rafraîchir la liste des ports et de reconnecter.
-pub fn midi_section(ui: &mut Ui, midi: &mut MidiSettings, ports: &mut Vec<String>, inputs: &Inputs) -> bool {
+pub fn midi_section(
+    ui: &mut Ui,
+    midi: &mut MidiSettings,
+    ports: &mut Vec<String>,
+    inputs: &Inputs,
+) -> bool {
     ui.heading("MIDI");
     let mut restart = false;
     ui.horizontal(|ui| {
-        ui.checkbox(&mut midi.enabled, tr("Activer l'entrée MIDI", "Enable MIDI input"));
+        ui.checkbox(
+            &mut midi.enabled,
+            tr("Activer l'entrée MIDI", "Enable MIDI input"),
+        );
         ui.add_enabled_ui(midi.enabled, |ui| {
             let first = tr("Premier port disponible", "First available port");
             let label = midi.port.clone().unwrap_or_else(|| first.into());
-            egui::ComboBox::from_id_salt("midi-port").selected_text(label).width(240.0).show_ui(ui, |ui| {
-                ui.selectable_value(&mut midi.port, None, first);
-                for p in ports.iter() {
-                    ui.selectable_value(&mut midi.port, Some(p.clone()), p);
-                }
-            });
-            if ui.small_button(star_ui::icons::atom_small(star_ui::icons::Icon::Refresh)).on_hover_text(tr("Rafraîchir la liste et reconnecter", "Refresh list and reconnect")).clicked() {
+            egui::ComboBox::from_id_salt("midi-port")
+                .selected_text(label)
+                .width(240.0)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut midi.port, None, first);
+                    for p in ports.iter() {
+                        ui.selectable_value(&mut midi.port, Some(p.clone()), p);
+                    }
+                });
+            if ui
+                .small_button(star_ui::icons::atom_small(star_ui::icons::Icon::Refresh))
+                .on_hover_text(tr(
+                    "Rafraîchir la liste et reconnecter",
+                    "Refresh list and reconnect",
+                ))
+                .clicked()
+            {
                 *ports = crate::midi::port_names(inputs.app());
                 restart = true;
             }
@@ -45,7 +63,11 @@ pub fn midi_section(ui: &mut Ui, midi: &mut MidiSettings, ports: &mut Vec<String
     if midi.enabled {
         match (&inputs.midi, &inputs.midi_error) {
             (Some(l), _) => {
-                ui.label(RichText::new(format!("{} {}", tr("Connecté à", "Connected to"), l.port)).small().color(GO));
+                ui.label(
+                    RichText::new(format!("{} {}", tr("Connecté à", "Connected to"), l.port))
+                        .small()
+                        .color(GO),
+                );
             }
             (None, Some(e)) => {
                 ui.label(RichText::new(e).small().color(STOP));
@@ -58,13 +80,24 @@ pub fn midi_section(ui: &mut Ui, midi: &mut MidiSettings, ports: &mut Vec<String
 
 /// Réglages de la console Yamaha. `draft` : adresse en cours de saisie, appliquée avec
 /// « Connecter ».
-pub fn console_section(ui: &mut Ui, current: &ConsoleSettings, draft: &mut Option<ConsoleSettings>, inputs: &Inputs) -> Option<Apply<ConsoleSettings>> {
+pub fn console_section(
+    ui: &mut Ui,
+    current: &ConsoleSettings,
+    draft: &mut Option<ConsoleSettings>,
+    inputs: &Inputs,
+) -> Option<Apply<ConsoleSettings>> {
     ui.heading(tr("Console Yamaha (réseau)", "Yamaha console (network)"));
     let draft = draft.get_or_insert_with(|| current.clone());
     let mut enabled = current.enabled;
     let mut apply = false;
     ui.horizontal(|ui| {
-        if ui.checkbox(&mut enabled, tr("Écouter la console", "Listen to the console")).changed() {
+        if ui
+            .checkbox(
+                &mut enabled,
+                tr("Écouter la console", "Listen to the console"),
+            )
+            .changed()
+        {
             apply = true;
         }
         ui.label(tr("IP", "IP"));
@@ -73,7 +106,13 @@ pub fn console_section(ui: &mut Ui, current: &ConsoleSettings, draft: &mut Optio
         ui.label(tr("port", "port"));
         ui.add(egui::DragValue::new(&mut draft.port).range(1..=65535));
         let changed = draft.host != current.host || draft.port != current.port;
-        if ui.add_enabled(changed || inputs.console.is_some(), egui::Button::new(tr("Connecter", "Connect"))).clicked() {
+        if ui
+            .add_enabled(
+                changed || inputs.console.is_some(),
+                egui::Button::new(tr("Connecter", "Connect")),
+            )
+            .clicked()
+        {
             apply = true;
             enabled = true;
         }
@@ -81,7 +120,11 @@ pub fn console_section(ui: &mut Ui, current: &ConsoleSettings, draft: &mut Optio
     let mut out = None;
     if apply {
         draft.enabled = enabled;
-        out = Some(if *draft == *current { Apply::Restart } else { Apply::Settings(draft.clone()) });
+        out = Some(if *draft == *current {
+            Apply::Restart
+        } else {
+            Apply::Settings(draft.clone())
+        });
     }
     let app = inputs.app().name;
     ui.label(
@@ -101,35 +144,79 @@ pub fn console_section(ui: &mut Ui, current: &ConsoleSettings, draft: &mut Optio
         let st = c.status();
         if st.connected {
             let model = st.model.unwrap_or_else(|| tr("console", "console").into());
-            ui.label(RichText::new(format!("{} {model} ({})", tr("Connecté à", "Connected to"), current.host)).small().color(GO));
+            ui.label(
+                RichText::new(format!(
+                    "{} {model} ({})",
+                    tr("Connecté à", "Connected to"),
+                    current.host
+                ))
+                .small()
+                .color(GO),
+            );
         } else if let Some(e) = st.error {
-            ui.label(RichText::new(format!("{e} · {}", tr("nouvel essai en cours", "retrying"))).small().color(STOP));
+            ui.label(
+                RichText::new(format!("{e} · {}", tr("nouvel essai en cours", "retrying")))
+                    .small()
+                    .color(STOP),
+            );
         } else {
-            ui.label(RichText::new(tr("Connexion…", "Connecting…")).small().color(TEXT_DIM));
+            ui.label(
+                RichText::new(tr("Connexion…", "Connecting…"))
+                    .small()
+                    .color(TEXT_DIM),
+            );
         }
         if let Some(line) = st.last_line {
             let ago = st.last_rx.map(|t| t.elapsed().as_secs()).unwrap_or(0);
-            ui.label(RichText::new(format!("{} ({} {ago} s) : {line}", tr("Reçu", "Received"), tr("il y a", "ago"))).small().monospace().color(TEXT_DIM));
+            ui.label(
+                RichText::new(format!(
+                    "{} ({} {ago} s) : {line}",
+                    tr("Reçu", "Received"),
+                    tr("il y a", "ago")
+                ))
+                .small()
+                .monospace()
+                .color(TEXT_DIM),
+            );
         }
     }
     out
 }
 
 /// Réglages de la console Midas M32 / Behringer X32.
-pub fn m32_section(ui: &mut Ui, current: &M32Settings, draft: &mut Option<M32Settings>, inputs: &Inputs) -> Option<Apply<M32Settings>> {
-    ui.heading(tr("Console Midas M32 / Behringer X32 (réseau)", "Midas M32 / Behringer X32 console (network)"));
+pub fn m32_section(
+    ui: &mut Ui,
+    current: &M32Settings,
+    draft: &mut Option<M32Settings>,
+    inputs: &Inputs,
+) -> Option<Apply<M32Settings>> {
+    ui.heading(tr(
+        "Console Midas M32 / Behringer X32 (réseau)",
+        "Midas M32 / Behringer X32 console (network)",
+    ));
     let draft = draft.get_or_insert_with(|| current.clone());
     let mut enabled = current.enabled;
     let mut apply = false;
     ui.horizontal(|ui| {
-        apply |= ui.checkbox(&mut enabled, tr("Écouter la console", "Listen to the console")).changed();
+        apply |= ui
+            .checkbox(
+                &mut enabled,
+                tr("Écouter la console", "Listen to the console"),
+            )
+            .changed();
         ui.label("IP");
         let r = ui.add(egui::TextEdit::singleline(&mut draft.host).desired_width(130.0));
         apply |= r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
         ui.label(tr("port", "port"));
         ui.add(egui::DragValue::new(&mut draft.port).range(1..=65535));
         let changed = draft.host != current.host || draft.port != current.port;
-        if ui.add_enabled(changed || inputs.m32.is_some(), egui::Button::new(tr("Connecter", "Connect"))).clicked() {
+        if ui
+            .add_enabled(
+                changed || inputs.m32.is_some(),
+                egui::Button::new(tr("Connecter", "Connect")),
+            )
+            .clicked()
+        {
             apply = true;
             enabled = true;
         }
@@ -137,7 +224,11 @@ pub fn m32_section(ui: &mut Ui, current: &M32Settings, draft: &mut Option<M32Set
     let mut out = None;
     if apply {
         draft.enabled = enabled;
-        out = Some(if *draft == *current { Apply::Restart } else { Apply::Settings(draft.clone()) });
+        out = Some(if *draft == *current {
+            Apply::Restart
+        } else {
+            Apply::Settings(draft.clone())
+        });
     }
     let app = inputs.app().name;
     ui.label(
@@ -159,15 +250,39 @@ pub fn m32_section(ui: &mut Ui, current: &M32Settings, draft: &mut Option<M32Set
         let st = c.status();
         if st.connected {
             let model = st.model.unwrap_or_else(|| "M32".into());
-            ui.label(RichText::new(format!("{} {model} ({})", tr("Connecté à", "Connected to"), current.host)).small().color(GO));
+            ui.label(
+                RichText::new(format!(
+                    "{} {model} ({})",
+                    tr("Connecté à", "Connected to"),
+                    current.host
+                ))
+                .small()
+                .color(GO),
+            );
         } else if let Some(e) = st.error {
             ui.label(RichText::new(e).small().color(STOP));
         } else {
-            ui.label(RichText::new(tr("En attente de réponse de la console…", "Waiting for the console to answer…")).small().color(TEXT_DIM));
+            ui.label(
+                RichText::new(tr(
+                    "En attente de réponse de la console…",
+                    "Waiting for the console to answer…",
+                ))
+                .small()
+                .color(TEXT_DIM),
+            );
         }
         if let Some(line) = st.last_line {
             let ago = st.last_rx.map(|t| t.elapsed().as_secs()).unwrap_or(0);
-            ui.label(RichText::new(format!("{} ({} {ago} s) : {line}", tr("Reçu", "Received"), tr("il y a", "ago"))).small().monospace().color(TEXT_DIM));
+            ui.label(
+                RichText::new(format!(
+                    "{} ({} {ago} s) : {line}",
+                    tr("Reçu", "Received"),
+                    tr("il y a", "ago")
+                ))
+                .small()
+                .monospace()
+                .color(TEXT_DIM),
+            );
         }
     }
     out
@@ -200,40 +315,72 @@ pub fn mappings_table<R: MappingRows>(ui: &mut Ui, rows: &mut R) {
         "Cliquez sur « Apprendre » puis appuyez sur la touche ou bougez le contrôle à affecter.",
         "Click “Learn”, then press the key or move the control to assign.",
     )).small().color(TEXT_DIM));
-    let last = rows.inputs().last_input.clone().unwrap_or_else(|| "—".into());
-    ui.label(RichText::new(format!("{} : {last}", tr("Dernier message reçu", "Last message received"))).small().color(TEXT_DIM));
+    let last = rows
+        .inputs()
+        .last_input
+        .clone()
+        .unwrap_or_else(|| "—".into());
+    ui.label(
+        RichText::new(format!(
+            "{} : {last}",
+            tr("Dernier message reçu", "Last message received")
+        ))
+        .small()
+        .color(TEXT_DIM),
+    );
     ui.add_space(4.0);
 
     let mut remove = None;
     let count = rows.mappings().len();
     let columns = 2 + rows.action_columns();
-    egui::ScrollArea::vertical().max_height(360.0).auto_shrink([false, true]).show(ui, |ui| {
-        egui::Grid::new("mappings").num_columns(columns).spacing([8.0, 6.0]).striped(true).show(ui, |ui| {
-            for i in 0..count {
-                let mut m = rows.mappings()[i].clone();
-                let learning = rows.inputs().learn == Some(i);
-                ui.horizontal(|ui| {
-                    let text = if learning { tr("En attente…", "Waiting…") } else { tr("Apprendre", "Learn") };
-                    if ui.selectable_label(learning, text).clicked() {
-                        rows.inputs().learn = if learning { None } else { Some(i) };
+    egui::ScrollArea::vertical()
+        .max_height(360.0)
+        .auto_shrink([false, true])
+        .show(ui, |ui| {
+            egui::Grid::new("mappings")
+                .num_columns(columns)
+                .spacing([8.0, 6.0])
+                .striped(true)
+                .show(ui, |ui| {
+                    for i in 0..count {
+                        let mut m = rows.mappings()[i].clone();
+                        let learning = rows.inputs().learn == Some(i);
+                        ui.horizontal(|ui| {
+                            let text = if learning {
+                                tr("En attente…", "Waiting…")
+                            } else {
+                                tr("Apprendre", "Learn")
+                            };
+                            if ui.selectable_label(learning, text).clicked() {
+                                rows.inputs().learn = if learning { None } else { Some(i) };
+                            }
+                            ui.label(R::trigger_mut(&mut m).label());
+                            ui.menu_button(
+                                star_ui::icons::atom(star_ui::icons::Icon::Pencil),
+                                |ui| trigger_editor(ui, R::trigger_mut(&mut m)),
+                            )
+                            .response
+                            .on_hover_text(tr(
+                                "Modifier la valeur apprise",
+                                "Edit the learned value",
+                            ));
+                            rows.trigger_note(ui, i);
+                        });
+                        rows.action_cells(ui, i, &mut m);
+                        if ui
+                            .small_button(star_ui::icons::atom_small(star_ui::icons::Icon::Trash))
+                            .on_hover_text(tr("Supprimer", "Delete"))
+                            .clicked()
+                        {
+                            remove = Some(i);
+                        }
+                        ui.end_row();
+                        if m != rows.mappings()[i] {
+                            rows.update(i, m);
+                        }
                     }
-                    ui.label(R::trigger_mut(&mut m).label());
-                    ui.menu_button(star_ui::icons::atom(star_ui::icons::Icon::Pencil), |ui| trigger_editor(ui, R::trigger_mut(&mut m)))
-                        .response
-                        .on_hover_text(tr("Modifier la valeur apprise", "Edit the learned value"));
-                    rows.trigger_note(ui, i);
                 });
-                rows.action_cells(ui, i, &mut m);
-                if ui.small_button(star_ui::icons::atom_small(star_ui::icons::Icon::Trash)).on_hover_text(tr("Supprimer", "Delete")).clicked() {
-                    remove = Some(i);
-                }
-                ui.end_row();
-                if m != rows.mappings()[i] {
-                    rows.update(i, m);
-                }
-            }
         });
-    });
     if let Some(i) = remove {
         rows.remove(i);
         rows.inputs().mapping_removed(i);
@@ -242,7 +389,13 @@ pub fn mappings_table<R: MappingRows>(ui: &mut Ui, rows: &mut R) {
         ui.label(RichText::new(tr("Aucune assignation.", "No mapping yet.")).color(TEXT_DIM));
     }
     ui.add_space(4.0);
-    if ui.button((star_ui::icons::atom(star_ui::icons::Icon::Plus), tr("Ajouter et apprendre", "Add and learn"))).clicked() {
+    if ui
+        .button((
+            star_ui::icons::atom(star_ui::icons::Icon::Plus),
+            tr("Ajouter et apprendre", "Add and learn"),
+        ))
+        .clicked()
+    {
         let next = rows.next();
         rows.add(next);
         let n = rows.mappings().len();
@@ -255,24 +408,62 @@ pub fn mappings_table<R: MappingRows>(ui: &mut Ui, rows: &mut R) {
 pub fn trigger_editor(ui: &mut Ui, t: &mut Trigger) {
     ui.set_min_width(220.0);
     let kinds = [
-        (tr("Note MIDI", "MIDI note"), Trigger::Note { channel: 0, note: 60 }),
+        (
+            tr("Note MIDI", "MIDI note"),
+            Trigger::Note {
+                channel: 0,
+                note: 60,
+            },
+        ),
         ("Control Change (CC)", Trigger::Cc { channel: 0, cc: 1 }),
-        ("Program Change", Trigger::Program { channel: 0, program: 0 }),
-        (tr("Touche de console", "Console key"), Trigger::Console { address: "MIXER:Current/InCh/Fader/On".into(), x: 0, y: 0 }),
-        (tr("Scène de console", "Console scene"), Trigger::Scene { number: 1 }),
-        (tr("Paramètre M32", "M32 parameter"), Trigger::Console { address: "/ch/01/mix/on".into(), x: 0, y: 0 }),
+        (
+            "Program Change",
+            Trigger::Program {
+                channel: 0,
+                program: 0,
+            },
+        ),
+        (
+            tr("Touche de console", "Console key"),
+            Trigger::Console {
+                address: "MIXER:Current/InCh/Fader/On".into(),
+                x: 0,
+                y: 0,
+            },
+        ),
+        (
+            tr("Scène de console", "Console scene"),
+            Trigger::Scene { number: 1 },
+        ),
+        (
+            tr("Paramètre M32", "M32 parameter"),
+            Trigger::Console {
+                address: "/ch/01/mix/on".into(),
+                x: 0,
+                y: 0,
+            },
+        ),
     ];
     let current = std::mem::discriminant(t);
     ui.horizontal(|ui| {
         ui.label(tr("Type", "Type"));
-        let name = kinds.iter().find(|(_, k)| std::mem::discriminant(k) == current).map_or(tr("(non appris)", "(not learned)"), |(n, _)| n);
-        egui::ComboBox::from_id_salt("trigger-kind").selected_text(name).show_ui(ui, |ui| {
-            for (n, k) in &kinds {
-                if ui.selectable_label(std::mem::discriminant(k) == current, *n).clicked() && std::mem::discriminant(k) != current {
-                    *t = k.clone();
+        let name = kinds
+            .iter()
+            .find(|(_, k)| std::mem::discriminant(k) == current)
+            .map_or(tr("(non appris)", "(not learned)"), |(n, _)| n);
+        egui::ComboBox::from_id_salt("trigger-kind")
+            .selected_text(name)
+            .show_ui(ui, |ui| {
+                for (n, k) in &kinds {
+                    if ui
+                        .selectable_label(std::mem::discriminant(k) == current, *n)
+                        .clicked()
+                        && std::mem::discriminant(k) != current
+                    {
+                        *t = k.clone();
+                    }
                 }
-            }
-        });
+            });
     });
     let one_based = |ui: &mut Ui, label: &str, v: &mut u8, max: u8| {
         ui.horizontal(|ui| {
@@ -291,7 +482,14 @@ pub fn trigger_editor(ui: &mut Ui, t: &mut Trigger) {
     let channel = tr("Canal", "Channel");
     match t {
         Trigger::Unset => {
-            ui.label(RichText::new(tr("Choisissez un type ou utilisez « Apprendre ».", "Pick a type or use “Learn”.")).small().color(TEXT_DIM));
+            ui.label(
+                RichText::new(tr(
+                    "Choisissez un type ou utilisez « Apprendre ».",
+                    "Pick a type or use “Learn”.",
+                ))
+                .small()
+                .color(TEXT_DIM),
+            );
         }
         Trigger::Note { channel: c, note } => {
             one_based(ui, channel, c, 15);
@@ -301,7 +499,10 @@ pub fn trigger_editor(ui: &mut Ui, t: &mut Trigger) {
             one_based(ui, channel, c, 15);
             raw(ui, "CC", cc);
         }
-        Trigger::Program { channel: c, program } => {
+        Trigger::Program {
+            channel: c,
+            program,
+        } => {
             one_based(ui, channel, c, 15);
             one_based(ui, "Program", program, 127);
         }

@@ -15,9 +15,9 @@ mod embed;
 mod events;
 mod features;
 mod monitor;
+pub mod mpv;
 pub mod ndi;
 mod on_top;
-pub mod mpv;
 mod pattern;
 mod playback;
 pub(crate) mod refresh;
@@ -26,13 +26,14 @@ mod screen;
 mod screen_d3d11;
 #[cfg(not(windows))]
 mod screen_gl;
-mod slideshow;
 mod slides;
+mod slideshow;
 pub mod warp;
 mod window;
 
 use crate::prefs::MachinePrefs;
 use crate::protocol::{Clip, Command, Event, Framing, Monitor, RemoteKey, Transition};
+use clip::{apply_clip, apply_looping, set_crop, set_framing};
 use mpv::Mpv;
 use slideshow::Show;
 use std::ffi::c_void;
@@ -44,7 +45,6 @@ use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop, EventLoopProxy};
 use winit::monitor::MonitorHandle;
 use winit::window::{Window, WindowId};
-use clip::{apply_clip, apply_looping, set_crop, set_framing};
 
 enum UserEv {
     Cmd(Command),
@@ -198,7 +198,6 @@ struct Prepared {
     ready: bool,
 }
 
-
 struct OutputApp {
     prefs: MachinePrefs,
     /// Maj enfoncée (Maj+F5 de la télécommande).
@@ -316,26 +315,27 @@ fn describe(m: &MonitorHandle, primary: &Option<MonitorHandle>) -> Monitor {
         name: m.name().unwrap_or_else(|| "écran".into()),
         width: size.width,
         height: size.height,
-        refresh_hz: m.refresh_rate_millihertz().map(|r| r as f64 / 1000.0).unwrap_or(0.0),
+        refresh_hz: m
+            .refresh_rate_millihertz()
+            .map(|r| r as f64 / 1000.0)
+            .unwrap_or(0.0),
         primary: primary.as_ref() == Some(m),
-        modes: refresh::device_id(m).map(|d| refresh::modes(&d)).unwrap_or_default(),
+        modes: refresh::device_id(m)
+            .map(|d| refresh::modes(&d))
+            .unwrap_or_default(),
     }
 }
 
 /// Dossier du cache des shaders compilés (premier chargement plus rapide).
 fn shader_cache() -> Option<String> {
-    let d = directories::ProjectDirs::from("com", "acetayls", "CueStar")?.cache_dir().join("shaders");
+    let d = directories::ProjectDirs::from("com", "acetayls", "CueStar")?
+        .cache_dir()
+        .join("shaders");
     std::fs::create_dir_all(&d).ok()?;
     Some(d.to_string_lossy().into_owned())
 }
 
-impl OutputApp {
-
-
-
-
-
-}
+impl OutputApp {}
 
 impl OutputApp {
     /// L'écran retrouve sa fréquence d'origine (une seule fois).
@@ -405,7 +405,14 @@ impl ApplicationHandler<UserEv> for OutputApp {
             let secs = self.clips[self.active.min(1)].sound.fade_out;
             if self.anim.is_none() && self.xfade.is_none() && !self.out_fade_started {
                 self.out_fade_started = true;
-                self.anim = Some(FadeAnim { from: self.fade_level, to: 0.0, start: Instant::now(), secs, audio: true, then_stop: false });
+                self.anim = Some(FadeAnim {
+                    from: self.fade_level,
+                    to: 0.0,
+                    start: Instant::now(),
+                    secs,
+                    audio: true,
+                    then_stop: false,
+                });
             }
         }
         let fading = self.step_anims();
@@ -437,7 +444,16 @@ impl ApplicationHandler<UserEv> for OutputApp {
         // Pendant un fondu, on se réveille à chaque image (~120 Hz) ; sinon fin de photo, prochaine
         // vignette ou signe de vie.
         let fade_tick = fading.then(|| now + Duration::from_millis(8));
-        let next = [self.show.as_ref().and_then(|s| s.deadline), self.monitor_every.map(|_| self.monitor_next), fade_tick, self.image_fade_at, Some(self.alive_next)].into_iter().flatten().min();
+        let next = [
+            self.show.as_ref().and_then(|s| s.deadline),
+            self.monitor_every.map(|_| self.monitor_next),
+            fade_tick,
+            self.image_fade_at,
+            Some(self.alive_next),
+        ]
+        .into_iter()
+        .flatten()
+        .min();
         el.set_control_flow(match next {
             Some(d) => ControlFlow::WaitUntil(d),
             None => ControlFlow::Wait,
@@ -452,7 +468,9 @@ impl ApplicationHandler<UserEv> for OutputApp {
             // arrêter la lecture ; F bascule plein écran / fenêtre (deux fois pour en sortir).
             // Ailleurs, Échap reste à la régie.
             WindowEvent::KeyboardInput { event, .. }
-                if event.state.is_pressed() && event.logical_key == winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape) =>
+                if event.state.is_pressed()
+                    && event.logical_key
+                        == winit::keyboard::Key::Named(winit::keyboard::NamedKey::Escape) =>
             {
                 if !event.repeat && self.confirm_leave() {
                     self.set_fullscreen(false);
@@ -481,7 +499,8 @@ impl ApplicationHandler<UserEv> for OutputApp {
             WindowEvent::RedrawRequested => self.paint_cpu(),
             WindowEvent::ModifiersChanged(m) => {
                 self.shift = m.state().shift_key();
-                self.ctrl_alt = m.state().control_key() || m.state().alt_key() || m.state().super_key();
+                self.ctrl_alt =
+                    m.state().control_key() || m.state().alt_key() || m.state().super_key();
             }
             WindowEvent::KeyboardInput { event, .. } if event.state.is_pressed() => {
                 if let Some(key) = remote_key(&event.logical_key, self.shift) {
@@ -501,10 +520,14 @@ impl OutputApp {
             return true;
         }
         let now = Instant::now();
-        let confirmed = self.leave_asked.is_some_and(|t| now.duration_since(t) < Duration::from_millis(1500));
+        let confirmed = self
+            .leave_asked
+            .is_some_and(|t| now.duration_since(t) < Duration::from_millis(1500));
         self.leave_asked = if confirmed { None } else { Some(now) };
         if !confirmed {
-            star_core::log::write("Sortie : Échap ou F une fois, encore une fois pour quitter le plein écran");
+            star_core::log::write(
+                "Sortie : Échap ou F une fois, encore une fois pour quitter le plein écran",
+            );
         }
         confirmed
     }
@@ -514,14 +537,24 @@ impl OutputApp {
 fn remote_key(key: &winit::keyboard::Key, shift: bool) -> Option<RemoteKey> {
     use winit::keyboard::{Key, NamedKey};
     Some(match key {
-        Key::Named(NamedKey::PageDown | NamedKey::ArrowRight | NamedKey::ArrowDown | NamedKey::Space | NamedKey::Enter) => RemoteKey::Next,
-        Key::Named(NamedKey::PageUp | NamedKey::ArrowLeft | NamedKey::ArrowUp | NamedKey::Backspace) => RemoteKey::Prev,
+        Key::Named(
+            NamedKey::PageDown
+            | NamedKey::ArrowRight
+            | NamedKey::ArrowDown
+            | NamedKey::Space
+            | NamedKey::Enter,
+        ) => RemoteKey::Next,
+        Key::Named(
+            NamedKey::PageUp | NamedKey::ArrowLeft | NamedKey::ArrowUp | NamedKey::Backspace,
+        ) => RemoteKey::Prev,
         Key::Named(NamedKey::Home) => RemoteKey::First,
         Key::Named(NamedKey::End) => RemoteKey::Last,
         Key::Named(NamedKey::F5) if shift => RemoteKey::StartHere,
         Key::Named(NamedKey::F5) => RemoteKey::StartFirst,
         Key::Named(NamedKey::Escape) => RemoteKey::Escape,
-        Key::Character(c) if matches!(c.as_str(), "b" | "B" | "." | "w" | "W" | ",") => RemoteKey::Black,
+        Key::Character(c) if matches!(c.as_str(), "b" | "B" | "." | "w" | "W" | ",") => {
+            RemoteKey::Black
+        }
         Key::Character(c) if c.as_str() == " " => RemoteKey::Next,
         _ => return None,
     })
@@ -534,12 +567,16 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
     #[cfg(target_os = "macos")]
     {
         use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
-        builder.with_activation_policy(ActivationPolicy::Accessory).with_default_menu(false);
+        builder
+            .with_activation_policy(ActivationPolicy::Accessory)
+            .with_default_menu(false);
     }
     let event_loop = match builder.build() {
         Ok(e) => e,
         Err(e) => {
-            emit(&Event::Error { message: format!("boucle d'événements : {e}") });
+            emit(&Event::Error {
+                message: format!("boucle d'événements : {e}"),
+            });
             return;
         }
     };
@@ -562,7 +599,9 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
                     // Commande illisible (valeur non finie écrite « null »…) : la régie le sait,
                     // au lieu de croire le cue parti.
                     Err(e) if !line.trim().is_empty() => {
-                        emit(&Event::Error { message: format!("commande de la régie illisible ({e})") });
+                        emit(&Event::Error {
+                            message: format!("commande de la régie illisible ({e})"),
+                        });
                     }
                     Err(_) => {}
                 }
@@ -654,7 +693,14 @@ mod tests {
     fn clip_options_play_on_real_mpv() {
         let media = std::env::var("CUESTAR_TEST_MEDIA").expect("CUESTAR_TEST_MEDIA");
         let m = Mpv::create().unwrap();
-        for (k, v) in [("vo", "null"), ("ao", "null"), ("untimed", "yes"), ("idle", "yes"), ("keep-open", "no"), ("terminal", "no")] {
+        for (k, v) in [
+            ("vo", "null"),
+            ("ao", "null"),
+            ("untimed", "yes"),
+            ("idle", "yes"),
+            ("keep-open", "no"),
+            ("terminal", "no"),
+        ] {
             m.set_option(k, v).unwrap();
         }
         m.initialize().unwrap();
@@ -677,12 +723,17 @@ mod tests {
         while t0.elapsed() < Duration::from_secs(20) && !eof {
             if let Some(ev) = m.wait_event(0.05) {
                 if ev.event_id == mpv::EVENT_PLAYBACK_RESTART && first.is_none() {
-                    first = m.get_property("time-pos").and_then(|s| s.parse::<f64>().ok());
+                    first = m
+                        .get_property("time-pos")
+                        .and_then(|s| s.parse::<f64>().ok());
                     // Changement à chaud d'un gain : sans reconstruire la chaîne.
                     let mut c2 = clip.clone();
                     c2.sound.eq.peak1.gain_db = -5.0;
                     c2.sound.volume_db = -3.0;
-                    for [l, k, v, t] in audio_filter::live_commands(&stages, &audio_filter::stages(&c2.sound)).unwrap() {
+                    for [l, k, v, t] in
+                        audio_filter::live_commands(&stages, &audio_filter::stages(&c2.sound))
+                            .unwrap()
+                    {
                         m.command(&["af-command", &l, &k, &v, &t]).unwrap();
                     }
                 }
@@ -692,7 +743,10 @@ mod tests {
                     err = end.reason == mpv::END_FILE_ERROR;
                 }
             }
-            if let Some(t) = m.get_property("time-pos").and_then(|s| s.parse::<f64>().ok()) {
+            if let Some(t) = m
+                .get_property("time-pos")
+                .and_then(|s| s.parse::<f64>().ok())
+            {
                 last = last.max(t);
             }
         }
@@ -712,7 +766,10 @@ mod tests {
         let t0 = Instant::now();
         while t0.elapsed() < Duration::from_secs(3) {
             let _ = m.wait_event(0.01);
-            if let Some(t) = m.get_property("time-pos").and_then(|s| s.parse::<f64>().ok()) {
+            if let Some(t) = m
+                .get_property("time-pos")
+                .and_then(|s| s.parse::<f64>().ok())
+            {
                 max = max.max(t);
                 if t + 0.5 < prev {
                     wrapped = true;

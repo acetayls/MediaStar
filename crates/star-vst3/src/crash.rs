@@ -29,7 +29,10 @@ fn current_step() -> &'static [u8] {
 pub fn install() {
     // Les paniques Rust passent aussi par la sortie d'erreur, avec l'étape.
     std::panic::set_hook(Box::new(|info| {
-        eprintln!("PLANTAGE : {info} (pendant : {})", String::from_utf8_lossy(current_step()));
+        eprintln!(
+            "PLANTAGE : {info} (pendant : {})",
+            String::from_utf8_lossy(current_step())
+        );
     }));
     #[cfg(windows)]
     windows::install();
@@ -40,9 +43,12 @@ pub fn install() {
 #[cfg(windows)]
 mod windows {
     use windows_sys::Win32::Foundation::{EXCEPTION_STACK_OVERFLOW, HMODULE};
-    use windows_sys::Win32::System::Diagnostics::Debug::{SetUnhandledExceptionFilter, EXCEPTION_POINTERS};
+    use windows_sys::Win32::System::Diagnostics::Debug::{
+        SetUnhandledExceptionFilter, EXCEPTION_POINTERS,
+    };
     use windows_sys::Win32::System::LibraryLoader::{
-        GetModuleFileNameA, GetModuleHandleExA, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS, GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        GetModuleFileNameA, GetModuleHandleExA, GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+        GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
     };
 
     unsafe extern "system" fn filter(info: *const EXCEPTION_POINTERS) -> i32 {
@@ -63,7 +69,11 @@ mod windows {
         {
             len = GetModuleFileNameA(module, name.as_mut_ptr(), name.len() as u32) as usize;
         }
-        let what = if code == EXCEPTION_STACK_OVERFLOW as u32 { " (pile pleine)" } else { "" };
+        let what = if code == EXCEPTION_STACK_OVERFLOW as u32 {
+            " (pile pleine)"
+        } else {
+            ""
+        };
         eprintln!(
             "PLANTAGE : exception 0x{code:08X}{what} à {addr:?} dans {} (pendant : {})",
             String::from_utf8_lossy(&name[..len.min(name.len())]),
@@ -84,7 +94,11 @@ mod windows {
 mod unix {
     extern "C" fn handler(sig: libc::c_int, info: *mut libc::siginfo_t, _ctx: *mut libc::c_void) {
         unsafe {
-            let addr = if info.is_null() { std::ptr::null_mut() } else { (*info).si_addr() };
+            let addr = if info.is_null() {
+                std::ptr::null_mut()
+            } else {
+                (*info).si_addr()
+            };
             let msg = format!(
                 "PLANTAGE : signal {sig} (adresse {addr:?}) pendant : {}\n",
                 String::from_utf8_lossy(super::current_step())
@@ -100,7 +114,13 @@ mod unix {
             let mut sa: libc::sigaction = std::mem::zeroed();
             sa.sa_sigaction = handler as *const () as usize;
             sa.sa_flags = libc::SA_SIGINFO | libc::SA_RESETHAND;
-            for sig in [libc::SIGSEGV, libc::SIGBUS, libc::SIGILL, libc::SIGFPE, libc::SIGABRT] {
+            for sig in [
+                libc::SIGSEGV,
+                libc::SIGBUS,
+                libc::SIGILL,
+                libc::SIGFPE,
+                libc::SIGABRT,
+            ] {
                 libc::sigaction(sig, &sa, std::ptr::null_mut());
             }
         }

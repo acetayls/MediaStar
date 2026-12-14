@@ -54,10 +54,12 @@ pub fn start(hub: Arc<Hub>) {
                     continue;
                 }
                 let hub = hub.clone();
-                let _ = std::thread::Builder::new().name(format!("micro-{i}")).spawn(move || match rx.kind {
-                    WirelessKind::Sennheiser => sennheiser(&hub, i, &rx, gen),
-                    WirelessKind::Shure => shure(&hub, i, &rx, gen),
-                });
+                let _ = std::thread::Builder::new()
+                    .name(format!("micro-{i}"))
+                    .spawn(move || match rx.kind {
+                        WirelessKind::Sennheiser => sennheiser(&hub, i, &rx, gen),
+                        WirelessKind::Shure => shure(&hub, i, &rx, gen),
+                    });
             }
             while hub.wireless_generation.load(Ordering::Relaxed) == gen {
                 std::thread::sleep(Duration::from_millis(300));
@@ -144,10 +146,18 @@ fn sennheiser(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
     hub.update_mic(i, 1, setup);
     let Some(to) = addr(rx) else {
         journal::warn(&format!("Micros : adresse « {host} » invalide"));
-        hub.set_rx_status(i, false, &format!("{} « {host} »", tr("adresse invalide", "invalid address")));
+        hub.set_rx_status(
+            i,
+            false,
+            &format!("{} « {host} »", tr("adresse invalide", "invalid address")),
+        );
         return;
     };
-    hub.set_rx_status(i, false, tr("aucune réponse pour l'instant", "no answer yet"));
+    hub.set_rx_status(
+        i,
+        false,
+        tr("aucune réponse pour l'instant", "no answer yet"),
+    );
     // Port local quelconque : le récepteur répond à l'adresse qui l'interroge.
     let sock = match UdpSocket::bind(("0.0.0.0", 0)) {
         Ok(s) => s,
@@ -212,7 +222,11 @@ fn offline(m: &mut Mic) {
 
 /// Contenu d'un `{…}` sans les espaces de remplissage.
 fn braced(s: &str) -> String {
-    s.trim().trim_start_matches('{').trim_end_matches('}').trim().to_string()
+    s.trim()
+        .trim_start_matches('{')
+        .trim_end_matches('}')
+        .trim()
+        .to_string()
 }
 
 /// Message Shure (sans les chevrons) → voie concernée et changement à appliquer.
@@ -229,7 +243,11 @@ pub fn shure_parse(msg: &str) -> Option<(u32, String, String)> {
         _ => (0, rest),
     };
     let (key, value) = rest.split_once(' ').unwrap_or((rest, ""));
-    let key = if kind == "SAMPLE" { format!("SAMPLE_{key}") } else { key.to_string() };
+    let key = if kind == "SAMPLE" {
+        format!("SAMPLE_{key}")
+    } else {
+        key.to_string()
+    };
     Some((ch, key, value.to_string()))
 }
 
@@ -293,10 +311,18 @@ fn shure(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
     while alive(hub, gen) {
         let Some(to) = addr(rx) else {
             journal::warn(&format!("Micros : adresse « {host} » invalide"));
-            hub.set_rx_status(i, false, &format!("{} « {host} »", tr("adresse invalide", "invalid address")));
+            hub.set_rx_status(
+                i,
+                false,
+                &format!("{} « {host} »", tr("adresse invalide", "invalid address")),
+            );
             return;
         };
-        hub.set_rx_status(i, false, &format!("{} {to}…", tr("connexion à", "connecting to")));
+        hub.set_rx_status(
+            i,
+            false,
+            &format!("{} {to}…", tr("connexion à", "connecting to")),
+        );
         let mut stream = match TcpStream::connect_timeout(&to, Duration::from_secs(3)) {
             Ok(s) => s,
             Err(e) => {
@@ -307,7 +333,11 @@ fn shure(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
                 if !alive(hub, gen) {
                     return;
                 }
-                hub.set_rx_status(i, false, &format!("{} ({e})", tr("injoignable", "unreachable")));
+                hub.set_rx_status(
+                    i,
+                    false,
+                    &format!("{} ({e})", tr("injoignable", "unreachable")),
+                );
                 hub.update_mic(i, 1, |m| {
                     m.brand = "Shure";
                     m.model = model.clone();
@@ -368,7 +398,9 @@ fn shure(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
                         if !alive(hub, gen) {
                             return;
                         }
-                        let Some((ch, key, value)) = shure_parse(&msg) else { continue };
+                        let Some((ch, key, value)) = shure_parse(&msg) else {
+                            continue;
+                        };
                         if key == "MODEL" {
                             model = braced(&value);
                             let m = model.clone();
@@ -390,13 +422,20 @@ fn shure(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
                         pending.clear();
                     }
                 }
-                Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+                Err(e)
+                    if matches!(
+                        e.kind(),
+                        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                    ) =>
+                {
                     if last_rx.elapsed() > SHURE_SILENCE {
                         lost = format!("aucune réponse depuis {} s", SHURE_SILENCE.as_secs());
                         break;
                     }
                     // Silence : on l'interroge pour garder la liaison vivante.
-                    if last_rx.elapsed() > Duration::from_secs(2) && last_ping.elapsed() > Duration::from_secs(2) {
+                    if last_rx.elapsed() > Duration::from_secs(2)
+                        && last_ping.elapsed() > Duration::from_secs(2)
+                    {
                         last_ping = Instant::now();
                         if stream.write_all(b"< GET 0 MODEL >").is_err() {
                             lost = "envoi impossible".into();
@@ -414,8 +453,14 @@ fn shure(hub: &Hub, i: usize, rx: &WirelessRx, gen: u64) {
         if !alive(hub, gen) {
             return;
         }
-        journal::warn(&format!("Micros : liaison avec le récepteur Shure {to} perdue ({lost})"));
-        hub.set_rx_status(i, false, &format!("{} ({lost})", tr("liaison perdue", "link lost")));
+        journal::warn(&format!(
+            "Micros : liaison avec le récepteur Shure {to} perdue ({lost})"
+        ));
+        hub.set_rx_status(
+            i,
+            false,
+            &format!("{} ({lost})", tr("liaison perdue", "link lost")),
+        );
         hub.update_rx(i, offline);
         drop(stream);
         for _ in 0..(SHURE_RETRY.as_millis() / 300) {
@@ -434,13 +479,28 @@ mod tests {
     #[test]
     fn sennheiser_cyclique() {
         let mut m = Mic::default();
-        for l in ["RF1 25 65 1", "RF2 28 78 0", "States 3 2", "RF 50 1 1", "AF 40 65 3", "Bat 70", "Msg Low_RF_Signal Low_Battery", "Config 234", "Name Vocal 1", "Frequency 822000 2 10", "Mute 1"] {
+        for l in [
+            "RF1 25 65 1",
+            "RF2 28 78 0",
+            "States 3 2",
+            "RF 50 1 1",
+            "AF 40 65 3",
+            "Bat 70",
+            "Msg Low_RF_Signal Low_Battery",
+            "Config 234",
+            "Name Vocal 1",
+            "Frequency 822000 2 10",
+            "Mute 1",
+        ] {
             sennheiser_line(&mut m, l);
         }
         assert_eq!((m.rf_a, m.rf_b, m.ant, m.af, m.peak), (65, 78, 1, 40, 65));
         assert_eq!((m.bat, m.bars), (Some(70), Some(3)));
         assert_eq!(m.warn, vec!["low_rf", "low_bat"]);
-        assert_eq!((m.name.as_str(), m.freq, m.mute, m.tx), ("Vocal 1", 822000, true, true));
+        assert_eq!(
+            (m.name.as_str(), m.freq, m.mute, m.tx),
+            ("Vocal 1", 822000, true, true)
+        );
         sennheiser_line(&mut m, "AF 0 0 5");
         assert!(!m.tx, "RF-Mute : pas d'émetteur");
         sennheiser_line(&mut m, "Bat ?");
@@ -461,8 +521,14 @@ mod tests {
         apply("REP 1 TX_BATT_MINS 00125");
         apply("REP 1 TX_MODEL AD2");
         apply("SAMPLE 1 ALL 005 131 102 090 BX 31 086 07 065");
-        assert_eq!((m.name.as_str(), m.freq, m.bars, m.mins, m.tx), ("Lead Vox", 578350, Some(1), Some(125), true));
-        assert_eq!((m.rf_a, m.rf_b, m.ant, m.dbm_a, m.dbm_b), (100, 60, 1, Some(-34), Some(-55)));
+        assert_eq!(
+            (m.name.as_str(), m.freq, m.bars, m.mins, m.tx),
+            ("Lead Vox", 578350, Some(1), Some(125), true)
+        );
+        assert_eq!(
+            (m.rf_a, m.rf_b, m.ant, m.dbm_a, m.dbm_b),
+            (100, 60, 1, Some(-34), Some(-55))
+        );
         assert_eq!((m.af, m.peak), (40, 64));
         assert!(m.warn.contains(&"low_bat") && m.warn.contains(&"af_peak"));
         let (ch, k, v) = shure_parse("REP MODEL {AD4D                            }").unwrap();

@@ -16,9 +16,9 @@ use std::sync::Arc;
 use crossbeam_channel::{Receiver, Sender};
 
 use super::buffer::AudioBuffer;
-use star_core::eq::{EqCoeffs, EqProcessor};
 use super::limiter::Limiter;
 use super::stream::ReaderSlot;
+use star_core::eq::{EqCoeffs, EqProcessor};
 
 pub const MAX_MODULES: usize = 4;
 pub const JINGLE_SLOTS: usize = 12;
@@ -86,7 +86,13 @@ pub struct Region {
 
 impl Region {
     pub fn full(buffer: &AudioBuffer) -> Self {
-        Self { start: 0, end: buffer.frames, looping: None, fade_in: 0, fade_out: 0 }
+        Self {
+            start: 0,
+            end: buffer.frames,
+            looping: None,
+            fade_in: 0,
+            fade_out: 0,
+        }
     }
 
     /// Ramène la zone dans le fichier ; points inversés ou boucle vide sont neutralisés.
@@ -110,42 +116,114 @@ impl Region {
 }
 
 pub enum Command {
-    Play { module: usize, slot: usize, id: u64, buffer: Arc<AudioBuffer>, gain: f32, region: Region, eq: EqCoeffs },
+    Play {
+        module: usize,
+        slot: usize,
+        id: u64,
+        buffer: Arc<AudioBuffer>,
+        gain: f32,
+        region: Region,
+        eq: EqCoeffs,
+    },
     /// Comme `Play`, mais la lecture part de l'image `from` (écoute depuis l'éditeur, bouton
     /// −4 s) : la zone et la boucle restent celles réglées, sans fondu d'entrée.
-    PlayFrom { module: usize, slot: usize, id: u64, buffer: Arc<AudioBuffer>, gain: f32, region: Region, eq: EqCoeffs, from: usize },
+    PlayFrom {
+        module: usize,
+        slot: usize,
+        id: u64,
+        buffer: Arc<AudioBuffer>,
+        gain: f32,
+        region: Region,
+        eq: EqCoeffs,
+        from: usize,
+    },
     /// Modifie la zone d'un son en cours (réglage des points de boucle pendant la lecture).
-    SetRegion { module: usize, slot: usize, region: Region },
-    Stop { module: usize, slot: usize },
+    SetRegion {
+        module: usize,
+        slot: usize,
+        region: Region,
+    },
+    Stop {
+        module: usize,
+        slot: usize,
+    },
     /// Arrêt avec un fondu court et fixe (GO BACK), quel que soit le fondu de sortie réglé.
-    FadeStop { module: usize, slot: usize },
-    StopModule { module: usize },
+    FadeStop {
+        module: usize,
+        slot: usize,
+    },
+    StopModule {
+        module: usize,
+    },
     StopAll,
     /// Arrêt d'urgence des jingles de tous les modules (Échap) : fondu court, playlists intactes.
     StopJingles,
-    SetSlotGain { module: usize, slot: usize, gain: f32 },
-    SetModuleGain { module: usize, gain: f32 },
-    SetModuleOutput { module: usize, pair: usize },
+    SetSlotGain {
+        module: usize,
+        slot: usize,
+        gain: f32,
+    },
+    SetModuleGain {
+        module: usize,
+        gain: f32,
+    },
+    SetModuleOutput {
+        module: usize,
+        pair: usize,
+    },
     /// Égaliseur d'un emplacement (jingle), appliqué aussi au son en cours.
-    SetSlotEq { module: usize, slot: usize, eq: EqCoeffs },
-    SetModuleEq { module: usize, eq: EqCoeffs },
+    SetSlotEq {
+        module: usize,
+        slot: usize,
+        eq: EqCoeffs,
+    },
+    SetModuleEq {
+        module: usize,
+        eq: EqCoeffs,
+    },
     /// Déplace la lecture d'un son en cours à l'image `frame`, avec un micro-fondu (sortie puis entrée).
-    Seek { module: usize, slot: usize, frame: usize },
+    Seek {
+        module: usize,
+        slot: usize,
+        frame: usize,
+    },
     /// Morceau à enchaîner sans blanc quand le morceau de playlist en cours se termine.
-    QueueNext { module: usize, next: Option<Queued> },
+    QueueNext {
+        module: usize,
+        next: Option<Queued>,
+    },
     /// Met en pause (ou reprend) la voix d'un emplacement : fondu court, puis tête figée.
-    SetPaused { module: usize, slot: usize, paused: bool },
+    SetPaused {
+        module: usize,
+        slot: usize,
+        paused: bool,
+    },
     /// À la fin naturelle de la voix `after_id` (emplacement `after_slot`), lance `next`
     /// sur la même image. Ignoré si cette voix ne joue plus ou s'arrête déjà.
-    PlayAfter { module: usize, after_slot: usize, after_id: u64, next: FollowOn },
+    PlayAfter {
+        module: usize,
+        after_slot: usize,
+        after_id: u64,
+        next: FollowOn,
+    },
     /// Retire le son prévu à la fin de la voix de l'emplacement.
-    CancelFollow { module: usize, slot: usize },
+    CancelFollow {
+        module: usize,
+        slot: usize,
+    },
     /// Branche (ou retire) l'hôte de plugins du module : son bus passe par ses plugins
     /// avant l'égaliseur et le volume du module.
-    SetPlug { module: usize, port: Option<Box<star_vst3::client::PlugPort>> },
+    SetPlug {
+        module: usize,
+        port: Option<Box<star_vst3::client::PlugPort>>,
+    },
     /// Chaîne de plugins de clip de l'emplacement (0 = aucune) : pour le son qui y joue et
     /// ceux qui y partiront.
-    SetSlotChain { module: usize, slot: usize, chain: u32 },
+    SetSlotChain {
+        module: usize,
+        slot: usize,
+        chain: u32,
+    },
 }
 
 impl Command {
@@ -153,7 +231,12 @@ impl Command {
     fn starts_sound(&self) -> bool {
         matches!(
             self,
-            Command::Play { .. } | Command::PlayFrom { .. } | Command::QueueNext { .. } | Command::SetRegion { .. } | Command::Seek { .. } | Command::PlayAfter { .. }
+            Command::Play { .. }
+                | Command::PlayFrom { .. }
+                | Command::QueueNext { .. }
+                | Command::SetRegion { .. }
+                | Command::Seek { .. }
+                | Command::PlayAfter { .. }
         )
     }
 }
@@ -162,7 +245,12 @@ impl Command {
 pub enum Event {
     /// Une voix s'est terminée (fin du fichier ou arrêt). `follow` : le son prévu par
     /// `PlayAfter` est parti sur cet emplacement, avec cet identifiant.
-    Ended { module: usize, slot: usize, id: u64, follow: Option<(usize, u64)> },
+    Ended {
+        module: usize,
+        slot: usize,
+        id: u64,
+        follow: Option<(usize, u64)>,
+    },
     /// La playlist est passée au morceau mis en file avec `QueueNext`.
     Advanced { module: usize, id: u64, slot: usize },
 }
@@ -311,7 +399,11 @@ impl Voice {
                 let max = ramps.loop_xfade.min((le - ls) / 2);
                 let pre = max.min(ls);
                 let post = max.min(frames - le);
-                if pre >= post { (pre, 0) } else { (0, post) }
+                if pre >= post {
+                    (pre, 0)
+                } else {
+                    (0, post)
+                }
             }
             None => (0, 0),
         };
@@ -351,7 +443,9 @@ impl Voice {
     /// Échantillon stéréo à la position `p`, avec le fondu de boucle éventuel.
     fn frame(&self, p: usize) -> (f32, f32) {
         let (l, r) = self.buffer.frame_at(p);
-        let Some((ls, le)) = self.region.looping else { return (l, r) };
+        let Some((ls, le)) = self.region.looping else {
+            return (l, r);
+        };
         let (other, t) = if self.loop_pre > 0 && p < le && p + self.loop_pre >= le {
             let k = p + self.loop_pre - le;
             (p - (le - ls), (k as f32 + 0.5) / self.loop_pre as f32)
@@ -370,7 +464,12 @@ impl Voice {
     fn publish(&mut self) {
         if let Some(s) = self.buffer.stream.as_deref() {
             let extra = self.seek.or(self.region.looping.map(|(ls, _)| ls));
-            self.reader = s.publish(self.reader, self.pos, extra, self.region.looping.map(|(_, le)| le));
+            self.reader = s.publish(
+                self.reader,
+                self.pos,
+                extra,
+                self.region.looping.map(|(_, le)| le),
+            );
         }
     }
 
@@ -443,7 +542,11 @@ fn smooth_towards(current: &mut f32, target: f32, k: f32) {
     let d = target - *current;
     let next = *current + d * k;
     // Quand le pas n'avance plus (arrondi du f32), l'écart restant est inaudible.
-    *current = if next == *current || d.abs() < 1e-6 { target } else { next };
+    *current = if next == *current || d.abs() < 1e-6 {
+        target
+    } else {
+        next
+    };
 }
 
 impl Mixer {
@@ -520,33 +623,98 @@ impl Mixer {
     /// Retire la voix d'un emplacement sans couper net : elle finit en fondu court
     /// sur une voix de traîne, avec l'état de son égaliseur.
     fn retire(&mut self, m: usize, slot: usize, new_eq: EqCoeffs) {
-        retire(&mut self.modules[m], slot, new_eq, self.ramps, &self.garbage);
+        retire(
+            &mut self.modules[m],
+            slot,
+            new_eq,
+            self.ramps,
+            &self.garbage,
+        );
     }
 
     fn handle(&mut self, cmd: Command) {
         let ramps = self.ramps;
         match cmd {
-            Command::Play { module, slot, id, buffer, gain, region, eq } => {
-                let next = FollowOn { slot, id, buffer, gain, region, eq };
-                start_voice(&mut self.modules[module], &self.telemetry, module, next, ramps, &self.garbage);
+            Command::Play {
+                module,
+                slot,
+                id,
+                buffer,
+                gain,
+                region,
+                eq,
+            } => {
+                let next = FollowOn {
+                    slot,
+                    id,
+                    buffer,
+                    gain,
+                    region,
+                    eq,
+                };
+                start_voice(
+                    &mut self.modules[module],
+                    &self.telemetry,
+                    module,
+                    next,
+                    ramps,
+                    &self.garbage,
+                );
             }
-            Command::PlayFrom { module, slot, id, buffer, gain, region, eq, from } => {
-                let next = FollowOn { slot, id, buffer, gain, region, eq };
-                start_voice(&mut self.modules[module], &self.telemetry, module, next, ramps, &self.garbage);
+            Command::PlayFrom {
+                module,
+                slot,
+                id,
+                buffer,
+                gain,
+                region,
+                eq,
+                from,
+            } => {
+                let next = FollowOn {
+                    slot,
+                    id,
+                    buffer,
+                    gain,
+                    region,
+                    eq,
+                };
+                start_voice(
+                    &mut self.modules[module],
+                    &self.telemetry,
+                    module,
+                    next,
+                    ramps,
+                    &self.garbage,
+                );
                 if let Some(v) = self.modules[module].voices[slot].as_mut() {
-                    v.pos = from.clamp(v.region.start, v.region.end.saturating_sub(1).max(v.region.start));
+                    v.pos = from.clamp(
+                        v.region.start,
+                        v.region.end.saturating_sub(1).max(v.region.start),
+                    );
                     // Départ au milieu du son : seulement le micro-fondu anti-clic, pas le fondu d'entrée.
                     v.played = v.region.fade_in;
                     v.seek_in = v.seek_len;
                     self.telemetry.pos[module][slot].store(v.pos as u64, Ordering::Relaxed);
                 }
             }
-            Command::PlayAfter { module, after_slot, after_id, next } => {
+            Command::PlayAfter {
+                module,
+                after_slot,
+                after_id,
+                next,
+            } => {
                 let st = &mut self.modules[module];
                 let ok = next.slot != after_slot
                     && next.slot < SLOTS
-                    && st.voices[after_slot].as_ref().is_some_and(|v| v.id == after_id && v.fade_left.is_none());
-                let old = if ok { st.follow[after_slot].replace(next) } else { Some(next) };
+                    && st.voices[after_slot]
+                        .as_ref()
+                        .is_some_and(|v| v.id == after_id && v.fade_left.is_none());
+                let old = if ok {
+                    st.follow[after_slot].replace(next)
+                } else {
+                    Some(next)
+                };
                 if let Some(old) = old {
                     self.dispose(old.buffer);
                 }
@@ -561,14 +729,22 @@ impl Mixer {
                     *p = port;
                 }
             }
-            Command::SetSlotChain { module, slot, chain } => {
+            Command::SetSlotChain {
+                module,
+                slot,
+                chain,
+            } => {
                 let st = &mut self.modules[module];
                 st.slot_chain[slot] = chain;
                 if let Some(v) = st.voices[slot].as_mut() {
                     v.chain = chain;
                 }
             }
-            Command::SetRegion { module, slot, region } => {
+            Command::SetRegion {
+                module,
+                slot,
+                region,
+            } => {
                 if let Some(v) = self.modules[module].voices[slot].as_mut() {
                     let old_end = v.region.end;
                     v.set_region(region, ramps);
@@ -586,12 +762,26 @@ impl Mixer {
                     }
                 }
             }
-            Command::Seek { module, slot, frame } => {
-                if let Some(v) = self.modules[module].voices[slot].as_mut().filter(|v| v.fade_left.is_none()) {
-                    let frame = frame.clamp(v.region.start, v.region.end.saturating_sub(1).max(v.region.start));
+            Command::Seek {
+                module,
+                slot,
+                frame,
+            } => {
+                if let Some(v) = self.modules[module].voices[slot]
+                    .as_mut()
+                    .filter(|v| v.fade_left.is_none())
+                {
+                    let frame = frame.clamp(
+                        v.region.start,
+                        v.region.end.saturating_sub(1).max(v.region.start),
+                    );
                     // Déjà en train de descendre : on garde la descente en cours, seule la cible change.
                     if v.seek.is_none() {
-                        v.seek_left = if v.seek_in > 0 { v.seek_len - v.seek_in } else { v.seek_len };
+                        v.seek_left = if v.seek_in > 0 {
+                            v.seek_len - v.seek_in
+                        } else {
+                            v.seek_len
+                        };
                         v.seek_in = 0;
                     }
                     v.seek = Some(frame);
@@ -600,7 +790,10 @@ impl Mixer {
             Command::Stop { module, slot } => self.fade(module, slot, true),
             Command::FadeStop { module, slot } => {
                 let frames = self.ramps.stop * GO_BACK_FADE_RAMPS;
-                if let Some(v) = self.modules[module].voices[slot].as_mut().filter(|v| v.fade_left.is_none()) {
+                if let Some(v) = self.modules[module].voices[slot]
+                    .as_mut()
+                    .filter(|v| v.fade_left.is_none())
+                {
                     v.fade_len = frames;
                     v.fade_left = Some(frames);
                 }
@@ -640,7 +833,11 @@ impl Mixer {
             }
             Command::SetSlotEq { module, slot, eq } => self.modules[module].slot_eq[slot].set(eq),
             Command::SetModuleEq { module, eq } => self.modules[module].eq.set(eq),
-            Command::SetPaused { module, slot, paused } => {
+            Command::SetPaused {
+                module,
+                slot,
+                paused,
+            } => {
                 if let Some(v) = self.modules[module].voices[slot].as_mut() {
                     v.paused = paused;
                 }
@@ -677,7 +874,10 @@ impl Mixer {
             if v.fade_left.is_none() {
                 // Son en boucle arrêté pendant son intro (avant d'avoir atteint la boucle) :
                 // arrêt immédiat, avec le seul micro-fondu anti-clic.
-                let intro = v.region.looping.is_some_and(|(ls, _)| !v.wrapped && v.pos < ls);
+                let intro = v
+                    .region
+                    .looping
+                    .is_some_and(|(ls, _)| !v.wrapped && v.pos < ls);
                 let full = own_fade && v.region.looping.is_some();
                 v.fade_len = if intro {
                     frames
@@ -697,11 +897,15 @@ impl Mixer {
     fn start_crossfade(&mut self, m: usize) {
         let ramps = self.ramps;
         let st = &mut self.modules[m];
-        let Some(xfade) = st.next.as_ref().map(|q| q.crossfade).filter(|&x| x > 0) else { return };
+        let Some(xfade) = st.next.as_ref().map(|q| q.crossfade).filter(|&x| x > 0) else {
+            return;
+        };
         for (i, &slot) in PLAYLIST_SLOTS.iter().enumerate() {
             let other = PLAYLIST_SLOTS[1 - i];
             let st = &mut self.modules[m];
-            let Some(v) = st.voices[slot].as_mut() else { continue };
+            let Some(v) = st.voices[slot].as_mut() else {
+                continue;
+            };
             // Un morceau en boucle ne finit pas : pas de fondu vers le suivant.
             if v.fade_left.is_some() || v.paused || v.region.looping.is_some() {
                 continue;
@@ -721,7 +925,11 @@ impl Mixer {
             self.modules[m].voices[other] = Some(Voice::new(id, q.buffer, q.gain, region, ramps));
             self.telemetry.len[m][other].store(len as u64, Ordering::Relaxed);
             self.telemetry.pos[m][other].store(0, Ordering::Relaxed);
-            let _ = self.events.try_send(Event::Advanced { module: m, id, slot: other });
+            let _ = self.events.try_send(Event::Advanced {
+                module: m,
+                id,
+                slot: other,
+            });
             return;
         }
     }
@@ -738,7 +946,10 @@ impl Mixer {
         tel.frames.fetch_add(frames as u64, Ordering::Relaxed);
         let budget = frames as f64 / self.rate as f64 * 1e9;
         if budget > 0.0 {
-            tel.peak_load.fetch_max((ns as f64 / budget * 1000.0).min(1e6) as u32, Ordering::Relaxed);
+            tel.peak_load.fetch_max(
+                (ns as f64 / budget * 1000.0).min(1e6) as u32,
+                Ordering::Relaxed,
+            );
         }
     }
 
@@ -777,12 +988,19 @@ impl Mixer {
             // Voix de traîne : fin de fondu des sons interrompus.
             for t in 0..TAILS {
                 let st = &mut self.modules[m];
-                let Some(tail) = st.tails[t].as_mut() else { continue };
+                let Some(tail) = st.tails[t].as_mut() else {
+                    continue;
+                };
                 let bypass = tail.eq.is_bypassed();
                 // Son d'un clip à plugins : il part vers l'hôte sur sa propre voie.
                 let plug = self.plugs[m].as_mut().filter(|_| tail.voice.chain != 0);
                 let separate = !bypass || plug.is_some();
-                let target: &mut [f32] = if separate { voice_bus.fill(0.0); &mut *voice_bus } else { &mut *bus };
+                let target: &mut [f32] = if separate {
+                    voice_bus.fill(0.0);
+                    &mut *voice_bus
+                } else {
+                    &mut *bus
+                };
                 let done = render_voice(&mut tail.voice, target, 0, frames, smooth).is_some();
                 if !bypass {
                     tail.eq.process(voice_bus, scratch);
@@ -790,7 +1008,9 @@ impl Mixer {
                 if let Some(plug) = plug {
                     plug.add_lane(SLOTS + t, voice_bus, tail.voice.chain);
                 } else if separate {
-                    bus.iter_mut().zip(voice_bus.iter()).for_each(|(b, x)| *b += *x);
+                    bus.iter_mut()
+                        .zip(voice_bus.iter())
+                        .for_each(|(b, x)| *b += *x);
                 }
                 if done {
                     if let Some(old) = st.tails[t].take() {
@@ -817,7 +1037,9 @@ impl Mixer {
                     let ended_id;
                     {
                         let st = &mut self.modules[m];
-                        let Some(v) = st.voices[slot].as_mut() else { continue };
+                        let Some(v) = st.voices[slot].as_mut() else {
+                            continue;
+                        };
                         ended_id = v.id;
                         // Avec un égaliseur, la voix est rendue à part, filtrée, puis ajoutée au bus ;
                         // avec des plugins de clip, elle part ensuite vers l'hôte sur sa voie.
@@ -841,7 +1063,10 @@ impl Mixer {
                                 Some(q) => {
                                     let mut region = Region::full(&q.buffer);
                                     region.looping = q.looping.then_some((0, q.buffer.frames));
-                                    let old = std::mem::replace(v, Voice::new(q.id, q.buffer, q.gain, region, ramps));
+                                    let old = std::mem::replace(
+                                        v,
+                                        Voice::new(q.id, q.buffer, q.gain, region, ramps),
+                                    );
                                     // Pause demandée juste avant la fin : le suivant reste en pause.
                                     (v.paused, v.pause_gain) = (old.paused, old.pause_gain);
                                     let _ = self.garbage.try_send(old.buffer);
@@ -861,7 +1086,10 @@ impl Mixer {
                         }
                         match self.plugs[m].as_mut().filter(|_| chain != 0) {
                             Some(plug) => plug.add_lane(slot, voice_bus, chain),
-                            None if separate => bus.iter_mut().zip(voice_bus.iter()).for_each(|(b, x)| *b += *x),
+                            None if separate => bus
+                                .iter_mut()
+                                .zip(voice_bus.iter())
+                                .for_each(|(b, x)| *b += *x),
                             None => {}
                         }
                     }
@@ -895,11 +1123,20 @@ impl Mixer {
                             }
                             None => {}
                         }
-                        let _ = self.events.try_send(Event::Ended { module: m, slot, id: ended_id, follow });
+                        let _ = self.events.try_send(Event::Ended {
+                            module: m,
+                            slot,
+                            id: ended_id,
+                            follow,
+                        });
                     } else if let Some(v) = self.modules[m].voices[slot].as_ref() {
                         if advanced {
                             tel.len[m][slot].store(v.buffer.frames as u64, Ordering::Relaxed);
-                            let _ = self.events.try_send(Event::Advanced { module: m, id: v.id, slot });
+                            let _ = self.events.try_send(Event::Advanced {
+                                module: m,
+                                id: v.id,
+                                slot,
+                            });
                         }
                         tel.pos[m][slot].store(v.pos as u64, Ordering::Relaxed);
                         tel.fading[m][slot].store(v.is_fading_out(ramps.stop), Ordering::Relaxed);
@@ -956,27 +1193,58 @@ impl Mixer {
 /// Renvoie l'image où la voix s'est terminée, ou `None` si elle continue.
 /// Le son de l'emplacement s'éteint en fondu court sur une voix de traîne ; son égaliseur
 /// passe au réglage `new_eq` et le son qui devait suivre est abandonné.
-fn retire(st: &mut ModuleState, slot: usize, new_eq: EqCoeffs, ramps: Ramps, garbage: &Sender<Arc<AudioBuffer>>) {
+fn retire(
+    st: &mut ModuleState,
+    slot: usize,
+    new_eq: EqCoeffs,
+    ramps: Ramps,
+    garbage: &Sender<Arc<AudioBuffer>>,
+) {
     if let Some(f) = st.follow[slot].take() {
         let _ = garbage.try_send(f.buffer);
     }
-    let eq = std::mem::replace(&mut st.slot_eq[slot], EqProcessor::new(new_eq, ramps.eq_xfade));
-    let Some(mut voice) = st.voices[slot].take() else { return };
+    let eq = std::mem::replace(
+        &mut st.slot_eq[slot],
+        EqProcessor::new(new_eq, ramps.eq_xfade),
+    );
+    let Some(mut voice) = st.voices[slot].take() else {
+        return;
+    };
     voice.fade_within(ramps.stop);
     let tail = Tail { voice, eq };
     // Plus de place : on remplace la traîne la plus avancée dans son fondu.
-    let i = st.tails.iter().position(|t| t.is_none()).unwrap_or_else(|| {
-        (0..TAILS).min_by_key(|&i| st.tails[i].as_ref().map_or(0, |t| t.voice.fade_left.unwrap_or(0))).unwrap_or(0)
-    });
+    let i = st
+        .tails
+        .iter()
+        .position(|t| t.is_none())
+        .unwrap_or_else(|| {
+            (0..TAILS)
+                .min_by_key(|&i| {
+                    st.tails[i]
+                        .as_ref()
+                        .map_or(0, |t| t.voice.fade_left.unwrap_or(0))
+                })
+                .unwrap_or(0)
+        });
     if let Some(old) = st.tails[i].replace(tail) {
         let _ = garbage.try_send(old.voice.buffer);
     }
 }
 
 /// Lance un son sur un emplacement (l'ancien s'éteint en fondu court).
-fn start_voice(st: &mut ModuleState, tel: &Telemetry, m: usize, f: FollowOn, ramps: Ramps, garbage: &Sender<Arc<AudioBuffer>>) {
+fn start_voice(
+    st: &mut ModuleState,
+    tel: &Telemetry,
+    m: usize,
+    f: FollowOn,
+    ramps: Ramps,
+    garbage: &Sender<Arc<AudioBuffer>>,
+) {
     tel.len[m][f.slot].store(f.buffer.frames as u64, Ordering::Relaxed);
-    tel.pos[m][f.slot].store(f.region.start.min(f.buffer.frames) as u64, Ordering::Relaxed);
+    tel.pos[m][f.slot].store(
+        f.region.start.min(f.buffer.frames) as u64,
+        Ordering::Relaxed,
+    );
     if st.is_idle() {
         // Premier son du module : le volume réglé juste avant s'applique d'emblée.
         st.current_gain = st.gain;
@@ -988,7 +1256,13 @@ fn start_voice(st: &mut ModuleState, tel: &Telemetry, m: usize, f: FollowOn, ram
     st.voices[f.slot] = Some(v);
 }
 
-fn render_voice(v: &mut Voice, bus: &mut [f32], from: usize, frames: usize, smooth: f32) -> Option<usize> {
+fn render_voice(
+    v: &mut Voice,
+    bus: &mut [f32],
+    from: usize,
+    frames: usize,
+    smooth: f32,
+) -> Option<usize> {
     v.publish();
     let end = render_frames(v, bus, from, frames, smooth);
     if end.is_some() {
@@ -997,7 +1271,13 @@ fn render_voice(v: &mut Voice, bus: &mut [f32], from: usize, frames: usize, smoo
     end
 }
 
-fn render_frames(v: &mut Voice, bus: &mut [f32], from: usize, frames: usize, smooth: f32) -> Option<usize> {
+fn render_frames(
+    v: &mut Voice,
+    bus: &mut [f32],
+    from: usize,
+    frames: usize,
+    smooth: f32,
+) -> Option<usize> {
     for f in from..frames {
         // Micro-fondu de déplacement : descente, saut, remontée.
         let mut dip = 1.0;
@@ -1073,7 +1353,13 @@ mod tests {
         Arc::new(AudioBuffer::from_planar(v.clone(), v, 1000))
     }
 
-    fn setup(channels: usize) -> (Mixer, crossbeam_channel::Sender<Command>, crossbeam_channel::Receiver<Event>) {
+    fn setup(
+        channels: usize,
+    ) -> (
+        Mixer,
+        crossbeam_channel::Sender<Command>,
+        crossbeam_channel::Receiver<Event>,
+    ) {
         let (ctx, crx) = unbounded();
         let (etx, erx) = bounded(64);
         let (gtx, _grx) = bounded(64);
@@ -1089,8 +1375,18 @@ mod tests {
     fn routes_module_to_its_output_pair() {
         let (mut mx, tx, _) = setup(4);
         let buf = ramp(100);
-        tx.send(Command::SetModuleOutput { module: 0, pair: 1 }).unwrap();
-        tx.send(Command::Play { module: 0, slot: 0, id: 1, region: Region::full(&buf), buffer: buf, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        tx.send(Command::SetModuleOutput { module: 0, pair: 1 })
+            .unwrap();
+        tx.send(Command::Play {
+            module: 0,
+            slot: 0,
+            id: 1,
+            region: Region::full(&buf),
+            buffer: buf,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
         let mut out = vec![0.0; 4 * 50];
         mx.process(&mut out);
         let f = 10;
@@ -1109,7 +1405,16 @@ mod tests {
         assert!(b.stream.is_some() && b.samples.is_empty());
         let buf = Arc::new(b);
         let (mut mx, tx, _) = setup(2);
-        tx.send(Command::Play { module: 0, slot: 0, id: 1, region: Region::full(&buf), buffer: buf, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        tx.send(Command::Play {
+            module: 0,
+            slot: 0,
+            id: 1,
+            region: Region::full(&buf),
+            buffer: buf,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 500];
         mx.process(&mut out);
         for (i, f) in out.chunks(2).enumerate() {
@@ -1121,8 +1426,18 @@ mod tests {
     fn missing_pair_falls_back_to_1_2() {
         let (mut mx, tx, _) = setup(2);
         let buf = ramp(100);
-        tx.send(Command::SetModuleOutput { module: 0, pair: 3 }).unwrap();
-        tx.send(Command::Play { module: 0, slot: 0, id: 1, region: Region::full(&buf), buffer: buf, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        tx.send(Command::SetModuleOutput { module: 0, pair: 3 })
+            .unwrap();
+        tx.send(Command::Play {
+            module: 0,
+            slot: 0,
+            id: 1,
+            region: Region::full(&buf),
+            buffer: buf,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 50];
         mx.process(&mut out);
         assert!(out[20] > 0.0);
@@ -1132,15 +1447,39 @@ mod tests {
     fn loop_region_repeats() {
         let (mut mx, tx, ev) = setup(2);
         let buf = ramp(100);
-        let region = Region { start: 10, end: 100, looping: Some((20, 30)), fade_in: 0, fade_out: 0 };
-        tx.send(Command::Play { module: 0, slot: 0, id: 1, region, buffer: buf, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        let region = Region {
+            start: 10,
+            end: 100,
+            looping: Some((20, 30)),
+            fade_in: 0,
+            fade_out: 0,
+        };
+        tx.send(Command::Play {
+            module: 0,
+            slot: 0,
+            id: 1,
+            region,
+            buffer: buf,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 500];
         mx.process(&mut out);
-        assert_eq!(out[0], 0.0, "rampe anti-clic : le début est au milieu du fichier");
-        assert!((out[3 * 2] - 0.13).abs() < 1e-6, "commence au point de début");
+        assert_eq!(
+            out[0], 0.0,
+            "rampe anti-clic : le début est au milieu du fichier"
+        );
+        assert!(
+            (out[3 * 2] - 0.13).abs() < 1e-6,
+            "commence au point de début"
+        );
         // Après 10 + 10 images, retour au début de boucle.
         assert!((out[20 * 2] - 0.20).abs() < 1e-6);
-        assert!(out.iter().all(|s| *s < 0.30 + 1e-6), "ne dépasse jamais la fin de boucle");
+        assert!(
+            out.iter().all(|s| *s < 0.30 + 1e-6),
+            "ne dépasse jamais la fin de boucle"
+        );
         assert!(ev.try_recv().is_err(), "la boucle ne se termine pas");
     }
 
@@ -1149,29 +1488,74 @@ mod tests {
         // Bouton −4 s : départ peu avant la fin de boucle, la boucle garde son début.
         let (mut mx, tx, _) = setup(2);
         let buf = ramp(1000);
-        let region = Region { start: 0, end: 1000, looping: Some((200, 600)), fade_in: 300, fade_out: 0 };
-        tx.send(Command::PlayFrom { module: 0, slot: 0, id: 1, region, buffer: buf, gain: 1.0, eq: EqCoeffs::flat(), from: 560 }).unwrap();
+        let region = Region {
+            start: 0,
+            end: 1000,
+            looping: Some((200, 600)),
+            fade_in: 300,
+            fade_out: 0,
+        };
+        tx.send(Command::PlayFrom {
+            module: 0,
+            slot: 0,
+            id: 1,
+            region,
+            buffer: buf,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+            from: 560,
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 200];
         mx.process(&mut out);
-        assert!((out[20 * 2] - 0.580).abs() < 1e-6, "part de 560, sans le fondu d'entrée : {}", out[20 * 2]);
-        assert!((out[100 * 2] - 0.260).abs() < 1e-6, "revient au début de boucle réglé (200) : {}", out[100 * 2]);
+        assert!(
+            (out[20 * 2] - 0.580).abs() < 1e-6,
+            "part de 560, sans le fondu d'entrée : {}",
+            out[20 * 2]
+        );
+        assert!(
+            (out[100 * 2] - 0.260).abs() < 1e-6,
+            "revient au début de boucle réglé (200) : {}",
+            out[100 * 2]
+        );
     }
 
     #[test]
     fn seek_jumps_with_micro_fade() {
         let (mut mx, tx, _) = setup(2);
         let buf = ramp(1000);
-        tx.send(Command::Play { module: 0, slot: 0, id: 1, region: Region::full(&buf), buffer: buf, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        tx.send(Command::Play {
+            module: 0,
+            slot: 0,
+            id: 1,
+            region: Region::full(&buf),
+            buffer: buf,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 100];
         mx.process(&mut out);
-        tx.send(Command::Seek { module: 0, slot: 0, frame: 800 }).unwrap();
+        tx.send(Command::Seek {
+            module: 0,
+            slot: 0,
+            frame: 800,
+        })
+        .unwrap();
         mx.process(&mut out);
         // Sans fondu, on sauterait de 0,1 à 0,8 d'un coup.
         let steps = out.chunks(2).map(|f| f[0]).collect::<Vec<_>>();
-        let max_step = steps.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+        let max_step = steps
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0, f32::max);
         assert!(max_step < 0.1, "pas de saut : {max_step}");
         assert_eq!(steps[10], 0.0, "le saut se fait au silence");
-        assert!((steps[30] - 0.82).abs() < 1e-6, "lecture reprise à la cible : {}", steps[30]);
+        assert!(
+            (steps[30] - 0.82).abs() < 1e-6,
+            "lecture reprise à la cible : {}",
+            steps[30]
+        );
     }
 
     #[test]
@@ -1180,8 +1564,27 @@ mod tests {
         let a = ramp(10);
         let b = ramp(10);
         let slot = PLAYLIST_SLOTS[0];
-        tx.send(Command::Play { module: 0, slot, id: 1, region: Region::full(&a), buffer: a, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
-        tx.send(Command::QueueNext { module: 0, next: Some(Queued { buffer: b, gain: 1.0, id: 2, crossfade: 0, looping: false }) }).unwrap();
+        tx.send(Command::Play {
+            module: 0,
+            slot,
+            id: 1,
+            region: Region::full(&a),
+            buffer: a,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
+        tx.send(Command::QueueNext {
+            module: 0,
+            next: Some(Queued {
+                buffer: b,
+                gain: 1.0,
+                id: 2,
+                crossfade: 0,
+                looping: false,
+            }),
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 15];
         mx.process(&mut out);
         assert!(matches!(ev.try_recv(), Ok(Event::Advanced { id: 2, .. })));
@@ -1197,16 +1600,51 @@ mod tests {
         for (first, second) in [(0usize, 3usize), (5, 1)] {
             let (mut mx, tx, ev) = setup(2);
             let a = Arc::new(AudioBuffer::from_planar(vec![0.5; 30], vec![0.5; 30], 1000));
-            let b = Arc::new(AudioBuffer::from_planar(vec![0.25; 30], vec![0.25; 30], 1000));
-            tx.send(Command::Play { module: 0, slot: first, id: 1, region: Region::full(&a), buffer: a, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
-            let next = FollowOn { slot: second, id: 2, region: Region::full(&b), buffer: b, gain: 1.0, eq: EqCoeffs::flat() };
-            tx.send(Command::PlayAfter { module: 0, after_slot: first, after_id: 1, next }).unwrap();
+            let b = Arc::new(AudioBuffer::from_planar(
+                vec![0.25; 30],
+                vec![0.25; 30],
+                1000,
+            ));
+            tx.send(Command::Play {
+                module: 0,
+                slot: first,
+                id: 1,
+                region: Region::full(&a),
+                buffer: a,
+                gain: 1.0,
+                eq: EqCoeffs::flat(),
+            })
+            .unwrap();
+            let next = FollowOn {
+                slot: second,
+                id: 2,
+                region: Region::full(&b),
+                buffer: b,
+                gain: 1.0,
+                eq: EqCoeffs::flat(),
+            };
+            tx.send(Command::PlayAfter {
+                module: 0,
+                after_slot: first,
+                after_id: 1,
+                next,
+            })
+            .unwrap();
             let mut out = vec![0.0; 2 * 64];
             mx.process(&mut out);
-            assert!(matches!(ev.try_recv(), Ok(Event::Ended { id: 1, follow: Some((s, 2)), .. }) if s == second));
+            assert!(
+                matches!(ev.try_recv(), Ok(Event::Ended { id: 1, follow: Some((s, 2)), .. }) if s == second)
+            );
             let l: Vec<f32> = out.chunks(2).map(|f| f[0]).collect();
-            assert!((l[29] - 0.5).abs() < 1e-6, "dernière image du premier ({first} → {second})");
-            assert!((l[30] - 0.25).abs() < 1e-6, "première image du second, sans blanc ({first} → {second}) : {}", l[30]);
+            assert!(
+                (l[29] - 0.5).abs() < 1e-6,
+                "dernière image du premier ({first} → {second})"
+            );
+            assert!(
+                (l[30] - 0.25).abs() < 1e-6,
+                "première image du second, sans blanc ({first} → {second}) : {}",
+                l[30]
+            );
             assert!((l[59] - 0.25).abs() < 1e-6);
             assert_eq!(l[60], 0.0);
         }
@@ -1215,8 +1653,21 @@ mod tests {
     #[test]
     fn fade_stop_takes_half_a_second_whatever_the_cue_fade() {
         let (mut mx, tx, ev) = setup(2);
-        let a = Arc::new(AudioBuffer::from_planar(vec![0.5; 3000], vec![0.5; 3000], 1000));
-        tx.send(Command::Play { module: 0, slot: 0, id: 1, region: Region::full(&a), buffer: a, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        let a = Arc::new(AudioBuffer::from_planar(
+            vec![0.5; 3000],
+            vec![0.5; 3000],
+            1000,
+        ));
+        tx.send(Command::Play {
+            module: 0,
+            slot: 0,
+            id: 1,
+            region: Region::full(&a),
+            buffer: a,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 50];
         mx.process(&mut out);
         tx.send(Command::FadeStop { module: 0, slot: 0 }).unwrap();
@@ -1226,30 +1677,97 @@ mod tests {
             levels.push(out[0].abs());
         }
         // 0,5 s à 1000 Hz : 500 images, soit 10 blocs de 50.
-        assert!(levels[0] > 0.4 && levels[4] > 0.1 && levels[4] < 0.4, "le son baisse peu à peu : {levels:?}");
+        assert!(
+            levels[0] > 0.4 && levels[4] > 0.1 && levels[4] < 0.4,
+            "le son baisse peu à peu : {levels:?}"
+        );
         assert_eq!(levels[11], 0.0, "silence au bout du fondu : {levels:?}");
-        assert!(matches!(ev.try_recv(), Ok(Event::Ended { id: 1, follow: None, .. })));
+        assert!(matches!(
+            ev.try_recv(),
+            Ok(Event::Ended {
+                id: 1,
+                follow: None,
+                ..
+            })
+        ));
     }
 
     #[test]
     fn stopped_voice_does_not_follow() {
         let (mut mx, tx, ev) = setup(2);
-        let a = Arc::new(AudioBuffer::from_planar(vec![0.5; 300], vec![0.5; 300], 1000));
-        let b = Arc::new(AudioBuffer::from_planar(vec![0.25; 30], vec![0.25; 30], 1000));
-        tx.send(Command::Play { module: 0, slot: 0, id: 1, region: Region::full(&a), buffer: a, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
-        let next = FollowOn { slot: 1, id: 2, region: Region::full(&b), buffer: b, gain: 1.0, eq: EqCoeffs::flat() };
-        tx.send(Command::PlayAfter { module: 0, after_slot: 0, after_id: 1, next }).unwrap();
+        let a = Arc::new(AudioBuffer::from_planar(
+            vec![0.5; 300],
+            vec![0.5; 300],
+            1000,
+        ));
+        let b = Arc::new(AudioBuffer::from_planar(
+            vec![0.25; 30],
+            vec![0.25; 30],
+            1000,
+        ));
+        tx.send(Command::Play {
+            module: 0,
+            slot: 0,
+            id: 1,
+            region: Region::full(&a),
+            buffer: a,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
+        let next = FollowOn {
+            slot: 1,
+            id: 2,
+            region: Region::full(&b),
+            buffer: b,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        };
+        tx.send(Command::PlayAfter {
+            module: 0,
+            after_slot: 0,
+            after_id: 1,
+            next,
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 64];
         mx.process(&mut out);
         tx.send(Command::Stop { module: 0, slot: 0 }).unwrap();
         mx.process(&mut out);
         mx.process(&mut out);
-        assert!(matches!(ev.try_recv(), Ok(Event::Ended { id: 1, follow: None, .. })));
-        assert!(mx.telemetry.position(0, 1).is_none(), "le suivant n'est pas parti");
+        assert!(matches!(
+            ev.try_recv(),
+            Ok(Event::Ended {
+                id: 1,
+                follow: None,
+                ..
+            })
+        ));
+        assert!(
+            mx.telemetry.position(0, 1).is_none(),
+            "le suivant n'est pas parti"
+        );
         // Une voix déjà terminée n'accepte pas de suite.
-        let b = Arc::new(AudioBuffer::from_planar(vec![0.25; 30], vec![0.25; 30], 1000));
-        let next = FollowOn { slot: 1, id: 3, region: Region::full(&b), buffer: b, gain: 1.0, eq: EqCoeffs::flat() };
-        tx.send(Command::PlayAfter { module: 0, after_slot: 0, after_id: 1, next }).unwrap();
+        let b = Arc::new(AudioBuffer::from_planar(
+            vec![0.25; 30],
+            vec![0.25; 30],
+            1000,
+        ));
+        let next = FollowOn {
+            slot: 1,
+            id: 3,
+            region: Region::full(&b),
+            buffer: b,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        };
+        tx.send(Command::PlayAfter {
+            module: 0,
+            after_slot: 0,
+            after_id: 1,
+            next,
+        })
+        .unwrap();
         mx.process(&mut out);
         assert!(mx.modules[0].follow.iter().all(|f| f.is_none()));
     }
@@ -1257,11 +1775,38 @@ mod tests {
     #[test]
     fn crossfade_overlaps_tracks() {
         let (mut mx, tx, ev) = setup(2);
-        let a = Arc::new(AudioBuffer::from_planar(vec![0.5; 100], vec![0.5; 100], 1000));
-        let b = Arc::new(AudioBuffer::from_planar(vec![0.5; 100], vec![0.5; 100], 1000));
+        let a = Arc::new(AudioBuffer::from_planar(
+            vec![0.5; 100],
+            vec![0.5; 100],
+            1000,
+        ));
+        let b = Arc::new(AudioBuffer::from_planar(
+            vec![0.5; 100],
+            vec![0.5; 100],
+            1000,
+        ));
         let slot = PLAYLIST_SLOTS[0];
-        tx.send(Command::Play { module: 0, slot, id: 1, region: Region::full(&a), buffer: a, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
-        tx.send(Command::QueueNext { module: 0, next: Some(Queued { buffer: b, gain: 1.0, id: 2, crossfade: 40, looping: false }) }).unwrap();
+        tx.send(Command::Play {
+            module: 0,
+            slot,
+            id: 1,
+            region: Region::full(&a),
+            buffer: a,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
+        tx.send(Command::QueueNext {
+            module: 0,
+            next: Some(Queued {
+                buffer: b,
+                gain: 1.0,
+                id: 2,
+                crossfade: 40,
+                looping: false,
+            }),
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 64];
         // Premier bloc : 64 images, le fondu n'a pas encore commencé (reste 100 > 40).
         mx.process(&mut out);
@@ -1273,7 +1818,11 @@ mod tests {
             other => panic!("attendu Advanced, reçu {other:?}"),
         }
         // Somme des deux fondus linéaires ≈ niveau constant.
-        assert!((out[10 * 2] - 0.5).abs() < 0.05, "niveau pendant le fondu : {}", out[10 * 2]);
+        assert!(
+            (out[10 * 2] - 0.5).abs() < 0.05,
+            "niveau pendant le fondu : {}",
+            out[10 * 2]
+        );
     }
 
     #[test]
@@ -1282,20 +1831,52 @@ mod tests {
         // par la fin du fondu de sortie du 1er.
         let (mut mx, tx, ev) = setup(2);
         // Fondu long (200 images) vers le 2e : il dure plusieurs blocs.
-        let track = || Arc::new(AudioBuffer::from_planar(vec![0.5; 300], vec![0.5; 300], 1000));
-        let q = |id, crossfade| Queued { buffer: track(), gain: 1.0, id, crossfade, looping: false };
+        let track = || {
+            Arc::new(AudioBuffer::from_planar(
+                vec![0.5; 300],
+                vec![0.5; 300],
+                1000,
+            ))
+        };
+        let q = |id, crossfade| Queued {
+            buffer: track(),
+            gain: 1.0,
+            id,
+            crossfade,
+            looping: false,
+        };
         let a = track();
-        tx.send(Command::Play { module: 0, slot: PLAYLIST_SLOTS[0], id: 1, region: Region::full(&a), buffer: a, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
-        tx.send(Command::QueueNext { module: 0, next: Some(q(2, 200)) }).unwrap();
+        tx.send(Command::Play {
+            module: 0,
+            slot: PLAYLIST_SLOTS[0],
+            id: 1,
+            region: Region::full(&a),
+            buffer: a,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
+        tx.send(Command::QueueNext {
+            module: 0,
+            next: Some(q(2, 200)),
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 64];
         // Le fondu démarre au 3e bloc (il reste 172 images < 200) et dure jusqu'au 5e.
         for _ in 0..3 {
             mx.process(&mut out);
         }
         assert!(matches!(ev.try_recv(), Ok(Event::Advanced { id: 2, .. })));
-        assert!(mx.modules[0].voices[PLAYLIST_SLOTS[0]].is_some(), "le 1er est encore en fondu");
+        assert!(
+            mx.modules[0].voices[PLAYLIST_SLOTS[0]].is_some(),
+            "le 1er est encore en fondu"
+        );
         // Le contrôleur met le 3e en attente pendant que le 1er finit son fondu.
-        tx.send(Command::QueueNext { module: 0, next: Some(q(3, 40)) }).unwrap();
+        tx.send(Command::QueueNext {
+            module: 0,
+            next: Some(q(3, 40)),
+        })
+        .unwrap();
         let mut ids = Vec::new();
         for _ in 0..10 {
             mx.process(&mut out);
@@ -1315,48 +1896,116 @@ mod tests {
         eq.low_cut.on = true;
         eq.low_cut.freq = 50.0;
         // Signal continu : un coupe-bas le fait tendre vers 0.
-        let buf = Arc::new(AudioBuffer::from_planar(vec![0.5; 1000], vec![0.5; 1000], 1000));
+        let buf = Arc::new(AudioBuffer::from_planar(
+            vec![0.5; 1000],
+            vec![0.5; 1000],
+            1000,
+        ));
         let region = Region::full(&buf);
         for on_module in [false, true] {
             let (mut mx, tx, _) = setup(2);
-            let slot_eq = if on_module { EqCoeffs::flat() } else { eq.coeffs(1000) };
+            let slot_eq = if on_module {
+                EqCoeffs::flat()
+            } else {
+                eq.coeffs(1000)
+            };
             if on_module {
-                tx.send(Command::SetModuleEq { module: 0, eq: eq.coeffs(1000) }).unwrap();
+                tx.send(Command::SetModuleEq {
+                    module: 0,
+                    eq: eq.coeffs(1000),
+                })
+                .unwrap();
             }
-            tx.send(Command::Play { module: 0, slot: 0, id: 1, region, buffer: buf.clone(), gain: 1.0, eq: slot_eq }).unwrap();
+            tx.send(Command::Play {
+                module: 0,
+                slot: 0,
+                id: 1,
+                region,
+                buffer: buf.clone(),
+                gain: 1.0,
+                eq: slot_eq,
+            })
+            .unwrap();
             let mut out = vec![0.0; 2 * 500];
             mx.process(&mut out);
             assert!(out[0] > 0.3, "la transitoire passe");
-            assert!(out[499 * 2].abs() < 0.01, "continu retiré (EQ du module : {on_module}) : {}", out[499 * 2]);
+            assert!(
+                out[499 * 2].abs() < 0.01,
+                "continu retiré (EQ du module : {on_module}) : {}",
+                out[499 * 2]
+            );
         }
     }
 
     #[test]
     fn pause_freezes_and_resumes_without_click() {
         let (mut mx, tx, ev) = setup(2);
-        let buf = Arc::new(AudioBuffer::from_planar(vec![1.0; 1000], vec![1.0; 1000], 1000));
+        let buf = Arc::new(AudioBuffer::from_planar(
+            vec![1.0; 1000],
+            vec![1.0; 1000],
+            1000,
+        ));
         let tel = mx.telemetry.clone();
         let slot = PLAYLIST_SLOTS[0];
-        tx.send(Command::Play { module: 0, slot, id: 1, region: Region::full(&buf), buffer: buf, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        tx.send(Command::Play {
+            module: 0,
+            slot,
+            id: 1,
+            region: Region::full(&buf),
+            buffer: buf,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 100];
         mx.process(&mut out);
-        tx.send(Command::SetPaused { module: 0, slot, paused: true }).unwrap();
+        tx.send(Command::SetPaused {
+            module: 0,
+            slot,
+            paused: true,
+        })
+        .unwrap();
         mx.process(&mut out);
         // Fondu de 10 images (10 ms à 1 kHz) : décroissance progressive, puis silence.
         assert!(out[0] < 1.0 && out[0] > 0.8, "début du fondu : {}", out[0]);
-        assert!(out.windows(2).step_by(2).all(|w| w[1] <= w[0] + 1e-6), "décroissance monotone");
+        assert!(
+            out.windows(2).step_by(2).all(|w| w[1] <= w[0] + 1e-6),
+            "décroissance monotone"
+        );
         assert!(out[20 * 2..].iter().all(|s| *s == 0.0), "silence en pause");
         let frozen = tel.position(0, slot).unwrap().0;
         mx.process(&mut out);
-        assert_eq!(tel.position(0, slot).unwrap().0, frozen, "la tête ne bouge plus");
+        assert_eq!(
+            tel.position(0, slot).unwrap().0,
+            frozen,
+            "la tête ne bouge plus"
+        );
         assert!(ev.try_recv().is_err(), "la voix ne se termine pas");
-        tx.send(Command::SetPaused { module: 0, slot, paused: false }).unwrap();
+        tx.send(Command::SetPaused {
+            module: 0,
+            slot,
+            paused: false,
+        })
+        .unwrap();
         mx.process(&mut out);
-        assert!(out[0] > 0.0 && out[0] < 0.2, "reprise en fondu : {}", out[0]);
+        assert!(
+            out[0] > 0.0 && out[0] < 0.2,
+            "reprise en fondu : {}",
+            out[0]
+        );
         assert!((out[50 * 2] - 1.0).abs() < 1e-6);
-        assert_eq!(tel.position(0, slot).unwrap().0, frozen + 100, "reprend au même endroit");
+        assert_eq!(
+            tel.position(0, slot).unwrap().0,
+            frozen + 100,
+            "reprend au même endroit"
+        );
         // Arrêt pendant la pause : la voix se termine.
-        tx.send(Command::SetPaused { module: 0, slot, paused: true }).unwrap();
+        tx.send(Command::SetPaused {
+            module: 0,
+            slot,
+            paused: true,
+        })
+        .unwrap();
         mx.process(&mut out);
         tx.send(Command::Stop { module: 0, slot }).unwrap();
         mx.process(&mut out);
@@ -1366,9 +2015,28 @@ mod tests {
     #[test]
     fn fade_in_and_out() {
         let (mut mx, tx, _) = setup(2);
-        let buf = Arc::new(AudioBuffer::from_planar(vec![1.0; 100], vec![1.0; 100], 1000));
-        let region = Region { start: 0, end: 100, looping: None, fade_in: 10, fade_out: 20 };
-        tx.send(Command::Play { module: 0, slot: 0, id: 1, region, buffer: buf, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        let buf = Arc::new(AudioBuffer::from_planar(
+            vec![1.0; 100],
+            vec![1.0; 100],
+            1000,
+        ));
+        let region = Region {
+            start: 0,
+            end: 100,
+            looping: None,
+            fade_in: 10,
+            fade_out: 20,
+        };
+        tx.send(Command::Play {
+            module: 0,
+            slot: 0,
+            id: 1,
+            region,
+            buffer: buf,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 100];
         mx.process(&mut out);
         assert_eq!(out[0], 0.0);
@@ -1383,8 +2051,23 @@ mod tests {
         let tel = mx.telemetry.clone();
         let buf = ramp(1000);
         // Son joué une fois : en fondu dès qu'il entre dans son fondu de fin.
-        let region = Region { start: 0, end: 1000, looping: None, fade_in: 0, fade_out: 200 };
-        tx.send(Command::Play { module: 0, slot: 0, id: 1, region, buffer: buf.clone(), gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        let region = Region {
+            start: 0,
+            end: 1000,
+            looping: None,
+            fade_in: 0,
+            fade_out: 200,
+        };
+        tx.send(Command::Play {
+            module: 0,
+            slot: 0,
+            id: 1,
+            region,
+            buffer: buf.clone(),
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
         let mut out = vec![0.0; 2 * 500];
         mx.process(&mut out);
         assert!(!tel.is_fading(0, 0));
@@ -1392,8 +2075,23 @@ mod tests {
         assert!(tel.is_fading(0, 0));
 
         // Boucle arrêtée après son intro : son fondu de sortie entier est signalé.
-        let region = Region { start: 0, end: 1000, looping: Some((100, 900)), fade_in: 0, fade_out: 300 };
-        tx.send(Command::Play { module: 0, slot: 1, id: 2, region, buffer: buf.clone(), gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        let region = Region {
+            start: 0,
+            end: 1000,
+            looping: Some((100, 900)),
+            fade_in: 0,
+            fade_out: 300,
+        };
+        tx.send(Command::Play {
+            module: 0,
+            slot: 1,
+            id: 2,
+            region,
+            buffer: buf.clone(),
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
         mx.process(&mut out[..2 * 200]);
         assert!(!tel.is_fading(0, 1));
         tx.send(Command::Stop { module: 0, slot: 1 }).unwrap();
@@ -1401,8 +2099,23 @@ mod tests {
         assert!(tel.is_fading(0, 1));
 
         // Arrêt pendant l'intro : simple micro-fondu, pas de repère.
-        let region = Region { start: 0, end: 1000, looping: Some((500, 900)), fade_in: 0, fade_out: 300 };
-        tx.send(Command::Play { module: 0, slot: 2, id: 3, region, buffer: buf, gain: 1.0, eq: EqCoeffs::flat() }).unwrap();
+        let region = Region {
+            start: 0,
+            end: 1000,
+            looping: Some((500, 900)),
+            fade_in: 0,
+            fade_out: 300,
+        };
+        tx.send(Command::Play {
+            module: 0,
+            slot: 2,
+            id: 3,
+            region,
+            buffer: buf,
+            gain: 1.0,
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
         mx.process(&mut out[..2 * 100]);
         tx.send(Command::Stop { module: 0, slot: 2 }).unwrap();
         mx.process(&mut out[..2 * 2]);

@@ -14,8 +14,16 @@ fn square_to_quad(q: [[f32; 2]; 4]) -> M3 {
     let (dx1, dx2, dx3) = (x1 - x2, x3 - x2, x0 - x1 + x2 - x3);
     let (dy1, dy2, dy3) = (y1 - y2, y3 - y2, y0 - y1 + y2 - y3);
     let det = dx1 * dy2 - dx2 * dy1;
-    let (g, h) = if det.abs() < 1e-12 { (0.0, 0.0) } else { ((dx3 * dy2 - dx2 * dy3) / det, (dx1 * dy3 - dx3 * dy1) / det) };
-    [[x1 - x0 + g * x1, x3 - x0 + h * x3, x0], [y1 - y0 + g * y1, y3 - y0 + h * y3, y0], [g, h, 1.0]]
+    let (g, h) = if det.abs() < 1e-12 {
+        (0.0, 0.0)
+    } else {
+        ((dx3 * dy2 - dx2 * dy3) / det, (dx1 * dy3 - dx3 * dy1) / det)
+    };
+    [
+        [x1 - x0 + g * x1, x3 - x0 + h * x3, x0],
+        [y1 - y0 + g * y1, y3 - y0 + h * y3, y0],
+        [g, h, 1.0],
+    ]
 }
 
 /// Position à l'écran du point (u, v) de l'image (aperçu de la régie).
@@ -23,7 +31,10 @@ pub fn map_point(corners: [[f32; 2]; 4], u: f32, v: f32) -> [f32; 2] {
     let m = square_to_quad(corners);
     let (u, v) = (u as f64, v as f64);
     let w = m[2][0] * u + m[2][1] * v + m[2][2];
-    [((m[0][0] * u + m[0][1] * v + m[0][2]) / w) as f32, ((m[1][0] * u + m[1][1] * v + m[1][2]) / w) as f32]
+    [
+        ((m[0][0] * u + m[0][1] * v + m[0][2]) / w) as f32,
+        ((m[1][0] * u + m[1][1] * v + m[1][2]) / w) as f32,
+    ]
 }
 
 fn invert(m: M3) -> Option<M3> {
@@ -45,7 +56,10 @@ fn invert(m: M3) -> Option<M3> {
 /// None : mapping neutre.
 pub fn inverse(corners: Option<[[f32; 2]; 4]>) -> [[f32; 3]; 3] {
     let id = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    corners.and_then(|c| invert(square_to_quad(c))).map(|m| m.map(|r| r.map(|v| v as f32))).unwrap_or(id)
+    corners
+        .and_then(|c| invert(square_to_quad(c)))
+        .map(|m| m.map(|r| r.map(|v| v as f32)))
+        .unwrap_or(id)
 }
 
 /// Fichiers de shader successifs : mpv met en cache par chemin, chaque réglage prend donc un nom neuf.
@@ -61,7 +75,11 @@ impl ShaderFiles {
 
     pub fn write(&mut self, src: &str) -> std::io::Result<PathBuf> {
         self.n += 1;
-        let p = std::env::temp_dir().join(format!("cuestar-warp-{}-{}.glsl", std::process::id(), self.n));
+        let p = std::env::temp_dir().join(format!(
+            "cuestar-warp-{}-{}.glsl",
+            std::process::id(),
+            self.n
+        ));
         std::fs::write(&p, src)?;
         self.clear_previous();
         self.last = Some(p.clone());
@@ -90,7 +108,11 @@ pub const NODES: [[f32; 2]; 5] = [[0.5, 0.0], [1.0, 0.5], [0.5, 1.0], [0.0, 0.5]
 
 /// Bases de Lagrange aux nœuds 0, ½ et 1.
 fn lagrange(t: f64) -> [f64; 3] {
-    [2.0 * (t - 0.5) * (t - 1.0), 4.0 * t * (1.0 - t), 2.0 * t * (t - 0.5)]
+    [
+        2.0 * (t - 0.5) * (t - 1.0),
+        4.0 * t * (1.0 - t),
+        2.0 * t * (t - 0.5),
+    ]
 }
 
 /// Position à l'écran du point (u, v) de l'image : perspective des quatre coins, plus la
@@ -100,7 +122,13 @@ pub fn forward(g: &WarpGeom, u: f32, v: f32) -> [f32; 2] {
     let mut q = map_point(g.corners, u, v);
     if let Some(m) = &g.mesh {
         let (lu, lv) = (lagrange(u as f64), lagrange(v as f64));
-        let w = [lu[1] * lv[0], lu[2] * lv[1], lu[1] * lv[2], lu[0] * lv[1], lu[1] * lv[1]];
+        let w = [
+            lu[1] * lv[0],
+            lu[2] * lv[1],
+            lu[1] * lv[2],
+            lu[0] * lv[1],
+            lu[1] * lv[1],
+        ];
         for (k, d) in m.iter().enumerate() {
             q[0] += (w[k] * d[0] as f64) as f32;
             q[1] += (w[k] * d[1] as f64) as f32;
@@ -136,7 +164,10 @@ pub fn valid(g: &WarpGeom) -> bool {
     let e = 1e-3;
     for i in 0..=n {
         for j in 0..=n {
-            let (u, v) = (i as f32 / n as f32 * (1.0 - e), j as f32 / n as f32 * (1.0 - e));
+            let (u, v) = (
+                i as f32 / n as f32 * (1.0 - e),
+                j as f32 / n as f32 * (1.0 - e),
+            );
             let p = forward(g, u, v);
             let pu = forward(g, u + e, v);
             let pv = forward(g, u, v + e);
@@ -153,7 +184,11 @@ pub fn valid(g: &WarpGeom) -> bool {
 /// `wx[12].zw` (taille de l'écran en pixels) est rempli au moment de dessiner.
 pub fn params(geom: Option<&WarpGeom>, guides: Option<&WarpGuides>) -> [[f32; 4]; 13] {
     let mut wx = [[0.0f32; 4]; 13];
-    let g = geom.copied().unwrap_or(WarpGeom { corners: crate::prefs::Warp::IDENTITY, mesh: None, feather: 0.0 });
+    let g = geom.copied().unwrap_or(WarpGeom {
+        corners: crate::prefs::Warp::IDENTITY,
+        mesh: None,
+        feather: 0.0,
+    });
     let h = square_to_quad(g.corners);
     for r in 0..3 {
         wx[r] = [h[r][0] as f32, h[r][1] as f32, h[r][2] as f32, 0.0];
@@ -169,8 +204,22 @@ pub fn params(geom: Option<&WarpGeom>, guides: Option<&WarpGuides>) -> [[f32; 4]
         r[(k % 2) * 2] = p[0];
         r[(k % 2) * 2 + 1] = p[1];
     }
-    wx[11] = [g.mesh.is_some() as u8 as f32, if geom.is_some() { g.feather.max(0.0) } else { 0.0 }, guides.is_some() as u8 as f32, guides.map_or(-1.0, |x| x.selected as f32)];
-    wx[12] = [guides.is_some_and(|x| x.grid) as u8 as f32, hs.len() as f32, 1920.0, 1080.0];
+    wx[11] = [
+        g.mesh.is_some() as u8 as f32,
+        if geom.is_some() {
+            g.feather.max(0.0)
+        } else {
+            0.0
+        },
+        guides.is_some() as u8 as f32,
+        guides.map_or(-1.0, |x| x.selected as f32),
+    ];
+    wx[12] = [
+        guides.is_some_and(|x| x.grid) as u8 as f32,
+        hs.len() as f32,
+        1920.0,
+        1080.0,
+    ];
     wx
 }
 
@@ -307,7 +356,11 @@ pub fn glsl_transitions() -> &'static str {
 
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn hlsl_transitions() -> String {
-    TRANSITIONS.replace("vec2", "float2").replace("vec3", "float3").replace("vec4", "float4").replace("mix(", "lerp(")
+    TRANSITIONS
+        .replace("vec2", "float2")
+        .replace("vec3", "float3")
+        .replace("vec4", "float4")
+        .replace("mix(", "lerp(")
 }
 
 #[cfg_attr(windows, allow(dead_code))]
@@ -318,13 +371,20 @@ pub fn glsl_core() -> String {
 /// Même calcul en HLSL.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub fn hlsl_core() -> String {
-    CORE.replace("vec2", "float2").replace("vec3", "float3").replace("vec4", "float4").replace("fract(", "frac(")
+    CORE.replace("vec2", "float2")
+        .replace("vec3", "float3")
+        .replace("vec4", "float4")
+        .replace("fract(", "frac(")
 }
 
 /// Shader mpv (hook OUTPUT) du mapping et des repères, constantes écrites dedans. Avec `fade`,
 /// un paramètre réglable à chaud (`glsl-shader-opts=fade=…`, vo gpu-next) assombrit l'image
 /// jusqu'au noir : il sert aux transitions. None : rien à appliquer.
-pub fn hook_shader(geom: Option<&WarpGeom>, guides: Option<&WarpGuides>, fade: bool) -> Option<String> {
+pub fn hook_shader(
+    geom: Option<&WarpGeom>,
+    guides: Option<&WarpGuides>,
+    fade: bool,
+) -> Option<String> {
     if geom.is_none() && guides.is_none() && !fade {
         return None;
     }
@@ -332,7 +392,19 @@ pub fn hook_shader(geom: Option<&WarpGeom>, guides: Option<&WarpGuides>, fade: b
     let m = invert(square_to_quad(corners))?;
     let wx = params(geom, guides);
     let f = |v: f64| format!("{v:.9}");
-    let arr = wx.iter().map(|r| format!("vec4({}, {}, {}, {})", f(r[0] as f64), f(r[1] as f64), f(r[2] as f64), f(r[3] as f64))).collect::<Vec<_>>().join(",\n    ");
+    let arr = wx
+        .iter()
+        .map(|r| {
+            format!(
+                "vec4({}, {}, {}, {})",
+                f(r[0] as f64),
+                f(r[1] as f64),
+                f(r[2] as f64),
+                f(r[3] as f64)
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",\n    ");
     let (param, mul) = if fade {
         ("//!PARAM fade\n//!DESC Niveau de l'image (0 = noir)\n//!TYPE float\n//!MINIMUM 0.0\n//!MAXIMUM 1.0\n1.0\n\n", " * fade")
     } else {
@@ -378,7 +450,11 @@ mod mesh_tests {
     use super::*;
 
     fn geom(mesh: Option<[[f32; 2]; 5]>) -> WarpGeom {
-        WarpGeom { corners: [[0.1, 0.05], [0.9, 0.0], [1.0, 1.0], [0.0, 0.9]], mesh, feather: 1.5 }
+        WarpGeom {
+            corners: [[0.1, 0.05], [0.9, 0.0], [1.0, 1.0], [0.0, 0.9]],
+            mesh,
+            feather: 1.5,
+        }
     }
 
     #[test]
@@ -418,13 +494,29 @@ mod mesh_tests {
     fn dump_hook_shader() {
         let mut m = [[0.0f32; 2]; 5];
         m[4] = [0.03, -0.02];
-        let s = hook_shader(Some(&geom(Some(m))), Some(&WarpGuides { selected: 4, grid: true }), true).unwrap();
+        let s = hook_shader(
+            Some(&geom(Some(m))),
+            Some(&WarpGuides {
+                selected: 4,
+                grid: true,
+            }),
+            true,
+        )
+        .unwrap();
         std::fs::write(std::env::var("CUESTAR_DUMP_SHADER").unwrap(), s).unwrap();
     }
 
     #[test]
     fn hook_shader_has_constants() {
-        let s = hook_shader(Some(&geom(None)), Some(&WarpGuides { selected: 2, grid: true }), true).unwrap();
+        let s = hook_shader(
+            Some(&geom(None)),
+            Some(&WarpGuides {
+                selected: 2,
+                grid: true,
+            }),
+            true,
+        )
+        .unwrap();
         assert!(s.contains("//!HOOK OUTPUT") && s.contains("wguides") && s.contains("fade"));
         assert!(hook_shader(None, None, false).is_none());
         assert!(!hlsl_core().contains("vec2") && hlsl_core().contains("frac("));

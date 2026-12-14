@@ -15,7 +15,9 @@ use winit::window::{Window, WindowAttributes, WindowLevel};
 
 /// Réglages de création de la fenêtre de sortie plein écran.
 pub fn attributes(attrs: WindowAttributes) -> WindowAttributes {
-    let attrs = attrs.with_window_level(WindowLevel::AlwaysOnTop).with_active(false);
+    let attrs = attrs
+        .with_window_level(WindowLevel::AlwaysOnTop)
+        .with_active(false);
     #[cfg(windows)]
     let attrs = {
         use winit::platform::windows::WindowAttributesExtWindows;
@@ -49,7 +51,11 @@ pub fn set_enabled(window: &Window, on: bool) {
     }
     // macOS : le niveau est réglé par `mac_cover` (au-dessus de la barre des menus).
     #[cfg(not(target_os = "macos"))]
-    window.set_window_level(if on { WindowLevel::AlwaysOnTop } else { WindowLevel::Normal });
+    window.set_window_level(if on {
+        WindowLevel::AlwaysOnTop
+    } else {
+        WindowLevel::Normal
+    });
     window.set_cursor_visible(!on);
 }
 
@@ -59,8 +65,9 @@ mod win {
     use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
     use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::UI::WindowsAndMessaging::{
-        CallWindowProcW, SetCursor, SetTimer, SetWindowLongPtrW, SetWindowPos, GWLP_WNDPROC, HTCLIENT, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE,
-        SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS, WM_SETCURSOR, WM_TIMER, WM_WINDOWPOSCHANGING, WNDPROC,
+        CallWindowProcW, SetCursor, SetTimer, SetWindowLongPtrW, SetWindowPos, GWLP_WNDPROC,
+        HTCLIENT, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+        SWP_NOZORDER, WINDOWPOS, WM_SETCURSOR, WM_TIMER, WM_WINDOWPOSCHANGING, WNDPROC,
     };
 
     /// Procédure d'origine de la fenêtre (celle de winit). Une seule fenêtre de sortie par processus.
@@ -82,7 +89,17 @@ mod win {
     }
 
     unsafe fn raise(hw: HWND) {
-        let _ = unsafe { SetWindowPos(hw, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };
+        let _ = unsafe {
+            SetWindowPos(
+                hw,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
+            )
+        };
     }
 
     unsafe extern "system" fn proc_(hw: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
@@ -145,8 +162,11 @@ pub fn mac_cover(window: &Window, monitor: Option<&winit::monitor::MonitorHandle
         unsafe { sel_registerName(name.as_ptr()) }
     }
     let ns_window = || -> Option<*const c_void> {
-        let RawWindowHandle::AppKit(h) = window.window_handle().ok()?.as_raw() else { return None };
-        let get: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void = unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+        let RawWindowHandle::AppKit(h) = window.window_handle().ok()?.as_raw() else {
+            return None;
+        };
+        let get: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+            unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
         let w = unsafe { get(h.ns_view.as_ptr(), sel(c"window")) };
         (!w.is_null()).then_some(w)
     };
@@ -156,8 +176,10 @@ pub fn mac_cover(window: &Window, monitor: Option<&winit::monitor::MonitorHandle
     const BEHAVIOR_COVER: usize = (1 << 0) | (1 << 4) | (1 << 6);
     let set_level = |level: isize, behavior: usize| {
         if let Some(w) = ns_window() {
-            let f: unsafe extern "C" fn(*const c_void, *const c_void, isize) = unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
-            let g: unsafe extern "C" fn(*const c_void, *const c_void, usize) = unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+            let f: unsafe extern "C" fn(*const c_void, *const c_void, isize) =
+                unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+            let g: unsafe extern "C" fn(*const c_void, *const c_void, usize) =
+                unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
             unsafe {
                 f(w, sel(c"setLevel:"), level);
                 g(w, sel(c"setCollectionBehavior:"), behavior);

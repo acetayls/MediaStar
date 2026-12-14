@@ -52,11 +52,19 @@ pub fn extract(media: &str, out_dir: &str) {
         match m.wait_event(0.5).map(|e| e.event_id) {
             // Cadence du fichier, pour l'alerte de la Cuelist (pas un multiple de l'écran).
             Some(mpv::EVENT_FILE_LOADED) => {
-                if let Some(fps) = m.get_property("container-fps").and_then(|s| s.trim().parse::<f64>().ok()).filter(|f| *f > 1.0) {
+                if let Some(fps) = m
+                    .get_property("container-fps")
+                    .and_then(|s| s.trim().parse::<f64>().ok())
+                    .filter(|f| *f > 1.0)
+                {
                     let _ = std::fs::write(Path::new(out_dir).join(FPS_FILE), format!("{fps}"));
                 }
                 // Taille de l'image (pour le cadrage en pixels).
-                let dim = |k: &str| m.get_property(k).and_then(|s| s.trim().parse::<u32>().ok()).filter(|v| *v > 0);
+                let dim = |k: &str| {
+                    m.get_property(k)
+                        .and_then(|s| s.trim().parse::<u32>().ok())
+                        .filter(|v| *v > 0)
+                };
                 if let (Some(w), Some(h)) = (dim("width"), dim("height")) {
                     let _ = std::fs::write(Path::new(out_dir).join(SIZE_FILE), format!("{w} {h}"));
                 }
@@ -92,28 +100,49 @@ pub struct Thumbs {
 /// Vignettes fabriquées en même temps : sans limite, un dossier de vidéos lançait un processus
 /// par fichier d'un coup et la régie saccadait au défilement.
 fn max_jobs() -> usize {
-    std::thread::available_parallelism().map(|n| n.get() / 2).unwrap_or(2).clamp(2, 4)
+    std::thread::available_parallelism()
+        .map(|n| n.get() / 2)
+        .unwrap_or(2)
+        .clamp(2, 4)
 }
 
 impl Default for Thumbs {
     fn default() -> Self {
         let (tx, rx) = channel();
-        Self { slots: HashMap::new(), tx, rx, fps: HashMap::new(), sizes: HashMap::new(), queue: Vec::new(), running: 0 }
+        Self {
+            slots: HashMap::new(),
+            tx,
+            rx,
+            fps: HashMap::new(),
+            sizes: HashMap::new(),
+            queue: Vec::new(),
+            running: 0,
+        }
     }
 }
 
 /// Image fixe, d'après l'extension (vignette décodée sans lancer de processus).
 pub fn is_image(p: &Path) -> bool {
     p.extension()
-        .map(|e| ["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp"].contains(&e.to_string_lossy().to_lowercase().as_str()))
+        .map(|e| {
+            ["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp"]
+                .contains(&e.to_string_lossy().to_lowercase().as_str())
+        })
         .unwrap_or(false)
 }
 
 fn decode(file: &Path) -> Option<egui::ColorImage> {
     let img = image::open(file).ok()?;
-    let img = if img.width() > THUMB_W { img.resize(THUMB_W, THUMB_W * 4, image::imageops::FilterType::Triangle) } else { img };
+    let img = if img.width() > THUMB_W {
+        img.resize(THUMB_W, THUMB_W * 4, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
     let rgba = img.to_rgba8();
-    Some(egui::ColorImage::from_rgba_unmultiplied([rgba.width() as usize, rgba.height() as usize], rgba.as_raw()))
+    Some(egui::ColorImage::from_rgba_unmultiplied(
+        [rgba.width() as usize, rgba.height() as usize],
+        rgba.as_raw(),
+    ))
 }
 
 fn make(media: &Path) -> (Option<egui::ColorImage>, Meta) {
@@ -127,7 +156,9 @@ fn make(media: &Path) -> (Option<egui::ColorImage>, Meta) {
 }
 
 fn make_video(media: &Path) -> (Option<egui::ColorImage>, Meta) {
-    let Ok(exe) = std::env::current_exe() else { return (None, Meta::default()) };
+    let Ok(exe) = std::env::current_exe() else {
+        return (None, Meta::default());
+    };
     let dir = std::env::temp_dir().join(format!("cuestar-thumb-{}-{}", std::process::id(), {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -137,13 +168,17 @@ fn make_video(media: &Path) -> (Option<egui::ColorImage>, Meta) {
     let _ = std::fs::create_dir_all(&dir);
     let mut cmd = std::process::Command::new(exe);
     cmd.arg("--thumb").arg(media).arg(&dir);
-    cmd.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
+    cmd.stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000);
     }
-    let Ok(mut child) = cmd.spawn() else { return (None, Meta::default()) };
+    let Ok(mut child) = cmd.spawn() else {
+        return (None, Meta::default());
+    };
     let deadline = Instant::now() + Duration::from_secs(15);
     while Instant::now() < deadline {
         if let Ok(Some(_)) = child.try_wait() {
@@ -153,12 +188,20 @@ fn make_video(media: &Path) -> (Option<egui::ColorImage>, Meta) {
     }
     let _ = child.kill();
     let _ = child.wait();
-    let fps = std::fs::read_to_string(dir.join(FPS_FILE)).ok().and_then(|s| s.trim().parse::<f64>().ok());
-    let size = std::fs::read_to_string(dir.join(SIZE_FILE)).ok().and_then(|s| {
-        let mut it = s.split_whitespace().filter_map(|v| v.parse::<u32>().ok());
-        Some([it.next()?, it.next()?])
+    let fps = std::fs::read_to_string(dir.join(FPS_FILE))
+        .ok()
+        .and_then(|s| s.trim().parse::<f64>().ok());
+    let size = std::fs::read_to_string(dir.join(SIZE_FILE))
+        .ok()
+        .and_then(|s| {
+            let mut it = s.split_whitespace().filter_map(|v| v.parse::<u32>().ok());
+            Some([it.next()?, it.next()?])
+        });
+    let file = std::fs::read_dir(&dir).ok().and_then(|rd| {
+        rd.filter_map(|e| e.ok())
+            .map(|e| e.path())
+            .find(|p| is_image(p))
     });
-    let file = std::fs::read_dir(&dir).ok().and_then(|rd| rd.filter_map(|e| e.ok()).map(|e| e.path()).find(|p| is_image(p)));
     let img = file.as_deref().and_then(decode);
     let _ = std::fs::remove_dir_all(&dir);
     (img, Meta { fps, size })
@@ -176,7 +219,11 @@ impl Thumbs {
                 self.sizes.insert(p.clone(), z);
             }
             let slot = match img {
-                Some(img) => Slot::Ready(ctx.load_texture(format!("thumb:{}", p.display()), img, egui::TextureOptions::LINEAR)),
+                Some(img) => Slot::Ready(ctx.load_texture(
+                    format!("thumb:{}", p.display()),
+                    img,
+                    egui::TextureOptions::LINEAR,
+                )),
                 None => Slot::Failed,
             };
             self.slots.insert(p, slot);
@@ -227,6 +274,9 @@ impl Thumbs {
 
     /// Vignettes en cours de fabrication (pour ne pas en lancer des centaines à la fois).
     pub fn pending(&self) -> usize {
-        self.slots.values().filter(|s| matches!(s, Slot::Pending)).count()
+        self.slots
+            .values()
+            .filter(|s| matches!(s, Slot::Pending))
+            .count()
     }
 }

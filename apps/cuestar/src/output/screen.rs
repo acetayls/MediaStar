@@ -13,9 +13,9 @@
 //! `Screen` (réglages) et les instances mpv (lecture).
 
 use super::monitor::MonitorFeed;
+use super::mpv::{self, FrameInfo, Handle, Mpv, RenderApi, RenderParam};
 use super::ndi::NdiOut;
 use crate::protocol::NdiFormat;
-use super::mpv::{self, FrameInfo, Handle, Mpv, RenderApi, RenderParam};
 use std::ffi::c_void;
 use std::sync::{mpsc, Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
@@ -107,7 +107,14 @@ pub(super) struct DeckRc {
 
 impl DeckRc {
     pub fn new(rc: Handle, mpv: Handle, api: RenderApi) -> Self {
-        Self { rc, mpv, api, has_frame: false, target: None, drawn: false }
+        Self {
+            rc,
+            mpv,
+            api,
+            has_frame: false,
+            target: None,
+            drawn: false,
+        }
     }
 }
 
@@ -159,14 +166,23 @@ pub struct Screen {
 
 impl Screen {
     /// Démarre le fil d'affichage. `setup` y crée le moteur graphique et les contextes de rendu mpv.
-    pub(super) fn start<B, F>(size: (u32, u32), refresh_hz: f64, decks: Vec<Mpv>, setup: F) -> Result<Self, String>
+    pub(super) fn start<B, F>(
+        size: (u32, u32),
+        refresh_hz: f64,
+        decks: Vec<Mpv>,
+        setup: F,
+    ) -> Result<Self, String>
     where
         B: Backend,
-        F: FnOnce(&Arc<Shared>, &[(Handle, RenderApi)]) -> Result<(B, Vec<DeckRc>), String> + Send + 'static,
+        F: FnOnce(&Arc<Shared>, &[(Handle, RenderApi)]) -> Result<(B, Vec<DeckRc>), String>
+            + Send
+            + 'static,
     {
         let mut links = Vec::new();
         for d in &decks {
-            let api = d.render_api().ok_or("cette libmpv ne propose pas l'API de rendu")?;
+            let api = d
+                .render_api()
+                .ok_or("cette libmpv ne propose pas l'API de rendu")?;
             links.push((SendPtr(d.raw() as isize), api));
         }
         let shared = Arc::new(Shared {
@@ -195,7 +211,8 @@ impl Screen {
         let thread = std::thread::Builder::new()
             .name("sortie-affichage".into())
             .spawn(move || {
-                let links: Vec<(Handle, RenderApi)> = links.into_iter().map(|(p, a)| (p.0 as Handle, a)).collect();
+                let links: Vec<(Handle, RenderApi)> =
+                    links.into_iter().map(|(p, a)| (p.0 as Handle, a)).collect();
                 match setup(&sh, &links) {
                     Ok((backend, decks)) => {
                         let _ = tx.send(Ok(backend.gpu()));
@@ -207,7 +224,13 @@ impl Screen {
                 }
             })
             .map_err(|e| e.to_string())?;
-        let mut screen = Self { shared, thread: Some(thread), decks, gpu: String::new(), keep: None };
+        let mut screen = Self {
+            shared,
+            thread: Some(thread),
+            decks,
+            gpu: String::new(),
+            keep: None,
+        };
         match rx.recv() {
             Ok(Ok(gpu)) => {
                 screen.gpu = gpu;
@@ -257,7 +280,11 @@ impl Screen {
         });
     }
 
-    pub fn set_warp(&self, geom: Option<&crate::protocol::WarpGeom>, guides: Option<&crate::protocol::WarpGuides>) {
+    pub fn set_warp(
+        &self,
+        geom: Option<&crate::protocol::WarpGeom>,
+        guides: Option<&crate::protocol::WarpGuides>,
+    ) {
         let m = super::warp::inverse(geom.map(|g| g.corners));
         let wx = super::warp::params(geom, guides);
         self.with(|s| {
@@ -317,7 +344,13 @@ fn vsync_us(hz: f64) -> i64 {
 fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
     // CUESTAR_DEBUG : une ligne de statistiques par seconde sur la sortie d'erreur.
     let debug = std::env::var_os("CUESTAR_DEBUG").is_some();
-    let mut stat = (Instant::now(), [0u32; DECKS], [0u32; DECKS], 0u32, [0i64; DECKS]);
+    let mut stat = (
+        Instant::now(),
+        [0u32; DECKS],
+        [0u32; DECKS],
+        0u32,
+        [0i64; DECKS],
+    );
     let mut monitor: Option<(MonitorFeed, Duration)> = None;
     let mut next_thumb = Instant::now();
     // Une composition est partie à l'écran sans sa vignette (cadence du retour image dépassée).
@@ -336,8 +369,17 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
             let Ok(mut s) = shared.st.lock() else { break };
             let w = s.warp;
             let p = Params {
-                h: [[w[0][0], w[0][1], w[0][2], 0.0], [w[1][0], w[1][1], w[1][2], 0.0], [w[2][0], w[2][1], w[2][2], 0.0]],
-                misc: [s.mix, s.level, s.shown[0] as u8 as f32, s.shown[1] as u8 as f32],
+                h: [
+                    [w[0][0], w[0][1], w[0][2], 0.0],
+                    [w[1][0], w[1][1], w[1][2], 0.0],
+                    [w[2][0], w[2][1], w[2][2], 0.0],
+                ],
+                misc: [
+                    s.mix,
+                    s.level,
+                    s.shown[0] as u8 as f32,
+                    s.shown[1] as u8 as f32,
+                ],
                 wx: {
                     let mut wx = s.wx;
                     wx[12][2] = s.size.0 as f32;
@@ -347,7 +389,15 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 fx: s.fx,
                 fxc: s.fxc,
             };
-            let r = (p, s.size, s.reveal, s.stop, s.monitor.take(), s.dirty, s.vsync_us);
+            let r = (
+                p,
+                s.size,
+                s.reveal,
+                s.stop,
+                s.monitor.take(),
+                s.dirty,
+                s.vsync_us,
+            );
             let n = s.ndi.take();
             s.dirty = false;
             s.wake = false;
@@ -372,7 +422,10 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
         if let Some(n) = new_ndi {
             ndi = n;
             ndi_late = true;
-            if let Err(e) = g.set_ndi_size(ndi.as_ref().map(|(_, f)| super::ndi::grab_size(size, f.size))) {
+            if let Err(e) = g.set_ndi_size(
+                ndi.as_ref()
+                    .map(|(_, f)| super::ndi::grab_size(size, f.size)),
+            ) {
                 star_core::log::warn(&format!("Sortie NDI : {e}"));
                 ndi = None;
             }
@@ -388,27 +441,51 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
         }
 
         // Nouvelles images des lecteurs.
-        let now = decks.first().map(|d| unsafe { (d.api.time_us)(d.mpv) }).unwrap_or(0);
+        let now = decks
+            .first()
+            .map(|d| unsafe { (d.api.time_us)(d.mpv) })
+            .unwrap_or(0);
         for (di, d) in decks.iter_mut().enumerate() {
             let flags = unsafe { (d.api.update)(d.rc) };
             if flags & mpv::RENDER_UPDATE_FRAME != 0 {
                 stat.2[di] += 1;
                 d.has_frame = true;
                 let mut info = FrameInfo::default();
-                let ok = unsafe { (d.api.get_info)(d.rc, RenderParam { kind: mpv::RENDER_PARAM_NEXT_FRAME_INFO, data: &mut info as *mut FrameInfo as *mut c_void }) } >= 0;
+                let ok = unsafe {
+                    (d.api.get_info)(
+                        d.rc,
+                        RenderParam {
+                            kind: mpv::RENDER_PARAM_NEXT_FRAME_INFO,
+                            data: &mut info as *mut FrameInfo as *mut c_void,
+                        },
+                    )
+                } >= 0;
                 // L'en-tête de mpv annonce des µs, mais les versions récentes donnent des ns :
                 // on garde l'unité qui tombe le plus près de l'horloge.
                 let t = info.target_time;
-                let t = if (t / 1000 - now).abs() < (t - now).abs() { t / 1000 } else { t };
+                let t = if (t / 1000 - now).abs() < (t - now).abs() {
+                    t / 1000
+                } else {
+                    t
+                };
                 d.target = (ok && info.flags & mpv::FRAME_INFO_PRESENT != 0 && t > 0).then_some(t);
             }
         }
         // Une image est due si son heure tombe avant le prochain rafraîchissement.
-        let due: Vec<bool> = decks.iter().map(|d| d.has_frame && d.target.map(|t| t <= now + vsync_us).unwrap_or(true)).collect();
+        let due: Vec<bool> = decks
+            .iter()
+            .map(|d| d.has_frame && d.target.map(|t| t <= now + vsync_us).unwrap_or(true))
+            .collect();
         if !due.iter().any(|x| *x) && !dirty && !resized {
             // Rien à faire : on attend un lecteur, un réglage, ou l'heure de la prochaine image.
-            let next = decks.iter().filter(|d| d.has_frame).filter_map(|d| d.target).min();
-            let mut wait = next.map(|t| Duration::from_micros((t - vsync_us - now).clamp(0, 100_000) as u64)).unwrap_or(Duration::from_millis(100));
+            let next = decks
+                .iter()
+                .filter(|d| d.has_frame)
+                .filter_map(|d| d.target)
+                .min();
+            let mut wait = next
+                .map(|t| Duration::from_micros((t - vsync_us - now).clamp(0, 100_000) as u64))
+                .unwrap_or(Duration::from_millis(100));
             // Vignettes encore sur la carte : on repasse vite les chercher.
             if let Some((feed, every)) = &mut monitor {
                 // Dernier changement sans vignette : le retour image resterait sur une image
@@ -436,7 +513,9 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
             // Sortie NDI au repos : une image quand un récepteur arrive (ou qu'une image a été
             // sautée), puis une par seconde pour qu'un récepteur qui se connecte ait l'image.
             if let Some((out, f)) = &ndi {
-                if out.connections() > 0 && (ndi_late || ndi_sent.elapsed() >= Duration::from_secs(1)) {
+                if out.connections() > 0
+                    && (ndi_late || ndi_sent.elapsed() >= Duration::from_secs(1))
+                {
                     let (p, rect) = ndi_params(&params, size, f);
                     if g.compose_ndi(&p, rect) {
                         ndi_late = false;
@@ -455,7 +534,9 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 wait = wait.min(Duration::from_millis(250));
             }
             if let Ok(s) = shared.st.lock() {
-                let _ = shared.cv.wait_timeout_while(s, wait, |s| !s.wake && !s.dirty && !s.stop);
+                let _ = shared
+                    .cv
+                    .wait_timeout_while(s, wait, |s| !s.wake && !s.dirty && !s.stop);
             }
             continue;
         }
@@ -520,16 +601,33 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
         // Première image d'un média lancé : elle est partie vers l'écran (lecteur visible et mélangé).
         if let Ok(mut s) = shared.st.lock() {
             for i in 0..DECKS {
-                let weight = if i == 0 { 1.0 - params.misc[0] } else { params.misc[0] };
-                if s.announce[i] && params.misc[2 + i] > 0.5 && weight > 0.01 && decks.get(i).is_some_and(|d| d.drawn) {
+                let weight = if i == 0 {
+                    1.0 - params.misc[0]
+                } else {
+                    params.misc[0]
+                };
+                if s.announce[i]
+                    && params.misc[2 + i] > 0.5
+                    && weight > 0.01
+                    && decks.get(i).is_some_and(|d| d.drawn)
+                {
                     s.announce[i] = false;
                     super::emit(&crate::protocol::Event::OnScreen);
                 }
             }
         }
         if debug && stat.0.elapsed() >= Duration::from_secs(1) {
-            eprintln!("rendus {:?} images reçues {:?} affichages {} avance max µs {:?}", stat.1, stat.2, stat.3, stat.4);
-            stat = (Instant::now(), [0; DECKS], [0; DECKS], 0, [i64::MIN / 2; DECKS]);
+            eprintln!(
+                "rendus {:?} images reçues {:?} affichages {} avance max µs {:?}",
+                stat.1, stat.2, stat.3, stat.4
+            );
+            stat = (
+                Instant::now(),
+                [0; DECKS],
+                [0; DECKS],
+                0,
+                [i64::MIN / 2; DECKS],
+            );
         }
         for d in &decks {
             unsafe { (d.api.report_swap)(d.rc) };
@@ -554,7 +652,11 @@ fn thumb_params(p: &Params) -> Params {
     let mut t = *p;
     let (w, h) = (t.wx[12][2], t.wx[12][3]);
     // Homographie écran → image remise à plat : sinon l'aperçu reste déformé par les 4 coins.
-    t.h = [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]];
+    t.h = [
+        [1.0, 0.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0, 0.0],
+        [0.0, 0.0, 1.0, 0.0],
+    ];
     t.wx = super::warp::params(None, None);
     t.wx[12][2] = w;
     t.wx[12][3] = h;
@@ -578,7 +680,11 @@ fn ndi_params(p: &Params, size: (u32, u32), f: &NdiFormat) -> (Params, (u32, u32
     } else {
         thumb_params(p)
     };
-    t.wx[5][2] = if rect.2 < size.0 & !1 || rect.3 < size.1 & !1 { 1.0 } else { 0.0 };
+    t.wx[5][2] = if rect.2 < size.0 & !1 || rect.3 < size.1 & !1 {
+        1.0
+    } else {
+        0.0
+    };
     (t, rect)
 }
 
@@ -590,17 +696,51 @@ mod tests {
     fn ndi_keeps_or_drops_the_mapping_never_the_guides() {
         let corners = [[0.1, 0.05], [0.9, 0.0], [1.0, 1.0], [0.0, 0.9]];
         let w = super::super::warp::inverse(Some(corners));
-        let mut p = Params { h: [[w[0][0], w[0][1], w[0][2], 0.0], [w[1][0], w[1][1], w[1][2], 0.0], [w[2][0], w[2][1], w[2][2], 0.0]], ..Default::default() };
+        let mut p = Params {
+            h: [
+                [w[0][0], w[0][1], w[0][2], 0.0],
+                [w[1][0], w[1][1], w[1][2], 0.0],
+                [w[2][0], w[2][1], w[2][2], 0.0],
+            ],
+            ..Default::default()
+        };
         p.wx[11] = [0.0, 3.0, 1.0, 2.0];
         p.wx[12] = [1.0, 4.0, 1920.0, 1080.0];
-        let (m, rect) = ndi_params(&p, (1920, 1080), &NdiFormat { size: None, mapping: true, fps: None });
+        let (m, rect) = ndi_params(
+            &p,
+            (1920, 1080),
+            &NdiFormat {
+                size: None,
+                mapping: true,
+                fps: None,
+            },
+        );
         assert_eq!(m.h, p.h);
-        assert_eq!((m.wx[11][1], m.wx[11][2], m.wx[11][3], m.wx[12][0]), (3.0, 0.0, -1.0, 0.0));
+        assert_eq!(
+            (m.wx[11][1], m.wx[11][2], m.wx[11][3], m.wx[12][0]),
+            (3.0, 0.0, -1.0, 0.0)
+        );
         assert_eq!((rect, m.wx[5][2]), ((0, 0, 1920, 1080), 0.0));
-        let (s, rect) = ndi_params(&p, (1920, 1080), &NdiFormat { size: Some((1920, 1200)), mapping: false, fps: None });
+        let (s, rect) = ndi_params(
+            &p,
+            (1920, 1080),
+            &NdiFormat {
+                size: Some((1920, 1200)),
+                mapping: false,
+                fps: None,
+            },
+        );
         assert_eq!(s.h, thumb_params(&p).h);
         assert_eq!((rect, s.wx[5][2]), ((0, 60, 1920, 1080), 0.0));
-        let (_, rect) = ndi_params(&p, (1920, 1080), &NdiFormat { size: Some((1280, 720)), mapping: false, fps: None });
+        let (_, rect) = ndi_params(
+            &p,
+            (1920, 1080),
+            &NdiFormat {
+                size: Some((1280, 720)),
+                mapping: false,
+                fps: None,
+            },
+        );
         assert_eq!(rect, (0, 0, 1280, 720));
     }
 
@@ -608,11 +748,25 @@ mod tests {
     fn monitoring_thumbnail_is_never_mapped() {
         let corners = [[0.1, 0.05], [0.9, 0.0], [1.0, 1.0], [0.0, 0.9]];
         let w = super::super::warp::inverse(Some(corners));
-        let mut p = Params { h: [[w[0][0], w[0][1], w[0][2], 0.0], [w[1][0], w[1][1], w[1][2], 0.0], [w[2][0], w[2][1], w[2][2], 0.0]], ..Default::default() };
+        let mut p = Params {
+            h: [
+                [w[0][0], w[0][1], w[0][2], 0.0],
+                [w[1][0], w[1][1], w[1][2], 0.0],
+                [w[2][0], w[2][1], w[2][2], 0.0],
+            ],
+            ..Default::default()
+        };
         p.wx[12][2] = 1920.0;
         p.wx[12][3] = 1080.0;
         let t = thumb_params(&p);
-        assert_eq!(t.h, [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]);
+        assert_eq!(
+            t.h,
+            [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0]
+            ]
+        );
         let mut neutral = super::super::warp::params(None, None);
         neutral[12][2] = 1920.0;
         neutral[12][3] = 1080.0;

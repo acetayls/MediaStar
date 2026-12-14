@@ -18,8 +18,10 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 
 use super::buffer::{db_to_gain, AudioBuffer};
 use super::decode::decode_file;
+use super::mixer::{
+    Command, Event, Mixer, Queued, Region, Telemetry, MAX_MODULES, PLAYLIST_SLOTS, SLOTS,
+};
 use star_core::eq::{Band, CutSlope, EqCoeffs, EqProcessor, EqSettings, EqState};
-use super::mixer::{Command, Event, Mixer, Queued, Region, Telemetry, MAX_MODULES, PLAYLIST_SLOTS, SLOTS};
 
 const SR: u32 = 48_000;
 
@@ -72,15 +74,36 @@ impl Rig {
         let (etx, erx) = bounded(1024);
         let (gtx, grx) = bounded(1024);
         let mixer = Mixer::new(channels, SR, rx, etx, gtx, Arc::new(Telemetry::new()));
-        Self { mixer, tx, events: erx, _garbage: grx, channels }
+        Self {
+            mixer,
+            tx,
+            events: erx,
+            _garbage: grx,
+            channels,
+        }
     }
 
     fn send(&self, cmd: Command) {
         self.tx.send(cmd).unwrap();
     }
 
-    fn play(&self, slot: usize, buffer: &Arc<AudioBuffer>, gain: f32, region: Region, eq: EqCoeffs) {
-        self.send(Command::Play { module: 0, slot, id: slot as u64 + 1, buffer: buffer.clone(), gain, region, eq });
+    fn play(
+        &self,
+        slot: usize,
+        buffer: &Arc<AudioBuffer>,
+        gain: f32,
+        region: Region,
+        eq: EqCoeffs,
+    ) {
+        self.send(Command::Play {
+            module: 0,
+            slot,
+            id: slot as u64 + 1,
+            buffer: buffer.clone(),
+            gain,
+            region,
+            eq,
+        });
     }
 
     /// Rend `frames` images par blocs de taille variable (comme un pilote irrégulier).
@@ -91,7 +114,8 @@ impl Rig {
         let mut i = 0;
         while pos < frames {
             let n = sizes[i % sizes.len()].min(frames - pos);
-            self.mixer.process(&mut out[pos * self.channels..(pos + n) * self.channels]);
+            self.mixer
+                .process(&mut out[pos * self.channels..(pos + n) * self.channels]);
             pos += n;
             i += 1;
         }
@@ -108,7 +132,9 @@ fn buffer(left: Vec<f32>, right: Vec<f32>) -> Arc<AudioBuffer> {
 }
 
 fn sine_vec(freq: f64, amp: f64, frames: usize, phase: f64) -> Vec<f32> {
-    (0..frames).map(|i| (amp * (2.0 * PI * freq * i as f64 / SR as f64 + phase).sin()) as f32).collect()
+    (0..frames)
+        .map(|i| (amp * (2.0 * PI * freq * i as f64 / SR as f64 + phase).sin()) as f32)
+        .collect()
 }
 
 fn sine(freq: f64, amp: f64, frames: usize) -> Arc<AudioBuffer> {
@@ -136,7 +162,8 @@ fn channel(out: &[f32], channels: usize, c: usize) -> Vec<f32> {
 
 /// Plus grande dérivée seconde : ≈ 0 pour un sinus grave, ≈ amplitude pour un clic.
 fn max_d2(x: &[f32]) -> f32 {
-    x.windows(3).fold(0f32, |a, w| a.max((w[2] - 2.0 * w[1] + w[0]).abs()))
+    x.windows(3)
+        .fold(0f32, |a, w| a.max((w[2] - 2.0 * w[1] + w[0]).abs()))
 }
 
 fn peak(x: &[f32]) -> f32 {
@@ -181,7 +208,10 @@ fn thd_n_db(x: &[f32], freq: f64, sr: f64) -> f64 {
 }
 
 fn assert_finite(out: &[f32]) {
-    assert!(out.iter().all(|s| s.is_finite()), "valeur non finie en sortie");
+    assert!(
+        out.iter().all(|s| s.is_finite()),
+        "valeur non finie en sortie"
+    );
 }
 
 // ------------------------------------------------------- transparence, THD
@@ -191,12 +221,25 @@ fn bit_transparent_at_0db_without_eq() {
     let src = noise(20_000, 0.999);
     for slot in [0, 5, PLAYLIST_SLOTS[0]] {
         let mut rig = Rig::new(2);
-        rig.play(slot, &src, db_to_gain(0.0), Region::full(&src), EqSettings::default().coeffs(SR));
+        rig.play(
+            slot,
+            &src,
+            db_to_gain(0.0),
+            Region::full(&src),
+            EqSettings::default().coeffs(SR),
+        );
         let d = rig.latency();
         let out = rig.render(20_000 + d + 10);
         assert!(out[..d * 2].iter().all(|&s| s == 0.0));
-        assert_eq!(&out[d * 2..(d + 20_000) * 2], &src.samples[..], "emplacement {slot} : différent de la source");
-        assert!(out[(d + 20_000) * 2..].iter().all(|&s| s == 0.0), "rien après la fin");
+        assert_eq!(
+            &out[d * 2..(d + 20_000) * 2],
+            &src.samples[..],
+            "emplacement {slot} : différent de la source"
+        );
+        assert!(
+            out[(d + 20_000) * 2..].iter().all(|&s| s == 0.0),
+            "rien après la fin"
+        );
     }
 }
 
@@ -224,18 +267,35 @@ fn transparent_after_volume_round_trip() {
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, Region::full(&src), EqCoeffs::flat());
     rig.render(4_000);
-    rig.send(Command::SetModuleGain { module: 0, gain: db_to_gain(-12.0) });
-    rig.send(Command::SetSlotGain { module: 0, slot: 0, gain: db_to_gain(-6.0) });
+    rig.send(Command::SetModuleGain {
+        module: 0,
+        gain: db_to_gain(-12.0),
+    });
+    rig.send(Command::SetSlotGain {
+        module: 0,
+        slot: 0,
+        gain: db_to_gain(-6.0),
+    });
     rig.render(4_000);
-    rig.send(Command::SetModuleGain { module: 0, gain: 1.0 });
-    rig.send(Command::SetSlotGain { module: 0, slot: 0, gain: 1.0 });
+    rig.send(Command::SetModuleGain {
+        module: 0,
+        gain: 1.0,
+    });
+    rig.send(Command::SetSlotGain {
+        module: 0,
+        slot: 0,
+        gain: 1.0,
+    });
     rig.render(8_000);
     let out = rig.render(10_000);
     let d = rig.latency();
     let start = 16_000 - d;
     let expected = &src.samples[start * 2..(start + 10_000) * 2];
     if let Some(i) = (0..out.len()).find(|&i| out[i] != expected[i]) {
-        panic!("écart à l'échantillon {i} : {} au lieu de {}", out[i], expected[i]);
+        panic!(
+            "écart à l'échantillon {i} : {} au lieu de {}",
+            out[i], expected[i]
+        );
     }
 }
 
@@ -244,7 +304,10 @@ fn null_test_with_gains() {
     let src = noise(10_000, 0.25);
     let (gj, gm) = (db_to_gain(-6.0), db_to_gain(4.5));
     let mut rig = Rig::new(2);
-    rig.send(Command::SetModuleGain { module: 0, gain: gm });
+    rig.send(Command::SetModuleGain {
+        module: 0,
+        gain: gm,
+    });
     rig.play(0, &src, gj, Region::full(&src), EqCoeffs::flat());
     let d = rig.latency();
     let out = rig.render(10_000 + d);
@@ -277,13 +340,29 @@ fn summing_is_exact_and_independent() {
 fn harmonic_distortion_is_negligible() {
     // 1 kHz, nombre entier de périodes : seules les erreurs d'arrondi restent.
     let frames = 48_000;
-    for (gain_db, eq) in [(0.0, None), (-20.0, None), (6.0, None), (0.0, Some(9.0)), (0.0, Some(-12.0))] {
+    for (gain_db, eq) in [
+        (0.0, None),
+        (-20.0, None),
+        (6.0, None),
+        (0.0, Some(9.0)),
+        (0.0, Some(-12.0)),
+    ] {
         let src = sine(1000.0, 0.25, frames);
         let mut rig = Rig::new(2);
         let coeffs = eq.map_or(EqCoeffs::flat(), |g| {
             let mut s = EqSettings::default();
-            s.peak1 = Band { on: true, freq: 1000.0, gain_db: g, q: 1.0 };
-            s.high_shelf = Band { on: true, freq: 6000.0, gain_db: g / 2.0, q: 0.7 };
+            s.peak1 = Band {
+                on: true,
+                freq: 1000.0,
+                gain_db: g,
+                q: 1.0,
+            };
+            s.high_shelf = Band {
+                on: true,
+                freq: 6000.0,
+                gain_db: g / 2.0,
+                q: 0.7,
+            };
             s.coeffs(SR)
         });
         rig.play(0, &src, db_to_gain(gain_db), Region::full(&src), coeffs);
@@ -292,7 +371,10 @@ fn harmonic_distortion_is_negligible() {
         let l = channel(&out, 2, 0);
         // Régime établi (le filtre a fini sa mise en route), 1 s.
         let thd = thd_db(&l[d + 4_800..d + 4_800 + 38_400], 1000.0);
-        assert!(thd < -120.0, "THD {thd:.1} dB (gain {gain_db} dB, EQ {eq:?})");
+        assert!(
+            thd < -120.0,
+            "THD {thd:.1} dB (gain {gain_db} dB, EQ {eq:?})"
+        );
     }
 }
 
@@ -326,7 +408,10 @@ fn no_click_on_start_and_stop() {
     rig.send(Command::Stop { module: 0, slot: 0 });
     out.extend(rig.render(4_000));
     assert_no_click(&out, 2, "arrêt manuel");
-    assert!(out[out.len() - 2_000..].iter().all(|&s| s == 0.0), "le son s'est éteint");
+    assert!(
+        out[out.len() - 2_000..].iter().all(|&s| s == 0.0),
+        "le son s'est éteint"
+    );
 }
 
 #[test]
@@ -334,14 +419,32 @@ fn no_click_on_seek() {
     // Saut d'une crête positive à une crête négative : le micro-fondu doit l'adoucir.
     let src = sine(100.0, 0.9, 96_000);
     let mut rig = Rig::new(2);
-    rig.play(PLAYLIST_SLOTS[0], &src, 1.0, Region::full(&src), EqCoeffs::flat());
+    rig.play(
+        PLAYLIST_SLOTS[0],
+        &src,
+        1.0,
+        Region::full(&src),
+        EqCoeffs::flat(),
+    );
     let mut out = rig.render(6_120);
-    rig.send(Command::Seek { module: 0, slot: PLAYLIST_SLOTS[0], frame: 50_000 + 360 });
+    rig.send(Command::Seek {
+        module: 0,
+        slot: PLAYLIST_SLOTS[0],
+        frame: 50_000 + 360,
+    });
     out.extend(rig.render(4_000));
     // Deux sauts rapprochés (glisser rapide sur la barre de lecture).
-    rig.send(Command::Seek { module: 0, slot: PLAYLIST_SLOTS[0], frame: 10_000 });
+    rig.send(Command::Seek {
+        module: 0,
+        slot: PLAYLIST_SLOTS[0],
+        frame: 10_000,
+    });
     out.extend(rig.render(100));
-    rig.send(Command::Seek { module: 0, slot: PLAYLIST_SLOTS[0], frame: 80_120 });
+    rig.send(Command::Seek {
+        module: 0,
+        slot: PLAYLIST_SLOTS[0],
+        frame: 80_120,
+    });
     out.extend(rig.render(4_000));
     assert_no_click(&out, 2, "déplacement dans le morceau");
 }
@@ -350,17 +453,30 @@ fn no_click_on_seek() {
 fn seek_is_bit_transparent_after_the_micro_fade() {
     let src = noise(60_000, 0.9);
     let mut rig = Rig::new(2);
-    rig.play(PLAYLIST_SLOTS[0], &src, 1.0, Region::full(&src), EqCoeffs::flat());
+    rig.play(
+        PLAYLIST_SLOTS[0],
+        &src,
+        1.0,
+        Region::full(&src),
+        EqCoeffs::flat(),
+    );
     let d = rig.latency();
     rig.render(1_000);
-    rig.send(Command::Seek { module: 0, slot: PLAYLIST_SLOTS[0], frame: 30_000 });
+    rig.send(Command::Seek {
+        module: 0,
+        slot: PLAYLIST_SLOTS[0],
+        frame: 30_000,
+    });
     let out = rig.render(6_000);
     // Après la latence du limiteur et les deux rampes (sortie puis entrée), la lecture
     // reprend à l'image près, sans aucune altération.
     let ramp = (SR as f32 * 0.010) as usize;
     let k = d + 2 * ramp + 10;
     let played = k - d - ramp; // images jouées depuis la cible
-    assert_eq!(&out[k * 2..(k + 2_000) * 2], &src.samples[(30_000 + played) * 2..(30_000 + played + 2_000) * 2]);
+    assert_eq!(
+        &out[k * 2..(k + 2_000) * 2],
+        &src.samples[(30_000 + played) * 2..(30_000 + played + 2_000) * 2]
+    );
 }
 
 #[test]
@@ -370,9 +486,17 @@ fn no_click_on_pause_and_resume() {
     let mut rig = Rig::new(2);
     rig.play(slot, &src, 1.0, Region::full(&src), EqCoeffs::flat());
     let mut out = rig.render(6_120);
-    rig.send(Command::SetPaused { module: 0, slot, paused: true });
+    rig.send(Command::SetPaused {
+        module: 0,
+        slot,
+        paused: true,
+    });
     out.extend(rig.render(3_000));
-    rig.send(Command::SetPaused { module: 0, slot, paused: false });
+    rig.send(Command::SetPaused {
+        module: 0,
+        slot,
+        paused: false,
+    });
     out.extend(rig.render(3_000));
     assert_no_click(&out, 2, "pause puis reprise");
 }
@@ -381,7 +505,13 @@ fn no_click_on_pause_and_resume() {
 fn no_click_when_start_or_end_marker_is_mid_wave() {
     let src = sine(100.0, 0.9, 48_000);
     // Début sur une crête, fin sur une crête, sans fondus réglés.
-    let region = Region { start: 120, end: 24_120, looping: None, fade_in: 0, fade_out: 0 };
+    let region = Region {
+        start: 120,
+        end: 24_120,
+        looping: None,
+        fade_in: 0,
+        fade_out: 0,
+    };
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, region, EqCoeffs::flat());
     let out = rig.render(30_000);
@@ -405,7 +535,12 @@ fn no_click_on_retrigger() {
     out.extend(rig.render(6_000));
     // Relance avec un égaliseur différent : l'ancien son garde le sien pendant son fondu.
     let mut eq = EqSettings::default();
-    eq.low_cut = Band { on: true, freq: 300.0, gain_db: 0.0, q: 0.7 };
+    eq.low_cut = Band {
+        on: true,
+        freq: 300.0,
+        gain_db: 0.0,
+        q: 0.7,
+    };
     rig.play(0, &src, 1.0, Region::full(&src), eq.coeffs(SR));
     out.extend(rig.render(6_000));
     assert_no_click(&out, 2, "relance");
@@ -415,16 +550,28 @@ fn no_click_on_retrigger() {
 fn seamless_loop_is_transparent() {
     // Boucle d'un nombre entier de périodes : la sortie est le sinus continu.
     let src = sine(100.0, 0.8, 48_000);
-    let region = Region { start: 0, end: 48_000, looping: Some((4_800, 9_600)), fade_in: 0, fade_out: 0 };
+    let region = Region {
+        start: 0,
+        end: 48_000,
+        looping: Some((4_800, 9_600)),
+        fade_in: 0,
+        fade_out: 0,
+    };
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, region, EqCoeffs::flat());
     let d = rig.latency();
     let out = rig.render(30_000 + d);
     let l = channel(&out, 2, 0);
     let reference = sine_vec(100.0, 0.8, 30_000, 0.0);
-    let err = l[d..].iter().zip(&reference).fold(0f32, |a, (x, y)| a.max((x - y).abs()));
+    let err = l[d..]
+        .iter()
+        .zip(&reference)
+        .fold(0f32, |a, (x, y)| a.max((x - y).abs()));
     assert!(err < 1e-4, "écart à la boucle parfaite : {err}");
-    assert!(rig.events.try_recv().is_err(), "la boucle ne se termine jamais");
+    assert!(
+        rig.events.try_recv().is_err(),
+        "la boucle ne se termine jamais"
+    );
 }
 
 /// Niveau crête de la voie gauche sur la fenêtre `[a, b)` (en images).
@@ -436,15 +583,27 @@ fn level(out: &[f32], a: usize, b: usize) -> f32 {
 fn looping_jingle_fades_in_once_then_holds() {
     // Fondu d'entrée de 0,5 s sur une boucle de 0,1 s : il ne se rejoue pas à chaque tour.
     let src = buffer(vec![0.5; 48_000], vec![0.5; 48_000]);
-    let region = Region { start: 0, end: 48_000, looping: Some((4_800, 9_600)), fade_in: 24_000, fade_out: 0 };
+    let region = Region {
+        start: 0,
+        end: 48_000,
+        looping: Some((4_800, 9_600)),
+        fade_in: 24_000,
+        fade_out: 0,
+    };
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, region, EqCoeffs::flat());
     let d = rig.latency();
     let out = rig.render(60_000 + d);
     assert!(level(&out, d, d + 100) < 0.01, "départ en fondu");
-    assert!((level(&out, d + 11_900, d + 12_000) - 0.25).abs() < 0.01, "à mi-fondu, moitié du niveau");
+    assert!(
+        (level(&out, d + 11_900, d + 12_000) - 0.25).abs() < 0.01,
+        "à mi-fondu, moitié du niveau"
+    );
     let after = channel(&out, 2, 0)[d + 24_100..].to_vec();
-    assert!(after.iter().all(|&x| (x - 0.5).abs() < 1e-6), "après le fondu, niveau plein à chaque tour");
+    assert!(
+        after.iter().all(|&x| (x - 0.5).abs() < 1e-6),
+        "après le fondu, niveau plein à chaque tour"
+    );
     assert_no_click(&out, 2, "fondu d'entrée en boucle");
 }
 
@@ -452,14 +611,23 @@ fn looping_jingle_fades_in_once_then_holds() {
 fn looping_jingle_stops_with_its_whole_fade_out() {
     // Fondu de sortie de 2 s : en boucle, c'est le fondu de l'arrêt, appliqué en entier.
     let src = sine(100.0, 0.8, 48_000);
-    let region = Region { start: 0, end: 48_000, looping: Some((4_800, 9_600)), fade_in: 0, fade_out: 96_000 };
+    let region = Region {
+        start: 0,
+        end: 48_000,
+        looping: Some((4_800, 9_600)),
+        fade_in: 0,
+        fade_out: 96_000,
+    };
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, region, EqCoeffs::flat());
     rig.render(10_000);
     rig.send(Command::Stop { module: 0, slot: 0 });
     let out = rig.render(110_000);
     let d = rig.latency();
-    assert!(level(&out, d + 70_000, d + 72_000) > 0.1, "encore audible à 1,5 s");
+    assert!(
+        level(&out, d + 70_000, d + 72_000) > 0.1,
+        "encore audible à 1,5 s"
+    );
     assert!(level(&out, d + 97_000, 110_000) == 0.0, "éteint après 2 s");
     assert_no_click(&out, 2, "arrêt d'une boucle en fondu long");
 
@@ -469,29 +637,53 @@ fn looping_jingle_stops_with_its_whole_fade_out() {
     rig.render(10_000);
     rig.send(Command::StopJingles);
     let out = rig.render(60_000);
-    assert!(level(&out, d + 48_500, 60_000) == 0.0, "Échap : éteint en 1 s au plus");
+    assert!(
+        level(&out, d + 48_500, 60_000) == 0.0,
+        "Échap : éteint en 1 s au plus"
+    );
     assert_no_click(&out, 2, "arrêt d'urgence");
 }
 
 #[test]
 fn one_shot_jingle_fades_out_at_its_end_and_stops_within_a_second() {
     let src = buffer(vec![0.5; 48_000], vec![0.5; 48_000]);
-    let region = Region { start: 0, end: 48_000, looping: None, fade_in: 0, fade_out: 24_000 };
+    let region = Region {
+        start: 0,
+        end: 48_000,
+        looping: None,
+        fade_in: 0,
+        fade_out: 24_000,
+    };
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, region, EqCoeffs::flat());
     let d = rig.latency();
     let out = rig.render(50_000 + d);
-    assert!((level(&out, d + 10_000, d + 20_000) - 0.5).abs() < 1e-6, "plein niveau avant le fondu");
-    assert!((level(&out, d + 35_990, d + 36_010) - 0.25).abs() < 0.01, "mi-fondu de fin");
-    assert!(level(&out, d + 48_000, 50_000 + d) == 0.0, "fini à la fin du fichier");
+    assert!(
+        (level(&out, d + 10_000, d + 20_000) - 0.5).abs() < 1e-6,
+        "plein niveau avant le fondu"
+    );
+    assert!(
+        (level(&out, d + 35_990, d + 36_010) - 0.25).abs() < 0.01,
+        "mi-fondu de fin"
+    );
+    assert!(
+        level(&out, d + 48_000, 50_000 + d) == 0.0,
+        "fini à la fin du fichier"
+    );
     // Arrêt manuel d'un son joué une fois : fondu de sortie borné à 1 s (ici 0,5 s, pris en entier).
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, region, EqCoeffs::flat());
     rig.render(1_000);
     rig.send(Command::Stop { module: 0, slot: 0 });
     let out = rig.render(30_000);
-    assert!(level(&out, d + 10_000, d + 11_000) > 0.2, "fondu en cours à 0,2 s");
-    assert!(level(&out, d + 24_100, 30_000) == 0.0, "éteint après son fondu");
+    assert!(
+        level(&out, d + 10_000, d + 11_000) > 0.2,
+        "fondu en cours à 0,2 s"
+    );
+    assert!(
+        level(&out, d + 24_100, 30_000) == 0.0,
+        "éteint après son fondu"
+    );
 }
 
 #[test]
@@ -499,7 +691,13 @@ fn imperfect_loop_points_do_not_click() {
     let src = sine(100.0, 0.9, 48_000);
     // Points de boucle placés n'importe où dans la forme d'onde.
     for (ls, le) in [(4_830, 9_517), (0, 7_211), (1_000, 48_000), (0, 48_000)] {
-        let region = Region { start: 0, end: 48_000, looping: Some((ls, le)), fade_in: 0, fade_out: 0 };
+        let region = Region {
+            start: 0,
+            end: 48_000,
+            looping: Some((ls, le)),
+            fade_in: 0,
+            fade_out: 0,
+        };
         let mut rig = Rig::new(2);
         rig.play(0, &src, 1.0, region, EqCoeffs::flat());
         let out = rig.render(60_000);
@@ -518,7 +716,13 @@ fn stop_while_looping_to_file_end_fades_smoothly() {
     // Boucle jusqu'à la fin du fichier, arrêt juste avant la fin : le fondu
     // continue dans la boucle au lieu de buter sur la fin du fichier.
     let src = sine(100.0, 0.9, 48_000);
-    let region = Region { start: 0, end: 48_000, looping: Some((24_000, 48_000)), fade_in: 0, fade_out: 0 };
+    let region = Region {
+        start: 0,
+        end: 48_000,
+        looping: Some((24_000, 48_000)),
+        fade_in: 0,
+        fade_out: 0,
+    };
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, region, EqCoeffs::flat());
     let mut out = rig.render(47_900);
@@ -530,7 +734,13 @@ fn stop_while_looping_to_file_end_fades_smoothly() {
 #[test]
 fn fades_have_no_steps() {
     let src = sine(100.0, 0.9, 48_000);
-    let region = Region { start: 0, end: 48_000, looping: None, fade_in: 4_800, fade_out: 9_600 };
+    let region = Region {
+        start: 0,
+        end: 48_000,
+        looping: None,
+        fade_in: 4_800,
+        fade_out: 9_600,
+    };
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, region, EqCoeffs::flat());
     let out = rig.render(50_000);
@@ -550,12 +760,22 @@ fn no_click_on_volume_changes() {
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, Region::full(&src), EqCoeffs::flat());
     let mut out = Vec::new();
-    for (i, db) in [-40.0, 0.0, -60.0, 6.0, -3.0, -80.0, 0.0].iter().enumerate() {
+    for (i, db) in [-40.0, 0.0, -60.0, 6.0, -3.0, -80.0, 0.0]
+        .iter()
+        .enumerate()
+    {
         out.extend(rig.render(3_000));
         if i % 2 == 0 {
-            rig.send(Command::SetModuleGain { module: 0, gain: db_to_gain(*db) });
+            rig.send(Command::SetModuleGain {
+                module: 0,
+                gain: db_to_gain(*db),
+            });
         } else {
-            rig.send(Command::SetSlotGain { module: 0, slot: 0, gain: db_to_gain(*db) });
+            rig.send(Command::SetSlotGain {
+                module: 0,
+                slot: 0,
+                gain: db_to_gain(*db),
+            });
         }
     }
     out.extend(rig.render(3_000));
@@ -567,23 +787,50 @@ fn no_click_on_eq_changes() {
     // Signal avec composante continue : un coupe-bas qu'on allume ou éteint
     // ferait sauter le niveau de toute la composante.
     let frames = 96_000;
-    let l: Vec<f32> = sine_vec(100.0, 0.3, frames, 0.0).iter().map(|s| s + 0.5).collect();
+    let l: Vec<f32> = sine_vec(100.0, 0.3, frames, 0.0)
+        .iter()
+        .map(|s| s + 0.5)
+        .collect();
     let src = buffer(l.clone(), l);
     let mut low_cut = EqSettings::default();
-    low_cut.low_cut = Band { on: true, freq: 120.0, gain_db: 0.0, q: 0.7 };
+    low_cut.low_cut = Band {
+        on: true,
+        freq: 120.0,
+        gain_db: 0.0,
+        q: 0.7,
+    };
     low_cut.low_cut_slope = CutSlope::Db24;
     let mut boost = EqSettings::default();
-    boost.peak1 = Band { on: true, freq: 100.0, gain_db: 12.0, q: 4.0 };
+    boost.peak1 = Band {
+        on: true,
+        freq: 100.0,
+        gain_db: 12.0,
+        q: 4.0,
+    };
 
     for module_eq in [false, true] {
         let mut rig = Rig::new(2);
-        rig.send(Command::SetModuleGain { module: 0, gain: db_to_gain(-12.0) });
+        rig.send(Command::SetModuleGain {
+            module: 0,
+            gain: db_to_gain(-12.0),
+        });
         // Fondu d'entrée : la composante continue du fichier ne doit pas compter comme clic.
-        let region = Region { fade_in: 4_800, ..Region::full(&src) };
+        let region = Region {
+            fade_in: 4_800,
+            ..Region::full(&src)
+        };
         rig.play(0, &src, 1.0, region, EqCoeffs::flat());
         let mut out = rig.render(6_000);
         let set = |rig: &Rig, eq: EqCoeffs| {
-            rig.send(if module_eq { Command::SetModuleEq { module: 0, eq } } else { Command::SetSlotEq { module: 0, slot: 0, eq } })
+            rig.send(if module_eq {
+                Command::SetModuleEq { module: 0, eq }
+            } else {
+                Command::SetSlotEq {
+                    module: 0,
+                    slot: 0,
+                    eq,
+                }
+            })
         };
         for eq in [low_cut, EqSettings::default(), boost, low_cut] {
             set(&rig, eq.coeffs(SR));
@@ -613,10 +860,16 @@ fn no_click_when_output_pair_changes() {
     out.extend(rig.render(6_000));
     for c in 0..4 {
         let d2 = max_d2(&channel(&out, 4, c));
-        assert!(d2 < CLICK, "sortie {c} : clic au changement de paire ({d2:.4})");
+        assert!(
+            d2 < CLICK,
+            "sortie {c} : clic au changement de paire ({d2:.4})"
+        );
     }
     let tail = &out[out.len() - 4 * 2_000..];
-    assert!(tail.chunks_exact(4).all(|f| f[0] == 0.0 && f[1] == 0.0), "l'ancienne paire est éteinte");
+    assert!(
+        tail.chunks_exact(4).all(|f| f[0] == 0.0 && f[1] == 0.0),
+        "l'ancienne paire est éteinte"
+    );
 }
 
 #[test]
@@ -626,8 +879,23 @@ fn gapless_playlist_is_sample_continuous() {
     let a = buffer(whole[..7_777].to_vec(), whole[..7_777].to_vec());
     let b = buffer(whole[7_777..].to_vec(), whole[7_777..].to_vec());
     let mut rig = Rig::new(2);
-    rig.play(PLAYLIST_SLOTS[0], &a, 1.0, Region::full(&a), EqCoeffs::flat());
-    rig.send(Command::QueueNext { module: 0, next: Some(Queued { buffer: b, gain: 1.0, id: 9, crossfade: 0, looping: false }) });
+    rig.play(
+        PLAYLIST_SLOTS[0],
+        &a,
+        1.0,
+        Region::full(&a),
+        EqCoeffs::flat(),
+    );
+    rig.send(Command::QueueNext {
+        module: 0,
+        next: Some(Queued {
+            buffer: b,
+            gain: 1.0,
+            id: 9,
+            crossfade: 0,
+            looping: false,
+        }),
+    });
     let d = rig.latency();
     let out = rig.render(20_000 + d);
     assert_eq!(channel(&out, 2, 0)[d..], whole[..]);
@@ -640,8 +908,23 @@ fn crossfade_is_smooth_and_keeps_level() {
     let a = sine(100.0, 0.5, 48_000);
     let b = sine(100.0, 0.5, 48_000);
     let mut rig = Rig::new(2);
-    rig.play(PLAYLIST_SLOTS[0], &a, 1.0, Region::full(&a), EqCoeffs::flat());
-    rig.send(Command::QueueNext { module: 0, next: Some(Queued { buffer: b, gain: 1.0, id: 9, crossfade: 9_600, looping: false }) });
+    rig.play(
+        PLAYLIST_SLOTS[0],
+        &a,
+        1.0,
+        Region::full(&a),
+        EqCoeffs::flat(),
+    );
+    rig.send(Command::QueueNext {
+        module: 0,
+        next: Some(Queued {
+            buffer: b,
+            gain: 1.0,
+            id: 9,
+            crossfade: 9_600,
+            looping: false,
+        }),
+    });
     let out = rig.render(90_000);
     assert_no_click(&out, 2, "fondu enchaîné");
     assert!(peak(&out) < 0.55, "pas de bosse de niveau : {}", peak(&out));
@@ -655,14 +938,62 @@ fn degenerate_regions_never_hang_or_panic() {
     let empty = buffer(Vec::new(), Vec::new());
     let one = buffer(vec![0.5], vec![0.5]);
     let regions = [
-        Region { start: 0, end: 0, looping: None, fade_in: 0, fade_out: 0 },
-        Region { start: 3_000, end: 1_000, looping: None, fade_in: 0, fade_out: 0 },
-        Region { start: 0, end: 4_800, looping: Some((2_000, 2_000)), fade_in: 0, fade_out: 0 },
-        Region { start: 0, end: 4_800, looping: Some((3_000, 1_000)), fade_in: 0, fade_out: 0 },
-        Region { start: 0, end: 4_800, looping: Some((2_000, 2_001)), fade_in: 0, fade_out: 0 },
-        Region { start: 4_000, end: 4_800, looping: Some((100, 200)), fade_in: 0, fade_out: 0 },
-        Region { start: 0, end: 999_999, looping: Some((0, 999_999)), fade_in: 999_999, fade_out: 999_999 },
-        Region { start: usize::MAX, end: usize::MAX, looping: Some((usize::MAX - 1, usize::MAX)), fade_in: usize::MAX, fade_out: 0 },
+        Region {
+            start: 0,
+            end: 0,
+            looping: None,
+            fade_in: 0,
+            fade_out: 0,
+        },
+        Region {
+            start: 3_000,
+            end: 1_000,
+            looping: None,
+            fade_in: 0,
+            fade_out: 0,
+        },
+        Region {
+            start: 0,
+            end: 4_800,
+            looping: Some((2_000, 2_000)),
+            fade_in: 0,
+            fade_out: 0,
+        },
+        Region {
+            start: 0,
+            end: 4_800,
+            looping: Some((3_000, 1_000)),
+            fade_in: 0,
+            fade_out: 0,
+        },
+        Region {
+            start: 0,
+            end: 4_800,
+            looping: Some((2_000, 2_001)),
+            fade_in: 0,
+            fade_out: 0,
+        },
+        Region {
+            start: 4_000,
+            end: 4_800,
+            looping: Some((100, 200)),
+            fade_in: 0,
+            fade_out: 0,
+        },
+        Region {
+            start: 0,
+            end: 999_999,
+            looping: Some((0, 999_999)),
+            fade_in: 999_999,
+            fade_out: 999_999,
+        },
+        Region {
+            start: usize::MAX,
+            end: usize::MAX,
+            looping: Some((usize::MAX - 1, usize::MAX)),
+            fade_in: usize::MAX,
+            fade_out: 0,
+        },
     ];
     for buf in [&src, &empty, &one] {
         for region in regions {
@@ -674,7 +1005,11 @@ fn degenerate_regions_never_hang_or_panic() {
             assert_finite(&out);
             assert!(peak(&out) <= 1.0);
             // Changement de zone en cours de lecture, puis arrêt.
-            rig.send(Command::SetRegion { module: 0, slot: 0, region: regions[3] });
+            rig.send(Command::SetRegion {
+                module: 0,
+                slot: 0,
+                region: regions[3],
+            });
             rig.render(1_000);
             rig.send(Command::Stop { module: 0, slot: 0 });
             rig.render(1_000);
@@ -687,11 +1022,41 @@ fn empty_tracks_in_playlist_do_not_loop_forever() {
     let empty = buffer(Vec::new(), Vec::new());
     let a = sine(100.0, 0.5, 1_000);
     let mut rig = Rig::new(2);
-    rig.play(PLAYLIST_SLOTS[0], &empty, 1.0, Region::full(&empty), EqCoeffs::flat());
-    rig.send(Command::QueueNext { module: 0, next: Some(Queued { buffer: empty.clone(), gain: 1.0, id: 5, crossfade: 0, looping: false }) });
+    rig.play(
+        PLAYLIST_SLOTS[0],
+        &empty,
+        1.0,
+        Region::full(&empty),
+        EqCoeffs::flat(),
+    );
+    rig.send(Command::QueueNext {
+        module: 0,
+        next: Some(Queued {
+            buffer: empty.clone(),
+            gain: 1.0,
+            id: 5,
+            crossfade: 0,
+            looping: false,
+        }),
+    });
     rig.render(512);
-    rig.play(PLAYLIST_SLOTS[1], &a, 1.0, Region::full(&a), EqCoeffs::flat());
-    rig.send(Command::QueueNext { module: 0, next: Some(Queued { buffer: empty, gain: 1.0, id: 6, crossfade: 48_000, looping: false }) });
+    rig.play(
+        PLAYLIST_SLOTS[1],
+        &a,
+        1.0,
+        Region::full(&a),
+        EqCoeffs::flat(),
+    );
+    rig.send(Command::QueueNext {
+        module: 0,
+        next: Some(Queued {
+            buffer: empty,
+            gain: 1.0,
+            id: 6,
+            crossfade: 48_000,
+            looping: false,
+        }),
+    });
     let out = rig.render(5_000);
     assert_finite(&out);
 }
@@ -702,7 +1067,17 @@ fn moving_end_marker_before_playhead_fades_out() {
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, Region::full(&src), EqCoeffs::flat());
     let mut out = rig.render(12_120);
-    rig.send(Command::SetRegion { module: 0, slot: 0, region: Region { start: 0, end: 5_000, looping: None, fade_in: 0, fade_out: 0 } });
+    rig.send(Command::SetRegion {
+        module: 0,
+        slot: 0,
+        region: Region {
+            start: 0,
+            end: 5_000,
+            looping: None,
+            fade_in: 0,
+            fade_out: 0,
+        },
+    });
     out.extend(rig.render(3_000));
     assert_no_click(&out, 2, "fin déplacée avant la tête de lecture");
     assert!(out[out.len() - 1_000..].iter().all(|&s| s == 0.0));
@@ -715,17 +1090,31 @@ fn many_loud_sounds_never_clip_the_output() {
     let tone = sine(60.0, 1.0, 24_000);
     let mut rig = Rig::new(2);
     for m in 0..MAX_MODULES {
-        rig.send(Command::SetModuleGain { module: m, gain: db_to_gain(10.0) });
+        rig.send(Command::SetModuleGain {
+            module: m,
+            gain: db_to_gain(10.0),
+        });
         for s in 0..SLOTS {
             let buf = if s % 2 == 0 { &src } else { &tone };
-            rig.send(Command::Play { module: m, slot: s, id: 1, buffer: buf.clone(), gain: db_to_gain(10.0), region: Region::full(buf), eq: EqCoeffs::flat() });
+            rig.send(Command::Play {
+                module: m,
+                slot: s,
+                id: 1,
+                buffer: buf.clone(),
+                gain: db_to_gain(10.0),
+                region: Region::full(buf),
+                eq: EqCoeffs::flat(),
+            });
         }
     }
     let out = rig.render(30_000);
     assert_finite(&out);
     let p = peak(&out);
     assert!(p <= 1.0, "crête {p} : écrêtage");
-    assert!(p > 0.9, "le limiteur ne doit pas écraser plus que nécessaire : {p}");
+    assert!(
+        p > 0.9,
+        "le limiteur ne doit pas écraser plus que nécessaire : {p}"
+    );
 }
 
 #[test]
@@ -736,7 +1125,19 @@ fn extreme_eq_settings_stay_finite_and_bounded() {
         v
     };
     let src_noise = noise(48_000, 1.0);
-    let values = [f32::NAN, f32::INFINITY, -f32::INFINITY, 0.0, -5.0, 1e-9, 10.0, 20.0, 19_999.0, 30_000.0, 1e9];
+    let values = [
+        f32::NAN,
+        f32::INFINITY,
+        -f32::INFINITY,
+        0.0,
+        -5.0,
+        1e-9,
+        10.0,
+        20.0,
+        19_999.0,
+        30_000.0,
+        1e9,
+    ];
     let gains = [f32::NAN, -1e9, -18.0, 0.0, 18.0, 1e9];
     let qs = [f32::NAN, 0.0, 1e-6, 0.1, 18.0, 1e6];
     for &sr in &[8_000u32, 44_100, 48_000, 96_000, 192_000] {
@@ -744,7 +1145,12 @@ fn extreme_eq_settings_stay_finite_and_bounded() {
             for &g in &gains {
                 for &q in &qs {
                     let mut eq = EqSettings::default();
-                    let band = Band { on: true, freq: f, gain_db: g, q };
+                    let band = Band {
+                        on: true,
+                        freq: f,
+                        gain_db: g,
+                        q,
+                    };
                     eq.low_cut = band;
                     eq.low_cut_slope = CutSlope::Db24;
                     eq.low_shelf = band;
@@ -753,11 +1159,17 @@ fn extreme_eq_settings_stay_finite_and_bounded() {
                     eq.high_shelf = band;
                     let c = eq.coeffs(sr);
                     let r = c.max_pole_radius();
-                    assert!(r < 1.0, "filtre instable : f={f} g={g} q={q} sr={sr} (pôle {r})");
+                    assert!(
+                        r < 1.0,
+                        "filtre instable : f={f} g={g} q={q} sr={sr} (pôle {r})"
+                    );
                     let mut st = EqState::default();
                     let mut buf: Vec<f32> = impulse.iter().flat_map(|&s| [s, s]).collect();
                     st.process(&c, &mut buf);
-                    assert!(buf.iter().all(|s| s.is_finite()), "NaN : f={f} g={g} q={q} sr={sr}");
+                    assert!(
+                        buf.iter().all(|s| s.is_finite()),
+                        "NaN : f={f} g={g} q={q} sr={sr}"
+                    );
                     // Réponse impulsionnelle bornée (gain maximal des bandes : +18 dB chacune).
                     assert!(peak(&buf) < 1e5, "explosion : f={f} g={g} q={q} sr={sr}");
                 }
@@ -766,8 +1178,18 @@ fn extreme_eq_settings_stay_finite_and_bounded() {
     }
     // Bruit pleine échelle à travers l'EQ le plus poussé : gain borné par celui des bandes.
     let mut eq = EqSettings::default();
-    for b in [&mut eq.low_shelf, &mut eq.peak1, &mut eq.peak2, &mut eq.high_shelf] {
-        *b = Band { on: true, freq: 1000.0, gain_db: 18.0, q: 18.0 };
+    for b in [
+        &mut eq.low_shelf,
+        &mut eq.peak1,
+        &mut eq.peak2,
+        &mut eq.high_shelf,
+    ] {
+        *b = Band {
+            on: true,
+            freq: 1000.0,
+            gain_db: 18.0,
+            q: 18.0,
+        };
     }
     let c = eq.coeffs(SR);
     let mut st = EqState::default();
@@ -779,16 +1201,27 @@ fn extreme_eq_settings_stay_finite_and_bounded() {
     st.process(&c, &mut bad);
     let mut after = vec![0.25f32; 2_000];
     st.process(&c, &mut after);
-    assert!(after.iter().all(|s| s.is_finite()), "le filtre repart après un NaN");
+    assert!(
+        after.iter().all(|s| s.is_finite()),
+        "le filtre repart après un NaN"
+    );
 }
 
 #[test]
 fn eq_processor_crossfade_reaches_new_setting() {
     let mut boost = EqSettings::default();
-    boost.peak1 = Band { on: true, freq: 1000.0, gain_db: 6.0, q: 1.0 };
+    boost.peak1 = Band {
+        on: true,
+        freq: 1000.0,
+        gain_db: 6.0,
+        q: 1.0,
+    };
     let mut p = EqProcessor::new(EqCoeffs::flat(), 960);
     let mut scratch = vec![0f32; 2 * 48_000];
-    let mut buf: Vec<f32> = sine_vec(1000.0, 0.25, 48_000, 0.0).iter().flat_map(|&s| [s, s]).collect();
+    let mut buf: Vec<f32> = sine_vec(1000.0, 0.25, 48_000, 0.0)
+        .iter()
+        .flat_map(|&s| [s, s])
+        .collect();
     p.set(boost.coeffs(SR));
     for chunk in buf.chunks_mut(512) {
         let n = chunk.len();
@@ -811,26 +1244,91 @@ fn process_never_allocates() {
     let src = sine(100.0, 0.5, 48_000);
     let short = sine(100.0, 0.5, 300);
     let mut eq = EqSettings::default();
-    eq.peak1 = Band { on: true, freq: 500.0, gain_db: 6.0, q: 2.0 };
+    eq.peak1 = Band {
+        on: true,
+        freq: 500.0,
+        gain_db: 6.0,
+        q: 2.0,
+    };
     let mut rig = Rig::new(8);
     // Premier passage pour que tout soit en place, puis mesure.
     rig.render(512);
     let cmds = |rig: &Rig, round: usize| {
         for m in 0..MAX_MODULES {
-            rig.send(Command::SetModuleOutput { module: m, pair: round % 4 });
-            rig.send(Command::SetModuleGain { module: m, gain: db_to_gain(-(round as f32)) });
-            rig.send(Command::SetModuleEq { module: m, eq: if round % 2 == 0 { eq.coeffs(SR) } else { EqCoeffs::flat() } });
+            rig.send(Command::SetModuleOutput {
+                module: m,
+                pair: round % 4,
+            });
+            rig.send(Command::SetModuleGain {
+                module: m,
+                gain: db_to_gain(-(round as f32)),
+            });
+            rig.send(Command::SetModuleEq {
+                module: m,
+                eq: if round % 2 == 0 {
+                    eq.coeffs(SR)
+                } else {
+                    EqCoeffs::flat()
+                },
+            });
             for s in 0..4 {
-                let region = Region { start: 10, end: 40_000, looping: Some((100, 900)), fade_in: 50, fade_out: 50 };
-                rig.send(Command::Play { module: m, slot: s, id: 1, buffer: src.clone(), gain: 0.5, region, eq: eq.coeffs(SR) });
+                let region = Region {
+                    start: 10,
+                    end: 40_000,
+                    looping: Some((100, 900)),
+                    fade_in: 50,
+                    fade_out: 50,
+                };
+                rig.send(Command::Play {
+                    module: m,
+                    slot: s,
+                    id: 1,
+                    buffer: src.clone(),
+                    gain: 0.5,
+                    region,
+                    eq: eq.coeffs(SR),
+                });
             }
-            rig.send(Command::SetSlotEq { module: m, slot: 1, eq: EqCoeffs::flat() });
-            rig.send(Command::SetRegion { module: m, slot: 2, region: Region::full(&src) });
+            rig.send(Command::SetSlotEq {
+                module: m,
+                slot: 1,
+                eq: EqCoeffs::flat(),
+            });
+            rig.send(Command::SetRegion {
+                module: m,
+                slot: 2,
+                region: Region::full(&src),
+            });
             rig.send(Command::Stop { module: m, slot: 3 });
-            rig.send(Command::Seek { module: m, slot: 0, frame: 20_000 + round * 100 });
-            rig.send(Command::SetPaused { module: m, slot: PLAYLIST_SLOTS[0], paused: round.is_multiple_of(2) });
-            rig.send(Command::Play { module: m, slot: PLAYLIST_SLOTS[0], id: 2, buffer: short.clone(), gain: 1.0, region: Region::full(&short), eq: EqCoeffs::flat() });
-            rig.send(Command::QueueNext { module: m, next: Some(Queued { buffer: short.clone(), gain: 1.0, id: 3, crossfade: 100, looping: false }) });
+            rig.send(Command::Seek {
+                module: m,
+                slot: 0,
+                frame: 20_000 + round * 100,
+            });
+            rig.send(Command::SetPaused {
+                module: m,
+                slot: PLAYLIST_SLOTS[0],
+                paused: round.is_multiple_of(2),
+            });
+            rig.send(Command::Play {
+                module: m,
+                slot: PLAYLIST_SLOTS[0],
+                id: 2,
+                buffer: short.clone(),
+                gain: 1.0,
+                region: Region::full(&short),
+                eq: EqCoeffs::flat(),
+            });
+            rig.send(Command::QueueNext {
+                module: m,
+                next: Some(Queued {
+                    buffer: short.clone(),
+                    gain: 1.0,
+                    id: 3,
+                    crossfade: 100,
+                    looping: false,
+                }),
+            });
         }
     };
     let mut out = vec![0f32; 8 * 1024];
@@ -860,19 +1358,45 @@ fn stale_play_commands_are_dropped_when_device_reopens() {
     let (gtx, _grx) = bounded(64);
     let src = sine(100.0, 1.0, 48_000);
     for s in 0..12 {
-        tx.send(Command::Play { module: 0, slot: s, id: 1, buffer: src.clone(), gain: 1.0, region: Region::full(&src), eq: EqCoeffs::flat() }).unwrap();
+        tx.send(Command::Play {
+            module: 0,
+            slot: s,
+            id: 1,
+            buffer: src.clone(),
+            gain: 1.0,
+            region: Region::full(&src),
+            eq: EqCoeffs::flat(),
+        })
+        .unwrap();
     }
-    tx.send(Command::SetModuleGain { module: 0, gain: 0.5 }).unwrap();
+    tx.send(Command::SetModuleGain {
+        module: 0,
+        gain: 0.5,
+    })
+    .unwrap();
     let mut mixer = Mixer::new(2, SR, rx, etx, gtx, Arc::new(Telemetry::new()));
     let mut out = vec![0f32; 2 * 1024];
     mixer.process(&mut out);
     assert!(out.iter().all(|&s| s == 0.0));
     // Les réglages, eux, sont gardés.
-    tx.send(Command::Play { module: 0, slot: 0, id: 2, buffer: src.clone(), gain: 1.0, region: Region::full(&src), eq: EqCoeffs::flat() }).unwrap();
+    tx.send(Command::Play {
+        module: 0,
+        slot: 0,
+        id: 2,
+        buffer: src.clone(),
+        gain: 1.0,
+        region: Region::full(&src),
+        eq: EqCoeffs::flat(),
+    })
+    .unwrap();
     for _ in 0..10 {
         mixer.process(&mut out);
     }
-    assert!(peak(&out) > 0.45 && peak(&out) < 0.51, "volume du module conservé : {}", peak(&out));
+    assert!(
+        peak(&out) > 0.45 && peak(&out) < 0.51,
+        "volume du module conservé : {}",
+        peak(&out)
+    );
 }
 
 // ------------------------------------------------------ décodage et rééchantillonnage
@@ -908,7 +1432,9 @@ fn temp_dir() -> std::path::PathBuf {
 fn wav_16_bit_decodes_bit_exact() {
     let dir = temp_dir();
     let path = dir.join("stereo.wav");
-    let samples: Vec<i16> = (0..20_000).map(|i| ((i * 7919) % 65_536 - 32_768) as i16).collect();
+    let samples: Vec<i16> = (0..20_000)
+        .map(|i| ((i * 7919) % 65_536 - 32_768) as i16)
+        .collect();
     write_wav(&path, SR, 2, &samples);
     let buf = decode_file(&path, SR).unwrap();
     assert_eq!(buf.frames, 10_000);
@@ -937,8 +1463,16 @@ fn broken_files_fail_fast_without_hanging() {
     let dir = temp_dir();
     let cases: Vec<(&str, Vec<u8>)> = vec![
         ("vide.wav", Vec::new()),
-        ("bruit.wav", (0..10_000u32).map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8).collect()),
-        ("faux.mp3", b"ID3\x04\x00\x00\x00\x00\x00\x00garbage garbage garbage".to_vec()),
+        (
+            "bruit.wav",
+            (0..10_000u32)
+                .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
+                .collect(),
+        ),
+        (
+            "faux.mp3",
+            b"ID3\x04\x00\x00\x00\x00\x00\x00garbage garbage garbage".to_vec(),
+        ),
         ("entete.wav", b"RIFF\x24\x00\x00\x00WAVEfmt ".to_vec()),
     ];
     for (name, bytes) in cases {
@@ -975,14 +1509,19 @@ fn resampling_is_clean_and_aligned() {
         let frames = from as usize * 2;
         let samples: Vec<i16> = (0..frames)
             .flat_map(|i| {
-                let v = ((2.0 * PI * freq * i as f64 / from as f64).sin() * 0.5 * 32_767.0).round() as i16;
+                let v = ((2.0 * PI * freq * i as f64 / from as f64).sin() * 0.5 * 32_767.0).round()
+                    as i16;
                 [v, v]
             })
             .collect();
         let path = dir.join(format!("sinus-{from}.wav"));
         write_wav(&path, from, 2, &samples);
         let buf = decode_file(&path, SR).unwrap();
-        assert_eq!(buf.frames, frames * SR as usize / from as usize, "durée conservée ({from} Hz)");
+        assert_eq!(
+            buf.frames,
+            frames * SR as usize / from as usize,
+            "durée conservée ({from} Hz)"
+        );
         let l = channel(&buf.samples, 2, 0);
         let mid = &l[SR as usize / 4..SR as usize * 7 / 4];
         let thdn = thd_n_db(mid, freq, SR as f64);
@@ -1024,7 +1563,13 @@ fn looping_jingle_stops_at_once_during_its_intro() {
     // Arrêt pendant l'intro (avant le début de boucle) : coupure en 10 ms, même avec un long
     // fondu de sortie (réservé à l'arrêt une fois dans la boucle).
     let src = sine(100.0, 0.8, 48_000);
-    let region = Region { start: 0, end: 48_000, looping: Some((24_000, 36_000)), fade_in: 4_800, fade_out: 96_000 };
+    let region = Region {
+        start: 0,
+        end: 48_000,
+        looping: Some((24_000, 36_000)),
+        fade_in: 4_800,
+        fade_out: 96_000,
+    };
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, region, EqCoeffs::flat());
     rig.render(6_000);
@@ -1039,14 +1584,27 @@ fn looping_jingle_stops_at_once_during_its_intro() {
 fn jingle_seek_moves_a_playing_loop_without_click() {
     // Clic dans la forme d'onde pendant la lecture : la boucle saute à l'endroit voulu, sans clic.
     let src = sine(100.0, 0.8, 48_000);
-    let region = Region { start: 0, end: 48_000, looping: Some((24_000, 36_000)), fade_in: 0, fade_out: 0 };
+    let region = Region {
+        start: 0,
+        end: 48_000,
+        looping: Some((24_000, 36_000)),
+        fade_in: 0,
+        fade_out: 0,
+    };
     let mut rig = Rig::new(2);
     rig.play(0, &src, 1.0, region, EqCoeffs::flat());
     rig.render(2_000);
-    rig.send(Command::Seek { module: 0, slot: 0, frame: 30_000 });
+    rig.send(Command::Seek {
+        module: 0,
+        slot: 0,
+        frame: 30_000,
+    });
     let out = rig.render(4_000);
     assert_no_click(&out, 2, "déplacement dans un jingle en boucle");
-    assert!(level(&out, 3_000, 4_000) > 0.1, "toujours audible après le saut");
+    assert!(
+        level(&out, 3_000, 4_000) > 0.1,
+        "toujours audible après le saut"
+    );
 }
 
 #[test]
@@ -1055,15 +1613,22 @@ fn surround_files_keep_centre_and_rear_channels() {
     let dir = temp_dir();
     let path = dir.join("centre-5-1.wav");
     let frames = 4_800;
-    let samples: Vec<i16> = (0..frames).flat_map(|_| [0i16, 0, 16_000, 0, 0, 0]).collect();
+    let samples: Vec<i16> = (0..frames)
+        .flat_map(|_| [0i16, 0, 16_000, 0, 0, 0])
+        .collect();
     write_wav(&path, SR, 6, &samples);
     let buf = decode_file(&path, SR).unwrap();
     assert_eq!(buf.frames, frames);
     let (l, r) = (buf.samples[200], buf.samples[201]);
-    assert!(l > 0.1 && (l - r).abs() < 1e-6, "centre sur les deux côtés : {l} {r}");
+    assert!(
+        l > 0.1 && (l - r).abs() < 1e-6,
+        "centre sur les deux côtés : {l} {r}"
+    );
     // Arrière gauche : seulement à gauche.
     let path = dir.join("arriere-5-1.wav");
-    let samples: Vec<i16> = (0..frames).flat_map(|_| [0i16, 0, 0, 0, 16_000, 0]).collect();
+    let samples: Vec<i16> = (0..frames)
+        .flat_map(|_| [0i16, 0, 0, 0, 16_000, 0])
+        .collect();
     write_wav(&path, SR, 6, &samples);
     let buf = decode_file(&path, SR).unwrap();
     assert!(buf.samples[200] > 0.05 && buf.samples[201] == 0.0);

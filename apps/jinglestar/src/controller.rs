@@ -12,13 +12,13 @@ use crossbeam_channel::{unbounded, Receiver, Sender};
 
 use crate::audio::buffer::AudioBuffer;
 use crate::audio::decode::{analyze_file, decode, Decoded};
-use crate::audio::loudness::{Loudness, LoudnessCache};
 use crate::audio::engine::{AudioEngine, DeviceInfo};
+use crate::audio::loudness::{Loudness, LoudnessCache};
 use crate::audio::mixer::{Region, MAX_MODULES, PLAYLIST_SLOTS};
+use crate::osc::OscServer;
+use crate::remote::Pickup;
 use star_core::i18n::{set_lang, tr, Lang};
 use star_remote::Inputs;
-use crate::remote::Pickup;
-use crate::osc::OscServer;
 mod audio;
 mod cues;
 mod jingles;
@@ -33,7 +33,8 @@ pub use cues::GoRuntime;
 pub use plugins::{PlugAddr, SlotStatus};
 
 use crate::project::{
-    autosave_path, load_session, loudness_cache_path, snapshot_session, AudioSettings, Project, SoundSettings,
+    autosave_path, load_session, loudness_cache_path, snapshot_session, AudioSettings, Project,
+    SoundSettings,
 };
 
 /// Sons des jingles et des cues : combien sont prêts en mémoire, lesquels sont illisibles.
@@ -57,9 +58,16 @@ const LONG_SOUND_SECS: f64 = 20.0 * 60.0;
 enum LoadKind {
     Jingle,
     /// `start` : à lancer dès que prêt ; sinon à mettre en file pour l'enchaînement.
-    Playlist { module: usize, index: usize, generation: u64, start: bool },
+    Playlist {
+        module: usize,
+        index: usize,
+        generation: u64,
+        start: bool,
+    },
     /// Préchargement du morceau que lancera le prochain GO, pour un départ immédiat.
-    Arm { module: usize },
+    Arm {
+        module: usize,
+    },
 }
 
 struct LoadJob {
@@ -99,7 +107,11 @@ pub enum TrackGain {
     Off,
     Pending,
     /// Gain appliqué (dB), réduit ou non par la limite de crête vraie, et la mesure.
-    Ready { db: f32, limited: bool, loudness: Loudness },
+    Ready {
+        db: f32,
+        limited: bool,
+        loudness: Loudness,
+    },
     /// Son muet ou trop court : pas de gain calculable.
     Unmeasurable(Loudness),
     Failed(String),
@@ -261,7 +273,9 @@ impl Controller {
         };
         let mut project = project;
         // Préférences de la machine (carte son, télécommandes…) et dernier projet enregistré.
-        let machine = autosave.as_deref().and_then(|p| MachinePrefs::load(&machine_path(p)));
+        let machine = autosave
+            .as_deref()
+            .and_then(|p| MachinePrefs::load(&machine_path(p)));
         let mut last_project = None;
         let mut recent = None;
         if let Some(m) = machine {
@@ -284,7 +298,11 @@ impl Controller {
     }
 
     /// Contrôleur sans périphérique ni télécommande ouverts (tests, et base de `new`).
-    fn with_project(project: Project, autosave: Option<PathBuf>, repaint: impl Fn() + Send + Sync + 'static) -> Self {
+    fn with_project(
+        project: Project,
+        autosave: Option<PathBuf>,
+        repaint: impl Fn() + Send + Sync + 'static,
+    ) -> Self {
         let repaint: Arc<dyn Fn() + Send + Sync> = Arc::new(repaint);
         let (urgent, jobs, done) = spawn_loaders(repaint.clone());
         let (analysis_jobs, analysis_done) = spawn_analyzers(repaint.clone());
@@ -330,7 +348,9 @@ impl Controller {
                 .unwrap_or(0x9E37_79B9_7F4A_7C15),
             repaint,
             analysis: HashMap::new(),
-            loudness_cache: loudness_cache_path().map(|p| LoudnessCache::load(&p)).unwrap_or_default(),
+            loudness_cache: loudness_cache_path()
+                .map(|p| LoudnessCache::load(&p))
+                .unwrap_or_default(),
             cache_dirty: false,
             last_cache_save: Instant::now(),
             analysis_jobs,
@@ -352,46 +372,38 @@ impl Controller {
     }
 
     fn rate(&self) -> u32 {
-        self.device.as_ref().map(|d| d.sample_rate).unwrap_or(48_000)
+        self.device
+            .as_ref()
+            .map(|d| d.sample_rate)
+            .unwrap_or(48_000)
     }
 
     pub fn output_pairs(&self) -> usize {
-        self.device.as_ref().map(|d| (d.channels / 2).max(1)).unwrap_or(1)
+        self.device
+            .as_ref()
+            .map(|d| (d.channels / 2).max(1))
+            .unwrap_or(1)
     }
 
-    /// Marquage du manque : ce qui empêche un son du module `module` de sortir, en clair
-    /// (infobulle), ou None si tout est là. `path` : le fichier du jingle, du cue ou du morceau.
-    pub fn lack(&self, module: usize, path: Option<&Path>) -> Option<String> {
+    /// Défaut du média pour l'infobulle et le marquage des éléments.
+    pub fn media_lack(&self, path: Option<&Path>) -> Option<String> {
         let mut v: Vec<String> = Vec::new();
         if let Some(p) = path.filter(|p| self.missing.contains(*p)) {
-            v.push(format!("{}\n{}", tr("Média introuvable (déplacé, supprimé ou disque débranché) :", "Media not found (moved, deleted or drive unplugged):"), p.display()));
+            v.push(format!(
+                "{}\n{}",
+                tr(
+                    "Média introuvable (déplacé, supprimé ou disque débranché) :",
+                    "Media not found (moved, deleted or drive unplugged):"
+                ),
+                p.display()
+            ));
         } else if let Some(e) = path.and_then(|p| self.load_errors.get(p)) {
-            v.push(format!("{} {e}", tr("Fichier illisible :", "Unreadable file:")));
+            v.push(format!(
+                "{} {e}",
+                tr("Fichier illisible :", "Unreadable file:")
+            ));
         }
-        v.extend(self.output_lack(module));
         (!v.is_empty()).then(|| v.join("\n\n"))
-    }
-
-    /// Sortie son du module absente : pas de carte son ouverte, carte perdue ou remplacée par
-    /// la sortie par défaut, ou paire de sorties au-delà des voies de la carte.
-    pub fn output_lack(&self, module: usize) -> Option<String> {
-        let Some(d) = self.device.as_ref().filter(|_| !self.device_lost) else {
-            return (!self.is_opening_device()).then(|| tr("Sortie son absente : aucune carte son ouverte", "Audio output missing: no sound card open").to_string());
-        };
-        if let Some(w) = &d.wanted_missing {
-            return Some(format!("{} {w}", tr("Sortie son absente :", "Audio output missing:")));
-        }
-        let pair = self.project.modules.get(module).map(|m| m.output_pair).unwrap_or(0);
-        (pair >= self.output_pairs()).then(|| {
-            format!(
-                "{} {}-{} ({} {})",
-                tr("Sorties absentes sur la carte son :", "Outputs missing on the sound card:"),
-                pair * 2 + 1,
-                pair * 2 + 2,
-                d.channels,
-                tr("voies", "channels")
-            )
-        })
     }
 
     /// Le projet a changé : sauvegarde de la session, et projet ouvert marqué modifié.
@@ -412,7 +424,9 @@ impl Controller {
     }
 
     pub fn anything_playing(&self) -> bool {
-        (0..MAX_MODULES).any(|m| (0..crate::audio::mixer::SLOTS).any(|s| self.engine.telemetry.position(m, s).is_some()))
+        (0..MAX_MODULES).any(|m| {
+            (0..crate::audio::mixer::SLOTS).any(|s| self.engine.telemetry.position(m, s).is_some())
+        })
     }
 
     pub fn set_language(&mut self, lang: Lang) {
@@ -442,11 +456,18 @@ impl Controller {
     /// Bloque la mise en veille tant qu'un son joue (si l'option est active).
     fn update_keep_awake(&mut self) {
         let want = self.project.preferences.prevent_sleep && self.anything_playing();
-        if let Some(e) = self.keep_awake.update(want, tr("Lecture audio en cours", "Audio playback in progress"), "JingleStar", "com.acetayls.jinglestar") {
-            self.status = Some(format!("{} : {e}", tr("Anti-veille indisponible", "Sleep prevention unavailable")));
+        if let Some(e) = self.keep_awake.update(
+            want,
+            tr("Lecture audio en cours", "Audio playback in progress"),
+            "JingleStar",
+            "com.acetayls.jinglestar",
+        ) {
+            self.status = Some(format!(
+                "{} : {e}",
+                tr("Anti-veille indisponible", "Sleep prevention unavailable")
+            ));
         }
     }
-
 }
 
 /// Convertit les points d'un son (secondes) en zone de lecture (images).
@@ -465,7 +486,9 @@ pub fn sound_region(j: &SoundSettings, buf: &AudioBuffer) -> Region {
 
 /// Fichiers audio d'un dossier et de ses sous-dossiers, triés par nom dans chaque dossier.
 fn collect_audio(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     let mut entries: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
     entries.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()));
     for p in entries {
@@ -498,7 +521,10 @@ impl MachinePrefs {
     fn load(path: &Path) -> Option<Self> {
         let mut m: Self = star_core::prefs::load(path)?;
         // Mêmes garde-fous que le projet (valeurs aberrantes).
-        let mut p = Project { preferences: m.preferences, ..Project::default() };
+        let mut p = Project {
+            preferences: m.preferences,
+            ..Project::default()
+        };
         p.sanitize();
         m.preferences = p.preferences;
         Some(m)
@@ -515,8 +541,13 @@ fn machine_path(session: &Path) -> PathBuf {
 
 /// Exécute `f` en rattrapant une panique, rendue comme une erreur (déjà inscrite au journal).
 fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
-        .unwrap_or_else(|_| Err(tr("le décodeur a planté sur ce fichier", "the decoder crashed on this file").to_string()))
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| {
+        Err(tr(
+            "le décodeur a planté sur ce fichier",
+            "the decoder crashed on this file",
+        )
+        .to_string())
+    })
 }
 
 /// Volume reçu de l'extérieur (OSC, télécommande, saisie) : `None` s'il n'est pas un nombre,
@@ -532,11 +563,16 @@ fn modified(path: &Path) -> Option<SystemTime> {
 /// Pool de threads de décodage, avec deux files : prioritaire et préchargement.
 /// La mesure de niveau éventuelle (morceau lancé avant la fin de son analyse) reste faite
 /// avant de rendre le son : il part ainsi tout de suite au bon niveau, sans saut de volume.
-fn spawn_loaders(repaint: Arc<dyn Fn() + Send + Sync>) -> (Sender<LoadJob>, Sender<LoadJob>, Receiver<LoadDone>) {
+fn spawn_loaders(
+    repaint: Arc<dyn Fn() + Send + Sync>,
+) -> (Sender<LoadJob>, Sender<LoadJob>, Receiver<LoadDone>) {
     let (urgent_tx, urgent_rx) = unbounded::<LoadJob>();
     let (job_tx, job_rx) = unbounded::<LoadJob>();
     let (done_tx, done_rx) = unbounded::<LoadDone>();
-    let workers = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2).clamp(1, 4);
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(2)
+        .clamp(1, 4);
     for i in 0..workers {
         let urgent_rx = urgent_rx.clone();
         let job_rx = job_rx.clone();
@@ -555,12 +591,25 @@ fn spawn_loaders(repaint: Arc<dyn Fn() + Send + Sync>) -> (Sender<LoadJob>, Send
                     };
                     // Un fichier qui fait planter le décodeur donne une erreur normale :
                     // le thread continue de servir les chargements suivants.
-                    let decoded = guarded(|| decode(&job.path, job.rate, job.analyze).map_err(|e| e.to_string()));
+                    let decoded = guarded(|| {
+                        decode(&job.path, job.rate, job.analyze).map_err(|e| e.to_string())
+                    });
                     let (result, loudness, warning) = match decoded {
-                        Ok(Decoded { buffer, loudness, warning }) => (Ok(Arc::new(buffer)), loudness, warning),
+                        Ok(Decoded {
+                            buffer,
+                            loudness,
+                            warning,
+                        }) => (Ok(Arc::new(buffer)), loudness, warning),
                         Err(e) => (Err(e), None, None),
                     };
-                    let _ = done_tx.send(LoadDone { path: job.path, rate: job.rate, kind: job.kind, result, loudness, warning });
+                    let _ = done_tx.send(LoadDone {
+                        path: job.path,
+                        rate: job.rate,
+                        kind: job.kind,
+                        result,
+                        loudness,
+                        warning,
+                    });
                     repaint();
                 }
             })
@@ -571,10 +620,15 @@ fn spawn_loaders(repaint: Arc<dyn Fn() + Send + Sync>) -> (Sender<LoadJob>, Send
 
 /// Threads de mesure du niveau des morceaux, séparés du décodage pour ne jamais
 /// retarder le chargement d'un son à jouer.
-fn spawn_analyzers(repaint: Arc<dyn Fn() + Send + Sync>) -> (Sender<PathBuf>, Receiver<AnalysisDone>) {
+fn spawn_analyzers(
+    repaint: Arc<dyn Fn() + Send + Sync>,
+) -> (Sender<PathBuf>, Receiver<AnalysisDone>) {
     let (job_tx, job_rx) = unbounded::<PathBuf>();
     let (done_tx, done_rx) = unbounded::<AnalysisDone>();
-    let workers = std::thread::available_parallelism().map(|n| n.get() / 2).unwrap_or(1).clamp(1, 2);
+    let workers = std::thread::available_parallelism()
+        .map(|n| n.get() / 2)
+        .unwrap_or(1)
+        .clamp(1, 2);
     for i in 0..workers {
         let job_rx = job_rx.clone();
         let done_tx = done_tx.clone();
@@ -599,8 +653,8 @@ mod tests {
     use crate::audio::buffer::AudioBuffer;
     use crate::audio::mixer::{is_playlist_slot, Event, JINGLE_SLOTS};
     use crate::osc::OscCommand;
-    use std::time::Duration;
     use crate::project::{Cue, CueFollow, JingleSlot, ModuleMode};
+    use std::time::Duration;
 
     fn headless(project: Project) -> Controller {
         Controller::with_project(project, None, || {})
@@ -621,7 +675,12 @@ mod tests {
     #[test]
     fn machine_prefs_format_is_stable() {
         let p = crate::project::golden::sample_project();
-        let m = MachinePrefs { audio: p.audio, preferences: p.preferences, project_path: Some("/spectacles/gala.jinglestar".into()), recent_project: None };
+        let m = MachinePrefs {
+            audio: p.audio,
+            preferences: p.preferences,
+            project_path: Some("/spectacles/gala.jinglestar".into()),
+            recent_project: None,
+        };
         crate::project::golden::check("machine-0.1.4.json", serde_json::to_value(&m).unwrap());
         let dir = std::env::temp_dir().join(format!("jinglestar-machine-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -645,16 +704,50 @@ mod tests {
     }
 
     #[test]
+    fn missing_audio_output_does_not_mark_a_media_as_missing() {
+        let mut c = headless(Project::default());
+        c.device = Some(DeviceInfo {
+            host: "test".into(),
+            name: "test".into(),
+            channels: 2,
+            sample_rate: 48_000,
+            wanted_missing: Some("interface absente".into()),
+        });
+        let path = std::env::temp_dir().join(format!(
+            "jinglestar-media-lack-{}-{}.wav",
+            std::process::id(),
+            Instant::now().elapsed().as_nanos()
+        ));
+        std::fs::write(&path, b"present").unwrap();
+
+        assert!(c.device.as_ref().unwrap().wanted_missing.is_some());
+        assert!(c.media_lack(Some(&path)).is_none());
+
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
     fn looping_playlist_of_unreadable_files_stops() {
         let mut p = Project::default();
         p.modules[0].mode = ModuleMode::Playlist;
         p.modules[0].playlist.looping = true;
-        p.modules[0].playlist.tracks = vec!["/introuvable/a.wav".into(), "/introuvable/b.wav".into(), "/introuvable/c.wav".into()];
+        p.modules[0].playlist.tracks = vec![
+            "/introuvable/a.wav".into(),
+            "/introuvable/b.wav".into(),
+            "/introuvable/c.wav".into(),
+        ];
         let mut c = headless(p);
         c.playlist_play(0, 0);
         assert!(c.playlists[0].playing);
-        assert!(wait_until(&mut c, |c| !c.playlists[0].playing), "la playlist s'arrête après un tour d'échecs");
-        assert!(c.status.as_deref().unwrap_or("").contains(tr("aucun morceau lisible", "no readable track")));
+        assert!(
+            wait_until(&mut c, |c| !c.playlists[0].playing),
+            "la playlist s'arrête après un tour d'échecs"
+        );
+        assert!(c
+            .status
+            .as_deref()
+            .unwrap_or("")
+            .contains(tr("aucun morceau lisible", "no readable track")));
         // Plus aucun chargement ne repart tout seul.
         std::thread::sleep(Duration::from_millis(100));
         c.poll();
@@ -665,7 +758,9 @@ mod tests {
     fn removing_a_track_keeps_the_queue_in_step() {
         let mut p = Project::default();
         p.modules[0].mode = ModuleMode::Playlist;
-        p.modules[0].playlist.tracks = (0..4).map(|i| PathBuf::from(format!("/m/{i}.wav"))).collect();
+        p.modules[0].playlist.tracks = (0..4)
+            .map(|i| PathBuf::from(format!("/m/{i}.wav")))
+            .collect();
         let mut c = headless(p);
         // Morceau 2 en cours, morceau 3 en file.
         let rt = &mut c.playlists[0];
@@ -675,10 +770,16 @@ mod tests {
         let rt = &c.playlists[0];
         assert_eq!(rt.current, Some(1), "le morceau en cours garde sa place");
         assert_eq!(rt.queued, None, "l'ancien index en file est abandonné");
-        assert!(rt.generation > generation && rt.loading, "le suivant est recalculé et rechargé");
+        assert!(
+            rt.generation > generation && rt.loading,
+            "le suivant est recalculé et rechargé"
+        );
         // Relecture du dossier : le morceau en cours est retrouvé par son chemin.
         c.playlists[0].current = Some(1);
-        c.project.modules[0].playlist.tracks.insert(0, "/m/a.wav".into());
+        c.project.modules[0]
+            .playlist
+            .tracks
+            .insert(0, "/m/a.wav".into());
         let cur = c.project.modules[0].playlist.tracks.get(2).cloned();
         c.relocate_current(0, cur);
         assert_eq!(c.playlists[0].current, Some(2));
@@ -688,7 +789,9 @@ mod tests {
     fn moving_a_track_keeps_the_current_one() {
         let mut p = Project::default();
         p.modules[0].mode = ModuleMode::Playlist;
-        p.modules[0].playlist.tracks = (0..4).map(|i| PathBuf::from(format!("/m/{i}.wav"))).collect();
+        p.modules[0].playlist.tracks = (0..4)
+            .map(|i| PathBuf::from(format!("/m/{i}.wav")))
+            .collect();
         p.modules[0].playlist.folder = Some("/m".into());
         let mut c = headless(p);
         // Morceau 1 en cours, morceau 2 en file.
@@ -697,13 +800,24 @@ mod tests {
         let generation = rt.generation;
         // Le dernier passe juste après le morceau en cours : c'est lui le suivant.
         c.move_track(0, 3, 2);
-        let names: Vec<_> = c.project.modules[0].playlist.tracks.iter().map(|t| t.file_stem().unwrap().to_string_lossy().into_owned()).collect();
+        let names: Vec<_> = c.project.modules[0]
+            .playlist
+            .tracks
+            .iter()
+            .map(|t| t.file_stem().unwrap().to_string_lossy().into_owned())
+            .collect();
         assert_eq!(names, ["0", "1", "3", "2"]);
         let rt = &c.playlists[0];
         assert_eq!(rt.current, Some(1), "le morceau en cours ne bouge pas");
         assert_eq!(rt.queued, None, "l'ancien suivant est abandonné");
-        assert!(rt.generation > generation && rt.loading, "le nouveau suivant est rechargé");
-        assert_eq!(c.project.modules[0].playlist.folder, None, "la liste devient libre");
+        assert!(
+            rt.generation > generation && rt.loading,
+            "le nouveau suivant est rechargé"
+        );
+        assert_eq!(
+            c.project.modules[0].playlist.folder, None,
+            "la liste devient libre"
+        );
         // Le morceau en cours lui-même, tout au début.
         c.move_track(0, 1, 0);
         assert_eq!(c.playlists[0].current, Some(0));
@@ -716,7 +830,9 @@ mod tests {
     fn looping_track_holds_the_queue() {
         let mut p = Project::default();
         p.modules[0].mode = ModuleMode::Playlist;
-        p.modules[0].playlist.tracks = (0..3).map(|i| PathBuf::from(format!("/m/{i}.wav"))).collect();
+        p.modules[0].playlist.tracks = (0..3)
+            .map(|i| PathBuf::from(format!("/m/{i}.wav")))
+            .collect();
         let mut c = headless(p);
         // Morceau 1 en cours, morceau 2 en file.
         let rt = &mut c.playlists[0];
@@ -724,7 +840,10 @@ mod tests {
         c.set_track_looping(0, 1, true);
         assert!(c.track_loops(0, 1) && !c.track_loops(0, 0));
         let rt = &c.playlists[0];
-        assert_eq!(rt.queued, None, "plus de suivant en file derrière un morceau en boucle");
+        assert_eq!(
+            rt.queued, None,
+            "plus de suivant en file derrière un morceau en boucle"
+        );
         assert!(!rt.loading, "rien n'est préchargé tant qu'il boucle");
         // Boucle retirée : le suivant habituel est rechargé.
         c.set_track_looping(0, 1, false);
@@ -742,7 +861,9 @@ mod tests {
     fn go_during_device_reopen_is_kept() {
         let mut p = Project::default();
         p.modules[0].mode = ModuleMode::Go;
-        p.modules[0].cues = (0..2).map(|i| Cue::new(format!("/show/{i}.wav").into())).collect();
+        p.modules[0].cues = (0..2)
+            .map(|i| Cue::new(format!("/show/{i}.wav").into()))
+            .collect();
         let mut c = headless(p);
         let (tx, rx) = crossbeam_channel::bounded(1);
         c.opening = Some((rx, true));
@@ -759,7 +880,13 @@ mod tests {
     #[test]
     fn jingles_move_and_swap() {
         let mut c = headless(Project::default());
-        let j = |n: &str| Some(JingleSlot::new(format!("/{n}.wav").into(), n.into(), [0; 3]));
+        let j = |n: &str| {
+            Some(JingleSlot::new(
+                format!("/{n}.wav").into(),
+                n.into(),
+                [0; 3],
+            ))
+        };
         c.project.modules[0].jingles[0] = j("A");
         c.project.modules[0].jingles[1] = j("B");
         let name = |c: &Controller, m: usize, s: usize| c.jingle(m, s).map(|j| j.name.clone());
@@ -768,7 +895,10 @@ mod tests {
         assert_eq!((name(&c, 0, 0), name(&c, 1, 5)), (None, Some("A".into())));
         // Vers une case occupée : échange.
         c.move_jingle((1, 5), (0, 1));
-        assert_eq!((name(&c, 0, 1), name(&c, 1, 5)), (Some("A".into()), Some("B".into())));
+        assert_eq!(
+            (name(&c, 0, 1), name(&c, 1, 5)),
+            (Some("A".into()), Some("B".into()))
+        );
         // Depuis une case vide : rien ne bouge.
         c.move_jingle((0, 0), (0, 1));
         assert_eq!(name(&c, 0, 1), Some("A".into()));
@@ -782,9 +912,17 @@ mod tests {
         assert_eq!(c.project.modules[0].volume_db, -6.0);
         c.set_module_volume(0, f32::INFINITY);
         assert_eq!(c.project.modules[0].volume_db, -6.0);
-        c.project.modules[0].jingles[0] = Some(JingleSlot::new("/a.wav".into(), "A".into(), [0; 3]));
+        c.project.modules[0].jingles[0] =
+            Some(JingleSlot::new("/a.wav".into(), "A".into(), [0; 3]));
         c.update_jingle(0, 0, |j| j.sound.volume_db = f32::NAN);
-        assert_eq!(c.project.modules[0].jingles[0].as_ref().unwrap().sound.volume_db, 0.0);
+        assert_eq!(
+            c.project.modules[0].jingles[0]
+                .as_ref()
+                .unwrap()
+                .sound
+                .volume_db,
+            0.0
+        );
     }
 
     #[test]
@@ -797,29 +935,60 @@ mod tests {
     fn mixer_follow_on_updates_the_cue_list() {
         let mut p = Project::default();
         p.modules[0].mode = ModuleMode::Go;
-        p.modules[0].cues = (0..3).map(|i| Cue { follow: CueFollow::Continue, ..Cue::new(format!("/show/{i}.wav").into()) }).collect();
+        p.modules[0].cues = (0..3)
+            .map(|i| Cue {
+                follow: CueFollow::Continue,
+                ..Cue::new(format!("/show/{i}.wav").into())
+            })
+            .collect();
         let mut c = headless(p);
         for i in 0..3 {
-            let buf = Arc::new(AudioBuffer::from_planar(vec![0.1; 480], vec![0.1; 480], 48_000));
+            let buf = Arc::new(AudioBuffer::from_planar(
+                vec![0.1; 480],
+                vec![0.1; 480],
+                48_000,
+            ));
             c.cache.insert(format!("/show/{i}.wav").into(), buf);
         }
         c.cue_go(0);
         assert_eq!(c.gos[0].standby, 1);
-        let (s0, id0) = (0..JINGLE_SLOTS).find_map(|s| c.gos[0].slots[s].map(|(_, id)| (s, id))).unwrap();
-        let next = c.gos[0].planned.iter().find(|p| p.after_id == id0).copied().expect("enchaînement confié au mixeur");
+        let (s0, id0) = (0..JINGLE_SLOTS)
+            .find_map(|s| c.gos[0].slots[s].map(|(_, id)| (s, id)))
+            .unwrap();
+        let next = c.gos[0]
+            .planned
+            .iter()
+            .find(|p| p.after_id == id0)
+            .copied()
+            .expect("enchaînement confié au mixeur");
         assert_eq!(next.index, 1);
         assert_ne!(next.slot, s0);
         // Le mixeur annonce la fin du cue 1 et le départ du cue 2 sur la même image.
-        c.on_event(Event::Ended { module: 0, slot: s0, id: id0, follow: Some((next.slot, next.id)) });
+        c.on_event(Event::Ended {
+            module: 0,
+            slot: s0,
+            id: id0,
+            follow: Some((next.slot, next.id)),
+        });
         assert_eq!(c.gos[0].slots[next.slot], Some((1, next.id)));
         assert_eq!(c.gos[0].slots[s0], None);
         assert_eq!(c.gos[0].standby, 2, "le cue en attente avance");
         // Le cue 2 prévoit à son tour le cue 3, sur un autre emplacement.
-        let third = c.gos[0].planned.iter().find(|p| p.after_id == next.id).copied().unwrap();
+        let third = c.gos[0]
+            .planned
+            .iter()
+            .find(|p| p.after_id == next.id)
+            .copied()
+            .unwrap();
         assert_eq!(third.index, 2);
         assert_ne!(third.slot, next.slot);
         // Le dernier cue n'enchaîne sur rien.
-        c.on_event(Event::Ended { module: 0, slot: next.slot, id: next.id, follow: Some((third.slot, third.id)) });
+        c.on_event(Event::Ended {
+            module: 0,
+            slot: next.slot,
+            id: next.id,
+            follow: Some((third.slot, third.id)),
+        });
         assert!(c.gos[0].planned.iter().all(|p| p.after_id != third.id));
     }
 
@@ -827,23 +996,41 @@ mod tests {
     fn go_back_stops_what_the_last_go_started_and_puts_its_cue_back() {
         let mut p = Project::default();
         p.modules[0].mode = ModuleMode::Go;
-        p.modules[0].cues = (0..4).map(|i| Cue::new(format!("/show/{i}.wav").into())).collect();
+        p.modules[0].cues = (0..4)
+            .map(|i| Cue::new(format!("/show/{i}.wav").into()))
+            .collect();
         p.modules[0].cues[1].follow = CueFollow::Continue;
         p.preferences.double_go_ms = 0;
         let mut c = headless(p);
         for i in 0..4 {
-            let buf = Arc::new(AudioBuffer::from_planar(vec![0.1; 480], vec![0.1; 480], 48_000));
+            let buf = Arc::new(AudioBuffer::from_planar(
+                vec![0.1; 480],
+                vec![0.1; 480],
+                48_000,
+            ));
             c.cache.insert(format!("/show/{i}.wav").into(), buf);
         }
-        assert!(!c.cue_go_back_ready(0), "rien à annuler avant le premier GO");
+        assert!(
+            !c.cue_go_back_ready(0),
+            "rien à annuler avant le premier GO"
+        );
         c.cue_go(0);
-        let (s0, _) = (0..JINGLE_SLOTS).find_map(|s| c.gos[0].slots[s].map(|(i, id)| (s, (i, id)))).unwrap();
+        let (s0, _) = (0..JINGLE_SLOTS)
+            .find_map(|s| c.gos[0].slots[s].map(|(i, id)| (s, (i, id))))
+            .unwrap();
         // Le GO suivant, trop tôt : cue 1 (qui enchaîne sur le cue 2).
         c.cue_go(0);
         assert_eq!(c.gos[0].standby, 2);
-        let s1 = (0..JINGLE_SLOTS).find(|&s| c.gos[0].slots[s].is_some_and(|(i, _)| i == 1)).unwrap();
+        let s1 = (0..JINGLE_SLOTS)
+            .find(|&s| c.gos[0].slots[s].is_some_and(|(i, _)| i == 1))
+            .unwrap();
         let (_, id1) = c.gos[0].slots[s1].unwrap();
-        let next = c.gos[0].planned.iter().find(|p| p.after_id == id1).copied().expect("enchaînement prévu");
+        let next = c.gos[0]
+            .planned
+            .iter()
+            .find(|p| p.after_id == id1)
+            .copied()
+            .expect("enchaînement prévu");
         assert_eq!(c.cue_go_back_target(0), Some(1));
         c.cue_go_back(0);
         assert_eq!(c.gos[0].standby, 1, "le cue 1 revient en attente");
@@ -851,10 +1038,18 @@ mod tests {
         assert!(!c.gos[0].stopping[s0], "le cue 0, lancé avant, continue");
         assert!(!c.cue_go_back_ready(0), "un seul GO BACK par GO");
         // Le mixeur avait déjà lancé la suite : elle s'éteint aussi, sans faire avancer la conduite.
-        c.on_event(Event::Ended { module: 0, slot: s1, id: id1, follow: Some((next.slot, next.id)) });
+        c.on_event(Event::Ended {
+            module: 0,
+            slot: s1,
+            id: id1,
+            follow: Some((next.slot, next.id)),
+        });
         assert!(c.gos[0].stopping[next.slot]);
         assert_eq!(c.gos[0].standby, 1);
-        assert!(c.gos[0].planned.iter().all(|p| p.after_id != next.id), "pas d'enchaînement après la suite annulée");
+        assert!(
+            c.gos[0].planned.iter().all(|p| p.after_id != next.id),
+            "pas d'enchaînement après la suite annulée"
+        );
         // Le GO suivant relance le cue 1.
         c.cue_go(0);
         assert_eq!(c.gos[0].standby, 2);

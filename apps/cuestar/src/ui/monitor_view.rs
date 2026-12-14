@@ -1,10 +1,10 @@
 //! Fenêtre flottante de monitoring : retour de l'image envoyée sur la sortie, à la cadence
 //! de la vidéo, dans un cadre noir au format de l'écran de sortie.
 
-use star_core::i18n::tr;
 use crate::link::OutputLink;
 use crate::protocol::Command;
 use egui::{pos2, vec2, Color32, Rect, RichText};
+use star_core::i18n::tr;
 use star_ui::theme::*;
 
 /// Fenêtre du système du monitoring.
@@ -36,7 +36,9 @@ impl MonitorView {
 
     /// Dit à la sortie s'il faut envoyer des images (aussi après une relance de la sortie).
     pub fn sync(&self, out: &mut OutputLink) {
-        out.send(Command::Monitor { on: self.open || self.inline });
+        out.send(Command::Monitor {
+            on: self.open || self.inline,
+        });
     }
 
     /// Fin d'image : la vignette CURRENT de la Cuelist vient d'apparaître ou de disparaître ?
@@ -56,7 +58,10 @@ impl MonitorView {
                 let img = egui::ColorImage::from_rgba_unmultiplied([f.w, f.h], &f.rgba);
                 match &mut self.texture {
                     Some(t) => t.set(img, egui::TextureOptions::LINEAR),
-                    None => self.texture = Some(ctx.load_texture("monitoring", img, egui::TextureOptions::LINEAR)),
+                    None => {
+                        self.texture =
+                            Some(ctx.load_texture("monitoring", img, egui::TextureOptions::LINEAR))
+                    }
                 }
             }
         }
@@ -65,11 +70,21 @@ impl MonitorView {
     /// Hauteur sur largeur de l'écran de sortie (16/9 par défaut).
     /// Taille de l'écran de sortie en pixels (1920 × 1080 tant qu'il n'est pas connu).
     pub fn screen_px(out: &OutputLink) -> egui::Vec2 {
-        out.state.monitor.as_ref().filter(|m| m.width > 0 && m.height > 0).map(|m| vec2(m.width as f32, m.height as f32)).unwrap_or(vec2(1920.0, 1080.0))
+        out.state
+            .monitor
+            .as_ref()
+            .filter(|m| m.width > 0 && m.height > 0)
+            .map(|m| vec2(m.width as f32, m.height as f32))
+            .unwrap_or(vec2(1920.0, 1080.0))
     }
 
     pub fn screen_ratio(out: &OutputLink) -> f32 {
-        out.state.monitor.as_ref().filter(|m| m.width > 0 && m.height > 0).map(|m| m.height as f32 / m.width as f32).unwrap_or(9.0 / 16.0)
+        out.state
+            .monitor
+            .as_ref()
+            .filter(|m| m.width > 0 && m.height > 0)
+            .map(|m| m.height as f32 / m.width as f32)
+            .unwrap_or(9.0 / 16.0)
     }
 
     /// Dernière image de la sortie dans `frame` (fond noir), à son propre format.
@@ -80,19 +95,32 @@ impl MonitorView {
             let ts = t.size_vec2();
             let k = (frame.width() / ts.x).min(frame.height() / ts.y);
             let r = Rect::from_center_size(frame.center(), ts * k);
-            ui.painter().image(t.id(), r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+            ui.painter().image(
+                t.id(),
+                r,
+                Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+                Color32::WHITE,
+            );
         }
     }
 
     /// `warp` : mapping 4 coins en service sur la sortie (None : aucun).
-    pub fn show(&mut self, ctx: &egui::Context, out: &mut OutputLink, warp: Option<crate::protocol::WarpGeom>) {
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        out: &mut OutputLink,
+        warp: Option<crate::protocol::WarpGeom>,
+    ) {
         if !self.open {
             return;
         }
         self.refresh(ctx, out);
         let mut open = self.open;
         // Vraie fenêtre du système : elle peut sortir de la régie (autre écran, par exemple).
-        let vp = egui::ViewportBuilder::default().with_title("CueStar — Monitoring").with_inner_size([480.0, 300.0]).with_min_inner_size([160.0, 110.0]);
+        let vp = egui::ViewportBuilder::default()
+            .with_title("CueStar — Monitoring")
+            .with_inner_size([480.0, 300.0])
+            .with_min_inner_size([160.0, 110.0]);
         let vp = star_ui::floating::placed(ctx, "monitoring", vp);
         ctx.show_viewport_immediate(viewport_id(), vp, |ui, _| {
             star_ui::floating::track(ui.ctx(), "monitoring");
@@ -154,7 +182,11 @@ fn warped_mesh(t: &egui::TextureHandle, frame: Rect, g: &crate::protocol::WarpGe
         for i in 0..=N {
             let (u, v) = (i as f32 / N as f32, j as f32 / N as f32);
             let [x, y] = crate::output::warp::forward(g, u, v);
-            mesh.vertices.push(egui::epaint::Vertex { pos: frame.min + vec2(x * frame.width(), y * frame.height()), uv: pos2(u, v), color: Color32::WHITE });
+            mesh.vertices.push(egui::epaint::Vertex {
+                pos: frame.min + vec2(x * frame.width(), y * frame.height()),
+                uv: pos2(u, v),
+                color: Color32::WHITE,
+            });
         }
     }
     for j in 0..N {

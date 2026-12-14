@@ -1,8 +1,8 @@
 //! Préférences propres à cette machine (moteur de décodage, rendu, écran de sortie).
 //! Elles ne voyagent pas avec le spectacle : un même projet tourne sur deux PC réglés différemment.
 
-use star_core::i18n::tr;
 use serde::{Deserialize, Serialize};
+use star_core::i18n::tr;
 use std::path::PathBuf;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,7 +55,12 @@ pub enum RenderApi {
 impl RenderApi {
     pub fn available() -> &'static [RenderApi] {
         if cfg!(windows) {
-            &[RenderApi::Auto, RenderApi::Direct3D11, RenderApi::Vulkan, RenderApi::OpenGL]
+            &[
+                RenderApi::Auto,
+                RenderApi::Direct3D11,
+                RenderApi::Vulkan,
+                RenderApi::OpenGL,
+            ]
         } else {
             &[RenderApi::Auto, RenderApi::Vulkan, RenderApi::OpenGL]
         }
@@ -115,7 +120,13 @@ impl DelayUnit {
     pub fn from_ms(self, ms: f64, fps: f64) -> f64 {
         match self {
             DelayUnit::Ms => ms,
-            DelayUnit::Frames => ms * if fps.is_finite() && fps >= 1.0 { fps } else { 25.0 } / 1000.0,
+            DelayUnit::Frames => {
+                ms * if fps.is_finite() && fps >= 1.0 {
+                    fps
+                } else {
+                    25.0
+                } / 1000.0
+            }
             DelayUnit::Meters => ms * SOUND_SPEED / 1000.0,
         }
     }
@@ -123,7 +134,14 @@ impl DelayUnit {
     pub fn to_ms(self, v: f64, fps: f64) -> f64 {
         match self {
             DelayUnit::Ms => v,
-            DelayUnit::Frames => v * 1000.0 / if fps.is_finite() && fps >= 1.0 { fps } else { 25.0 },
+            DelayUnit::Frames => {
+                v * 1000.0
+                    / if fps.is_finite() && fps >= 1.0 {
+                        fps
+                    } else {
+                        25.0
+                    }
+            }
             DelayUnit::Meters => v * 1000.0 / SOUND_SPEED,
         }
     }
@@ -138,13 +156,24 @@ pub fn fps_label(fps: f64) -> String {
 }
 
 impl Cadence {
-    pub const ALL: [Cadence; 4] = [Cadence::Blend, Cadence::Auto, Cadence::Audio, Cadence::Resample];
+    pub const ALL: [Cadence; 4] = [
+        Cadence::Blend,
+        Cadence::Auto,
+        Cadence::Audio,
+        Cadence::Resample,
+    ];
     pub fn label(self) -> &'static str {
         match self {
-            Cadence::Blend => tr("Mélange d'images (conseillé)", "Frame blending (recommended)"),
+            Cadence::Blend => tr(
+                "Mélange d'images (conseillé)",
+                "Frame blending (recommended)",
+            ),
             Cadence::Auto => tr("Automatique, sans mélange", "Automatic, no blending"),
             Cadence::Audio => tr("Sur le son", "On the sound"),
-            Cadence::Resample => tr("Sur l'écran (vitesse ajustée)", "On the screen (speed adjusted)"),
+            Cadence::Resample => tr(
+                "Sur l'écran (vitesse ajustée)",
+                "On the screen (speed adjusted)",
+            ),
         }
     }
     /// Explication affichée sous le choix.
@@ -236,19 +265,44 @@ pub struct NdiPrefs {
 }
 
 /// Cadences NDI proposées (numérateur, dénominateur).
-pub const NDI_RATES: [(i32, i32); 8] = [(24000, 1001), (24, 1), (25, 1), (30000, 1001), (30, 1), (50, 1), (60000, 1001), (60, 1)];
+pub const NDI_RATES: [(i32, i32); 8] = [
+    (24000, 1001),
+    (24, 1),
+    (25, 1),
+    (30000, 1001),
+    (30, 1),
+    (50, 1),
+    (60000, 1001),
+    (60, 1),
+];
 
 /// « 25 i/s », « 29,97 i/s »…
 pub fn ndi_rate_label(r: (i32, i32)) -> String {
     let v = r.0 as f64 / r.1.max(1) as f64;
-    let s = if r.1 == 1 { format!("{}", r.0) } else { format!("{v:.3}").trim_end_matches('0').to_string() };
-    let s = if star_core::i18n::is_en() { s } else { s.replace('.', ",") };
+    let s = if r.1 == 1 {
+        format!("{}", r.0)
+    } else {
+        format!("{v:.3}").trim_end_matches('0').to_string()
+    };
+    let s = if star_core::i18n::is_en() {
+        s
+    } else {
+        s.replace('.', ",")
+    };
     format!("{s} {}", star_core::i18n::tr("i/s", "fps"))
 }
 
 impl Default for NdiPrefs {
     fn default() -> Self {
-        Self { enabled: false, name: "CueStar".into(), custom_size: false, width: 1920, height: 1080, mapping: false, fps: None }
+        Self {
+            enabled: false,
+            name: "CueStar".into(),
+            custom_size: false,
+            width: 1920,
+            height: 1080,
+            mapping: false,
+            fps: None,
+        }
     }
 }
 
@@ -263,7 +317,13 @@ impl NdiPrefs {
     }
 
     pub fn format(&self) -> crate::protocol::NdiFormat {
-        crate::protocol::NdiFormat { size: self.custom_size.then(|| (ndi_dim(self.width), ndi_dim(self.height))), mapping: self.mapping, fps: self.fps.filter(|r| r.0 > 0 && r.1 > 0) }
+        crate::protocol::NdiFormat {
+            size: self
+                .custom_size
+                .then(|| (ndi_dim(self.width), ndi_dim(self.height))),
+            mapping: self.mapping,
+            fps: self.fps.filter(|r| r.0 > 0 && r.1 > 0),
+        }
     }
 
     /// Demande au moteur de sortie : (nom, image envoyée), ou None si la sortie NDI est coupée.
@@ -272,7 +332,11 @@ impl NdiPrefs {
     }
 
     pub fn command(&self) -> crate::protocol::Command {
-        crate::protocol::Command::Ndi { on: self.enabled, name: self.name.clone(), format: self.format() }
+        crate::protocol::Command::Ndi {
+            on: self.enabled,
+            name: self.name.clone(),
+            format: self.format(),
+        }
     }
 }
 
@@ -315,7 +379,11 @@ impl Warp {
     pub const FEATHER: f32 = 3.0;
     /// Déformation réglée (même inactive).
     pub fn geom(&self) -> crate::protocol::WarpGeom {
-        crate::protocol::WarpGeom { corners: self.corners, mesh: self.mesh.then_some(self.mesh_offsets), feather: self.feather }
+        crate::protocol::WarpGeom {
+            corners: self.corners,
+            mesh: self.mesh.then_some(self.mesh_offsets),
+            feather: self.feather,
+        }
     }
     /// Déformation à appliquer, ou None si le mapping est inactif ou neutre.
     pub fn active(&self) -> Option<crate::protocol::WarpGeom> {
@@ -326,13 +394,43 @@ impl Warp {
 
 impl Default for Warp {
     fn default() -> Self {
-        Self { enabled: false, corners: Self::IDENTITY, mesh: false, mesh_offsets: [[0.0; 2]; 5], feather: Self::FEATHER }
+        Self {
+            enabled: false,
+            corners: Self::IDENTITY,
+            mesh: false,
+            mesh_offsets: [[0.0; 2]; 5],
+            feather: Self::FEATHER,
+        }
     }
 }
 
 impl Default for MachinePrefs {
     fn default() -> Self {
-        Self { decode: Decode::Auto, render: RenderApi::Auto, light: false, screen: None, windowed_if_single: true, cadence: Cadence::Blend, fps: None, keep_refresh: false, interpolation: false, blend_offered: false, adapt_refresh: false, warp: Warp::default(), audio_device: None, volume: 100.0, audio_delay_ms: 0.0, audio_delay_unit: DelayUnit::Ms, prevent_sleep: true, language: star_core::i18n::Lang::Fr, escape_black: true, double_go_ms: 300, timecode: false, log_levels: DEFAULT_LOG_LEVELS, ndi: NdiPrefs::default() }
+        Self {
+            decode: Decode::Auto,
+            render: RenderApi::Auto,
+            light: false,
+            screen: None,
+            windowed_if_single: true,
+            cadence: Cadence::Blend,
+            fps: None,
+            keep_refresh: false,
+            interpolation: false,
+            blend_offered: false,
+            adapt_refresh: false,
+            warp: Warp::default(),
+            audio_device: None,
+            volume: 100.0,
+            audio_delay_ms: 0.0,
+            audio_delay_unit: DelayUnit::Ms,
+            prevent_sleep: true,
+            language: star_core::i18n::Lang::Fr,
+            escape_black: true,
+            double_go_ms: 300,
+            timecode: false,
+            log_levels: DEFAULT_LOG_LEVELS,
+            ndi: NdiPrefs::default(),
+        }
     }
 }
 
@@ -360,7 +458,9 @@ impl MachinePrefs {
     }
 
     pub fn load() -> Self {
-        let mut m: Self = path().and_then(|p| star_core::prefs::load(&p)).unwrap_or_default();
+        let mut m: Self = path()
+            .and_then(|p| star_core::prefs::load(&p))
+            .unwrap_or_default();
         // Réglages d'avant le mélange d'images : « Automatique » passe au nouveau choix conseillé.
         if !m.blend_offered {
             m.blend_offered = true;

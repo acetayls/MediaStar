@@ -17,7 +17,10 @@ pub fn run() -> eframe::Result {
         std::process::exit(code);
     }
     star_core::log::init(project::APP);
-    star_core::log::install_panic_hook(&format!("Démarrage de JingleStar {}", env!("CARGO_PKG_VERSION")));
+    star_core::log::install_panic_hook(&format!(
+        "Démarrage de JingleStar {}",
+        env!("CARGO_PKG_VERSION")
+    ));
     // Deux JingleStar écriraient la même session et se disputeraient la carte son.
     let Ok(_instance) = project::APP.single_instance() else {
         star_ui::dialogs::already_running("JingleStar");
@@ -30,8 +33,10 @@ pub fn run() -> eframe::Result {
             .with_min_inner_size([960.0, 600.0])
             .with_drag_and_drop(true)
             .with_icon(
-                eframe::icon_data::from_png_bytes(include_bytes!("../assets/icons/jinglestar-fenetre-256.png"))
-                    .expect("icône PNG valide"),
+                eframe::icon_data::from_png_bytes(include_bytes!(
+                    "../assets/icons/jinglestar-fenetre-256.png"
+                ))
+                .expect("icône PNG valide"),
             ),
         ..Default::default()
     };

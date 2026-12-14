@@ -1,15 +1,11 @@
 //! Contrôleur : modules (ajout, réglages, arrêt) et préférences liées.
 
-
-
 use crate::audio::buffer::db_to_gain;
-use star_core::eq::EqSettings;
 use crate::audio::mixer::{Command, MAX_MODULES, PLAYLIST_SLOTS};
-use crate::project::{
-    ModuleConfig, ModuleMode,
-};
+use crate::project::{ModuleConfig, ModuleMode};
+use star_core::eq::EqSettings;
 
-use super::{GoRuntime, Controller, PlaylistRuntime, clean_db};
+use super::{clean_db, Controller, GoRuntime, PlaylistRuntime};
 
 impl Controller {
     // -------------------------------------------------------------- modules
@@ -23,7 +19,10 @@ impl Controller {
         self.stop_module(n);
         self.project.modules[n] = ModuleConfig::numbered(n);
         self.project.module_count = n + 1;
-        self.playlists[n] = PlaylistRuntime { slot: PLAYLIST_SLOTS[0], ..Default::default() };
+        self.playlists[n] = PlaylistRuntime {
+            slot: PLAYLIST_SLOTS[0],
+            ..Default::default()
+        };
         self.gos[n] = GoRuntime::default();
         self.apply_mixer_params();
         self.mark_dirty();
@@ -41,7 +40,9 @@ impl Controller {
             self.stop_module(i);
         }
         self.project.modules.remove(m);
-        self.project.modules.push(ModuleConfig::numbered(MAX_MODULES - 1));
+        self.project
+            .modules
+            .push(ModuleConfig::numbered(MAX_MODULES - 1));
         self.shift_plugins_after_remove(m);
         self.project.module_count = n - 1;
         for i in m..MAX_MODULES {
@@ -57,21 +58,30 @@ impl Controller {
     }
 
     pub fn set_module_volume(&mut self, m: usize, db: f32) {
-        let Some(db) = clean_db(db, crate::osc::MODULE_DB) else { return };
+        let Some(db) = clean_db(db, crate::osc::MODULE_DB) else {
+            return;
+        };
         self.project.modules[m].volume_db = db;
-        self.engine.send(Command::SetModuleGain { module: m, gain: db_to_gain(db) });
+        self.engine.send(Command::SetModuleGain {
+            module: m,
+            gain: db_to_gain(db),
+        });
         self.mark_dirty();
     }
 
     pub fn set_module_output(&mut self, m: usize, pair: usize) {
         self.project.modules[m].output_pair = pair;
-        self.engine.send(Command::SetModuleOutput { module: m, pair });
+        self.engine
+            .send(Command::SetModuleOutput { module: m, pair });
         self.mark_dirty();
     }
 
     pub fn set_module_eq(&mut self, m: usize, eq: EqSettings) {
         self.project.modules[m].eq = eq;
-        self.engine.send(Command::SetModuleEq { module: m, eq: eq.coeffs(self.rate()) });
+        self.engine.send(Command::SetModuleEq {
+            module: m,
+            eq: eq.coeffs(self.rate()),
+        });
         self.mark_dirty();
     }
 

@@ -23,6 +23,11 @@ pub mod time;
 #[macro_export]
 macro_rules! build_version {
     ($app:literal) => {
-        format!(concat!($app, " {} · {} · {}"), env!("CARGO_PKG_VERSION"), env!("STAR_GIT"), env!("STAR_BUILD_DATE"))
+        format!(
+            concat!($app, " {} · {} · {}"),
+            env!("CARGO_PKG_VERSION"),
+            env!("STAR_GIT"),
+            env!("STAR_BUILD_DATE")
+        )
     };
 }

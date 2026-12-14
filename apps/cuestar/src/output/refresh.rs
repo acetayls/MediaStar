@@ -16,7 +16,9 @@ pub fn best(fps: f64, modes: &[f64]) -> Option<f64> {
             let r = hz / fps;
             r >= 0.99 && ((r - r.round()).abs() / r) < 0.005
         })
-        .fold(None, |best: Option<f64>, hz| Some(best.map_or(hz, |b| b.max(hz))))
+        .fold(None, |best: Option<f64>, hz| {
+            Some(best.map_or(hz, |b| b.max(hz)))
+        })
 }
 
 /// Chaque image tient un nombre entier de rafraîchissements, sans recalage (30 i/s sur 60 Hz).
@@ -41,7 +43,9 @@ pub fn fits(fps: f64, hz: f64) -> bool {
 mod imp {
     use windows::core::PCWSTR;
     use windows::Win32::Graphics::Gdi::{
-        ChangeDisplaySettingsExW, EnumDisplaySettingsW, CDS_FULLSCREEN, DEVMODEW, DISP_CHANGE_SUCCESSFUL, DM_DISPLAYFREQUENCY, ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_MODE,
+        ChangeDisplaySettingsExW, EnumDisplaySettingsW, CDS_FULLSCREEN, DEVMODEW,
+        DISP_CHANGE_SUCCESSFUL, DM_DISPLAYFREQUENCY, ENUM_CURRENT_SETTINGS,
+        ENUM_DISPLAY_SETTINGS_MODE,
     };
 
     fn wide(s: &str) -> Vec<u16> {
@@ -49,18 +53,28 @@ mod imp {
     }
 
     fn mode(dev: &[u16], i: ENUM_DISPLAY_SETTINGS_MODE) -> Option<DEVMODEW> {
-        let mut m = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
-        unsafe { EnumDisplaySettingsW(PCWSTR(dev.as_ptr()), i, &mut m) }.as_bool().then_some(m)
+        let mut m = DEVMODEW {
+            dmSize: std::mem::size_of::<DEVMODEW>() as u16,
+            ..Default::default()
+        };
+        unsafe { EnumDisplaySettingsW(PCWSTR(dev.as_ptr()), i, &mut m) }
+            .as_bool()
+            .then_some(m)
     }
 
     /// Fréquences proposées par l'écran `device` (ex. `\\.\DISPLAY1`) à sa résolution actuelle.
     pub fn modes(device: &str) -> Vec<f64> {
         let dev = wide(device);
-        let Some(cur) = mode(&dev, ENUM_CURRENT_SETTINGS) else { return Vec::new() };
+        let Some(cur) = mode(&dev, ENUM_CURRENT_SETTINGS) else {
+            return Vec::new();
+        };
         let mut out = Vec::new();
         let mut i = 0;
         while let Some(m) = mode(&dev, ENUM_DISPLAY_SETTINGS_MODE(i)) {
-            if m.dmPelsWidth == cur.dmPelsWidth && m.dmPelsHeight == cur.dmPelsHeight && m.dmBitsPerPel == cur.dmBitsPerPel {
+            if m.dmPelsWidth == cur.dmPelsWidth
+                && m.dmPelsHeight == cur.dmPelsHeight
+                && m.dmBitsPerPel == cur.dmBitsPerPel
+            {
                 let hz = m.dmDisplayFrequency as f64;
                 if hz > 1.0 && !out.contains(&hz) {
                     out.push(hz);
@@ -81,7 +95,9 @@ mod imp {
         let mut m = mode(&dev, ENUM_CURRENT_SETTINGS).ok_or("écran introuvable")?;
         m.dmDisplayFrequency = hz.round() as u32;
         m.dmFields = DM_DISPLAYFREQUENCY;
-        let r = unsafe { ChangeDisplaySettingsExW(PCWSTR(dev.as_ptr()), Some(&m), None, CDS_FULLSCREEN, None) };
+        let r = unsafe {
+            ChangeDisplaySettingsExW(PCWSTR(dev.as_ptr()), Some(&m), None, CDS_FULLSCREEN, None)
+        };
         if r == DISP_CHANGE_SUCCESSFUL {
             Ok(())
         } else {
@@ -92,7 +108,9 @@ mod imp {
     /// Revient au réglage enregistré de l'écran.
     pub fn restore(device: &str) {
         let dev = wide(device);
-        let _ = unsafe { ChangeDisplaySettingsExW(PCWSTR(dev.as_ptr()), None, None, Default::default(), None) };
+        let _ = unsafe {
+            ChangeDisplaySettingsExW(PCWSTR(dev.as_ptr()), None, None, Default::default(), None)
+        };
     }
 }
 
@@ -128,7 +146,11 @@ mod imp {
         fn CGDisplayModeGetPixelWidth(mode: ModeRef) -> usize;
         fn CGDisplayModeGetPixelHeight(mode: ModeRef) -> usize;
         fn CGDisplayModeGetRefreshRate(mode: ModeRef) -> f64;
-        fn CGDisplaySetDisplayMode(display: DisplayId, mode: ModeRef, options: *const c_void) -> i32;
+        fn CGDisplaySetDisplayMode(
+            display: DisplayId,
+            mode: ModeRef,
+            options: *const c_void,
+        ) -> i32;
         fn CGRestorePermanentDisplayConfiguration();
     }
     #[link(name = "CoreFoundation", kind = "framework")]
@@ -145,7 +167,12 @@ mod imp {
     type Size = (usize, usize, usize, usize);
 
     unsafe fn size(m: ModeRef) -> Size {
-        (CGDisplayModeGetWidth(m), CGDisplayModeGetHeight(m), CGDisplayModeGetPixelWidth(m), CGDisplayModeGetPixelHeight(m))
+        (
+            CGDisplayModeGetWidth(m),
+            CGDisplayModeGetHeight(m),
+            CGDisplayModeGetPixelWidth(m),
+            CGDisplayModeGetPixelHeight(m),
+        )
     }
 
     /// Modes de l'écran à la définition actuelle : appelle `f` sur chacun avec sa fréquence.
@@ -228,26 +255,34 @@ mod imp {
     /// Réglage d'origine (définition, fréquence) de chaque sortie changée, pour le retour.
     static ORIGINAL: Mutex<Option<HashMap<String, (String, f64)>>> = Mutex::new(None);
 
-    pub const WAYLAND: &str = "sous Wayland, CueStar ne peut pas changer la fréquence de l'écran : \
+    pub const WAYLAND: &str =
+        "sous Wayland, CueStar ne peut pas changer la fréquence de l'écran : \
                                réglez-la dans les paramètres d'affichage du système";
 
     fn wayland() -> bool {
-        std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t.eq_ignore_ascii_case("wayland"))
+        std::env::var_os("WAYLAND_DISPLAY").is_some()
+            || std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t.eq_ignore_ascii_case("wayland"))
     }
 
     /// Définition actuelle de la sortie et ses fréquences (actuelle en premier), lues dans
     /// `xrandr --query`.
     fn query(output: &str) -> Result<(String, Vec<f64>, Option<f64>), String> {
-        let out = Command::new("xrandr").arg("--query").output().map_err(|_| "xrandr introuvable (paquet x11-xserver-utils)".to_string())?;
+        let out = Command::new("xrandr")
+            .arg("--query")
+            .output()
+            .map_err(|_| "xrandr introuvable (paquet x11-xserver-utils)".to_string())?;
         if !out.status.success() {
             return Err("xrandr : pas d'affichage X11".into());
         }
-        Ok(parse(&String::from_utf8_lossy(&out.stdout), output).ok_or_else(|| format!("sortie {output} introuvable dans xrandr"))?)
+        Ok(parse(&String::from_utf8_lossy(&out.stdout), output)
+            .ok_or_else(|| format!("sortie {output} introuvable dans xrandr"))?)
     }
 
     /// Lignes de mode : « 1920x1080     60.00*+  59.94    50.00 » ; `*` = fréquence en cours.
     pub(super) fn parse(text: &str, output: &str) -> Option<(String, Vec<f64>, Option<f64>)> {
-        let mut lines = text.lines().skip_while(|l| !(l.starts_with(output) && l[output.len()..].starts_with(' ')));
+        let mut lines = text
+            .lines()
+            .skip_while(|l| !(l.starts_with(output) && l[output.len()..].starts_with(' ')));
         lines.next()?;
         for l in lines.take_while(|l| l.starts_with(' ')) {
             let mut words = l.split_whitespace();
@@ -258,7 +293,9 @@ mod imp {
             let mut rates = Vec::new();
             let mut current = None;
             for w in words {
-                let Ok(hz) = w.trim_end_matches(['*', '+']).parse::<f64>() else { continue };
+                let Ok(hz) = w.trim_end_matches(['*', '+']).parse::<f64>() else {
+                    continue;
+                };
                 if w.contains('*') {
                     current = Some(hz);
                 }
@@ -285,10 +322,19 @@ mod imp {
 
     fn xrandr(output: &str, mode: &str, hz: f64) -> Result<(), String> {
         let st = Command::new("xrandr")
-            .args(["--output", output, "--mode", mode, "--rate", &format!("{hz:.2}")])
+            .args([
+                "--output",
+                output,
+                "--mode",
+                mode,
+                "--rate",
+                &format!("{hz:.2}"),
+            ])
             .status()
             .map_err(|_| "xrandr introuvable".to_string())?;
-        st.success().then_some(()).ok_or_else(|| "changement de fréquence refusé par xrandr".into())
+        st.success()
+            .then_some(())
+            .ok_or_else(|| "changement de fréquence refusé par xrandr".into())
     }
 
     pub fn set(output: &str, hz: f64) -> Result<(), String> {
@@ -296,17 +342,28 @@ mod imp {
             return Err(WAYLAND.into());
         }
         let (mode, rates, current) = query(output)?;
-        let rate = rates.iter().copied().filter(|r| (r - hz).abs() < 0.5).min_by(|a, b| (a - hz).abs().total_cmp(&(b - hz).abs())).ok_or("l'écran ne propose pas cette fréquence")?;
+        let rate = rates
+            .iter()
+            .copied()
+            .filter(|r| (r - hz).abs() < 0.5)
+            .min_by(|a, b| (a - hz).abs().total_cmp(&(b - hz).abs()))
+            .ok_or("l'écran ne propose pas cette fréquence")?;
         xrandr(output, &mode, rate)?;
         let mut orig = ORIGINAL.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(cur) = current {
-            orig.get_or_insert_with(HashMap::new).entry(output.to_string()).or_insert((mode, cur));
+            orig.get_or_insert_with(HashMap::new)
+                .entry(output.to_string())
+                .or_insert((mode, cur));
         }
         Ok(())
     }
 
     pub fn restore(output: &str) {
-        let back = ORIGINAL.lock().unwrap_or_else(|e| e.into_inner()).as_mut().and_then(|m| m.remove(output));
+        let back = ORIGINAL
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_mut()
+            .and_then(|m| m.remove(output));
         if let Some((mode, hz)) = back {
             let _ = xrandr(output, &mode, hz);
         }

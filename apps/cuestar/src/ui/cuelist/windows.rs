@@ -3,8 +3,8 @@
 use crate::link::OutputLink;
 use crate::project::CueFollow;
 use crate::protocol::Command;
-use star_core::i18n::tr;
 use egui::{vec2, Id, Key, RichText};
+use star_core::i18n::tr;
 use star_ui::theme::*;
 
 use super::{media_filter, Cuelist, FilePick};
@@ -15,7 +15,10 @@ impl Cuelist {
     pub fn show_lock(&mut self) {
         self.renaming = None;
         self.confirm_remove = None;
-        if self.editor.is_some_and(|i| self.cues.get(i).is_none_or(|c| c.text.is_none())) {
+        if self
+            .editor
+            .is_some_and(|i| self.cues.get(i).is_none_or(|c| c.text.is_none()))
+        {
             self.editor = None;
         }
     }
@@ -38,8 +41,24 @@ impl Cuelist {
         if self.standby > i {
             self.standby -= 1;
         }
-        self.running = self.running.and_then(|r| if r == i { None } else if r > i { Some(r - 1) } else { Some(r) });
-        self.before_go = self.before_go.and_then(|(r, e)| if r == i { None } else if r > i { Some((r - 1, e)) } else { Some((r, e)) });
+        self.running = self.running.and_then(|r| {
+            if r == i {
+                None
+            } else if r > i {
+                Some(r - 1)
+            } else {
+                Some(r)
+            }
+        });
+        self.before_go = self.before_go.and_then(|(r, e)| {
+            if r == i {
+                None
+            } else if r > i {
+                Some((r - 1, e))
+            } else {
+                Some((r, e))
+            }
+        });
         self.editor = self.editor.filter(|e| *e < i);
     }
 
@@ -50,9 +69,24 @@ impl Cuelist {
             self.confirm_remove = None;
             return;
         };
-        let title = trf!("Retirer le cue {} « {name} » ?", "Remove cue {} “{name}”?", i + 1);
-        let body = tr("Il est en cours de lecture. Il continue à l'écran, mais n'est plus dans la conduite.", "It is playing. It stays on screen, but is no longer in the cuelist.");
-        match super::preview::confirm(ctx, "cl-confirm-remove", 400.0, &title, body, tr("Retirer", "Remove"), tr("Annuler", "Cancel")) {
+        let title = trf!(
+            "Retirer le cue {} « {name} » ?",
+            "Remove cue {} “{name}”?",
+            i + 1
+        );
+        let body = tr(
+            "Il est en cours de lecture. Il continue à l'écran, mais n'est plus dans la conduite.",
+            "It is playing. It stays on screen, but is no longer in the cuelist.",
+        );
+        match super::preview::confirm(
+            ctx,
+            "cl-confirm-remove",
+            400.0,
+            &title,
+            body,
+            tr("Retirer", "Remove"),
+            tr("Annuler", "Cancel"),
+        ) {
             Some(true) => {
                 self.confirm_remove = None;
                 self.remove_cue(i);
@@ -63,7 +97,9 @@ impl Cuelist {
     }
 
     fn rename_window(&mut self, ctx: &egui::Context) {
-        let Some((i, name, first)) = self.renaming.as_mut() else { return };
+        let Some((i, name, first)) = self.renaming.as_mut() else {
+            return;
+        };
         let i = *i;
         let (mut ok, mut cancel) = (false, false);
         egui::Window::new(trf!("Renommer le cue {}", "Rename cue {}", i + 1))
@@ -83,7 +119,9 @@ impl Cuelist {
                     if ui.button(tr("Renommer", "Rename")).clicked() {
                         ok = true;
                     }
-                    if ui.button(tr("Annuler", "Cancel")).clicked() || ui.input(|i| i.key_pressed(Key::Escape)) {
+                    if ui.button(tr("Annuler", "Cancel")).clicked()
+                        || ui.input(|i| i.key_pressed(Key::Escape))
+                    {
                         cancel = true;
                     }
                 });
@@ -149,7 +187,12 @@ impl Cuelist {
         let preview = &mut self.preview;
         // Vraie fenêtre du système : elle peut sortir de la régie (autre écran, par exemple).
         let vp = egui::ViewportBuilder::default()
-            .with_title(trf!("CueStar — Cue {} : {}", "CueStar — Cue {}: {}", i + 1, c.name))
+            .with_title(trf!(
+                "CueStar — Cue {} : {}",
+                "CueStar — Cue {}: {}",
+                i + 1,
+                c.name
+            ))
             .with_inner_size([700.0, 760.0])
             .with_min_inner_size([420.0, 300.0]);
         let vp = star_ui::floating::placed(ctx, "editeur-cue", vp);
@@ -244,12 +287,21 @@ impl Cuelist {
             self.text_dirty = Some((i, std::time::Instant::now()));
         }
         if text_ask.pick_background {
-            let images = star_ui::dialogs::Filter::new(tr("Images", "Images"), &["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp"]);
-            self.dialogs.show(ctx, FilePick::TextBackground(i), star_ui::dialogs::Kind::Open(images));
+            let images = star_ui::dialogs::Filter::new(
+                tr("Images", "Images"),
+                &["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp"],
+            );
+            self.dialogs.show(
+                ctx,
+                FilePick::TextBackground(i),
+                star_ui::dialogs::Kind::Open(images),
+            );
         }
         // Cue à l'antenne : volume, EQ et fondus suivent tout de suite.
         if running && c.clip != clip_before {
-            out.send(Command::SetClip { clip: c.clip.clone() });
+            out.send(Command::SetClip {
+                clip: c.clip.clone(),
+            });
         }
         if !open || done {
             self.editor = None;

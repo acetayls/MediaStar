@@ -4,7 +4,9 @@
 use crate::protocol::{Fit, Framing, Transition};
 use std::time::{Duration, Instant};
 
-const VIDEO_EXT: &[&str] = &["mp4", "mov", "mkv", "avi", "webm", "m4v", "mxf", "mpg", "mpeg", "ts", "wmv", "gif"];
+const VIDEO_EXT: &[&str] = &[
+    "mp4", "mov", "mkv", "avi", "webm", "m4v", "mxf", "mpg", "mpeg", "ts", "wmv", "gif",
+];
 
 pub fn is_video(path: &str) -> bool {
     std::path::Path::new(path)
@@ -58,8 +60,20 @@ pub struct Show {
 }
 
 impl Show {
-    pub fn new(items: Vec<String>, photo_seconds: f64, looping: bool, shuffle: bool, fit: Fit, video_sound: bool, transition: Transition) -> Self {
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1) | 1;
+    pub fn new(
+        items: Vec<String>,
+        photo_seconds: f64,
+        looping: bool,
+        shuffle: bool,
+        fit: Fit,
+        video_sound: bool,
+        transition: Transition,
+    ) -> Self {
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(1)
+            | 1;
         let mut s = Self {
             order: (0..items.len()).collect(),
             items,
@@ -102,7 +116,9 @@ impl Show {
 
     /// Cadrage du média affiché : le sien, sinon celui du diaporama.
     pub fn current_fit(&self) -> Fit {
-        self.current_framing().and_then(|f| f.fit).unwrap_or(self.fit)
+        self.current_framing()
+            .and_then(|f| f.fit)
+            .unwrap_or(self.fit)
     }
 
     /// Cadrage propre au média affiché.
@@ -117,7 +133,9 @@ impl Show {
     }
 
     pub fn current_framing(&self) -> Option<Framing> {
-        self.order.get(self.pos).and_then(|i| self.framings.get(*i).copied().flatten())
+        self.order
+            .get(self.pos)
+            .and_then(|i| self.framings.get(*i).copied().flatten())
     }
 
     pub fn len(&self) -> usize {
@@ -180,7 +198,11 @@ impl Show {
         }
         let total = self.photo.as_secs_f64();
         if let Some(d) = self.deadline {
-            Some((total, d.saturating_duration_since(Instant::now()).as_secs_f64(), true))
+            Some((
+                total,
+                d.saturating_duration_since(Instant::now()).as_secs_f64(),
+                true,
+            ))
         } else {
             self.remaining.map(|r| (total, r.as_secs_f64(), false))
         }
@@ -222,11 +244,18 @@ impl Show {
         self.framings = framings;
         let cur = self.current().map(str::to_string);
         // Ce qui suivait le média affiché, dans l'ordre en cours (pour un média retiré).
-        let after: Vec<String> = self.order.iter().skip(self.pos + 1).map(|i| self.items[*i].clone()).collect();
+        let after: Vec<String> = self
+            .order
+            .iter()
+            .skip(self.pos + 1)
+            .map(|i| self.items[*i].clone())
+            .collect();
         self.items = items;
         self.order = (0..self.items.len()).collect();
         self.next_order = None;
-        let found = cur.as_ref().and_then(|c| self.items.iter().position(|p| p == c));
+        let found = cur
+            .as_ref()
+            .and_then(|c| self.items.iter().position(|p| p == c));
         if self.shuffle {
             self.reshuffle();
             // Le média affiché en tête du nouvel ordre ; la suite est mélangée.
@@ -242,13 +271,23 @@ impl Show {
             return false;
         }
         if !self.shuffle {
-            self.pos = after.iter().find_map(|a| self.items.iter().position(|p| p == a)).unwrap_or(0);
+            self.pos = after
+                .iter()
+                .find_map(|a| self.items.iter().position(|p| p == a))
+                .unwrap_or(0);
         }
         true
     }
 
     /// Réglages modifiés pendant la lecture : le média affiché reste à l'écran.
-    pub fn update(&mut self, photo_seconds: f64, looping: bool, shuffle: bool, video_sound: bool, transition: Transition) {
+    pub fn update(
+        &mut self,
+        photo_seconds: f64,
+        looping: bool,
+        shuffle: bool,
+        video_sound: bool,
+        transition: Transition,
+    ) {
         self.transition = clamped(transition);
         let photo = photo_duration(photo_seconds);
         if photo != self.photo {
@@ -306,7 +345,15 @@ mod tests {
     use super::*;
 
     fn show(n: usize, secs: f64, looping: bool, shuffle: bool) -> Show {
-        Show::new((0..n).map(|i| format!("p{i}.jpg")).collect(), secs, looping, shuffle, Fit::Contain, false, Transition::default())
+        Show::new(
+            (0..n).map(|i| format!("p{i}.jpg")).collect(),
+            secs,
+            looping,
+            shuffle,
+            Fit::Contain,
+            false,
+            Transition::default(),
+        )
     }
 
     #[test]
@@ -331,16 +378,34 @@ mod tests {
         let mut s = show(4, 5.0, true, false);
         s.goto(1);
         // Un autre média masqué : le média affiché reste.
-        assert!(!s.set_items(vec!["p0.jpg".into(), "p1.jpg".into(), "p3.jpg".into()], Vec::new()));
+        assert!(!s.set_items(
+            vec!["p0.jpg".into(), "p1.jpg".into(), "p3.jpg".into()],
+            Vec::new()
+        ));
         assert_eq!(s.current(), Some("p1.jpg"));
         assert_eq!(s.peek_next().as_deref(), Some("p3.jpg"));
         // Le média affiché masqué : on passe à celui qui le suivait.
-        assert!(s.set_items(vec!["p0.jpg".into(), "p3.jpg".into()], vec![None, Some(Framing { fit: Some(Fit::Cover), ..Default::default() })]));
+        assert!(s.set_items(
+            vec!["p0.jpg".into(), "p3.jpg".into()],
+            vec![
+                None,
+                Some(Framing {
+                    fit: Some(Fit::Cover),
+                    ..Default::default()
+                })
+            ]
+        ));
         assert_eq!(s.current(), Some("p3.jpg"));
         assert_eq!(s.current_fit(), Fit::Cover);
         let mut s = show(4, 5.0, true, true);
         let cur = s.current().unwrap().to_string();
-        assert!(!s.set_items((0..4).map(|i| format!("p{i}.jpg")).filter(|p| *p != "p9.jpg").collect(), Vec::new()));
+        assert!(!s.set_items(
+            (0..4)
+                .map(|i| format!("p{i}.jpg"))
+                .filter(|p| *p != "p9.jpg")
+                .collect(),
+            Vec::new()
+        ));
         assert_eq!(s.current(), Some(cur.as_str()));
     }
 
@@ -348,7 +413,11 @@ mod tests {
     fn live_framing_applies_to_the_current_media_only() {
         let mut s = show(3, 5.0, true, false);
         s.goto(1);
-        let f = Framing { scale: 1.5, crop: [0.1, 0.0, 0.0, 0.0], ..Default::default() };
+        let f = Framing {
+            scale: 1.5,
+            crop: [0.1, 0.0, 0.0, 0.0],
+            ..Default::default()
+        };
         s.set_current_framing(Some(f));
         assert_eq!(s.current_framing(), Some(f));
         assert!(s.advance());

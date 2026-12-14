@@ -1,12 +1,14 @@
 //! Moteur de sortie : commandes reçues de la régie.
 
-use crate::protocol::{Command, Event, TransitionKind};
 use super::slideshow::Show;
+use crate::protocol::{Command, Event, TransitionKind};
 use std::time::Instant;
 use winit::event_loop::ActiveEventLoop;
 
+use super::{
+    apply_clip, apply_looping, emit, set_framing, FadeAnim, Out, OutputApp, PendingLoad, PrepareReq,
+};
 use super::{audio_filter, slideshow};
-use super::{emit, Out, FadeAnim, PendingLoad, PrepareReq, OutputApp, apply_clip, set_framing, apply_looping};
 
 impl OutputApp {
     pub(super) fn command(&mut self, el: &ActiveEventLoop, cmd: Command) {
@@ -47,7 +49,11 @@ impl OutputApp {
             self.cancel_transitions();
             self.pattern_on = kind.is_some();
             if self.out.is_some() {
-                let (w, h) = self.window.as_ref().map(|w| (w.inner_size().width, w.inner_size().height)).unwrap_or((1920, 1080));
+                let (w, h) = self
+                    .window
+                    .as_ref()
+                    .map(|w| (w.inner_size().width, w.inner_size().height))
+                    .unwrap_or((1920, 1080));
                 let a = self.active;
                 self.stop_warming(a);
                 let m = self.m();
@@ -74,29 +80,63 @@ impl OutputApp {
             return;
         }
         if self.out.is_none() {
-            emit(&Event::Error { message: "lecture impossible : libmpv n'est pas chargé".into() });
+            emit(&Event::Error {
+                message: "lecture impossible : libmpv n'est pas chargé".into(),
+            });
             return;
         }
         let res = match cmd {
-            Command::Prepare { path, looping, clip } => {
-                self.prepare(PrepareReq { path, looping, clip });
+            Command::Prepare {
+                path,
+                looping,
+                clip,
+            } => {
+                self.prepare(PrepareReq {
+                    path,
+                    looping,
+                    clip,
+                });
                 Ok(())
             }
-            Command::Load { path, paused, looping, hold, transition, clip, signal_end } => {
+            Command::Load {
+                path,
+                paused,
+                looping,
+                hold,
+                transition,
+                clip,
+                signal_end,
+            } => {
                 self.end_show();
                 self.pattern_on = false;
                 // Un élément avec un fondu d'entrée part du noir, quelle que soit la transition.
-                let item_in = (clip.sound.fade_in > 0.0).then_some(clip.sound.fade_in).filter(|_| self.out().can_fade());
-                let load = PendingLoad { path, paused, looping, hold, clip, signal_end };
+                let item_in = (clip.sound.fade_in > 0.0)
+                    .then_some(clip.sound.fade_in)
+                    .filter(|_| self.out().can_fade());
+                let load = PendingLoad {
+                    path,
+                    paused,
+                    looping,
+                    hold,
+                    clip,
+                    signal_end,
+                };
                 let on_air = self.current.is_some();
                 // Fondu enchaîné depuis une image déjà au noir (fondu de sortie du cue précédent) :
                 // c'est un fondu d'ouverture ; sinon la dernière image revenait d'un coup avant
                 // de s'effacer.
-                let cross = item_in.is_none() && transition.is_composite() && self.out().decks() > 1 && on_air && self.fade_level > 0.0;
+                let cross = item_in.is_none()
+                    && transition.is_composite()
+                    && self.out().decks() > 1
+                    && on_air
+                    && self.fade_level > 0.0;
                 if cross {
                     self.fx = transition;
                 }
-                let black = (item_in.is_some() || transition.kind != TransitionKind::Cut && transition.secs > 0.0) && self.out().can_fade() && !cross;
+                let black = (item_in.is_some()
+                    || transition.kind != TransitionKind::Cut && transition.secs > 0.0)
+                    && self.out().can_fade()
+                    && !cross;
                 self.fade_in_audio = item_in.is_some();
                 // Média déjà préparé : coupe ou fondu enchaîné sans attendre l'ouverture du fichier.
                 let quick = !black && {
@@ -133,13 +173,22 @@ impl OutputApp {
                         TransitionKind::Cut => 0.0,
                         // Fondu enchaîné impossible (déjà au noir, rien à l'écran, un seul lecteur) :
                         // ouverture sur toute la durée depuis le noir.
-                        k if k.is_composite() && (!on_air || self.fade_level <= 0.0) => transition.secs,
+                        k if k.is_composite() && (!on_air || self.fade_level <= 0.0) => {
+                            transition.secs
+                        }
                         _ => transition.secs / 2.0,
                     };
                     let fade_in = item_in.unwrap_or(half);
                     if on_air && self.fade_level > 0.0 && half > 0.0 {
                         // Fondu sortant, puis chargement, puis fondu d'ouverture.
-                        self.anim = Some(FadeAnim { from: self.fade_level, to: 0.0, start: Instant::now(), secs: half, audio: false, then_stop: false });
+                        self.anim = Some(FadeAnim {
+                            from: self.fade_level,
+                            to: 0.0,
+                            start: Instant::now(),
+                            secs: half,
+                            audio: false,
+                            then_stop: false,
+                        });
                         self.pending = Some(load);
                         self.fade_in_after = Some(fade_in);
                         Ok(())
@@ -167,7 +216,12 @@ impl OutputApp {
             Command::Stop => self.stop_now(),
             Command::FadeStop { secs } => {
                 // Rien à l'écran, déjà au noir, ou fondu impossible : arrêt tout de suite.
-                if !(secs > 0.0) || self.current.is_none() || self.fade_level <= 0.0 || self.show.is_some() || !self.out().can_fade() {
+                if !(secs > 0.0)
+                    || self.current.is_none()
+                    || self.fade_level <= 0.0
+                    || self.show.is_some()
+                    || !self.out().can_fade()
+                {
                     let r = self.stop_now();
                     return self.finish(r);
                 }
@@ -180,7 +234,14 @@ impl OutputApp {
                 self.end_at = None;
                 self.out_fade_started = true;
                 self.image_fade_at = None;
-                self.anim = Some(FadeAnim { from: self.fade_level, to: 0.0, start: Instant::now(), secs, audio: true, then_stop: true });
+                self.anim = Some(FadeAnim {
+                    from: self.fade_level,
+                    to: 0.0,
+                    start: Instant::now(),
+                    secs,
+                    audio: true,
+                    then_stop: true,
+                });
                 Ok(())
             }
             Command::Seek { seconds } => {
@@ -190,10 +251,13 @@ impl OutputApp {
                     if self.xfade.is_none() {
                         self.anim = None;
                         self.set_fade(1.0);
-                        let _ = self.m().set_property("volume", &format!("{:.1}", self.volume));
+                        let _ = self
+                            .m()
+                            .set_property("volume", &format!("{:.1}", self.volume));
                     }
                 }
-                self.m().command(&["seek", &format!("{seconds:.3}"), "absolute+exact"])
+                self.m()
+                    .command(&["seek", &format!("{seconds:.3}"), "absolute+exact"])
             }
             Command::SetClip { clip } => {
                 // Volume et EQ à chaud, sans couper le son quand les filtres restent les mêmes.
@@ -202,10 +266,16 @@ impl OutputApp {
                 let m = self.m();
                 let live = audio_filter::live_commands(&self.filters[a], &stages);
                 let r = match live {
-                    Some(cmds) => cmds.iter().try_for_each(|[l, k, v, t]| m.command(&["af-command", l, k, v, t])),
+                    Some(cmds) => cmds
+                        .iter()
+                        .try_for_each(|[l, k, v, t]| m.command(&["af-command", l, k, v, t])),
                     None => Err(String::new()),
                 };
-                let res = if r.is_err() { m.set_property("af", &audio_filter::af_value(&stages)) } else { Ok(()) };
+                let res = if r.is_err() {
+                    m.set_property("af", &audio_filter::af_value(&stages))
+                } else {
+                    Ok(())
+                };
                 // Rotation et boucle suivent tout de suite.
                 if clip.rotation() != self.clips[a].rotation() {
                     let _ = m.set_property("video-rotate", &clip.rotation().to_string());
@@ -213,7 +283,10 @@ impl OutputApp {
                 if clip.sound.looping != self.clips[a].sound.looping {
                     let end = apply_looping(m, &clip);
                     // Fin déjà dépassée (on était dans un passage suivant de la boucle) : on va au bout du fichier.
-                    let t = m.get_property("time-pos").and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+                    let t = m
+                        .get_property("time-pos")
+                        .and_then(|v| v.parse::<f64>().ok())
+                        .unwrap_or(0.0);
                     self.end_at = end.filter(|e| *e > t);
                 }
                 self.filters[a] = stages;
@@ -229,7 +302,17 @@ impl OutputApp {
                     self.m().set_property("volume", &format!("{value:.1}"))
                 }
             }
-            Command::Slideshow { items, photo_seconds, looping, shuffle, fit, video_sound, transition, framings, start } => {
+            Command::Slideshow {
+                items,
+                photo_seconds,
+                looping,
+                shuffle,
+                fit,
+                video_sound,
+                transition,
+                framings,
+                start,
+            } => {
                 if items.is_empty() {
                     Err("diaporama vide : aucun média dans le dossier".into())
                 } else {
@@ -246,7 +329,15 @@ impl OutputApp {
                         }
                     }
                     let _ = self.m().set_property("pause", "no");
-                    let mut show = Show::new(items, photo_seconds, looping, shuffle, fit, video_sound, transition);
+                    let mut show = Show::new(
+                        items,
+                        photo_seconds,
+                        looping,
+                        shuffle,
+                        fit,
+                        video_sound,
+                        transition,
+                    );
                     show.framings = framings;
                     if start > 0 && !shuffle {
                         show.goto(start);
@@ -276,10 +367,15 @@ impl OutputApp {
                     if s.set_items(items, framings) {
                         self.show_current();
                     } else {
-                        let (pos, len, path) = (s.pos, s.len(), s.current().unwrap_or_default().to_string());
+                        let (pos, len, path) =
+                            (s.pos, s.len(), s.current().unwrap_or_default().to_string());
                         // Cadrage du média affiché peut-être changé.
                         let framing = s.current_framing();
-                        emit(&Event::Slide { index: pos, count: len, path });
+                        emit(&Event::Slide {
+                            index: pos,
+                            count: len,
+                            path,
+                        });
                         self.emit_slide_timer();
                         self.framing = framing;
                         set_framing(self.m(), framing.as_ref());
@@ -289,12 +385,20 @@ impl OutputApp {
                 }
                 Ok(())
             }
-            Command::SlideshowSettings { photo_seconds, looping, shuffle, video_sound, transition } => {
+            Command::SlideshowSettings {
+                photo_seconds,
+                looping,
+                shuffle,
+                video_sound,
+                transition,
+            } => {
                 if let Some(s) = &mut self.show {
                     s.update(photo_seconds, looping, shuffle, video_sound, transition);
                     let video = s.current().map(slideshow::is_video).unwrap_or(false);
                     if video {
-                        let _ = self.m().set_property("mute", if video_sound { "no" } else { "yes" });
+                        let _ = self
+                            .m()
+                            .set_property("mute", if video_sound { "no" } else { "yes" });
                     }
                 }
                 self.emit_slide_timer();
@@ -304,12 +408,18 @@ impl OutputApp {
                 // Les deux lecteurs changent de sortie son (le fondu enchaîné passe de l'un à l'autre).
                 let dev = name.as_deref().unwrap_or("auto").to_string();
                 let out = self.out();
-                (0..out.decks()).map(|i| out.deck(i).set_property("audio-device", &dev)).collect::<Result<Vec<_>, _>>().map(|_| ())
+                (0..out.decks())
+                    .map(|i| out.deck(i).set_property("audio-device", &dev))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(|_| ())
             }
             Command::AudioDelay { ms } => {
                 let secs = format!("{:.4}", ms / 1000.0);
                 let out = self.out();
-                (0..out.decks()).map(|i| out.deck(i).set_property("audio-delay", &secs)).collect::<Result<Vec<_>, _>>().map(|_| ())
+                (0..out.decks())
+                    .map(|i| out.deck(i).set_property("audio-delay", &secs))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map(|_| ())
             }
             Command::SetFit { fit } => {
                 if let Some(s) = &mut self.show {
@@ -338,7 +448,13 @@ impl OutputApp {
                 }
                 Ok(())
             }
-            Command::Pattern { .. } | Command::Warp { .. } | Command::Monitor { .. } | Command::Fullscreen { .. } | Command::Blackout { .. } | Command::Ndi { .. } | Command::Quit => Ok(()),
+            Command::Pattern { .. }
+            | Command::Warp { .. }
+            | Command::Monitor { .. }
+            | Command::Fullscreen { .. }
+            | Command::Blackout { .. }
+            | Command::Ndi { .. }
+            | Command::Quit => Ok(()),
         };
         self.finish(res);
     }

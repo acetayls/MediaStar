@@ -53,17 +53,25 @@ impl Presence {
         let paths: Vec<&Path> = paths.collect();
         let new = paths.iter().any(|p| !self.known.contains_key(*p));
         if !new && self.asked.is_some_and(|t| t.elapsed() < PERIOD) {
-            ctx.request_repaint_after(PERIOD.saturating_sub(self.asked.map(|t| t.elapsed()).unwrap_or_default()));
+            ctx.request_repaint_after(
+                PERIOD.saturating_sub(self.asked.map(|t| t.elapsed()).unwrap_or_default()),
+            );
             return;
         }
         let list: Vec<PathBuf> = paths.into_iter().map(Path::to_path_buf).collect();
         let (tx, rx) = mpsc::channel();
-        let spawned = std::thread::Builder::new().name("medias-presents".into()).spawn(move || {
-            let _ = tx.send(list.into_iter().map(|p| {
-                let here = p.exists();
-                (p, here)
-            }).collect());
-        });
+        let spawned = std::thread::Builder::new()
+            .name("medias-presents".into())
+            .spawn(move || {
+                let _ = tx.send(
+                    list.into_iter()
+                        .map(|p| {
+                            let here = p.exists();
+                            (p, here)
+                        })
+                        .collect(),
+                );
+            });
         self.asked = Some(Instant::now());
         if spawned.is_ok() {
             self.rx = Some(rx);
@@ -96,16 +104,28 @@ pub fn set_unreadable(p: &Path, bad: bool) {
 }
 
 pub fn unreadable(p: &Path) -> bool {
-    UNREADABLE.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|s| s.contains(p))
+    UNREADABLE
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .as_ref()
+        .is_some_and(|s| s.contains(p))
 }
 
 impl OutputGaps {
     /// Écran demandé absent de la liste des écrans, sortie son demandée absente de la liste des
     /// sorties (listes vides : la sortie ne les a pas encore données, rien n'est signalé).
     pub fn of(prefs: &MachinePrefs, s: &OutputState) -> Self {
-        let screen = prefs.screen.clone().filter(|n| !s.monitors.is_empty() && !s.monitors.iter().any(|m| &m.name == n));
-        let audio = prefs.audio_device.clone().filter(|n| !s.audio_devices.is_empty() && !s.audio_devices.iter().any(|(d, _)| d == n));
-        Self { screen: screen.map(|n| crate::display_names::label(&n)), audio }
+        let screen = prefs
+            .screen
+            .clone()
+            .filter(|n| !s.monitors.is_empty() && !s.monitors.iter().any(|m| &m.name == n));
+        let audio = prefs.audio_device.clone().filter(|n| {
+            !s.audio_devices.is_empty() && !s.audio_devices.iter().any(|(d, _)| d == n)
+        });
+        Self {
+            screen: screen.map(|n| crate::display_names::label(&n)),
+            audio,
+        }
     }
 }
 
@@ -115,28 +135,49 @@ pub fn set_gaps(prefs: &MachinePrefs, s: &OutputState) {
 }
 
 pub fn gaps() -> OutputGaps {
-    GAPS.lock().unwrap_or_else(|e| e.into_inner()).clone().unwrap_or_default()
+    GAPS.lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
+        .unwrap_or_default()
 }
 
 /// Ce qui manque à un cue, en clair (infobulle), ou None s'il est complet.
 /// `media` : le fichier à lire (pour un cue Texte : son image de fond, s'il en a une) ;
 /// `picture` / `sound` : le cue montre une image, fait du son.
-pub fn describe(media: Option<&Path>, media_missing: bool, picture: bool, sound: bool, g: &OutputGaps) -> Option<String> {
+pub fn describe(
+    media: Option<&Path>,
+    media_missing: bool,
+    picture: bool,
+    sound: bool,
+    g: &OutputGaps,
+) -> Option<String> {
     let mut v: Vec<String> = Vec::new();
     let p = media.map(|p| p.display().to_string()).unwrap_or_default();
     if media_missing {
-        v.push(format!("{}\n{p}", tr("Média introuvable (déplacé, supprimé ou disque débranché) :", "Media not found (moved, deleted or drive unplugged):")));
+        v.push(format!(
+            "{}\n{p}",
+            tr(
+                "Média introuvable (déplacé, supprimé ou disque débranché) :",
+                "Media not found (moved, deleted or drive unplugged):"
+            )
+        ));
     } else if media.is_some_and(unreadable) {
         v.push(format!("{}\n{p}", tr("Média illisible (fichier abîmé ou format non pris en charge) : la sortie n'a rien pu en montrer.", "Unreadable media (damaged file or unsupported format): the output could not show anything of it.")));
     }
     if picture {
         if let Some(n) = &g.screen {
-            v.push(format!("{} {n}", tr("Écran de sortie absent :", "Output screen missing:")));
+            v.push(format!(
+                "{} {n}",
+                tr("Écran de sortie absent :", "Output screen missing:")
+            ));
         }
     }
     if sound {
         if let Some(n) = &g.audio {
-            v.push(format!("{} {n}", tr("Sortie son absente :", "Audio output missing:")));
+            v.push(format!(
+                "{} {n}",
+                tr("Sortie son absente :", "Audio output missing:")
+            ));
         }
     }
     (!v.is_empty()).then(|| v.join("\n\n"))
@@ -148,17 +189,36 @@ mod tests {
 
     #[test]
     fn complete_cue_has_nothing_missing() {
-        assert_eq!(describe(Some(Path::new("/a.mp4")), false, true, true, &OutputGaps::default()), None);
+        assert_eq!(
+            describe(
+                Some(Path::new("/a.mp4")),
+                false,
+                true,
+                true,
+                &OutputGaps::default()
+            ),
+            None
+        );
     }
 
     #[test]
     fn gaps_only_count_for_what_the_cue_uses() {
-        let g = OutputGaps { screen: Some("HDMI".into()), audio: Some("Carte".into()) };
+        let g = OutputGaps {
+            screen: Some("HDMI".into()),
+            audio: Some("Carte".into()),
+        };
         let image = describe(Some(Path::new("/a.jpg")), false, true, false, &g).unwrap();
         assert!(image.contains("HDMI") && !image.contains("Carte"));
         let son = describe(Some(Path::new("/a.wav")), false, false, true, &g).unwrap();
         assert!(son.contains("Carte") && !son.contains("HDMI"));
-        let fichier = describe(Some(Path::new("/x/a.wav")), true, false, true, &OutputGaps::default()).unwrap();
+        let fichier = describe(
+            Some(Path::new("/x/a.wav")),
+            true,
+            false,
+            true,
+            &OutputGaps::default(),
+        )
+        .unwrap();
         assert!(fichier.contains("/x/a.wav"));
     }
 
@@ -166,16 +226,31 @@ mod tests {
     fn unreadable_media_is_reported_until_cleared() {
         // Chemin propre à ce test : la liste est commune à tous les tests.
         let p = Path::new("/essai-illisible/abime.mp4");
-        assert_eq!(describe(Some(p), false, true, true, &OutputGaps::default()), None);
+        assert_eq!(
+            describe(Some(p), false, true, true, &OutputGaps::default()),
+            None
+        );
         set_unreadable(p, true);
-        assert!(describe(Some(p), false, true, true, &OutputGaps::default()).unwrap().contains("abime.mp4"));
+        assert!(describe(Some(p), false, true, true, &OutputGaps::default())
+            .unwrap()
+            .contains("abime.mp4"));
         set_unreadable(p, false);
-        assert_eq!(describe(Some(p), false, true, true, &OutputGaps::default()), None);
+        assert_eq!(
+            describe(Some(p), false, true, true, &OutputGaps::default()),
+            None
+        );
     }
 
     #[test]
     fn empty_lists_report_nothing() {
-        let prefs = MachinePrefs { screen: Some("HDMI".into()), audio_device: Some("Carte".into()), ..Default::default() };
-        assert_eq!(OutputGaps::of(&prefs, &OutputState::default()), OutputGaps::default());
+        let prefs = MachinePrefs {
+            screen: Some("HDMI".into()),
+            audio_device: Some("Carte".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            OutputGaps::of(&prefs, &OutputState::default()),
+            OutputGaps::default()
+        );
     }
 }

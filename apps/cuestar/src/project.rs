@@ -96,7 +96,10 @@ pub struct LecteurItem {
 
 impl Default for LecteurItem {
     fn default() -> Self {
-        Self { path: PathBuf::new(), clip: Clip::default() }
+        Self {
+            path: PathBuf::new(),
+            clip: Clip::default(),
+        }
     }
 }
 
@@ -182,7 +185,15 @@ fn is_zero_usize(v: &usize) -> bool {
 
 impl Default for PresentationData {
     fn default() -> Self {
-        Self { transition: Transition::new(TransitionKind::Cut, 0.5), end_black: false, fit: Fit::Contain, custom: None, slide_framings: Vec::new(), pdf: None, page: 0 }
+        Self {
+            transition: Transition::new(TransitionKind::Cut, 0.5),
+            end_black: false,
+            fit: Fit::Contain,
+            custom: None,
+            slide_framings: Vec::new(),
+            pdf: None,
+            page: 0,
+        }
     }
 }
 
@@ -197,7 +208,23 @@ pub const TRANSITION_MAX_SECS: f64 = 10.0;
 
 impl Default for DiaporamaData {
     fn default() -> Self {
-        Self { folder: None, extra: Vec::new(), recursive: true, shuffle: false, looping: true, photo_seconds: 5.0, manual: false, fit: Fit::Auto, video_sound: false, transition: Transition::default(), fade: 0.0, thumbnails: false, hidden: Vec::new(), custom: None, framings: Vec::new() }
+        Self {
+            folder: None,
+            extra: Vec::new(),
+            recursive: true,
+            shuffle: false,
+            looping: true,
+            photo_seconds: 5.0,
+            manual: false,
+            fit: Fit::Auto,
+            video_sound: false,
+            transition: Transition::default(),
+            fade: 0.0,
+            thumbnails: false,
+            hidden: Vec::new(),
+            custom: None,
+            framings: Vec::new(),
+        }
     }
 }
 
@@ -214,7 +241,11 @@ impl Project {
     /// Remet dans leurs bornes les valeurs aberrantes.
     pub fn sanitize(&mut self) {
         let d = &mut self.diaporama;
-        d.photo_seconds = if d.photo_seconds.is_finite() { d.photo_seconds.clamp(0.5, 3600.0) } else { 5.0 };
+        d.photo_seconds = if d.photo_seconds.is_finite() {
+            d.photo_seconds.clamp(0.5, 3600.0)
+        } else {
+            5.0
+        };
         // Projet 0.0.1 : l'ancien « fondu entre photos » devient un fondu enchaîné de même durée.
         if d.fade.is_finite() && d.fade > 0.0 && d.transition == Transition::default() {
             d.transition = Transition::new(TransitionKind::Crossfade, d.fade);
@@ -225,7 +256,13 @@ impl Project {
         for c in self.cuelist.cues.iter_mut() {
             c.transition.sanitize(TRANSITION_MAX_SECS);
         }
-        for c in self.lecteur.items.iter_mut().map(|i| &mut i.clip).chain(self.cuelist.cues.iter_mut().map(|c| &mut c.clip)) {
+        for c in self
+            .lecteur
+            .items
+            .iter_mut()
+            .map(|i| &mut i.clip)
+            .chain(self.cuelist.cues.iter_mut().map(|c| &mut c.clip))
+        {
             c.sanitize();
         }
     }
@@ -269,10 +306,15 @@ impl Document for Project {
             .map(|i| &mut i.path)
             .chain(self.diaporama.folder.iter_mut())
             // Cue Texte : son image de fond (son image dessinée n'est qu'un cache).
-            .chain(self.cuelist.cues.iter_mut().filter_map(|c| match &mut c.text {
-                Some(t) => t.background.as_mut(),
-                None => c.path.as_mut(),
-            }))
+            .chain(
+                self.cuelist
+                    .cues
+                    .iter_mut()
+                    .filter_map(|c| match &mut c.text {
+                        Some(t) => t.background.as_mut(),
+                        None => c.path.as_mut(),
+                    }),
+            )
             .chain(self.presentation.pdf.iter_mut())
             .collect()
     }
@@ -305,7 +347,11 @@ pub fn last_project_path() -> Option<PathBuf> {
 
 pub fn remember_project_path(p: Option<&Path>) {
     if let Some(f) = autosave_path().map(|a| a.with_file_name("dernier-projet.txt")) {
-        let _ = std::fs::write(f, p.map(|p| p.to_string_lossy().into_owned()).unwrap_or_default());
+        let _ = std::fs::write(
+            f,
+            p.map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        );
     }
 }
 
@@ -315,25 +361,43 @@ mod golden {
     //! toujours se relire et se réécrire à l'identique (format stable).
     //! `STAR_UPDATE_FIXTURES=1 cargo test` les régénère : seulement pour un changement voulu.
     use super::*;
-    use crate::remote::{ActionKind, ConsoleSettings, M32Settings, Mapping, MidiSettings, RemoteSettings, Trigger};
+    use crate::remote::{
+        ActionKind, ConsoleSettings, M32Settings, Mapping, MidiSettings, RemoteSettings, Trigger,
+    };
 
     fn check(name: &str, value: serde_json::Value) {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name);
         if std::env::var_os("STAR_UPDATE_FIXTURES").is_some() {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, serde_json::to_string_pretty(&value).unwrap() + "\n").unwrap();
         }
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let text =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let expected: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(value, expected, "format de {name} modifié");
     }
 
     fn fixture(name: &str) -> String {
-        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name)).unwrap()
+        std::fs::read_to_string(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(name),
+        )
+        .unwrap()
     }
 
     fn looped(on: bool) -> Clip {
-        Clip { sound: star_core::sound::SoundSettings { looping: on, ..Default::default() }, image_secs: None, rotate: 0, framing: None }
+        Clip {
+            sound: star_core::sound::SoundSettings {
+                looping: on,
+                ..Default::default()
+            },
+            image_secs: None,
+            rotate: 0,
+            framing: None,
+        }
     }
 
     /// Projet de la 0.0.1, d'avant l'éditeur d'élément.
@@ -342,16 +406,59 @@ mod golden {
         Project {
             name: "Gala".into(),
             lecteur: LecteurData {
-                items: vec![LecteurItem { path: "/v/intro.mp4".into(), clip: looped(true) }, LecteurItem { path: "/v/logo.png".into(), clip: looped(false) }],
+                items: vec![
+                    LecteurItem {
+                        path: "/v/intro.mp4".into(),
+                        clip: looped(true),
+                    },
+                    LecteurItem {
+                        path: "/v/logo.png".into(),
+                        clip: looped(false),
+                    },
+                ],
                 loop_all: true,
                 shuffle: true,
                 transition: fade,
             },
-            diaporama: DiaporamaData { folder: Some("/photos".into()), extra: Vec::new(), recursive: false, shuffle: true, looping: false, photo_seconds: 7.5, manual: false, fit: Fit::Cover, video_sound: true, transition: Transition::default(), fade: 0.0, thumbnails: false, hidden: Vec::new(), custom: None, framings: Vec::new() },
+            diaporama: DiaporamaData {
+                folder: Some("/photos".into()),
+                extra: Vec::new(),
+                recursive: false,
+                shuffle: true,
+                looping: false,
+                photo_seconds: 7.5,
+                manual: false,
+                fit: Fit::Cover,
+                video_sound: true,
+                transition: Transition::default(),
+                fade: 0.0,
+                thumbnails: false,
+                hidden: Vec::new(),
+                custom: None,
+                framings: Vec::new(),
+            },
             cuelist: CuelistData {
                 cues: vec![
-                    CueData { name: "Ouverture".into(), path: Some("/v/ouverture.mov".into()), clip: looped(false), transition: fade, follow: CueFollow::Continue, end_black: false, comment: String::new(), text: None },
-                    CueData { name: "Noir".into(), path: None, clip: looped(true), transition: Transition::new(TransitionKind::Black, 1.0), follow: CueFollow::Stop, end_black: false, comment: String::new(), text: None },
+                    CueData {
+                        name: "Ouverture".into(),
+                        path: Some("/v/ouverture.mov".into()),
+                        clip: looped(false),
+                        transition: fade,
+                        follow: CueFollow::Continue,
+                        end_black: false,
+                        comment: String::new(),
+                        text: None,
+                    },
+                    CueData {
+                        name: "Noir".into(),
+                        path: None,
+                        clip: looped(true),
+                        transition: Transition::new(TransitionKind::Black, 1.0),
+                        follow: CueFollow::Stop,
+                        end_black: false,
+                        comment: String::new(),
+                        text: None,
+                    },
                 ],
                 loop_all: false,
             },
@@ -367,13 +474,17 @@ mod golden {
         let mut d = DiaporamaData::default();
         assert!(!serde_json::to_string(&d).unwrap().contains("manual"));
         d.manual = true;
-        let back: DiaporamaData = serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
+        let back: DiaporamaData =
+            serde_json::from_str(&serde_json::to_string(&d).unwrap()).unwrap();
         assert!(back.manual);
     }
 
     #[test]
     fn old_project_still_loads() {
-        let back = Project::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/projet-0.0.1.cuestar")).unwrap();
+        let back = Project::load(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/projet-0.0.1.cuestar"),
+        )
+        .unwrap();
         assert_eq!(back, project_0_0_1());
     }
 
@@ -396,7 +507,10 @@ mod golden {
         p.lecteur.items[1].clip.sound.fade_out = 1.0;
         p.cuelist.cues[0].clip.sound.fade_in = 0.5;
         check("projet-0.0.2.cuestar", serde_json::to_value(&p).unwrap());
-        let back = Project::load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/projet-0.0.2.cuestar")).unwrap();
+        let back = Project::load(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/projet-0.0.2.cuestar"),
+        )
+        .unwrap();
         assert_eq!(back, p);
     }
 
@@ -407,9 +521,16 @@ mod golden {
         let dir = std::env::temp_dir().join(format!("cuestar-fade-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let f = dir.join("p.cuestar");
-        std::fs::write(&f, r#"{"name":"x","diaporama":{"photo_seconds":6.0,"fade":1.5}}"#).unwrap();
+        std::fs::write(
+            &f,
+            r#"{"name":"x","diaporama":{"photo_seconds":6.0,"fade":1.5}}"#,
+        )
+        .unwrap();
         let p = Project::load(&f).unwrap();
-        assert_eq!(p.diaporama.transition, Transition::new(TransitionKind::Crossfade, 1.5));
+        assert_eq!(
+            p.diaporama.transition,
+            Transition::new(TransitionKind::Crossfade, 1.5)
+        );
         assert_eq!(p.diaporama.fade, 0.0);
         // Réécrit sans l'ancien champ, relu à l'identique.
         p.save(&f).unwrap();
@@ -418,12 +539,48 @@ mod golden {
         assert_eq!(Project::load(&f).unwrap(), p);
         // Fondu à 0 (coupe) : transition par défaut.
         std::fs::write(&f, r#"{"diaporama":{"fade":0.0}}"#).unwrap();
-        assert_eq!(Project::load(&f).unwrap().diaporama.transition, Transition::default());
+        assert_eq!(
+            Project::load(&f).unwrap().diaporama.transition,
+            Transition::default()
+        );
         // Nouvelles transitions et Présentation : relues à l'identique.
         let mut p = p;
-        p.diaporama.transition = Transition { kind: TransitionKind::Push, secs: 0.8, direction: crate::protocol::Direction::Up, color: [255, 255, 255] };
-        p.presentation = PresentationData { transition: Transition { kind: TransitionKind::Dip, secs: 1.2, direction: Default::default(), color: [0, 0, 128] }, end_black: true, fit: Fit::Cover, custom: Some(Framing { scale: 1.5, pan: [0.1, -0.2], crop: [0.1, 0.0, 0.05, 0.0], ..Default::default() }), slide_framings: vec![(2, Framing { fit: Some(Fit::Contain), scale: 0.8, ..Default::default() })], pdf: Some("/decks/show.pdf".into()), page: 3 };
-        p.diaporama.custom = Some(Framing { scale: 1.2, ..Default::default() });
+        p.diaporama.transition = Transition {
+            kind: TransitionKind::Push,
+            secs: 0.8,
+            direction: crate::protocol::Direction::Up,
+            color: [255, 255, 255],
+        };
+        p.presentation = PresentationData {
+            transition: Transition {
+                kind: TransitionKind::Dip,
+                secs: 1.2,
+                direction: Default::default(),
+                color: [0, 0, 128],
+            },
+            end_black: true,
+            fit: Fit::Cover,
+            custom: Some(Framing {
+                scale: 1.5,
+                pan: [0.1, -0.2],
+                crop: [0.1, 0.0, 0.05, 0.0],
+                ..Default::default()
+            }),
+            slide_framings: vec![(
+                2,
+                Framing {
+                    fit: Some(Fit::Contain),
+                    scale: 0.8,
+                    ..Default::default()
+                },
+            )],
+            pdf: Some("/decks/show.pdf".into()),
+            page: 3,
+        };
+        p.diaporama.custom = Some(Framing {
+            scale: 1.2,
+            ..Default::default()
+        });
         p.notes_diaporama = "Photos : *musique 2*".into();
         p.notes_presentation = "Diapo 3 : vidéo".into();
         p.save(&f).unwrap();
@@ -446,7 +603,11 @@ mod golden {
             interpolation: true,
             blend_offered: false,
             adapt_refresh: true,
-            warp: Warp { enabled: true, corners: [[0.1, 0.0], [0.9, 0.05], [1.0, 1.0], [0.0, 0.95]], ..Default::default() },
+            warp: Warp {
+                enabled: true,
+                corners: [[0.1, 0.0], [0.9, 0.05], [1.0, 1.0], [0.0, 0.95]],
+                ..Default::default()
+            },
             audio_device: Some("wasapi/Haut-parleurs".into()),
             volume: 80.0,
             audio_delay_ms: 40.0,
@@ -460,47 +621,142 @@ mod golden {
             ndi: NdiPrefs::default(),
         };
         check("machine-0.1.1.json", serde_json::to_value(&m).unwrap());
-        assert_eq!(serde_json::from_str::<MachinePrefs>(&fixture("machine-0.1.1.json")).unwrap(), m);
+        assert_eq!(
+            serde_json::from_str::<MachinePrefs>(&fixture("machine-0.1.1.json")).unwrap(),
+            m
+        );
         // Fichier d'avant le choix du FPS : relu à l'identique, FPS automatique.
         let old: MachinePrefs = serde_json::from_str(&fixture("machine-0.0.2.json")).unwrap();
-        assert_eq!(old, MachinePrefs { fps: None, audio_delay_ms: 0.0, audio_delay_unit: DelayUnit::Ms, prevent_sleep: true, escape_black: true, double_go_ms: 300, ..m.clone() });
+        assert_eq!(
+            old,
+            MachinePrefs {
+                fps: None,
+                audio_delay_ms: 0.0,
+                audio_delay_unit: DelayUnit::Ms,
+                prevent_sleep: true,
+                escape_black: true,
+                double_go_ms: 300,
+                ..m.clone()
+            }
+        );
         // Fichier d'avant le choix de la langue : relu à l'identique, en français.
         let old: MachinePrefs = serde_json::from_str(&fixture("machine-0.0.1.json")).unwrap();
-        assert_eq!(old, MachinePrefs { language: star_core::i18n::Lang::Fr, fps: None, audio_delay_ms: 0.0, audio_delay_unit: DelayUnit::Ms, prevent_sleep: true, escape_black: true, double_go_ms: 300, ..m });
+        assert_eq!(
+            old,
+            MachinePrefs {
+                language: star_core::i18n::Lang::Fr,
+                fps: None,
+                audio_delay_ms: 0.0,
+                audio_delay_unit: DelayUnit::Ms,
+                prevent_sleep: true,
+                escape_black: true,
+                double_go_ms: 300,
+                ..m
+            }
+        );
     }
 
     #[test]
     fn remote_and_osc_format_is_stable() {
         let r = RemoteSettings {
-            midi: MidiSettings { enabled: true, port: Some("nanoKONTROL".into()) },
-            console: ConsoleSettings { enabled: true, host: "10.0.0.2".into(), port: 49281 },
-            m32: M32Settings { enabled: true, host: "10.0.0.3".into(), port: 10024 },
+            midi: MidiSettings {
+                enabled: true,
+                port: Some("nanoKONTROL".into()),
+            },
+            console: ConsoleSettings {
+                enabled: true,
+                host: "10.0.0.2".into(),
+                port: 49281,
+            },
+            m32: M32Settings {
+                enabled: true,
+                host: "10.0.0.3".into(),
+                port: 10024,
+            },
             mappings: vec![
-                Mapping { trigger: Trigger::Note { channel: 1, note: 60 }, action: ActionKind::CueGo },
-                Mapping { trigger: Trigger::Cc { channel: 2, cc: 7 }, action: ActionKind::LecteurPause },
-                Mapping { trigger: Trigger::Program { channel: 1, program: 5 }, action: ActionKind::LecteurItem },
-                Mapping { trigger: Trigger::Console { address: "MIXER:Current/InCh/Fader/On".into(), x: 3, y: 0 }, action: ActionKind::Black },
-                Mapping { trigger: Trigger::Scene { number: 12 }, action: ActionKind::DiaporamaPlay },
+                Mapping {
+                    trigger: Trigger::Note {
+                        channel: 1,
+                        note: 60,
+                    },
+                    action: ActionKind::CueGo,
+                },
+                Mapping {
+                    trigger: Trigger::Cc { channel: 2, cc: 7 },
+                    action: ActionKind::LecteurPause,
+                },
+                Mapping {
+                    trigger: Trigger::Program {
+                        channel: 1,
+                        program: 5,
+                    },
+                    action: ActionKind::LecteurItem,
+                },
+                Mapping {
+                    trigger: Trigger::Console {
+                        address: "MIXER:Current/InCh/Fader/On".into(),
+                        x: 3,
+                        y: 0,
+                    },
+                    action: ActionKind::Black,
+                },
+                Mapping {
+                    trigger: Trigger::Scene { number: 12 },
+                    action: ActionKind::DiaporamaPlay,
+                },
                 Mapping::default(),
             ],
         };
         check("remote-0.0.1.json", serde_json::to_value(&r).unwrap());
-        assert_eq!(serde_json::from_str::<RemoteSettings>(&fixture("remote-0.0.1.json")).unwrap(), r);
+        assert_eq!(
+            serde_json::from_str::<RemoteSettings>(&fixture("remote-0.0.1.json")).unwrap(),
+            r
+        );
         // Réglages OSC d'avant OSCQuery : relus avec les valeurs par défaut des nouveaux champs.
-        let o = crate::osc::OscSettings { enabled: true, port: 9100, network: true, prefix: "/diaporama".into(), ..Default::default() };
-        assert_eq!(serde_json::from_str::<crate::osc::OscSettings>(&fixture("osc-0.0.1.json")).unwrap(), o);
-        let o = crate::osc::OscSettings { oscquery: true, oscquery_port: 9101, zeroconf: true, name: "Régie vidéo".into(), ..o };
+        let o = crate::osc::OscSettings {
+            enabled: true,
+            port: 9100,
+            network: true,
+            prefix: "/diaporama".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            serde_json::from_str::<crate::osc::OscSettings>(&fixture("osc-0.0.1.json")).unwrap(),
+            o
+        );
+        let o = crate::osc::OscSettings {
+            oscquery: true,
+            oscquery_port: 9101,
+            zeroconf: true,
+            name: "Régie vidéo".into(),
+            ..o
+        };
         check("osc-0.0.2.json", serde_json::to_value(&o).unwrap());
-        assert_eq!(serde_json::from_str::<crate::osc::OscSettings>(&fixture("osc-0.0.2.json")).unwrap(), o);
+        assert_eq!(
+            serde_json::from_str::<crate::osc::OscSettings>(&fixture("osc-0.0.2.json")).unwrap(),
+            o
+        );
     }
 
     #[test]
     fn config_paths_are_stable() {
         let d = directories::ProjectDirs::from("com", "acetayls", "CueStar").unwrap();
-        assert_eq!(autosave_path().unwrap(), d.config_dir().join("session.json"));
-        assert_eq!(crate::prefs::path().unwrap(), d.config_dir().join("machine.json"));
-        assert_eq!(crate::remote::settings_path().unwrap(), d.config_dir().join("remote.json"));
-        assert_eq!(crate::osc::settings_path().unwrap(), d.config_dir().join("osc.json"));
+        assert_eq!(
+            autosave_path().unwrap(),
+            d.config_dir().join("session.json")
+        );
+        assert_eq!(
+            crate::prefs::path().unwrap(),
+            d.config_dir().join("machine.json")
+        );
+        assert_eq!(
+            crate::remote::settings_path().unwrap(),
+            d.config_dir().join("remote.json")
+        );
+        assert_eq!(
+            crate::osc::settings_path().unwrap(),
+            d.config_dir().join("osc.json")
+        );
     }
 }
 
@@ -514,9 +770,28 @@ mod tests {
         let f = dir.join("p.cuestar");
         let mut p = Project::default();
         p.name = "Spectacle".into();
-        p.lecteur.items.push(LecteurItem { path: "/v/a.mp4".into(), clip: Clip { sound: star_core::sound::SoundSettings { looping: true, ..Default::default() }, image_secs: None, rotate: 0, framing: None } });
+        p.lecteur.items.push(LecteurItem {
+            path: "/v/a.mp4".into(),
+            clip: Clip {
+                sound: star_core::sound::SoundSettings {
+                    looping: true,
+                    ..Default::default()
+                },
+                image_secs: None,
+                rotate: 0,
+                framing: None,
+            },
+        });
         p.cuelist.loop_all = true;
-        p.cuelist.cues.push(CueData { name: "Portrait".into(), path: Some("/v/b.mp4".into()), clip: Clip { rotate: 90, ..Default::default() }, ..Default::default() });
+        p.cuelist.cues.push(CueData {
+            name: "Portrait".into(),
+            path: Some("/v/b.mp4".into()),
+            clip: Clip {
+                rotate: 90,
+                ..Default::default()
+            },
+            ..Default::default()
+        });
         p.lecteur.shuffle = true;
         p.save_with_backup(&f).unwrap();
         p.save_with_backup(&f).unwrap();
@@ -532,19 +807,43 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("cuestar-nouv-{}", std::process::id()));
         let f = dir.join("p.cuestar");
         let mut p = Project::default();
-        let framing = Framing { fit: Some(Fit::Cover), scale: 1.25, pan: [0.1, 0.0], crop: [0.0, 0.1, 0.0, 0.0] };
-        p.diaporama.custom = Some(Framing { scale: 0.9, ..Default::default() });
+        let framing = Framing {
+            fit: Some(Fit::Cover),
+            scale: 1.25,
+            pan: [0.1, 0.0],
+            crop: [0.0, 0.1, 0.0, 0.0],
+        };
+        p.diaporama.custom = Some(Framing {
+            scale: 0.9,
+            ..Default::default()
+        });
         p.diaporama.framings = vec![("/photos/a.jpg".into(), framing)];
         p.presentation.slide_framings = vec![(4, framing)];
-        let style = star_text::TextStyle { size: 12.0, bold: true, outline: 5.0, shadow: true, align: star_text::HAlign::Left, valign: star_text::VAlign::Bottom, ..Default::default() };
+        let style = star_text::TextStyle {
+            size: 12.0,
+            bold: true,
+            outline: 5.0,
+            shadow: true,
+            align: star_text::HAlign::Left,
+            valign: star_text::VAlign::Bottom,
+            ..Default::default()
+        };
         p.cuelist.cues.push(CueData {
             name: "Titre".into(),
             path: Some(std::env::temp_dir().join("cuestar-texte/texte-0-1920x1080.png")),
-            text: Some(TextCue { text: "Bienvenue\nà « tous »".into(), style, background: Some("/fonds/scène.jpg".into()) }),
+            text: Some(TextCue {
+                text: "Bienvenue\nà « tous »".into(),
+                style,
+                background: Some("/fonds/scène.jpg".into()),
+            }),
             comment: "Attendre le noir salle".into(),
             end_black: true,
             follow: CueFollow::Continue,
-            clip: Clip { image_secs: Some(6.0), framing: Some(framing), ..Default::default() },
+            clip: Clip {
+                image_secs: Some(6.0),
+                framing: Some(framing),
+                ..Default::default()
+            },
             ..Default::default()
         });
         p.save(&f).unwrap();
@@ -572,8 +871,21 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("cuestar-nan-{}", std::process::id()));
         let f = dir.join("p.cuestar");
         let mut p = Project::default();
-        p.presentation.custom = Some(Framing { scale: f32::NAN, ..Default::default() });
-        p.cuelist.cues.push(CueData { text: Some(TextCue { text: "x".into(), style: star_text::TextStyle { size: f32::INFINITY, ..Default::default() }, background: None }), ..Default::default() });
+        p.presentation.custom = Some(Framing {
+            scale: f32::NAN,
+            ..Default::default()
+        });
+        p.cuelist.cues.push(CueData {
+            text: Some(TextCue {
+                text: "x".into(),
+                style: star_text::TextStyle {
+                    size: f32::INFINITY,
+                    ..Default::default()
+                },
+                background: None,
+            }),
+            ..Default::default()
+        });
         p.save(&f).unwrap();
         let (back, _) = Project::load_checked(&f).unwrap();
         assert_eq!(back.cuelist.cues.len(), 1);

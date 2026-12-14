@@ -44,6 +44,9 @@
 
 ### Améliorations
 
+- **Diagnostic de la sortie** : une configuration JSON absente ou invalide est signalée dans le
+  journal au lieu de démarrer silencieusement avec une configuration par défaut.
+
 - **Égaliseur en symboles** : les boutons des bandes dessinent leur forme (coupe-bas, plateau,
   cloche) au lieu de leur nom, de même pour le choix shelf ou cloche ; le survol donne le nom.
 - **Courbe de l'égaliseur** : le coupe-bas actif fait plonger la courbe vers le bas du graphe

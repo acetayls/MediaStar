@@ -53,13 +53,21 @@ pub enum Kind {
 /// la console, bande ou envoi dans les siennes, noms de 12 caractères au plus. Pendant de
 /// `yamaha::set_allowed`.
 pub fn set_allowed(channels: u32, buses: u32, addr: &str, x: u32, y: u32, v: &Value) -> bool {
-    let Some(rest) = addr.strip_prefix("MIXER:Current/") else { return false };
-    let max_x = if rest.starts_with("Mix/") { buses } else { channels };
+    let Some(rest) = addr.strip_prefix("MIXER:Current/") else {
+        return false;
+    };
+    let max_x = if rest.starts_with("Mix/") {
+        buses
+    } else {
+        channels
+    };
     let uses_y = rest.starts_with("InCh/PEQ/Band/") || rest.starts_with("InCh/ToMix/");
     if x >= max_x || (rest.starts_with("InCh/ToMix/") && y >= buses) || (!uses_y && y != 0) {
         return false;
     }
-    let Some((_, kind)) = to_m32(addr, x, y) else { return false };
+    let Some((_, kind)) = to_m32(addr, x, y) else {
+        return false;
+    };
     match kind {
         Kind::Name => v.as_str().is_some_and(|s| s.chars().count() <= 12),
         Kind::On => matches!(v.as_i64(), Some(0 | 1)),
@@ -206,7 +214,11 @@ pub fn value_to(kind: Kind, v: &Value) -> Option<OscType> {
         Kind::On => OscType::Int((n? > 0.5) as i32),
         Kind::Fader => {
             let raw = n?;
-            OscType::Float(if raw <= NEG_INF as f64 { 0.0 } else { db_fader((raw / 100.0) as f32) })
+            OscType::Float(if raw <= NEG_INF as f64 {
+                0.0
+            } else {
+                db_fader((raw / 100.0) as f32)
+            })
         }
         Kind::Gain => OscType::Float((((n? / 100.0) + 15.0) / 30.0).clamp(0.0, 1.0) as f32),
         Kind::Freq => OscType::Float(log_from(n? / FREQ_SCALE, 20.0, 20000.0)),
@@ -236,7 +248,11 @@ pub fn parse_meters(blob: &[u8]) -> Vec<f32> {
         return vec![];
     }
     let n = u32::from_le_bytes([blob[0], blob[1], blob[2], blob[3]]) as usize;
-    blob[4..].chunks_exact(4).take(n).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
+    blob[4..]
+        .chunks_exact(4)
+        .take(n)
+        .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect()
 }
 
 pub fn start(hub: Arc<Hub>) {
@@ -244,11 +260,17 @@ pub fn start(hub: Arc<Hub>) {
     if let Ok(mut t) = hub.yamaha_tx.lock() {
         *t = Some(tx);
     }
-    std::thread::Builder::new().name("m32".into()).spawn(move || run(hub, rx)).expect("thread m32");
+    std::thread::Builder::new()
+        .name("m32".into())
+        .spawn(move || run(hub, rx))
+        .expect("thread m32");
 }
 
 fn send(sock: &UdpSocket, to: SocketAddr, addr: &str, args: Vec<OscType>) {
-    if let Ok(bytes) = rosc::encoder::encode(&OscPacket::Message(OscMessage { addr: addr.to_string(), args })) {
+    if let Ok(bytes) = rosc::encoder::encode(&OscPacket::Message(OscMessage {
+        addr: addr.to_string(),
+        args,
+    })) {
         let _ = sock.send_to(&bytes, to);
     }
 }
@@ -267,7 +289,11 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
         let gen = hub.generation.load(Ordering::Relaxed);
         let cfg = hub.cfg().m32;
         let target = format!("{}:{}", cfg.host.trim(), cfg.port);
-        let Some(to) = target.to_socket_addrs().ok().and_then(|mut a| a.find(|a| a.is_ipv4())) else {
+        let Some(to) = target
+            .to_socket_addrs()
+            .ok()
+            .and_then(|mut a| a.find(|a| a.is_ipv4()))
+        else {
             hub.set_yamaha_status(|s| {
                 s.connected = false;
                 s.error = format!("adresse introuvable : {target}");
@@ -310,10 +336,14 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
                         }
                     }
                     Ok(Out::LoadChannel(ch)) => {
-                        let mut list = vec![format!("{IN}/PEQ/On"), format!("{IN}/HPF/On"), format!("{IN}/HPF/Freq")]
-                            .into_iter()
-                            .map(|a| (a, 0))
-                            .collect::<Vec<_>>();
+                        let mut list = vec![
+                            format!("{IN}/PEQ/On"),
+                            format!("{IN}/HPF/On"),
+                            format!("{IN}/HPF/Freq"),
+                        ]
+                        .into_iter()
+                        .map(|a| (a, 0))
+                        .collect::<Vec<_>>();
                         for band in 0..4 {
                             for p in ["Gain", "Freq", "Q", "Type"] {
                                 list.push((format!("{IN}/PEQ/Band/{p}"), band));
@@ -347,7 +377,12 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
                 last_sub = Instant::now();
                 send(&sock, to, "/xremote", vec![]);
                 if cfg.meters {
-                    send(&sock, to, "/meters", vec![OscType::String("/meters/1".into())]);
+                    send(
+                        &sock,
+                        to,
+                        "/meters",
+                        vec![OscType::String("/meters/1".into())],
+                    );
                 }
             }
             if last_info.elapsed() >= Duration::from_secs(4) {
@@ -364,7 +399,9 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
             // Réception, 200 paquets au plus par tour : une console bavarde (fader bougé, vu-mètres)
             // ne retient pas les ordres de la page.
             for _ in 0..200 {
-                let Ok((n, from)) = sock.recv_from(&mut buf) else { break };
+                let Ok((n, from)) = sock.recv_from(&mut buf) else {
+                    break;
+                };
                 // État accepté de la console seulement (adresse et port).
                 if from.port() != to.port() || from.ip() != to.ip() {
                     continue;
@@ -373,7 +410,9 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
                 if !star_core::osc_bytes::nesting_ok(&buf[..n]) {
                     continue;
                 }
-                let Ok((_, packet)) = rosc::decoder::decode_udp(&buf[..n]) else { continue };
+                let Ok((_, packet)) = rosc::decoder::decode_udp(&buf[..n]) else {
+                    continue;
+                };
                 let mut msgs = Vec::new();
                 flatten(packet, &mut msgs);
                 for m in msgs {
@@ -393,7 +432,11 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
                 }
                 hub.set_yamaha_status(|s| {
                     s.connected = connected;
-                    s.error = if connected { String::new() } else { format!("pas de réponse de {target}") };
+                    s.error = if connected {
+                        String::new()
+                    } else {
+                        format!("pas de réponse de {target}")
+                    };
                 });
             } else if !connected && last_rx.is_none() {
                 hub.set_yamaha_status(|s| {
@@ -431,7 +474,9 @@ fn receive(hub: &Hub, cfg: &crate::config::M32Config, m: OscMessage) {
         }
         return;
     }
-    let Some((addr, x, y, kind)) = from_m32(&m.addr) else { return };
+    let Some((addr, x, y, kind)) = from_m32(&m.addr) else {
+        return;
+    };
     let Some(arg) = m.args.first() else { return };
     if let Some(v) = value_from(kind, arg) {
         hub.set_param(&addr, x, y, v, None);
@@ -455,8 +500,14 @@ mod tests {
             let (back, bx, by, _) = from_m32(&m).unwrap();
             assert_eq!((back.as_str(), bx, by), (a, x, y), "{m}");
         }
-        assert_eq!(to_m32("MIXER:Current/InCh/Fader/Level", 0, 0).unwrap().0, "/ch/01/mix/fader");
-        assert_eq!(to_m32("MIXER:Current/InCh/ToMix/On", 9, 1).unwrap().0, "/ch/10/mix/02/on");
+        assert_eq!(
+            to_m32("MIXER:Current/InCh/Fader/Level", 0, 0).unwrap().0,
+            "/ch/01/mix/fader"
+        );
+        assert_eq!(
+            to_m32("MIXER:Current/InCh/ToMix/On", 9, 1).unwrap().0,
+            "/ch/10/mix/02/on"
+        );
     }
 
     #[test]
@@ -468,7 +519,9 @@ mod tests {
         }
         let v = value_from(Kind::Fader, &OscType::Float(0.0)).unwrap();
         assert_eq!(v, Value::from(NEG_INF));
-        assert!(matches!(value_to(Kind::Fader, &Value::from(NEG_INF)), Some(OscType::Float(f)) if f == 0.0));
+        assert!(
+            matches!(value_to(Kind::Fader, &Value::from(NEG_INF)), Some(OscType::Float(f)) if f == 0.0)
+        );
     }
 
     #[test]
@@ -478,8 +531,14 @@ mod tests {
         let f = value_to(Kind::Freq, &Value::from(10000)).unwrap(); // 1 kHz
         let back = value_from(Kind::Freq, &f).unwrap().as_i64().unwrap();
         assert!((back - 10000).abs() <= 10, "{back}");
-        assert_eq!(value_to(Kind::Type(3), &Value::from(2)), Some(OscType::Int(5)));
-        assert_eq!(value_from(Kind::Type(3), &OscType::Int(5)), Some(Value::from(2)));
+        assert_eq!(
+            value_to(Kind::Type(3), &Value::from(2)),
+            Some(OscType::Int(5))
+        );
+        assert_eq!(
+            value_from(Kind::Type(3), &OscType::Int(5)),
+            Some(Value::from(2))
+        );
     }
 
     #[test]
@@ -503,10 +562,17 @@ mod set_tests {
     /// La page ne peut envoyer à une M32 que des paramètres connus, dans les limites de la console.
     #[test]
     fn m32_orders_are_bounded() {
-        let ok = |a: &str, x, y, v: Value| set_allowed(32, 16, &format!("MIXER:Current/{a}"), x, y, &v);
+        let ok =
+            |a: &str, x, y, v: Value| set_allowed(32, 16, &format!("MIXER:Current/{a}"), x, y, &v);
         assert!(ok("InCh/Fader/Level", 31, 0, json!(-1000)));
-        assert!(!ok("InCh/Fader/Level", 32, 0, json!(0)), "voie hors limites");
-        assert!(!ok("InCh/Fader/Level", u32::MAX, 0, json!(0)), "débordement de x + 1");
+        assert!(
+            !ok("InCh/Fader/Level", 32, 0, json!(0)),
+            "voie hors limites"
+        );
+        assert!(
+            !ok("InCh/Fader/Level", u32::MAX, 0, json!(0)),
+            "débordement de x + 1"
+        );
         assert!(!ok("InCh/Fader/Level", 0, 3, json!(0)), "y sans objet");
         assert!(ok("Mix/Fader/On", 15, 0, json!(1)));
         assert!(!ok("Mix/Fader/On", 16, 0, json!(1)), "bus hors limites");
@@ -516,7 +582,10 @@ mod set_tests {
         assert!(ok("InCh/PEQ/Band/Gain", 0, 3, json!(0)));
         assert!(!ok("InCh/PEQ/Band/Gain", 0, 4, json!(0)));
         assert!(ok("InCh/Label/Name", 0, 0, json!("Voix lead")));
-        assert!(!ok("InCh/Label/Name", 0, 0, json!("Un nom bien trop long")), "12 caractères au plus");
+        assert!(
+            !ok("InCh/Label/Name", 0, 0, json!("Un nom bien trop long")),
+            "12 caractères au plus"
+        );
         assert!(!ok("Scene/Recall", 0, 0, json!(1)), "adresse inconnue");
         assert!(to_m32("MIXER:Current/InCh/Fader/Level", u32::MAX, 0).is_none());
     }

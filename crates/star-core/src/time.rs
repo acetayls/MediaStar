@@ -2,7 +2,10 @@
 
 /// Date et heure UTC : « 2026-10-26 08:05:03 UTC », ou « 20261026-080503 » pour un nom de fichier.
 pub fn now(for_file: bool) -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     let (y, mo, d) = civil_from_days((secs / 86_400) as i64);
     let (h, mi, s) = ((secs / 3600) % 24, (secs / 60) % 60, secs % 60);
     if for_file {

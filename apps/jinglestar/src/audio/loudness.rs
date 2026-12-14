@@ -44,7 +44,12 @@ pub enum NormalizeMode {
 }
 
 impl NormalizeMode {
-    pub const ALL: [NormalizeMode; 4] = [NormalizeMode::Lufs, NormalizeMode::Peak, NormalizeMode::TruePeak, NormalizeMode::Rms];
+    pub const ALL: [NormalizeMode; 4] = [
+        NormalizeMode::Lufs,
+        NormalizeMode::Peak,
+        NormalizeMode::TruePeak,
+        NormalizeMode::Rms,
+    ];
 
     pub fn unit(self) -> &'static str {
         match self {
@@ -153,11 +158,18 @@ struct Biquad {
 
 impl Biquad {
     fn new(b: [f64; 3], a: [f64; 2]) -> Self {
-        Self { b, a, x: [0.0; 2], y: [0.0; 2] }
+        Self {
+            b,
+            a,
+            x: [0.0; 2],
+            y: [0.0; 2],
+        }
     }
 
     fn process(&mut self, x: f64) -> f64 {
-        let y = self.b[0] * x + self.b[1] * self.x[0] + self.b[2] * self.x[1] - self.a[0] * self.y[0] - self.a[1] * self.y[1];
+        let y = self.b[0] * x + self.b[1] * self.x[0] + self.b[2] * self.x[1]
+            - self.a[0] * self.y[0]
+            - self.a[1] * self.y[1];
         self.x = [x, self.x[0]];
         self.y = [y, self.y[0]];
         y
@@ -174,14 +186,21 @@ fn k_weighting(rate: f64) -> [Biquad; 2] {
     let vb = vh.powf(0.4996667741545416);
     let a0 = 1.0 + k / q + k * k;
     let shelf = Biquad::new(
-        [(vh + vb * k / q + k * k) / a0, 2.0 * (k * k - vh) / a0, (vh - vb * k / q + k * k) / a0],
+        [
+            (vh + vb * k / q + k * k) / a0,
+            2.0 * (k * k - vh) / a0,
+            (vh - vb * k / q + k * k) / a0,
+        ],
         [2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0],
     );
     // Étage 2 : passe-haut (RLB).
     let (f0, q) = (38.13547087602444, 0.5003270373238773);
     let k = (PI * f0 / rate).tan();
     let a0 = 1.0 + k / q + k * k;
-    let hp = Biquad::new([1.0, -2.0, 1.0], [2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0]);
+    let hp = Biquad::new(
+        [1.0, -2.0, 1.0],
+        [2.0 * (k * k - 1.0) / a0, (1.0 - k / q + k * k) / a0],
+    );
     [shelf, hp]
 }
 
@@ -209,14 +228,24 @@ impl TruePeak {
                 std::array::from_fn(|i| {
                     let d = (factor * (TP_TAPS / 2 - 1)) as f64 - (factor * i) as f64 + p as f64;
                     let x = d / factor as f64;
-                    let sinc = if x == 0.0 { 1.0 } else { (PI * x).sin() / (PI * x) };
+                    let sinc = if x == 0.0 {
+                        1.0
+                    } else {
+                        (PI * x).sin() / (PI * x)
+                    };
                     let u = d / half;
                     let blackman = 0.42 + 0.5 * (PI * u).cos() + 0.08 * (2.0 * PI * u).cos();
                     sinc * blackman
                 })
             })
             .collect();
-        Self { factor, coefs, hist: [[0.0; TP_TAPS * 2]; 2], w: 0, max: 0.0 }
+        Self {
+            factor,
+            coefs,
+            hist: [[0.0; TP_TAPS * 2]; 2],
+            w: 0,
+            max: 0.0,
+        }
     }
 
     fn push(&mut self, frame: [f64; 2]) {
@@ -304,7 +333,11 @@ impl Meter {
 
     pub fn finish(mut self) -> Loudness {
         let tp = self.tp.finish().max(self.peak);
-        let rms = if self.frames == 0 { 0.0 } else { self.sum_sq / (self.frames as f64 * 2.0) };
+        let rms = if self.frames == 0 {
+            0.0
+        } else {
+            self.sum_sq / (self.frames as f64 * 2.0)
+        };
         Loudness {
             integrated: integrated(&self.segments, self.seg_len),
             peak: to_db(self.peak * self.peak),
@@ -325,8 +358,17 @@ fn integrated(segments: &[f64], seg_len: usize) -> Option<f32> {
         return None;
     }
     // Blocs de 400 ms (4 tranches), avancés de 100 ms : 75 % de recouvrement.
-    let blocks: Vec<f64> = segments.windows(4).map(|w| w.iter().sum::<f64>() / (4 * seg_len) as f64).collect();
-    let above = |gate: f64| -> Vec<f64> { blocks.iter().copied().filter(|&z| z > 0.0 && lufs(z) > gate).collect() };
+    let blocks: Vec<f64> = segments
+        .windows(4)
+        .map(|w| w.iter().sum::<f64>() / (4 * seg_len) as f64)
+        .collect();
+    let above = |gate: f64| -> Vec<f64> {
+        blocks
+            .iter()
+            .copied()
+            .filter(|&z| z > 0.0 && lufs(z) > gate)
+            .collect()
+    };
     let mean = |v: &[f64]| v.iter().sum::<f64>() / v.len() as f64;
     let abs = above(-70.0);
     if abs.is_empty() {
@@ -368,7 +410,12 @@ struct CacheEntry {
 /// Empreinte d'un fichier : (taille, date de modification en ms).
 fn stamp(path: &Path) -> Option<(u64, u64)> {
     let md = std::fs::metadata(path).ok()?;
-    let modified = md.modified().ok()?.duration_since(UNIX_EPOCH).ok()?.as_millis() as u64;
+    let modified = md
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_millis() as u64;
     Some((md.len(), modified))
 }
 
@@ -386,7 +433,13 @@ impl LoudnessCache {
             std::fs::create_dir_all(dir)?;
         }
         let tmp = path.with_extension("tmp");
-        std::fs::write(&tmp, serde_json::to_string(&Self { version: CACHE_VERSION, entries: self.entries.clone() })?)?;
+        std::fs::write(
+            &tmp,
+            serde_json::to_string(&Self {
+                version: CACHE_VERSION,
+                entries: self.entries.clone(),
+            })?,
+        )?;
         std::fs::rename(tmp, path)?;
         Ok(())
     }
@@ -399,7 +452,14 @@ impl LoudnessCache {
 
     pub fn insert(&mut self, path: &Path, loudness: Loudness) {
         if let Some((size, modified)) = stamp(path) {
-            self.entries.insert(path.to_path_buf(), CacheEntry { size, modified, loudness });
+            self.entries.insert(
+                path.to_path_buf(),
+                CacheEntry {
+                    size,
+                    modified,
+                    loudness,
+                },
+            );
         }
     }
 }
@@ -459,17 +519,32 @@ mod tests {
         let rate = 48_000;
         let l = analyze_interleaved(&sine(rate, 1.0, 12_000.0, 0.5, PI / 4.0), rate);
         assert!((l.peak - (-9.03)).abs() < 0.05, "crête {}", l.peak);
-        assert!((l.true_peak - (-6.02)).abs() < 0.3, "crête vraie {}", l.true_peak);
+        assert!(
+            (l.true_peak - (-6.02)).abs() < 0.3,
+            "crête vraie {}",
+            l.true_peak
+        );
     }
 
     #[test]
     fn gain_reaches_target_and_respects_ceiling() {
-        let quiet = Loudness { integrated: Some(-26.0), peak: -12.0, true_peak: -11.5, rms: -29.0 };
-        let mut n = NormalizeSettings { enabled: true, ..Default::default() };
+        let quiet = Loudness {
+            integrated: Some(-26.0),
+            peak: -12.0,
+            true_peak: -11.5,
+            rms: -29.0,
+        };
+        let mut n = NormalizeSettings {
+            enabled: true,
+            ..Default::default()
+        };
         n.target_lufs = -16.0;
         assert_eq!(n.gain_db(&quiet), Some((10.0, false)));
         // Morceau très dynamique : +10 dB pousserait la crête vraie à -0,5 dBTP > -1.
-        let spiky = Loudness { true_peak: -1.5, ..quiet };
+        let spiky = Loudness {
+            true_peak: -1.5,
+            ..quiet
+        };
         assert_eq!(n.gain_db(&spiky), Some((0.5, true)));
         n.limit = false;
         assert_eq!(n.gain_db(&spiky), Some((10.0, false)));
@@ -484,7 +559,12 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let track = dir.join("a.wav");
         std::fs::write(&track, b"1234").unwrap();
-        let l = Loudness { integrated: Some(-20.0), peak: -3.0, true_peak: -2.5, rms: -22.0 };
+        let l = Loudness {
+            integrated: Some(-20.0),
+            peak: -3.0,
+            true_peak: -2.5,
+            rms: -22.0,
+        };
         let mut c = LoudnessCache::default();
         c.insert(&track, l);
         let file = dir.join("cache.json");

@@ -101,8 +101,19 @@ pub fn placed(ctx: &egui::Context, key: &str, vp: egui::ViewportBuilder) -> egui
         let reopened = p.opened.get(key).is_none_or(|o| o.seen + 1 < frame);
         if reopened {
             // Écran de la dernière salle débranché : la fenêtre s'ouvrirait hors de vue.
-            let place = p.saved.get(key).copied().filter(|&[x, y, ..]| on_a_screen(x, y));
-            p.opened.insert(key.to_owned(), Opened { place, seen: frame, frames: 0 });
+            let place = p
+                .saved
+                .get(key)
+                .copied()
+                .filter(|&[x, y, ..]| on_a_screen(x, y));
+            p.opened.insert(
+                key.to_owned(),
+                Opened {
+                    place,
+                    seen: frame,
+                    frames: 0,
+                },
+            );
         }
         let o = p.opened.get_mut(key).expect("ouverture enregistrée");
         o.seen = frame;
@@ -120,7 +131,10 @@ pub fn placed(ctx: &egui::Context, key: &str, vp: egui::ViewportBuilder) -> egui
 fn on_a_screen(x: f32, y: f32) -> bool {
     use windows_sys::Win32::Foundation::POINT;
     use windows_sys::Win32::Graphics::Gdi::{MonitorFromPoint, MONITOR_DEFAULTTONULL};
-    let pt = POINT { x: x as i32 + 40, y: y as i32 + 10 };
+    let pt = POINT {
+        x: x as i32 + 40,
+        y: y as i32 + 10,
+    };
     !unsafe { MonitorFromPoint(pt, MONITOR_DEFAULTTONULL) }.is_null()
 }
 
@@ -139,12 +153,17 @@ pub fn track(ctx: &egui::Context, key: &str) {
         (v.outer_rect, v.inner_rect, v.minimized.unwrap_or(false))
     });
     with(|p| {
-        let Some(o) = p.opened.get_mut(key) else { return };
+        let Some(o) = p.opened.get_mut(key) else {
+            return;
+        };
         o.frames = o.frames.saturating_add(1);
         if o.frames == 1 {
             // Position en pixels convertie avec l'échelle de cette fenêtre-ci.
             if let Some([x, y, ..]) = o.place {
-                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x / ppp, y / ppp)));
+                ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(
+                    x / ppp,
+                    y / ppp,
+                )));
             }
             return;
         }
@@ -152,15 +171,24 @@ pub fn track(ctx: &egui::Context, key: &str) {
         if o.frames < 4 || minimized {
             return;
         }
-        let (Some(outer), Some(inner)) = (outer, inner) else { return };
-        let place = [(outer.min.x * ppp).round(), (outer.min.y * ppp).round(), inner.width().round(), inner.height().round()];
+        let (Some(outer), Some(inner)) = (outer, inner) else {
+            return;
+        };
+        let place = [
+            (outer.min.x * ppp).round(),
+            (outer.min.y * ppp).round(),
+            inner.width().round(),
+            inner.height().round(),
+        ];
         if place[2] < 1.0 || place[3] < 1.0 || p.saved.get(key) == Some(&place) {
             return;
         }
         p.saved.insert(key.to_owned(), place);
         p.dirty = true;
         // Enregistrée au plus une fois par seconde pendant un déplacement.
-        if p.written.is_none_or(|t| t.elapsed() >= Duration::from_secs(1)) {
+        if p.written
+            .is_none_or(|t| t.elapsed() >= Duration::from_secs(1))
+        {
             p.write();
         }
     });

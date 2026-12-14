@@ -62,7 +62,9 @@ impl Level {
     pub fn of_line(line: &str) -> Option<Level> {
         // « 2026-11-07 23:00:00 UTC ALERTE … » : le repère suit la date.
         let head = line.get(..line.len().min(40))?;
-        Level::ALL.into_iter().find(|l| head.contains(&format!(" UTC {} ", l.tag())))
+        Level::ALL
+            .into_iter()
+            .find(|l| head.contains(&format!(" UTC {} ", l.tag())))
     }
 }
 
@@ -95,7 +97,11 @@ pub fn write_level(level: Level, msg: &str) {
     if std::fs::metadata(path).is_ok_and(|m| m.len() > MAX_BYTES) {
         let _ = std::fs::rename(path, path.with_extension("old.log"));
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
         let _ = writeln!(f, "{} {} {msg}", now(false), level.tag());
     }
 }
@@ -108,7 +114,9 @@ pub fn install_panic_hook(started: &str) {
     std::panic::set_hook(Box::new(move |info| {
         let thread = std::thread::current().name().unwrap_or("?").to_string();
         let bt = std::backtrace::Backtrace::force_capture();
-        critical(&format!("PANIQUE dans le thread « {thread} » : {info}\n{bt}"));
+        critical(&format!(
+            "PANIQUE dans le thread « {thread} » : {info}\n{bt}"
+        ));
         previous(info);
     }));
     write(started);
@@ -120,9 +128,18 @@ mod tests {
 
     #[test]
     fn niveau_des_lignes() {
-        assert_eq!(Level::of_line("2026-11-07 23:00:00 UTC ALERTE Sortie : x"), Some(Level::Warning));
-        assert_eq!(Level::of_line("2026-11-07 23:00:00 UTC INFO Projet ouvert"), Some(Level::Info));
-        assert_eq!(Level::of_line("2026-11-07 23:00:00 UTC Projet ouvert"), None);
+        assert_eq!(
+            Level::of_line("2026-11-07 23:00:00 UTC ALERTE Sortie : x"),
+            Some(Level::Warning)
+        );
+        assert_eq!(
+            Level::of_line("2026-11-07 23:00:00 UTC INFO Projet ouvert"),
+            Some(Level::Info)
+        );
+        assert_eq!(
+            Level::of_line("2026-11-07 23:00:00 UTC Projet ouvert"),
+            None
+        );
         assert_eq!(Level::of_line("   0: std::backtrace"), None);
         assert_eq!(Level::of_line(""), None);
     }

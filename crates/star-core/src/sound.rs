@@ -26,7 +26,11 @@ impl SoundSettings {
     /// Points effectifs pour un son de `duration` secondes : (début, début de boucle, fin de boucle, fin).
     pub fn markers(&self, duration: f64) -> (f64, f64, f64, f64) {
         // Durée inconnue (NaN, négative) : `clamp` paniquerait.
-        let duration = if duration.is_finite() { duration.max(0.0) } else { 0.0 };
+        let duration = if duration.is_finite() {
+            duration.max(0.0)
+        } else {
+            0.0
+        };
         let end = self.end.unwrap_or(duration).clamp(0.0, duration);
         let start = self.start.clamp(0.0, end);
         let ls = self.loop_start.unwrap_or(start).clamp(start, end);
@@ -55,7 +59,13 @@ mod tests {
 
     #[test]
     fn sanitize_keeps_values_in_range() {
-        let mut s = SoundSettings { volume_db: f32::NAN, start: -3.0, end: Some(f64::INFINITY), fade_in: 1e9, ..Default::default() };
+        let mut s = SoundSettings {
+            volume_db: f32::NAN,
+            start: -3.0,
+            end: Some(f64::INFINITY),
+            fade_in: 1e9,
+            ..Default::default()
+        };
         s.eq.peak1.gain_db = 99.0;
         s.sanitize(10.0);
         assert_eq!(s.volume_db, 0.0);

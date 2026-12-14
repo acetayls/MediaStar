@@ -26,7 +26,12 @@ impl From<Kind> for star_ui::dialogs::Kind {
     fn from(k: Kind) -> Self {
         use star_ui::dialogs::Kind as K;
         let ext = crate::project::EXTENSION;
-        let project = |exts: &[&str]| Filter::new(star_core::i18n::tr("Projet CueStar", "CueStar project"), exts);
+        let project = |exts: &[&str]| {
+            Filter::new(
+                star_core::i18n::tr("Projet CueStar", "CueStar project"),
+                exts,
+            )
+        };
         match k {
             Kind::Folder => K::Folder,
             Kind::Text => K::Open(Filter::text()),

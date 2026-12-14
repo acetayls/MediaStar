@@ -1,7 +1,7 @@
 //! Moteur de sortie : fenêtre de sortie, plein écran, lecteurs mpv, démarrage, préchauffage.
 
-use crate::protocol::Event;
 use super::mpv::Mpv;
+use crate::protocol::Event;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::ffi::c_void;
 use std::num::NonZeroU32;
@@ -12,12 +12,15 @@ use winit::monitor::MonitorHandle;
 use winit::window::Fullscreen;
 use winit::window::Window;
 
-use super::{embed, on_top, mpv, pattern, refresh, screen};
 #[cfg(windows)]
 use super::screen_d3d11;
 #[cfg(not(windows))]
 use super::screen_gl;
-use super::{emit, Wake, mpv_wakeup, SILENCE, P_TIME, P_DURATION, P_PAUSE, P_HWDEC, P_DROPS, P_DELAYED, P_VFPS, P_DFPS, P_EOF, Out, PendingLoad, Before, OutputApp, describe, shader_cache, apply_clip};
+use super::{
+    apply_clip, describe, emit, mpv_wakeup, shader_cache, Before, Out, OutputApp, PendingLoad,
+    Wake, P_DELAYED, P_DFPS, P_DROPS, P_DURATION, P_EOF, P_HWDEC, P_PAUSE, P_TIME, P_VFPS, SILENCE,
+};
+use super::{embed, mpv, on_top, pattern, refresh, screen};
 
 impl OutputApp {
     pub(super) fn open_window(&mut self, el: &ActiveEventLoop) -> Result<(), String> {
@@ -27,8 +30,18 @@ impl OutputApp {
             .prefs
             .screen
             .as_ref()
-            .and_then(|name| monitors.iter().find(|m| m.name().as_ref() == Some(name)).cloned())
-            .or_else(|| monitors.iter().find(|m| Some(*m) != primary.as_ref()).cloned())
+            .and_then(|name| {
+                monitors
+                    .iter()
+                    .find(|m| m.name().as_ref() == Some(name))
+                    .cloned()
+            })
+            .or_else(|| {
+                monitors
+                    .iter()
+                    .find(|m| Some(*m) != primary.as_ref())
+                    .cloned()
+            })
             .or_else(|| primary.clone())
             .or_else(|| monitors.first().cloned());
         let single = monitors.len() <= 1;
@@ -53,7 +66,10 @@ impl OutputApp {
         } else {
             attrs = attrs.with_inner_size(winit::dpi::LogicalSize::new(960.0, 540.0));
         }
-        let window = Arc::new(el.create_window(attrs).map_err(|e| format!("fenêtre de sortie : {e}"))?);
+        let window = Arc::new(
+            el.create_window(attrs)
+                .map_err(|e| format!("fenêtre de sortie : {e}"))?,
+        );
         #[cfg(target_os = "macos")]
         if fullscreen {
             on_top::mac_cover(&window, chosen.as_ref(), true);
@@ -68,9 +84,17 @@ impl OutputApp {
         self.on_top_installed = on_top;
         self.screen = chosen.clone();
         self.window = Some(window.clone());
-        self.refresh_hz = chosen.as_ref().and_then(|m| m.refresh_rate_millihertz()).map(|r| r as f64 / 1000.0).unwrap_or(60.0);
+        self.refresh_hz = chosen
+            .as_ref()
+            .and_then(|m| m.refresh_rate_millihertz())
+            .map(|r| r as f64 / 1000.0)
+            .unwrap_or(60.0);
         self.device = chosen.as_ref().and_then(refresh::device_id);
-        self.modes = self.device.as_deref().map(refresh::modes).unwrap_or_default();
+        self.modes = self
+            .device
+            .as_deref()
+            .map(refresh::modes)
+            .unwrap_or_default();
         self.force_refresh();
 
         let mpv_version = match self.start_output(&window, chosen.as_ref()) {
@@ -79,7 +103,9 @@ impl OutputApp {
                 emit(&Event::MpvMissing { detail: e });
                 self.pattern_on = true;
                 let ctx = softbuffer::Context::new(window.clone()).map_err(|e| e.to_string())?;
-                self.surface = Some(softbuffer::Surface::new(&ctx, window.clone()).map_err(|e| e.to_string())?);
+                self.surface = Some(
+                    softbuffer::Surface::new(&ctx, window.clone()).map_err(|e| e.to_string())?,
+                );
                 None
             }
         };
@@ -88,7 +114,12 @@ impl OutputApp {
         if self.refresh_hz > 0.0 {
             monitor.refresh_hz = self.refresh_hz;
         }
-        emit(&Event::Ready { mpv: mpv_version, monitor, fullscreen, monitors: monitors.iter().map(|m| describe(m, &primary)).collect() });
+        emit(&Event::Ready {
+            mpv: mpv_version,
+            monitor,
+            fullscreen,
+            monitors: monitors.iter().map(|m| describe(m, &primary)).collect(),
+        });
         self.emit_audio_devices();
         window.request_redraw();
         Ok(())
@@ -96,7 +127,9 @@ impl OutputApp {
 
     /// Plein écran sur l'écran choisi, ou fenêtre normale : la lecture continue telle quelle.
     pub(super) fn set_fullscreen(&mut self, on: bool) {
-        let Some(window) = self.window.clone() else { return };
+        let Some(window) = self.window.clone() else {
+            return;
+        };
         if on == self.fullscreen {
             return;
         }
@@ -191,7 +224,12 @@ impl OutputApp {
         if let Some(dir) = std::env::var_os("CUESTAR_MPV_LOG") {
             static N: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
             let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            let _ = m.set_option("log-file", &std::path::Path::new(&dir).join(format!("mpv-{n}.log")).to_string_lossy());
+            let _ = m.set_option(
+                "log-file",
+                &std::path::Path::new(&dir)
+                    .join(format!("mpv-{n}.log"))
+                    .to_string_lossy(),
+            );
         }
         // CUESTAR_MPV_OPTS="nom=valeur,…" : options mpv en plus, pour les essais au banc (tools/bench-sortie).
         if let Ok(opts) = std::env::var("CUESTAR_MPV_OPTS") {
@@ -227,16 +265,27 @@ impl OutputApp {
         m.observe(base + P_PAUSE, "pause", mpv::FORMAT_FLAG);
         m.observe(base + P_HWDEC, "hwdec-current", mpv::FORMAT_STRING);
         m.observe(base + P_DROPS, "frame-drop-count", mpv::FORMAT_INT64);
-        m.observe(base + P_DELAYED, "vo-delayed-frame-count", mpv::FORMAT_INT64);
+        m.observe(
+            base + P_DELAYED,
+            "vo-delayed-frame-count",
+            mpv::FORMAT_INT64,
+        );
         m.observe(base + P_VFPS, "estimated-vf-fps", mpv::FORMAT_DOUBLE);
         m.observe(base + P_DFPS, "display-fps", mpv::FORMAT_DOUBLE);
         m.observe(base + P_EOF, "eof-reached", mpv::FORMAT_FLAG);
-        let w = Box::new(Wake { proxy: self.proxy.clone(), deck });
+        let w = Box::new(Wake {
+            proxy: self.proxy.clone(),
+            deck,
+        });
         m.set_wakeup(mpv_wakeup, &*w as *const Wake as *mut c_void);
         self.wakes.push(w);
     }
 
-    fn start_output(&mut self, window: &Arc<Window>, chosen: Option<&MonitorHandle>) -> Result<String, String> {
+    fn start_output(
+        &mut self,
+        window: &Arc<Window>,
+        chosen: Option<&MonitorHandle>,
+    ) -> Result<String, String> {
         let size = window.inner_size();
         let size = (size.width.max(1), size.height.max(1));
         // 1. Affichage composé par CueStar.
@@ -294,7 +343,9 @@ impl OutputApp {
         let out = match composite {
             Ok(s) => Out::Composite(s),
             Err(e) => {
-                emit(&Event::Error { message: format!("affichage composé indisponible ({e}) : affichage de secours") });
+                emit(&Event::Error {
+                    message: format!("affichage composé indisponible ({e}) : affichage de secours"),
+                });
                 // 2. Secours : mpv dessine seul dans la fenêtre.
                 let m = self.new_deck(false)?;
                 let wid: i64 = match window.window_handle().map_err(|e| e.to_string())?.as_raw() {
@@ -302,7 +353,11 @@ impl OutputApp {
                     RawWindowHandle::Xlib(h) => h.window as i64,
                     RawWindowHandle::Xcb(h) => h.window.get() as i64,
                     RawWindowHandle::AppKit(h) => h.ns_view.as_ptr() as i64,
-                    other => return Err(format!("type de fenêtre non géré pour l'incrustation mpv : {other:?}")),
+                    other => {
+                        return Err(format!(
+                            "type de fenêtre non géré pour l'incrustation mpv : {other:?}"
+                        ))
+                    }
                 };
                 m.set_option("wid", &wid.to_string())?;
                 m.set_option("vo", if self.prefs.light { "gpu" } else { "gpu-next" })?;
@@ -317,7 +372,8 @@ impl OutputApp {
         };
         let version = {
             let m = out.deck(0);
-            m.get_property("mpv-version").unwrap_or_else(|| format!("mpv (API {})", m.api_version()))
+            m.get_property("mpv-version")
+                .unwrap_or_else(|| format!("mpv (API {})", m.api_version()))
         };
         let n = out.decks();
         // Les réveils pointent vers des boîtes gardées dans `self.wakes`.
@@ -347,7 +403,13 @@ impl OutputApp {
             let _ = m.set_property("keep-open", "no");
             let _ = m.set_property("loop-file", "no");
             apply_clip(m, None, false);
-            let ok = m.command(&["loadfile", "av://lavfi:color=c=black:s=64x36:r=25:d=0.1", "replace"]).is_ok()
+            let ok = m
+                .command(&[
+                    "loadfile",
+                    "av://lavfi:color=c=black:s=64x36:r=25:d=0.1",
+                    "replace",
+                ])
+                .is_ok()
                 && m.command(&["loadfile", SILENCE, "append-play"]).is_ok();
             // En attente tant qu'un vrai média ne remplace pas le silence.
             self.warming[i] = if ok { 100 } else { 0 };
@@ -408,9 +470,13 @@ impl OutputApp {
     }
 
     pub(super) fn paint_cpu(&mut self) {
-        let (Some(window), Some(surface)) = (&self.window, &mut self.surface) else { return };
+        let (Some(window), Some(surface)) = (&self.window, &mut self.surface) else {
+            return;
+        };
         let size = window.inner_size();
-        let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else { return };
+        let (Some(w), Some(h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {
+            return;
+        };
         if surface.resize(w, h).is_err() {
             return;
         }

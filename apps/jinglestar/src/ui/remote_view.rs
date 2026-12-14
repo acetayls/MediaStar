@@ -5,9 +5,9 @@ use egui::{RichText, Ui};
 use super::theme::*;
 use crate::audio::mixer::{JINGLE_SLOTS, MAX_MODULES};
 use crate::controller::Controller;
-use star_core::i18n::tr;
 use crate::project::{ConsoleSettings, M32Settings, OscSettings};
 use crate::remote::{ActionKind, Mapping, Trigger};
+use star_core::i18n::tr;
 use star_remote::ui::{Apply, MappingRows};
 use star_remote::Inputs;
 
@@ -57,45 +57,53 @@ impl RemoteWindow {
         let mut open = true;
         // Fenêtre du système à part : elle peut sortir de la fenêtre de JingleStar (autre écran…).
         let vp = egui::ViewportBuilder::default()
-            .with_title(format!("JingleStar — {}", tr("Télécommandes", "Remote control")))
+            .with_title(format!(
+                "JingleStar — {}",
+                tr("Télécommandes", "Remote control")
+            ))
             .with_inner_size([680.0, 560.0])
             .with_min_inner_size([480.0, 300.0]);
         ctx.show_viewport_immediate(Self::viewport_id(), vp, |ui, _| {
             if ui.ctx().input(|i| i.viewport().close_requested()) {
                 open = false;
             }
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(12)).show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    for (tab, label) in [
-                        (Tab::Osc, "OSC"),
-                        (Tab::Midi, "MIDI"),
-                        (Tab::Yamaha, "Yamaha"),
-                        (Tab::M32, "Midas M32 / X32"),
-                        (Tab::Mappings, tr("Assignations", "Mappings")),
-                        (Tab::Keyboard, tr("Raccourcis", "Shortcuts")),
-                    ] {
-                        ui.selectable_value(&mut self.tab, tab, label);
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().fill(BG).inner_margin(12))
+                .show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for (tab, label) in [
+                            (Tab::Osc, "OSC"),
+                            (Tab::Midi, "MIDI"),
+                            (Tab::Yamaha, "Yamaha"),
+                            (Tab::M32, "Midas M32 / X32"),
+                            (Tab::Mappings, tr("Assignations", "Mappings")),
+                            (Tab::Keyboard, tr("Raccourcis", "Shortcuts")),
+                        ] {
+                            ui.selectable_value(&mut self.tab, tab, label);
+                        }
+                    });
+                    ui.separator();
+                    // « Apprendre » ne reste pas actif dans un onglet où on ne le voit pas.
+                    if self.tab != Tab::Mappings {
+                        ctrl.inputs.learn = None;
                     }
+                    egui::ScrollArea::vertical()
+                        .id_salt("remote-scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| match self.tab {
+                            Tab::Osc => self.osc_section(ui, ctrl),
+                            Tab::Midi => self.midi_section(ui, ctrl),
+                            Tab::Yamaha => self.console_section(ui, ctrl),
+                            Tab::M32 => self.m32_section(ui, ctrl),
+                            Tab::Mappings => mappings(ui, ctrl),
+                            Tab::Keyboard => {
+                                ui.heading(tr("Raccourcis clavier", "Keyboard shortcuts"));
+                                super::shortcuts_page(ui);
+                                ui.add_space(8.0);
+                                super::hotkeys::jingle_hotkeys_list(ui, ctrl);
+                            }
+                        });
                 });
-                ui.separator();
-                // « Apprendre » ne reste pas actif dans un onglet où on ne le voit pas.
-                if self.tab != Tab::Mappings {
-                    ctrl.inputs.learn = None;
-                }
-                egui::ScrollArea::vertical().id_salt("remote-scroll").auto_shrink([false, false]).show(ui, |ui| match self.tab {
-                    Tab::Osc => self.osc_section(ui, ctrl),
-                    Tab::Midi => self.midi_section(ui, ctrl),
-                    Tab::Yamaha => self.console_section(ui, ctrl),
-                    Tab::M32 => self.m32_section(ui, ctrl),
-                    Tab::Mappings => mappings(ui, ctrl),
-                    Tab::Keyboard => {
-                        ui.heading(tr("Raccourcis clavier", "Keyboard shortcuts"));
-                        super::shortcuts_page(ui);
-                        ui.add_space(8.0);
-                        super::hotkeys::jingle_hotkeys_list(ui, ctrl);
-                    }
-                });
-            });
         });
         if !open {
             self.open = false;
@@ -110,7 +118,13 @@ impl RemoteWindow {
         osc_settings(ui, draft, ctrl);
         let mut normalized = draft.clone();
         normalized.prefix = crate::osc::normalize_prefix(&normalized.prefix);
-        if ui.add_enabled(normalized != current, egui::Button::new(tr("Appliquer", "Apply"))).clicked() {
+        if ui
+            .add_enabled(
+                normalized != current,
+                egui::Button::new(tr("Appliquer", "Apply")),
+            )
+            .clicked()
+        {
             draft.prefix = normalized.prefix.clone();
             ctrl.set_osc_settings(normalized);
         }
@@ -180,11 +194,14 @@ impl MappingRows for Rows<'_> {
 
     fn action_cells(&mut self, ui: &mut Ui, i: usize, m: &mut Mapping) {
         let ctrl = &*self.0;
-        egui::ComboBox::from_id_salt(("map-action", i)).selected_text(m.action.label()).width(220.0).show_ui(ui, |ui| {
-            for a in ActionKind::ALL {
-                ui.selectable_value(&mut m.action, a, a.label());
-            }
-        });
+        egui::ComboBox::from_id_salt(("map-action", i))
+            .selected_text(m.action.label())
+            .width(220.0)
+            .show_ui(ui, |ui| {
+                for a in ActionKind::ALL {
+                    ui.selectable_value(&mut m.action, a, a.label());
+                }
+            });
         if m.action.needs_module() {
             ui.horizontal(|ui| {
                 ui.label(tr("Module", "Module"));
@@ -227,10 +244,22 @@ impl MappingRows for Rows<'_> {
                 let mut n = m.jingle + 1;
                 ui.add(egui::DragValue::new(&mut n).range(1..=JINGLE_SLOTS));
                 m.jingle = n - 1;
-                let name = ctrl.project.modules.get(m.module).and_then(|md| md.jingles[m.jingle].as_ref()).map(|j| j.name.clone());
+                let name = ctrl
+                    .project
+                    .modules
+                    .get(m.module)
+                    .and_then(|md| md.jingles[m.jingle].as_ref())
+                    .map(|j| j.name.clone());
                 match name {
                     Some(name) => ui.label(RichText::new(name).small().color(TEXT_DIM)),
-                    None => star_ui::icons::label(ui, star_ui::icons::Icon::Warning, ACCENT, RichText::new(tr("emplacement vide", "empty slot")).small().color(ACCENT)),
+                    None => star_ui::icons::label(
+                        ui,
+                        star_ui::icons::Icon::Warning,
+                        ACCENT,
+                        RichText::new(tr("emplacement vide", "empty slot"))
+                            .small()
+                            .color(ACCENT),
+                    ),
                 };
             });
         } else {
@@ -252,7 +281,11 @@ impl MappingRows for Rows<'_> {
             .last()
             .map(|m| Mapping {
                 trigger: Default::default(),
-                jingle: if m.action.needs_jingle() { (m.jingle + 1) % JINGLE_SLOTS } else { m.jingle },
+                jingle: if m.action.needs_jingle() {
+                    (m.jingle + 1) % JINGLE_SLOTS
+                } else {
+                    m.jingle
+                },
                 ..m.clone()
             })
             .unwrap_or_default()
@@ -264,50 +297,92 @@ impl MappingRows for Rows<'_> {
 }
 
 fn osc_settings(ui: &mut Ui, osc: &mut OscSettings, ctrl: &Controller) {
-    ui.checkbox(&mut osc.enabled, tr("Activer le pilotage OSC", "Enable OSC control"));
+    ui.checkbox(
+        &mut osc.enabled,
+        tr("Activer le pilotage OSC", "Enable OSC control"),
+    );
     ui.add_enabled_ui(osc.enabled, |ui| {
-        egui::Grid::new("osc-settings").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-            ui.label(tr("Port UDP (réception)", "UDP port (receive)"));
-            ui.add(egui::DragValue::new(&mut osc.port).range(1024..=65535));
-            ui.end_row();
+        egui::Grid::new("osc-settings")
+            .num_columns(2)
+            .spacing([12.0, 8.0])
+            .show(ui, |ui| {
+                ui.label(tr("Port UDP (réception)", "UDP port (receive)"));
+                ui.add(egui::DragValue::new(&mut osc.port).range(1024..=65535));
+                ui.end_row();
 
-            ui.label(tr("Préfixe des adresses", "Address prefix"));
-            ui.add(egui::TextEdit::singleline(&mut osc.prefix).desired_width(200.0).hint_text(tr("(aucun)", "(none)")));
-            ui.end_row();
+                ui.label(tr("Préfixe des adresses", "Address prefix"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut osc.prefix)
+                        .desired_width(200.0)
+                        .hint_text(tr("(aucun)", "(none)")),
+                );
+                ui.end_row();
 
-            ui.label("OSCQuery");
-            ui.horizontal(|ui| {
-                ui.checkbox(&mut osc.oscquery, tr("Serveur HTTP, port", "HTTP server, port"));
-                ui.add_enabled(osc.oscquery, egui::DragValue::new(&mut osc.oscquery_port).range(1024..=65535));
+                ui.label("OSCQuery");
+                ui.horizontal(|ui| {
+                    ui.checkbox(
+                        &mut osc.oscquery,
+                        tr("Serveur HTTP, port", "HTTP server, port"),
+                    );
+                    ui.add_enabled(
+                        osc.oscquery,
+                        egui::DragValue::new(&mut osc.oscquery_port).range(1024..=65535),
+                    );
+                });
+                ui.end_row();
+
+                ui.label(tr("Découverte réseau", "Network discovery"));
+                ui.add_enabled(
+                    osc.oscquery,
+                    egui::Checkbox::new(
+                        &mut osc.zeroconf,
+                        tr(
+                            "Annoncer en mDNS (Bonjour)",
+                            "Advertise over mDNS (Bonjour)",
+                        ),
+                    ),
+                );
+                ui.end_row();
+
+                ui.label(tr("Nom annoncé", "Advertised name"));
+                ui.add(egui::TextEdit::singleline(&mut osc.name).desired_width(200.0));
+                ui.end_row();
             });
-            ui.end_row();
-
-            ui.label(tr("Découverte réseau", "Network discovery"));
-            ui.add_enabled(osc.oscquery, egui::Checkbox::new(&mut osc.zeroconf, tr("Annoncer en mDNS (Bonjour)", "Advertise over mDNS (Bonjour)")));
-            ui.end_row();
-
-            ui.label(tr("Nom annoncé", "Advertised name"));
-            ui.add(egui::TextEdit::singleline(&mut osc.name).desired_width(200.0));
-            ui.end_row();
-        });
     });
     // État du serveur en marche (réglages appliqués).
     match ctrl.osc.as_ref() {
         Some(server) => {
-            let ip = crate::osc::local_ip().map(|ip| ip.to_string()).unwrap_or_else(|| "127.0.0.1".into());
+            let ip = crate::osc::local_ip()
+                .map(|ip| ip.to_string())
+                .unwrap_or_else(|| "127.0.0.1".into());
             if let Some(port) = server.udp_port {
                 let prefix = crate::osc::normalize_prefix(&ctrl.project.preferences.osc.prefix);
-                ui.label(RichText::new(format!("{} {ip}:{port}  ·  {prefix}/…", tr("Écoute sur", "Listening on"))).small().color(GO));
+                ui.label(
+                    RichText::new(format!(
+                        "{} {ip}:{port}  ·  {prefix}/…",
+                        tr("Écoute sur", "Listening on")
+                    ))
+                    .small()
+                    .color(GO),
+                );
             }
             if let Some(port) = server.http_port {
-                ui.label(RichText::new(format!("OSCQuery : http://{ip}:{port}/")).small().color(GO));
+                ui.label(
+                    RichText::new(format!("OSCQuery : http://{ip}:{port}/"))
+                        .small()
+                        .color(GO),
+                );
             }
             for e in &server.startup_errors {
                 ui.label(RichText::new(e).small().color(STOP));
             }
         }
         None => {
-            ui.label(RichText::new(tr("Pilotage OSC désactivé.", "OSC control disabled.")).small().color(TEXT_DIM));
+            ui.label(
+                RichText::new(tr("Pilotage OSC désactivé.", "OSC control disabled."))
+                    .small()
+                    .color(TEXT_DIM),
+            );
         }
     }
 }

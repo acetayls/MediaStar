@@ -50,7 +50,10 @@ impl Default for Settings {
 const UPDATE_CHECK_EVERY: u64 = 12 * 3600;
 
 fn now_secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// Vérification de mise à jour due : 12 h depuis la dernière, ou date retenue dans le futur
@@ -82,13 +85,21 @@ pub fn run() {
             .with_inner_size([640.0, 650.0])
             .with_min_inner_size([520.0, 550.0])
             .with_icon(
-                eframe::icon_data::from_png_bytes(include_bytes!("../assets/icons/mediastar-fenetre-256.png"))
-                    .expect("icône PNG valide"),
+                eframe::icon_data::from_png_bytes(include_bytes!(
+                    "../assets/icons/mediastar-fenetre-256.png"
+                ))
+                .expect("icône PNG valide"),
             ),
         centered: true,
         ..Default::default()
     };
-    let _ = eframe::run_native("MediaStar", options, Box::new(|cc| Ok(Box::new(Home::new(cc)))));
+    if let Err(e) = eframe::run_native(
+        "MediaStar",
+        options,
+        Box::new(|cc| Ok(Box::new(Home::new(cc)))),
+    ) {
+        star_core::log::critical(&format!("Erreur au démarrage de MediaStar : {e}"));
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -151,19 +162,29 @@ struct Home {
 impl Home {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         theme::apply(&cc.egui_ctx);
-        let settings: Settings = settings_path().and_then(|p| star_core::prefs::load(&p)).unwrap_or_default();
+        let settings: Settings = settings_path()
+            .and_then(|p| star_core::prefs::load(&p))
+            .unwrap_or_default();
         i18n::set_lang(settings.language);
         let mut updater = Updater::new();
         if settings.check_updates && update_due(now_secs(), settings.last_update_check) {
             updater.check(&cc.egui_ctx, true);
         }
-        Self { children: Vec::new(), error: None, settings, updater }
+        Self {
+            children: Vec::new(),
+            error: None,
+            settings,
+            updater,
+        }
     }
 
     fn save_settings(&mut self) {
         if let Some(p) = settings_path() {
             if let Err(e) = star_core::prefs::save(&p, &self.settings) {
-                self.error = Some(format!("{} : {e}", tr("Réglages non enregistrés", "Settings not saved")));
+                self.error = Some(format!(
+                    "{} : {e}",
+                    tr("Réglages non enregistrés", "Settings not saved")
+                ));
             }
         }
     }
@@ -187,7 +208,10 @@ impl Home {
                 true
             }
             Err(e) => {
-                self.error = Some(format!("{} {name} : {e}", tr("Impossible de lancer", "Could not start")));
+                self.error = Some(format!(
+                    "{} {name} : {e}",
+                    tr("Impossible de lancer", "Could not start")
+                ));
                 false
             }
         }
@@ -197,7 +221,8 @@ impl Home {
 impl eframe::App for Home {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.children.retain_mut(|c| matches!(c.try_wait(), Ok(None)));
+        self.children
+            .retain_mut(|c| matches!(c.try_wait(), Ok(None)));
         let mut clicked = None;
         // Barre commune à la suite : logo et nom ; choix de la langue et mise à jour à droite.
         app_bar::show(ui, |ui| {
@@ -214,7 +239,14 @@ impl eframe::App for Home {
                     ui.add_space(8.0);
                     // Nouvelle version : pastille jaune ; sinon un bouton discret.
                     let (label, on) = match self.updater.available() {
-                        Some(v) => (format!("{} {v} {}", tr("Version", "Version"), tr("disponible", "available")), true),
+                        Some(v) => (
+                            format!(
+                                "{} {v} {}",
+                                tr("Version", "Version"),
+                                tr("disponible", "available")
+                            ),
+                            true,
+                        ),
                         None => (tr("Mise à jour", "Update").to_owned(), self.updater.open),
                     };
                     if ui.add(app_bar::text_button(&label, on)).clicked() {
@@ -225,8 +257,13 @@ impl eframe::App for Home {
         });
         // Modules ouverts, lancés d'ici ou directement (verrou d'instance tenu) : l'installeur les fermerait.
         let modules_open = !self.children.is_empty()
-            || (self.updater.open && ["JingleStar", "CueStar"].iter().any(|n| star_core::app::App::new(n).is_running()));
-        let out = self.updater.ui(&ctx, &mut self.settings.check_updates, modules_open);
+            || (self.updater.open
+                && ["JingleStar", "CueStar"]
+                    .iter()
+                    .any(|n| star_core::app::App::new(n).is_running()));
+        let out = self
+            .updater
+            .ui(&ctx, &mut self.settings.check_updates, modules_open);
         if out.up_to_date {
             self.settings.last_update_check = now_secs();
         }
@@ -236,55 +273,91 @@ impl eframe::App for Home {
         if out.quit {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            let full = ui.max_rect();
-            gradient(ui.painter(), full);
+        egui::CentralPanel::default()
+            .frame(egui::Frame::NONE)
+            .show(ui, |ui| {
+                let full = ui.max_rect();
+                gradient(ui.painter(), full);
 
-            // Grille 2×2 : marges et écart dans les proportions de l'icône.
-            // Pied : réglage de fermeture, puis version.
-            let footer = 48.0;
-            let margin = 28.0;
-            let area = Rect::from_min_max(full.min + vec2(margin, margin), full.max - vec2(margin, margin + footer));
-            // Pixels entiers : bandeau, fond et liseré de survol tombent exactement au même endroit.
-            let area = Rect::from_min_max(area.min.round(), area.max.round());
-            let gap = (area.width().min(area.height()) * 0.045).max(14.0).round();
-            let tile = vec2(((area.width() - gap) / 2.0).floor(), ((area.height() - gap) / 2.0).floor());
-            for (i, m) in MODULES.iter().enumerate() {
-                let (col, row) = ((i % 2) as f32, (i / 2) as f32);
-                // Tuile seule sur la dernière rangée : centrée.
-                let col = if i + 1 == MODULES.len() && i % 2 == 0 { 0.5 } else { col };
-                let x = (col * (tile.x + gap)).round();
-                let rect = Rect::from_min_size(area.min + vec2(x, row * (tile.y + gap)), tile);
-                if draw_tile(ui, rect, m) {
-                    clicked = m.arg.map(|a| (m.name, a));
+                // Grille 2×2 : marges et écart dans les proportions de l'icône.
+                // Pied : réglage de fermeture, puis version.
+                let footer = 48.0;
+                let margin = 28.0;
+                let area = Rect::from_min_max(
+                    full.min + vec2(margin, margin),
+                    full.max - vec2(margin, margin + footer),
+                );
+                // Pixels entiers : bandeau, fond et liseré de survol tombent exactement au même endroit.
+                let area = Rect::from_min_max(area.min.round(), area.max.round());
+                let gap = (area.width().min(area.height()) * 0.045).max(14.0).round();
+                let tile = vec2(
+                    ((area.width() - gap) / 2.0).floor(),
+                    ((area.height() - gap) / 2.0).floor(),
+                );
+                for (i, m) in MODULES.iter().enumerate() {
+                    let (col, row) = ((i % 2) as f32, (i / 2) as f32);
+                    // Tuile seule sur la dernière rangée : centrée.
+                    let col = if i + 1 == MODULES.len() && i % 2 == 0 {
+                        0.5
+                    } else {
+                        col
+                    };
+                    let x = (col * (tile.x + gap)).round();
+                    let rect = Rect::from_min_size(area.min + vec2(x, row * (tile.y + gap)), tile);
+                    if draw_tile(ui, rect, m) {
+                        clicked = m.arg.map(|a| (m.name, a));
+                    }
                 }
-            }
 
-            // Fermer l'accueil après le lancement d'un module : case centrée au-dessus de la version.
-            let row = Rect::from_center_size(pos2(full.center().x, full.max.y - 44.0), vec2(full.width() - 2.0 * margin, 20.0));
-            ui.scope_builder(egui::UiBuilder::new().max_rect(row).layout(egui::Layout::top_down(egui::Align::Center)), |ui| {
-                let text = egui::RichText::new(tr("Fermer l'accueil après l'ouverture d'une appli", "Close this window after opening an app"))
-                    .size(12.0)
-                    .color(theme::TEXT_DIM);
-                if ui.checkbox(&mut self.settings.close_after_launch, text).changed() {
-                    self.save_settings();
+                // Fermer l'accueil après le lancement d'un module : case centrée au-dessus de la version.
+                let row = Rect::from_center_size(
+                    pos2(full.center().x, full.max.y - 44.0),
+                    vec2(full.width() - 2.0 * margin, 20.0),
+                );
+                ui.scope_builder(
+                    egui::UiBuilder::new()
+                        .max_rect(row)
+                        .layout(egui::Layout::top_down(egui::Align::Center)),
+                    |ui| {
+                        let text = egui::RichText::new(tr(
+                            "Fermer l'accueil après l'ouverture d'une appli",
+                            "Close this window after opening an app",
+                        ))
+                        .size(12.0)
+                        .color(theme::TEXT_DIM);
+                        if ui
+                            .checkbox(&mut self.settings.close_after_launch, text)
+                            .changed()
+                        {
+                            self.save_settings();
+                        }
+                    },
+                );
+
+                // Pied : erreur éventuelle, puis version de MediaStar et version de build, discrètement.
+                let painter = ui.painter();
+                let y = full.max.y - footer / 2.0 - 4.0;
+                if let Some(e) = &self.error {
+                    painter.text(
+                        pos2(full.center().x, area.max.y + 4.0),
+                        egui::Align2::CENTER_TOP,
+                        e,
+                        font(13.0),
+                        theme::STOP,
+                    );
                 }
+                painter.text(
+                    pos2(full.center().x, y),
+                    egui::Align2::CENTER_CENTER,
+                    format!(
+                        "MediaStar v{VERSION} · {} · {}",
+                        env!("STAR_GIT"),
+                        env!("STAR_BUILD_DATE")
+                    ),
+                    font(11.0),
+                    theme::TEXT_DIM,
+                );
             });
-
-            // Pied : erreur éventuelle, puis version de MediaStar et version de build, discrètement.
-            let painter = ui.painter();
-            let y = full.max.y - footer / 2.0 - 4.0;
-            if let Some(e) = &self.error {
-                painter.text(pos2(full.center().x, area.max.y + 4.0), egui::Align2::CENTER_TOP, e, font(13.0), theme::STOP);
-            }
-            painter.text(
-                pos2(full.center().x, y),
-                egui::Align2::CENTER_CENTER,
-                format!("MediaStar v{VERSION} · {} · {}", env!("STAR_GIT"), env!("STAR_BUILD_DATE")),
-                font(11.0),
-                theme::TEXT_DIM,
-            );
-        });
         if let Some((name, arg)) = clicked {
             // Module parti : l'accueil se ferme si demandé (le module tourne dans son propre processus).
             if self.launch(name, arg) && self.settings.close_after_launch {
@@ -319,7 +392,15 @@ fn gradient(painter: &egui::Painter, rect: Rect) {
 fn draw_tile(ui: &mut egui::Ui, rect: Rect, m: &Module) -> bool {
     let enabled = m.arg.is_some() && m.version.is_some();
     let id = egui::Id::unique(("accueil", m.name));
-    let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
+    let resp = ui.interact(
+        rect,
+        id,
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     let hovered = enabled && resp.hovered();
     // Module pas encore disponible : tuile estompée.
     let fade = |c: Color32| if enabled { c } else { c.gamma_multiply(0.45) };
@@ -334,33 +415,59 @@ fn draw_tile(ui: &mut egui::Ui, rect: Rect, m: &Module) -> bool {
     let band_rect = Rect::from_min_size(rect.min, vec2(rect.width(), band));
     painter.rect_filled(
         band_rect,
-        CornerRadius { nw: radius as u8, ne: radius as u8, sw: 0, se: 0 },
+        CornerRadius {
+            nw: radius as u8,
+            ne: radius as u8,
+            sw: 0,
+            se: 0,
+        },
         color,
     );
     if hovered {
         // Même rectangle et mêmes arrondis que la tuile et son bandeau : le liseré part du haut du bandeau.
-        painter.rect_stroke(rect, corner, Stroke::new(2.0, m.color), egui::StrokeKind::Inside);
+        painter.rect_stroke(
+            rect,
+            corner,
+            Stroke::new(2.0, m.color),
+            egui::StrokeKind::Inside,
+        );
     }
     painter.text(
         band_rect.center(),
         egui::Align2::CENTER_CENTER,
         m.name,
         egui::FontId::new(band * 0.55, theme::logo_family()),
-        if enabled { ENCRE } else { ENCRE.gamma_multiply(0.8) },
+        if enabled {
+            ENCRE
+        } else {
+            ENCRE.gamma_multiply(0.8)
+        },
     );
 
     // Symbole, puis phrase en bas de la tuile (et « bientôt » sous la phrase d'une appli pas encore
     // disponible). La version de chaque appli n'est plus affichée : seule celle de MediaStar l'est,
     // en bas de l'accueil. La zone du bas garde la même hauteur partout, pour des symboles de même taille.
     let text_h = 52.0;
-    let body = Rect::from_min_max(pos2(rect.min.x, band_rect.max.y), pos2(rect.max.x, rect.max.y - text_h));
+    let body = Rect::from_min_max(
+        pos2(rect.min.x, band_rect.max.y),
+        pos2(rect.max.x, rect.max.y - text_h),
+    );
     let size = (body.height() * 0.78).min(body.width() * 0.5);
     let glyph_rect = Rect::from_center_size(body.center(), vec2(size, size));
     draw_glyph(&painter, glyph_rect, m.glyph, color);
 
-    let galley = painter.layout(tr(m.phrase_fr, m.phrase_en).to_owned(), font(13.0), fade(theme::TEXT), rect.width() - 28.0);
+    let galley = painter.layout(
+        tr(m.phrase_fr, m.phrase_en).to_owned(),
+        font(13.0),
+        fade(theme::TEXT),
+        rect.width() - 28.0,
+    );
     // Appli disponible : phrase centrée dans la zone du bas ; sinon en haut, « bientôt » dessous.
-    let phrase_y = if m.version.is_some() { rect.max.y - (text_h + galley.size().y) / 2.0 } else { rect.max.y - text_h };
+    let phrase_y = if m.version.is_some() {
+        rect.max.y - (text_h + galley.size().y) / 2.0
+    } else {
+        rect.max.y - text_h
+    };
     let phrase_pos = pos2(rect.center().x - galley.size().x / 2.0, phrase_y);
     painter.galley(phrase_pos, galley, fade(theme::TEXT));
     if m.version.is_none() {
@@ -373,7 +480,11 @@ fn draw_tile(ui: &mut egui::Ui, rect: Rect, m: &Module) -> bool {
         );
     }
 
-    let resp = if enabled { resp.on_hover_cursor(egui::CursorIcon::PointingHand) } else { resp.on_hover_text(tr("Pas encore disponible", "Not available yet")) };
+    let resp = if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp.on_hover_text(tr("Pas encore disponible", "Not available yet"))
+    };
     resp.clicked()
 }
 
@@ -395,13 +506,19 @@ fn draw_glyph(painter: &egui::Painter, rect: Rect, glyph: Glyph, color: Color32)
     };
     let arc = |cx: f32, cy: f32, r: f32, a0: f32, a1: f32| -> Vec<Pos2> {
         let n = 24;
-        (0..=n).map(|i| {
-            let a = a0 + (a1 - a0) * i as f32 / n as f32;
-            p(cx + r * a.cos(), cy + r * a.sin())
-        }).collect()
+        (0..=n)
+            .map(|i| {
+                let a = a0 + (a1 - a0) * i as f32 / n as f32;
+                p(cx + r * a.cos(), cy + r * a.sin())
+            })
+            .collect()
     };
     let rrect = |x: f32, y: f32, w: f32, h: f32, r: f32| {
-        painter.rect_filled(Rect::from_min_size(p(x, y), vec2(w * s, h * s)), CornerRadius::same((r * s) as u8), color);
+        painter.rect_filled(
+            Rect::from_min_size(p(x, y), vec2(w * s, h * s)),
+            CornerRadius::same((r * s) as u8),
+            color,
+        );
     };
     use std::f32::consts::PI;
     match glyph {

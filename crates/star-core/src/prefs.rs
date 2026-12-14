@@ -15,13 +15,20 @@ pub fn load<T: DeserializeOwned>(path: &Path) -> Option<T> {
     match serde_json::from_str(&text) {
         Ok(v) => Some(v),
         Err(e) => {
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = path
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             let aside = path.with_file_name(format!("{name}.illisible-{}", crate::time::now(true)));
             let kept = std::fs::write(&aside, &text).is_ok();
             crate::log::warn(&format!(
                 "Réglages illisibles ({e}) : {}, valeurs par défaut{}",
                 path.display(),
-                if kept { format!(" ; fichier gardé : {}", aside.display()) } else { String::new() }
+                if kept {
+                    format!(" ; fichier gardé : {}", aside.display())
+                } else {
+                    String::new()
+                }
             ));
             None
         }

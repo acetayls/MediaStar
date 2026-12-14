@@ -23,7 +23,9 @@ fn depth_ok(p: &[u8], depth: usize) -> bool {
     while i + 4 <= p.len() {
         let size = u32::from_be_bytes([p[i], p[i + 1], p[i + 2], p[i + 3]]) as usize;
         i += 4;
-        let Some(end) = i.checked_add(size).filter(|&e| e <= p.len()) else { return true };
+        let Some(end) = i.checked_add(size).filter(|&e| e <= p.len()) else {
+            return true;
+        };
         if !depth_ok(&p[i..end], depth + 1) {
             return false;
         }
@@ -59,6 +61,9 @@ mod tests {
             deep = bundle(&deep);
         }
         assert!(!nesting_ok(&deep));
-        assert!(nesting_ok(b"#bundle\0\0\0\0\0\0\0\0\0\0\0\0\xff"), "mal formé : laissé au décodeur");
+        assert!(
+            nesting_ok(b"#bundle\0\0\0\0\0\0\0\0\0\0\0\0\xff"),
+            "mal formé : laissé au décodeur"
+        );
     }
 }

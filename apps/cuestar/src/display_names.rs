@@ -17,7 +17,11 @@ pub fn label(system_name: &str) -> String {
         });
     });
     let short = short_name(system_name);
-    match NAMES.get().and_then(|m| m.get(system_name)).filter(|n| !n.is_empty()) {
+    match NAMES
+        .get()
+        .and_then(|m| m.get(system_name))
+        .filter(|n| !n.is_empty())
+    {
         Some(n) if short.is_empty() || *n == short => n.clone(),
         Some(n) => format!("{n} ({short})"),
         None if short.is_empty() => system_name.to_string(),
@@ -55,7 +59,15 @@ fn read_names() -> HashMap<String, String> {
         }
         let mut paths = vec![DISPLAYCONFIG_PATH_INFO::default(); np as usize];
         let mut modes = vec![DISPLAYCONFIG_MODE_INFO::default(); nm as usize];
-        if QueryDisplayConfig(QDC_ONLY_ACTIVE_PATHS, &mut np, paths.as_mut_ptr(), &mut nm, modes.as_mut_ptr(), None) != ERROR_SUCCESS {
+        if QueryDisplayConfig(
+            QDC_ONLY_ACTIVE_PATHS,
+            &mut np,
+            paths.as_mut_ptr(),
+            &mut nm,
+            modes.as_mut_ptr(),
+            None,
+        ) != ERROR_SUCCESS
+        {
             return out;
         }
         paths.truncate(np as usize);
@@ -121,17 +133,34 @@ fn read_names() -> HashMap<String, String> {
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn parse_system_profiler(json: &str) -> HashMap<String, String> {
     let mut out = HashMap::new();
-    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else { return out };
-    let gpus = v.get("SPDisplaysDataType").and_then(|g| g.as_array()).cloned().unwrap_or_default();
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else {
+        return out;
+    };
+    let gpus = v
+        .get("SPDisplaysDataType")
+        .and_then(|g| g.as_array())
+        .cloned()
+        .unwrap_or_default();
     for gpu in gpus {
-        for d in gpu.get("spdisplays_ndrvs").and_then(|d| d.as_array()).cloned().unwrap_or_default() {
-            let Some(name) = d.get("_name").and_then(|n| n.as_str()) else { continue };
-            let product = ["_spdisplays_display-product-id", "spdisplays_display-product-id"]
-                .iter()
-                .find_map(|k| d.get(*k).and_then(|p| p.as_str()))
-                .and_then(|p| u32::from_str_radix(p.trim().trim_start_matches("0x"), 16).ok());
+        for d in gpu
+            .get("spdisplays_ndrvs")
+            .and_then(|d| d.as_array())
+            .cloned()
+            .unwrap_or_default()
+        {
+            let Some(name) = d.get("_name").and_then(|n| n.as_str()) else {
+                continue;
+            };
+            let product = [
+                "_spdisplays_display-product-id",
+                "spdisplays_display-product-id",
+            ]
+            .iter()
+            .find_map(|k| d.get(*k).and_then(|p| p.as_str()))
+            .and_then(|p| u32::from_str_radix(p.trim().trim_start_matches("0x"), 16).ok());
             if let Some(p) = product {
-                out.entry(format!("Monitor #{p}")).or_insert_with(|| name.to_string());
+                out.entry(format!("Monitor #{p}"))
+                    .or_insert_with(|| name.to_string());
             }
         }
     }
@@ -154,7 +183,11 @@ fn parse_xrandr(text: &str) -> HashMap<String, String> {
     for line in text.lines() {
         if !line.starts_with(char::is_whitespace) {
             flush(&output, &mut edid);
-            output = line.split_whitespace().next().filter(|_| line.contains(" connected")).map(str::to_string);
+            output = line
+                .split_whitespace()
+                .next()
+                .filter(|_| line.contains(" connected"))
+                .map(str::to_string);
             continue;
         }
         let t = line.trim();
@@ -175,11 +208,17 @@ fn parse_xrandr(text: &str) -> HashMap<String, String> {
 /// Nom du moniteur (descripteur 0xFC) dans un EDID en hexadécimal.
 #[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
 fn edid_name(hex: &str) -> Option<String> {
-    let bytes: Vec<u8> = (0..hex.len() / 2).filter_map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok()).collect();
+    let bytes: Vec<u8> = (0..hex.len() / 2)
+        .filter_map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok())
+        .collect();
     for off in [54, 72, 90, 108] {
         let d = bytes.get(off..off + 18)?;
         if d[0..3] == [0, 0, 0] && d[3] == 0xFC {
-            let text: String = d[5..].iter().take_while(|b| **b != 0x0A).map(|b| *b as char).collect();
+            let text: String = d[5..]
+                .iter()
+                .take_while(|b| **b != 0x0A)
+                .map(|b| *b as char)
+                .collect();
             let text = text.trim().to_string();
             return (!text.is_empty()).then_some(text);
         }
@@ -225,7 +264,13 @@ mod tests {
             {"_name":"Color LCD","_spdisplays_display-product-id":"a050"},
             {"_name":"LG HDR 4K","_spdisplays_display-product-id":"5b6f"}]}]}"#;
         let m = parse_system_profiler(json);
-        assert_eq!(m.get("Monitor #41040").map(String::as_str), Some("Color LCD"));
-        assert_eq!(m.get("Monitor #23407").map(String::as_str), Some("LG HDR 4K"));
+        assert_eq!(
+            m.get("Monitor #41040").map(String::as_str),
+            Some("Color LCD")
+        );
+        assert_eq!(
+            m.get("Monitor #23407").map(String::as_str),
+            Some("LG HDR 4K")
+        );
     }
 }

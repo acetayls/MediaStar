@@ -29,7 +29,12 @@ pub const MUTE_GROUPS: u32 = 6;
 
 /// Demande venue d'un client.
 pub enum Out {
-    Set { addr: String, x: u32, y: u32, value: Value },
+    Set {
+        addr: String,
+        x: u32,
+        y: u32,
+        value: Value,
+    },
     /// Lit l'EQ, le HPF et les envois d'une voie (affichage du détail).
     LoadChannel(u32),
     /// Lit l'envoi de toutes les voies vers un mix (Sends on Fader).
@@ -41,7 +46,10 @@ pub fn start(hub: Arc<Hub>) {
     if let Ok(mut t) = hub.yamaha_tx.lock() {
         *t = Some(tx);
     }
-    std::thread::Builder::new().name("yamaha".into()).spawn(move || run(hub, rx)).expect("thread yamaha");
+    std::thread::Builder::new()
+        .name("yamaha".into())
+        .spawn(move || run(hub, rx))
+        .expect("thread yamaha");
 }
 
 fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
@@ -62,7 +70,9 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
             .to_socket_addrs()
             .map_err(|e| e.to_string())
             .and_then(|mut a| a.next().ok_or_else(|| "adresse introuvable".to_string()))
-            .and_then(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|e| e.to_string()));
+            .and_then(|addr| {
+                TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|e| e.to_string())
+            });
         match stream {
             Ok(s) => {
                 crate::journal::info(&format!("Console Yamaha connectée ({target})"));
@@ -108,13 +118,26 @@ impl Queue {
     fn set(&mut self, addr: String, x: u32, y: u32, value: &Value) {
         let v = match value {
             // Jamais de caractère de contrôle : un saut de ligne glisserait une seconde commande.
-            Value::String(s) => format!("\"{}\"", s.chars().filter(|c| *c != '"' && !c.is_control()).collect::<String>()),
+            Value::String(s) => format!(
+                "\"{}\"",
+                s.chars()
+                    .filter(|c| *c != '"' && !c.is_control())
+                    .collect::<String>()
+            ),
             Value::Bool(b) => (*b as i32).to_string(),
-            Value::Number(n) => n.as_i64().map(|i| i.to_string()).unwrap_or_else(|| n.as_f64().map(|f| (f.round() as i64).to_string()).unwrap_or_default()),
+            Value::Number(n) => n.as_i64().map(|i| i.to_string()).unwrap_or_else(|| {
+                n.as_f64()
+                    .map(|f| (f.round() as i64).to_string())
+                    .unwrap_or_default()
+            }),
             _ => return,
         };
         let line = format!("set {addr} {x} {y} {v}");
-        if let Some(slot) = self.sets.iter_mut().find(|s| s.0 == addr && s.1 == x && s.2 == y) {
+        if let Some(slot) = self
+            .sets
+            .iter_mut()
+            .find(|s| s.0 == addr && s.1 == x && s.2 == y)
+        {
             slot.3 = line;
         } else {
             self.sets.push_back((addr, x, y, line));
@@ -129,11 +152,20 @@ impl Queue {
         }
     }
     fn pop(&mut self) -> Option<String> {
-        self.sets.pop_front().map(|s| s.3).or_else(|| self.gets.pop_front())
+        self.sets
+            .pop_front()
+            .map(|s| s.3)
+            .or_else(|| self.gets.pop_front())
     }
 }
 
-fn session(hub: &Hub, cfg: &YamahaConfig, mut stream: TcpStream, rx: &Receiver<Out>, gen: u64) -> String {
+fn session(
+    hub: &Hub,
+    cfg: &YamahaConfig,
+    mut stream: TcpStream,
+    rx: &Receiver<Out>,
+    gen: u64,
+) -> String {
     let _ = stream.set_nodelay(true);
     if let Err(e) = stream.set_read_timeout(Some(Duration::from_millis(10))) {
         return e.to_string();
@@ -209,7 +241,11 @@ fn session(hub: &Hub, cfg: &YamahaConfig, mut stream: TcpStream, rx: &Receiver<O
                 Err(TryRecvError::Disconnected) => return "arrêt".into(),
             }
         }
-        if cfg.meters.mode == MeterMode::Poll && !dm3(hub) && last_poll.elapsed() >= Duration::from_millis(cfg.meters.poll_ms.max(20)) && q.gets.len() < 50 {
+        if cfg.meters.mode == MeterMode::Poll
+            && !dm3(hub)
+            && last_poll.elapsed() >= Duration::from_millis(cfg.meters.poll_ms.max(20))
+            && q.gets.len() < 50
+        {
             last_poll = Instant::now();
             for ch in 0..cfg.channels {
                 q.get(&cfg.meters.poll_inch, ch, 0);
@@ -247,7 +283,12 @@ fn session(hub: &Hub, cfg: &YamahaConfig, mut stream: TcpStream, rx: &Receiver<O
                     }
                 }
             }
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
                 // Silence prolongé : on vérifie que la console répond encore.
                 if last_rx.elapsed() > Duration::from_secs(10) && q.gets.is_empty() {
                     q.gets.push_back("devinfo productname".into());
@@ -297,7 +338,9 @@ fn value_of(tok: &str) -> Value {
     if let Some(s) = tok.strip_prefix('"') {
         return Value::String(s.to_string());
     }
-    tok.parse::<i64>().map(Value::from).unwrap_or_else(|_| Value::String(tok.to_string()))
+    tok.parse::<i64>()
+        .map(Value::from)
+        .unwrap_or_else(|_| Value::String(tok.to_string()))
 }
 
 fn unquote(tok: &str) -> String {
@@ -306,10 +349,20 @@ fn unquote(tok: &str) -> String {
 
 #[derive(Debug, PartialEq)]
 pub enum Line {
-    Param { addr: String, x: u32, y: u32, value: Value, text: Option<String> },
+    Param {
+        addr: String,
+        x: u32,
+        y: u32,
+        value: Value,
+        text: Option<String>,
+    },
     Model(String),
     /// Relevé de niveaux : adresse et valeurs brutes, à partir de la voie `start`.
-    Meter { addr: String, start: u32, values: Vec<f64> },
+    Meter {
+        addr: String,
+        start: u32,
+        values: Vec<f64>,
+    },
     Error(String),
 }
 
@@ -328,7 +381,11 @@ pub fn parse_line(line: &str) -> Option<Line> {
         // « NOTIFY mtr <adresse> [type] v0 v1 … » : les mots non numériques sont ignorés.
         ["NOTIFY" | "OK", "mtr", addr, rest @ ..] => {
             let values: Vec<f64> = rest.iter().filter_map(|s| s.parse::<f64>().ok()).collect();
-            Some(Line::Meter { addr: addr.to_string(), start: 0, values })
+            Some(Line::Meter {
+                addr: addr.to_string(),
+                start: 0,
+                values,
+            })
         }
         ["ERROR", ..] => Some(Line::Error(line.to_string())),
         _ => None,
@@ -349,11 +406,15 @@ fn auto_size(hub: &Hub, cfg: &YamahaConfig, model: &str) {
     if cfg.model != "auto" {
         return;
     }
-    let Some((channels, mixes)) = crate::config::yamaha_model_size(model) else { return };
+    let Some((channels, mixes)) = crate::config::yamaha_model_size(model) else {
+        return;
+    };
     if (cfg.channels, cfg.mixes) == (channels, mixes) {
         return;
     }
-    crate::journal::info(&format!("Console {model} : {channels} voies et {mixes} mix affichés"));
+    crate::journal::info(&format!(
+        "Console {model} : {channels} voies et {mixes} mix affichés"
+    ));
     if let Ok(mut file) = crate::config::Config::load_or_create(&hub.config_path) {
         file.yamaha.channels = channels;
         file.yamaha.mixes = mixes;
@@ -369,7 +430,13 @@ fn auto_size(hub: &Hub, cfg: &YamahaConfig, model: &str) {
 
 fn handle_line(hub: &Hub, cfg: &YamahaConfig, line: &str) {
     match parse_line(line) {
-        Some(Line::Param { addr, x, y, value, text }) => {
+        Some(Line::Param {
+            addr,
+            x,
+            y,
+            value,
+            text,
+        }) => {
             let m = &cfg.meters;
             if m.mode == MeterMode::Poll && (addr == m.poll_inch || addr == m.poll_mix) {
                 let raw = value.as_f64().unwrap_or(m.raw_min);
@@ -387,7 +454,11 @@ fn handle_line(hub: &Hub, cfg: &YamahaConfig, line: &str) {
             auto_size(hub, cfg, &name);
             hub.set_yamaha_status(|s| s.model = name);
         }
-        Some(Line::Meter { addr, start, values }) => {
+        Some(Line::Meter {
+            addr,
+            start,
+            values,
+        }) => {
             let v: Vec<u8> = values.iter().map(|r| norm(cfg, *r)).collect();
             if addr.contains("Mix") {
                 hub.set_meters(None, Some((start as usize, v)));
@@ -407,11 +478,24 @@ fn handle_line(hub: &Hub, cfg: &YamahaConfig, line: &str) {
 /// des numéros et des valeurs dans leurs limites. Tout le reste est refusé, pour ne jamais
 /// envoyer à la console un paramètre inattendu (surtout en show). Les adresses d'EQ et de HPF
 /// ne passent que pour les consoles qui les ont (pas la DM3).
-pub fn set_allowed(channels: u32, mixes: u32, dm3: bool, addr: &str, x: u32, y: u32, v: &serde_json::Value) -> bool {
-    let Some(rest) = addr.strip_prefix("MIXER:Current/") else { return false };
+pub fn set_allowed(
+    channels: u32,
+    mixes: u32,
+    dm3: bool,
+    addr: &str,
+    x: u32,
+    y: u32,
+    v: &serde_json::Value,
+) -> bool {
+    let Some(rest) = addr.strip_prefix("MIXER:Current/") else {
+        return false;
+    };
     let level = || v.as_i64().is_some_and(|n| (-32768..=1000).contains(&n));
     let onoff = || matches!(v.as_i64(), Some(0 | 1));
-    let number = || v.as_f64().is_some_and(|n| n.is_finite() && n.abs() <= 1_000_000.0);
+    let number = || {
+        v.as_f64()
+            .is_some_and(|n| n.is_finite() && n.abs() <= 1_000_000.0)
+    };
     match rest {
         "InCh/Fader/Level" => x < channels && y == 0 && level(),
         "InCh/Fader/On" => x < channels && y == 0 && onoff(),
@@ -425,7 +509,9 @@ pub fn set_allowed(channels: u32, mixes: u32, dm3: bool, addr: &str, x: u32, y: 
         // EQ et coupe-bas (CL/QL) : adresses connues seulement, 4 bandes, nombres raisonnables.
         "InCh/PEQ/On" | "InCh/HPF/On" => !dm3 && x < channels && y == 0 && onoff(),
         "InCh/HPF/Freq" => !dm3 && x < channels && y == 0 && number(),
-        "InCh/PEQ/Band/Gain" | "InCh/PEQ/Band/Freq" | "InCh/PEQ/Band/Q" | "InCh/PEQ/Band/Type" => !dm3 && x < channels && y < 4 && number(),
+        "InCh/PEQ/Band/Gain" | "InCh/PEQ/Band/Freq" | "InCh/PEQ/Band/Q" | "InCh/PEQ/Band/Type" => {
+            !dm3 && x < channels && y < 4 && number()
+        }
         _ => false,
     }
 }
@@ -438,40 +524,95 @@ mod tests {
     #[test]
     fn la_page_ne_peut_envoyer_que_des_parametres_connus() {
         let ok = |dm3, a: &str, x, y, v: serde_json::Value| set_allowed(16, 6, dm3, a, x, y, &v);
-        assert!(ok(true, "MIXER:Current/InCh/Fader/Level", 15, 0, json!(-32768)));
-        assert!(ok(true, "MIXER:Current/InCh/Fader/Level", 0, 0, json!(1000)));
-        assert!(!ok(true, "MIXER:Current/InCh/Fader/Level", 16, 0, json!(0)), "voie hors limites");
-        assert!(!ok(true, "MIXER:Current/InCh/Fader/Level", 0, 0, json!(1001)), "au-dessus de +10 dB");
-        assert!(!ok(true, "MIXER:Current/InCh/Fader/Level", 0, 0, json!("0")), "pas un nombre");
+        assert!(ok(
+            true,
+            "MIXER:Current/InCh/Fader/Level",
+            15,
+            0,
+            json!(-32768)
+        ));
+        assert!(ok(
+            true,
+            "MIXER:Current/InCh/Fader/Level",
+            0,
+            0,
+            json!(1000)
+        ));
+        assert!(
+            !ok(true, "MIXER:Current/InCh/Fader/Level", 16, 0, json!(0)),
+            "voie hors limites"
+        );
+        assert!(
+            !ok(true, "MIXER:Current/InCh/Fader/Level", 0, 0, json!(1001)),
+            "au-dessus de +10 dB"
+        );
+        assert!(
+            !ok(true, "MIXER:Current/InCh/Fader/Level", 0, 0, json!("0")),
+            "pas un nombre"
+        );
         assert!(!ok(true, "MIXER:Current/InCh/Fader/On", 0, 0, json!(2)));
         assert!(ok(true, "MIXER:Current/InCh/ToMix/Level", 3, 5, json!(0)));
-        assert!(!ok(true, "MIXER:Current/InCh/ToMix/Level", 3, 6, json!(0)), "mix hors limites");
+        assert!(
+            !ok(true, "MIXER:Current/InCh/ToMix/Level", 3, 6, json!(0)),
+            "mix hors limites"
+        );
         assert!(ok(true, "MIXER:Current/St/Fader/Level", 0, 0, json!(-500)));
-        assert!(!ok(false, "MIXER:Current/St/Fader/Level", 0, 0, json!(-500)), "St est propre à la DM3");
+        assert!(
+            !ok(false, "MIXER:Current/St/Fader/Level", 0, 0, json!(-500)),
+            "St est propre à la DM3"
+        );
         assert!(ok(true, "MIXER:Current/MuteGrpCtrl/On", 5, 0, json!(1)));
         assert!(!ok(true, "MIXER:Current/MuteGrpCtrl/On", 6, 0, json!(1)));
-        assert!(!ok(true, "MIXER:Current/InCh/PEQ/On", 0, 0, json!(1)), "pas d'EQ sur la DM3");
+        assert!(
+            !ok(true, "MIXER:Current/InCh/PEQ/On", 0, 0, json!(1)),
+            "pas d'EQ sur la DM3"
+        );
         assert!(ok(false, "MIXER:Current/InCh/PEQ/On", 0, 0, json!(1)));
         assert!(!ok(true, "MIXER:Current/Label/Name", 0, 0, json!(1)));
-        assert!(!ok(true, "IO:Current/InCh/HAGain", 0, 0, json!(10)), "gain de préampli : pas piloté");
+        assert!(
+            !ok(true, "IO:Current/InCh/HAGain", 0, 0, json!(10)),
+            "gain de préampli : pas piloté"
+        );
     }
 
     #[test]
     fn parses_lines() {
         assert_eq!(
             parse_line(r#"NOTIFY set MIXER:Current/InCh/Fader/On 31 0 1 "ON""#),
-            Some(Line::Param { addr: "MIXER:Current/InCh/Fader/On".into(), x: 31, y: 0, value: json!(1), text: Some("ON".into()) })
+            Some(Line::Param {
+                addr: "MIXER:Current/InCh/Fader/On".into(),
+                x: 31,
+                y: 0,
+                value: json!(1),
+                text: Some("ON".into())
+            })
         );
         assert_eq!(
             parse_line(r#"OK get MIXER:Current/InCh/Label/Name 0 0 "Kick In""#),
-            Some(Line::Param { addr: "MIXER:Current/InCh/Label/Name".into(), x: 0, y: 0, value: json!("Kick In"), text: None })
+            Some(Line::Param {
+                addr: "MIXER:Current/InCh/Label/Name".into(),
+                x: 0,
+                y: 0,
+                value: json!("Kick In"),
+                text: None
+            })
         );
-        assert_eq!(parse_line(r#"OK devinfo productname "QL1""#), Some(Line::Model("QL1".into())));
+        assert_eq!(
+            parse_line(r#"OK devinfo productname "QL1""#),
+            Some(Line::Model("QL1".into()))
+        );
         assert_eq!(
             parse_line("NOTIFY mtr MIXER:Current/Meter/InCh PostOn 0 64 127"),
-            Some(Line::Meter { addr: "MIXER:Current/Meter/InCh".into(), start: 0, values: vec![0.0, 64.0, 127.0] })
+            Some(Line::Meter {
+                addr: "MIXER:Current/Meter/InCh".into(),
+                start: 0,
+                values: vec![0.0, 64.0, 127.0]
+            })
         );
-        assert!(matches!(parse_line("ERROR set InvalidArgument"), Some(Line::Error(_))));
+        assert!(matches!(
+            parse_line("ERROR set InvalidArgument"),
+            Some(Line::Error(_))
+        ));
     }
 
     #[test]

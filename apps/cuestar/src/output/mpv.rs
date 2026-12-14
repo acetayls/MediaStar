@@ -92,7 +92,8 @@ struct Api {
     free_node_contents: unsafe extern "C" fn(*mut Node),
     observe_property: unsafe extern "C" fn(Handle, u64, *const c_char, c_int) -> c_int,
     wait_event: unsafe extern "C" fn(Handle, f64) -> *mut RawEvent,
-    set_wakeup_callback: unsafe extern "C" fn(Handle, Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void),
+    set_wakeup_callback:
+        unsafe extern "C" fn(Handle, Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void),
     error_string: unsafe extern "C" fn(c_int) -> *const c_char,
     free: unsafe extern "C" fn(*mut c_void),
     render: Option<RenderApi>,
@@ -102,7 +103,8 @@ struct Api {
 #[derive(Clone, Copy)]
 pub struct RenderApi {
     pub create: unsafe extern "C" fn(*mut Handle, Handle, *mut RenderParam) -> c_int,
-    pub set_update_callback: unsafe extern "C" fn(Handle, Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void),
+    pub set_update_callback:
+        unsafe extern "C" fn(Handle, Option<unsafe extern "C" fn(*mut c_void)>, *mut c_void),
     pub update: unsafe extern "C" fn(Handle) -> u64,
     pub render: unsafe extern "C" fn(Handle, *mut RenderParam) -> c_int,
     pub get_info: unsafe extern "C" fn(Handle, RenderParam) -> c_int,
@@ -120,7 +122,10 @@ pub struct RenderParam {
 }
 
 impl RenderParam {
-    pub const END: RenderParam = RenderParam { kind: 0, data: std::ptr::null_mut() };
+    pub const END: RenderParam = RenderParam {
+        kind: 0,
+        data: std::ptr::null_mut(),
+    };
 }
 
 pub const RENDER_PARAM_API_TYPE: c_int = 1;
@@ -177,7 +182,10 @@ fn candidates() -> Vec<PathBuf> {
 /// Emplacements essayés pour une bibliothèque livrée avec libmpv (même ordre que libmpv).
 pub fn library_candidates(names: &[&str]) -> Vec<PathBuf> {
     let mut out = Vec::new();
-    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|p| p.to_path_buf())) {
+    if let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(|p| p.to_path_buf()))
+    {
         for n in names {
             out.push(dir.join(n));
             out.push(dir.join("mpv").join(n));
@@ -192,9 +200,12 @@ pub fn library_candidates(names: &[&str]) -> Vec<PathBuf> {
         // au-dessus de `target/…` (aussi pour `cargo run --release`). Une version livrée ne
         // charge pas une libmpv posée par n'importe qui dans un dossier parent (C:\mpv\…) :
         // hors build de mise au point, il faut que l'exe soit dans un `target/` d'un projet Cargo.
-        let in_target = dir.ancestors().any(|a| a.file_name().is_some_and(|n| n == "target"));
+        let in_target = dir
+            .ancestors()
+            .any(|a| a.file_name().is_some_and(|n| n == "target"));
         for root in dir.ancestors().skip(1).take(4) {
-            let dev_root = cfg!(debug_assertions) || (in_target && root.join("Cargo.toml").is_file());
+            let dev_root =
+                cfg!(debug_assertions) || (in_target && root.join("Cargo.toml").is_file());
             if !dev_root {
                 continue;
             }
@@ -239,11 +250,15 @@ impl Mpv {
             }
         }
         let Some(lib) = lib else {
-            return Err(format!("libmpv introuvable (essayé : {})", tried.join(", ")));
+            return Err(format!(
+                "libmpv introuvable (essayé : {})",
+                tried.join(", ")
+            ));
         };
         macro_rules! sym {
             ($name:literal) => {
-                *unsafe { lib.get(concat!($name, "\0").as_bytes()) }.map_err(|e| format!("{}: {e}", $name))?
+                *unsafe { lib.get(concat!($name, "\0").as_bytes()) }
+                    .map_err(|e| format!("{}: {e}", $name))?
             };
         }
         let api = Api {
@@ -280,14 +295,20 @@ impl Mpv {
         if handle.is_null() {
             return Err("mpv_create a échoué".into());
         }
-        Ok(Self { api, handle, _lib: lib })
+        Ok(Self {
+            api,
+            handle,
+            _lib: lib,
+        })
     }
 
     fn check(&self, code: c_int, what: &str) -> Result<(), String> {
         if code >= 0 {
             Ok(())
         } else {
-            let msg = unsafe { CStr::from_ptr((self.api.error_string)(code)) }.to_string_lossy().into_owned();
+            let msg = unsafe { CStr::from_ptr((self.api.error_string)(code)) }
+                .to_string_lossy()
+                .into_owned();
             Err(format!("{what} : {msg}"))
         }
     }
@@ -314,16 +335,25 @@ impl Mpv {
 
     pub fn set_option(&self, name: &str, value: &str) -> Result<(), String> {
         let (n, v) = (cstr(name), cstr(value));
-        self.check(unsafe { (self.api.set_option_string)(self.handle, n.as_ptr(), v.as_ptr()) }, name)
+        self.check(
+            unsafe { (self.api.set_option_string)(self.handle, n.as_ptr(), v.as_ptr()) },
+            name,
+        )
     }
 
     pub fn initialize(&self) -> Result<(), String> {
-        self.check(unsafe { (self.api.initialize)(self.handle) }, "initialisation de mpv")
+        self.check(
+            unsafe { (self.api.initialize)(self.handle) },
+            "initialisation de mpv",
+        )
     }
 
     pub fn set_property(&self, name: &str, value: &str) -> Result<(), String> {
         let (n, v) = (cstr(name), cstr(value));
-        self.check(unsafe { (self.api.set_property_string)(self.handle, n.as_ptr(), v.as_ptr()) }, name)
+        self.check(
+            unsafe { (self.api.set_property_string)(self.handle, n.as_ptr(), v.as_ptr()) },
+            name,
+        )
     }
 
     pub fn get_property(&self, name: &str) -> Option<String> {
@@ -341,18 +371,27 @@ impl Mpv {
         let owned: Vec<CString> = args.iter().map(|a| cstr(a)).collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
         ptrs.push(std::ptr::null());
-        self.check(unsafe { (self.api.command)(self.handle, ptrs.as_ptr()) }, args.first().copied().unwrap_or("commande"))
+        self.check(
+            unsafe { (self.api.command)(self.handle, ptrs.as_ptr()) },
+            args.first().copied().unwrap_or("commande"),
+        )
     }
 
     /// `loadfile` : charge un média et rend le numéro que mpv donne à cette entrée
     /// (`playlist_entry_id`), repris par ses événements de début et de fin de fichier.
     /// 0 si mpv ne le donne pas. `args` = arguments après le nom de la commande.
     pub fn loadfile(&self, args: &[&str]) -> Result<i64, String> {
-        let owned: Vec<CString> = std::iter::once("loadfile").chain(args.iter().copied()).map(cstr).collect();
+        let owned: Vec<CString> = std::iter::once("loadfile")
+            .chain(args.iter().copied())
+            .map(cstr)
+            .collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
         ptrs.push(std::ptr::null());
         let mut node = Node { u: 0, format: 0 };
-        self.check(unsafe { (self.api.command_ret)(self.handle, ptrs.as_ptr(), &mut node) }, "loadfile")?;
+        self.check(
+            unsafe { (self.api.command_ret)(self.handle, ptrs.as_ptr(), &mut node) },
+            "loadfile",
+        )?;
         let mut id = 0;
         if node.format == FORMAT_NODE_MAP && node.u != 0 {
             let list = unsafe { &*(node.u as *const NodeList) };
@@ -373,7 +412,14 @@ impl Mpv {
     /// la rotation, les fondus et le mapping tels qu'ils sont à l'écran.
     /// `window` : l'image telle qu'à l'écran (shaders compris) ; `video` : la vidéo seule.
     pub fn screenshot_rgba(&self, window: bool) -> Option<(usize, usize, usize, Vec<u8>)> {
-        let owned: Vec<CString> = ["screenshot-raw", if window { "window" } else { "video" }, "rgba"].iter().map(|a| cstr(a)).collect();
+        let owned: Vec<CString> = [
+            "screenshot-raw",
+            if window { "window" } else { "video" },
+            "rgba",
+        ]
+        .iter()
+        .map(|a| cstr(a))
+        .collect();
         let mut ptrs: Vec<*const c_char> = owned.iter().map(|c| c.as_ptr()).collect();
         ptrs.push(std::ptr::null());
         let mut node = Node { u: 0, format: 0 };
@@ -393,7 +439,10 @@ impl Mpv {
                     b"stride" if v.format == FORMAT_INT64 => stride = v.u as i64,
                     b"data" if v.format == FORMAT_BYTE_ARRAY && v.u != 0 => {
                         let ba = unsafe { &*(v.u as *const ByteArray) };
-                        data = Some(unsafe { std::slice::from_raw_parts(ba.data as *const u8, ba.size) }.to_vec());
+                        data = Some(
+                            unsafe { std::slice::from_raw_parts(ba.data as *const u8, ba.size) }
+                                .to_vec(),
+                        );
                     }
                     _ => {}
                 }

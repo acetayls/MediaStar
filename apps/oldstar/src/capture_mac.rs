@@ -24,13 +24,17 @@ use objc2::runtime::AnyObject;
 use objc2::AnyThread;
 use objc2_core_foundation::{CFArray, CFDictionary, CFRetained, CFString, CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{
-    kCGWindowBounds, kCGWindowIsOnscreen, kCGWindowLayer, kCGWindowName, kCGWindowNumber, kCGWindowOwnerName, kCGWindowOwnerPID, CGBitmapContextCreate,
-    CGColorSpace, CGContext, CGEvent, CGEventField, CGEventTapLocation, CGEventType, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo,
-    CGMouseButton, CGPreflightScreenCaptureAccess, CGRectMakeWithDictionaryRepresentation, CGRequestScreenCaptureAccess, CGScrollEventUnit,
-    CGWarpMouseCursorPosition, CGWindowImageOption, CGWindowListCopyWindowInfo, CGWindowListOption,
+    kCGWindowBounds, kCGWindowIsOnscreen, kCGWindowLayer, kCGWindowName, kCGWindowNumber,
+    kCGWindowOwnerName, kCGWindowOwnerPID, CGBitmapContextCreate, CGColorSpace, CGContext, CGEvent,
+    CGEventField, CGEventTapLocation, CGEventType, CGImage, CGImageAlphaInfo, CGImageByteOrderInfo,
+    CGMouseButton, CGPreflightScreenCaptureAccess, CGRectMakeWithDictionaryRepresentation,
+    CGRequestScreenCaptureAccess, CGScrollEventUnit, CGWarpMouseCursorPosition,
+    CGWindowImageOption, CGWindowListCopyWindowInfo, CGWindowListOption,
 };
 use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString};
-use objc2_screen_capture_kit::{SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow};
+use objc2_screen_capture_kit::{
+    SCContentFilter, SCScreenshotManager, SCShareableContent, SCStreamConfiguration, SCWindow,
+};
 
 pub const AVAILABLE: bool = true;
 
@@ -40,7 +44,8 @@ pub fn dpi_aware() {}
 /* ---------- Autorisations ---------- */
 
 const SCREEN_HINT: &str = "autorisez OldStar dans Réglages Système › Confidentialité et sécurité › Enregistrement de l'écran, puis relancez OldStar";
-const AX_HINT: &str = "autorisez OldStar dans Réglages Système › Confidentialité et sécurité › Accessibilité";
+const AX_HINT: &str =
+    "autorisez OldStar dans Réglages Système › Confidentialité et sécurité › Accessibilité";
 
 #[link(name = "ApplicationServices", kind = "framework")]
 extern "C" {
@@ -69,7 +74,10 @@ fn input_allowed() -> bool {
     let ok = unsafe {
         if prompt {
             let key: &NSString = cf_str(kAXTrustedCheckOptionPrompt);
-            let opts = NSDictionary::<NSString, AnyObject>::from_slices(&[key], &[NSNumber::new_bool(true).as_ref()]);
+            let opts = NSDictionary::<NSString, AnyObject>::from_slices(
+                &[key],
+                &[NSNumber::new_bool(true).as_ref()],
+            );
             AXIsProcessTrustedWithOptions(Retained::as_ptr(&opts) as *const CFDictionary)
         } else {
             AXIsProcessTrustedWithOptions(std::ptr::null())
@@ -103,15 +111,25 @@ fn number(d: &NSDictionary<NSString, AnyObject>, key: &CFString) -> Option<Retai
 }
 
 fn string(d: &NSDictionary<NSString, AnyObject>, key: &CFString) -> String {
-    d.objectForKey(cf_str(key)).and_then(|o| o.downcast::<NSString>().ok()).map(|s| s.to_string()).unwrap_or_default()
+    d.objectForKey(cf_str(key))
+        .and_then(|o| o.downcast::<NSString>().ok())
+        .map(|s| s.to_string())
+        .unwrap_or_default()
 }
 
 fn infos(option: CGWindowListOption, id: u32) -> Vec<Info> {
-    let Some(arr) = CGWindowListCopyWindowInfo(option, id) else { return vec![] };
-    let arr: &NSArray<NSDictionary<NSString, AnyObject>> = unsafe { &*(CFRetained::as_ptr(&arr).as_ptr() as *const CFArray as *const NSArray<NSDictionary<NSString, AnyObject>>) };
+    let Some(arr) = CGWindowListCopyWindowInfo(option, id) else {
+        return vec![];
+    };
+    let arr: &NSArray<NSDictionary<NSString, AnyObject>> = unsafe {
+        &*(CFRetained::as_ptr(&arr).as_ptr() as *const CFArray
+            as *const NSArray<NSDictionary<NSString, AnyObject>>)
+    };
     let mut out = Vec::new();
     for d in arr.iter() {
-        let Some(id) = number(&d, unsafe { kCGWindowNumber }) else { continue };
+        let Some(id) = number(&d, unsafe { kCGWindowNumber }) else {
+            continue;
+        };
         let mut bounds = CGRect::default();
         if let Some(b) = d.objectForKey(cf_str(unsafe { kCGWindowBounds })) {
             let dict = Retained::as_ptr(&b) as *const CFDictionary;
@@ -119,19 +137,27 @@ fn infos(option: CGWindowListOption, id: u32) -> Vec<Info> {
         }
         out.push(Info {
             id: id.unsignedIntValue(),
-            pid: number(&d, unsafe { kCGWindowOwnerPID }).map(|n| n.intValue()).unwrap_or(0),
+            pid: number(&d, unsafe { kCGWindowOwnerPID })
+                .map(|n| n.intValue())
+                .unwrap_or(0),
             title: string(&d, unsafe { kCGWindowName }),
             owner: string(&d, unsafe { kCGWindowOwnerName }),
             bounds,
-            layer: number(&d, unsafe { kCGWindowLayer }).map(|n| n.longLongValue()).unwrap_or(0),
-            onscreen: number(&d, unsafe { kCGWindowIsOnscreen }).map(|n| n.boolValue()).unwrap_or(false),
+            layer: number(&d, unsafe { kCGWindowLayer })
+                .map(|n| n.longLongValue())
+                .unwrap_or(0),
+            onscreen: number(&d, unsafe { kCGWindowIsOnscreen })
+                .map(|n| n.boolValue())
+                .unwrap_or(false),
         });
     }
     out
 }
 
 fn info(id: isize) -> Option<Info> {
-    infos(CGWindowListOption::OptionIncludingWindow, id as u32).into_iter().find(|i| i.id == id as u32)
+    infos(CGWindowListOption::OptionIncludingWindow, id as u32)
+        .into_iter()
+        .find(|i| i.id == id as u32)
 }
 
 extern "C" {
@@ -154,20 +180,38 @@ pub fn list() -> Vec<WinInfo> {
     let me = std::process::id() as i32;
     let mut paths: std::collections::HashMap<i32, String> = std::collections::HashMap::new();
     let mut out = Vec::new();
-    for i in infos(CGWindowListOption::OptionAll | CGWindowListOption::ExcludeDesktopElements, 0) {
-        if i.layer != 0 || i.pid == me || i.bounds.size.width < 40.0 || i.bounds.size.height < 40.0 {
+    for i in infos(
+        CGWindowListOption::OptionAll | CGWindowListOption::ExcludeDesktopElements,
+        0,
+    ) {
+        if i.layer != 0 || i.pid == me || i.bounds.size.width < 40.0 || i.bounds.size.height < 40.0
+        {
             continue;
         }
         // Sans l'autorisation d'enregistrement de l'écran, pas de titre : le nom de l'appli.
-        let title = if i.title.trim().is_empty() { i.owner.clone() } else { i.title.clone() };
+        let title = if i.title.trim().is_empty() {
+            i.owner.clone()
+        } else {
+            i.title.clone()
+        };
         if title.trim().is_empty() {
             continue;
         }
-        let path = paths.entry(i.pid).or_insert_with(|| exe_path(i.pid)).clone();
+        let path = paths
+            .entry(i.pid)
+            .or_insert_with(|| exe_path(i.pid))
+            .clone();
         let exe = path.rsplit('/').next().unwrap_or("").to_string();
         let area = (i.bounds.size.width * i.bounds.size.height) as i64;
         // Hors écran : réduite dans le Dock, ou sur un autre bureau (Spaces).
-        out.push(WinInfo { id: i.id as isize, title, exe, path, minimized: !i.onscreen, area });
+        out.push(WinInfo {
+            id: i.id as isize,
+            title,
+            exe,
+            path,
+            minimized: !i.onscreen,
+            area,
+        });
     }
     out
 }
@@ -179,7 +223,10 @@ pub fn is_window(h: isize) -> bool {
 /// Taille de la fenêtre en points (cadre compris : macOS ne distingue pas de zone cliente).
 pub fn client_size(h: isize) -> Option<(i32, i32)> {
     let i = info(h)?;
-    Some((i.bounds.size.width.round() as i32, i.bounds.size.height.round() as i32))
+    Some((
+        i.bounds.size.width.round() as i32,
+        i.bounds.size.height.round() as i32,
+    ))
 }
 
 /* ---------- Capture ---------- */
@@ -204,15 +251,23 @@ fn sc_window(id: u32) -> Result<Retained<SCWindow>, String> {
         }
     }
     let (tx, rx) = mpsc::channel::<Result<ScList, String>>();
-    let block = block2::RcBlock::new(move |content: *mut SCShareableContent, err: *mut objc2_foundation::NSError| {
-        let r = match unsafe { Retained::retain(content) } {
-            Some(c) => Ok(Sendable(unsafe { c.windows() })),
-            None => Err(unsafe { err.as_ref() }.map(|e| e.localizedDescription().to_string()).unwrap_or_else(|| "liste des fenêtres refusée".into())),
-        };
-        let _ = tx.send(r);
-    });
-    unsafe { SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(true, false, &block) };
-    let list = rx.recv_timeout(Duration::from_secs(3)).map_err(|_| "ScreenCaptureKit ne répond pas".to_string())??;
+    let block = block2::RcBlock::new(
+        move |content: *mut SCShareableContent, err: *mut objc2_foundation::NSError| {
+            let r = match unsafe { Retained::retain(content) } {
+                Some(c) => Ok(Sendable(unsafe { c.windows() })),
+                None => Err(unsafe { err.as_ref() }
+                    .map(|e| e.localizedDescription().to_string())
+                    .unwrap_or_else(|| "liste des fenêtres refusée".into())),
+            };
+            let _ = tx.send(r);
+        },
+    );
+    unsafe {
+        SCShareableContent::getShareableContentExcludingDesktopWindows_onScreenWindowsOnly_completionHandler(true, false, &block)
+    };
+    let list = rx
+        .recv_timeout(Duration::from_secs(3))
+        .map_err(|_| "ScreenCaptureKit ne répond pas".to_string())??;
     let w = find(&list.0);
     *cache = Some((Instant::now(), list));
     w.ok_or_else(|| "fenêtre introuvable pour ScreenCaptureKit".into())
@@ -225,7 +280,9 @@ fn has_screenshot_manager() -> bool {
 
 fn capture_sck(id: u32, w: usize, h: usize) -> Result<CFRetained<CGImage>, String> {
     let window = sc_window(id)?;
-    let filter = unsafe { SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &window) };
+    let filter = unsafe {
+        SCContentFilter::initWithDesktopIndependentWindow(SCContentFilter::alloc(), &window)
+    };
     let config = unsafe { SCStreamConfiguration::new() };
     unsafe {
         config.setWidth(w);
@@ -234,21 +291,42 @@ fn capture_sck(id: u32, w: usize, h: usize) -> Result<CFRetained<CGImage>, Strin
         config.setIgnoreShadowsSingleWindow(true);
     }
     let (tx, rx) = mpsc::channel::<Result<Sendable<CFRetained<CGImage>>, String>>();
-    let block = block2::RcBlock::new(move |img: *mut CGImage, err: *mut objc2_foundation::NSError| {
-        let r = match NonNull::new(img) {
-            Some(p) => Ok(Sendable(unsafe { CFRetained::retain(p) })),
-            None => Err(unsafe { err.as_ref() }.map(|e| e.localizedDescription().to_string()).unwrap_or_else(|| "capture refusée".into())),
-        };
-        let _ = tx.send(r);
-    });
-    unsafe { SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(&filter, &config, Some(&block)) };
-    rx.recv_timeout(Duration::from_secs(3)).map_err(|_| "ScreenCaptureKit ne répond pas".to_string())?.map(|s| s.0)
+    let block = block2::RcBlock::new(
+        move |img: *mut CGImage, err: *mut objc2_foundation::NSError| {
+            let r = match NonNull::new(img) {
+                Some(p) => Ok(Sendable(unsafe { CFRetained::retain(p) })),
+                None => Err(unsafe { err.as_ref() }
+                    .map(|e| e.localizedDescription().to_string())
+                    .unwrap_or_else(|| "capture refusée".into())),
+            };
+            let _ = tx.send(r);
+        },
+    );
+    unsafe {
+        SCScreenshotManager::captureImageWithFilter_configuration_completionHandler(
+            &filter,
+            &config,
+            Some(&block),
+        )
+    };
+    rx.recv_timeout(Duration::from_secs(3))
+        .map_err(|_| "ScreenCaptureKit ne répond pas".to_string())?
+        .map(|s| s.0)
 }
 
 #[allow(deprecated)]
 fn capture_legacy(id: u32) -> Result<CFRetained<CGImage>, String> {
     // Rectangle nul = juste la fenêtre ; résolution nominale = en points.
-    let null = CGRect { origin: CGPoint { x: f64::INFINITY, y: f64::INFINITY }, size: CGSize { width: 0.0, height: 0.0 } };
+    let null = CGRect {
+        origin: CGPoint {
+            x: f64::INFINITY,
+            y: f64::INFINITY,
+        },
+        size: CGSize {
+            width: 0.0,
+            height: 0.0,
+        },
+    };
     objc2_core_graphics::CGWindowListCreateImage(
         null,
         CGWindowListOption::OptionIncludingWindow,
@@ -266,11 +344,18 @@ pub fn capture(h: isize) -> Result<Frame, String> {
     if !i.onscreen {
         return Err("fenêtre réduite dans le Dock ou sur un autre bureau".into());
     }
-    let (w, hgt) = (i.bounds.size.width.round() as usize, i.bounds.size.height.round() as usize);
+    let (w, hgt) = (
+        i.bounds.size.width.round() as usize,
+        i.bounds.size.height.round() as usize,
+    );
     if w == 0 || hgt == 0 {
         return Err("fenêtre vide".into());
     }
-    let img = if has_screenshot_manager() { capture_sck(i.id, w, hgt)? } else { capture_legacy(i.id)? };
+    let img = if has_screenshot_manager() {
+        capture_sck(i.id, w, hgt)?
+    } else {
+        capture_legacy(i.id)?
+    };
     to_bgra(&img, w, hgt)
 }
 
@@ -280,10 +365,35 @@ fn to_bgra(img: &CGImage, w: usize, h: usize) -> Result<Frame, String> {
     let space = CGColorSpace::new_device_rgb().ok_or("espace de couleurs")?;
     // Octets B, G, R, A : alpha en premier, entiers 32 bits petit-boutistes.
     let bitmap = CGImageAlphaInfo::PremultipliedFirst.0 | CGImageByteOrderInfo::Order32Little.0;
-    let ctx = unsafe { CGBitmapContextCreate(bgra.as_mut_ptr().cast(), w, h, 8, w * 4, Some(&space), bitmap) }.ok_or("image en mémoire impossible")?;
-    CGContext::draw_image(Some(&ctx), CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: CGSize { width: w as f64, height: h as f64 } }, Some(img));
+    let ctx = unsafe {
+        CGBitmapContextCreate(
+            bgra.as_mut_ptr().cast(),
+            w,
+            h,
+            8,
+            w * 4,
+            Some(&space),
+            bitmap,
+        )
+    }
+    .ok_or("image en mémoire impossible")?;
+    CGContext::draw_image(
+        Some(&ctx),
+        CGRect {
+            origin: CGPoint { x: 0.0, y: 0.0 },
+            size: CGSize {
+                width: w as f64,
+                height: h as f64,
+            },
+        },
+        Some(img),
+    );
     drop(ctx);
-    Ok(Frame { w: w as u32, h: h as u32, bgra })
+    Ok(Frame {
+        w: w as u32,
+        h: h as u32,
+        bgra,
+    })
 }
 
 /* ---------- Clics ---------- */
@@ -304,7 +414,12 @@ fn cursor_pos() -> Option<CGPoint> {
     Some(CGEvent::location(Some(&e)))
 }
 
-fn mouse_event(kind: CGEventType, p: CGPoint, button: CGMouseButton, clicks: i64) -> Option<CFRetained<CGEvent>> {
+fn mouse_event(
+    kind: CGEventType,
+    p: CGPoint,
+    button: CGMouseButton,
+    clicks: i64,
+) -> Option<CFRetained<CGEvent>> {
     let e = CGEvent::new_mouse_event(None, kind, p, button)?;
     if clicks > 0 {
         CGEvent::set_integer_value_field(Some(&e), CGEventField::MouseEventClickState, clicks);
@@ -333,15 +448,24 @@ fn bring_to_front(pid: i32) {
 fn glide(from: Option<CGPoint>, to: CGPoint, pid: Option<i32>) {
     let t = super::drag_timing();
     let Some(f) = from else {
-        post(mouse_event(CGEventType::LeftMouseDragged, to, CGMouseButton::Left, 0), pid);
+        post(
+            mouse_event(CGEventType::LeftMouseDragged, to, CGMouseButton::Left, 0),
+            pid,
+        );
         return;
     };
     let dist = (to.x - f.x).abs().max((to.y - f.y).abs());
     let steps = ((dist / t.step_px.max(1) as f64) as i32).clamp(1, 60);
     for i in 1..=steps {
         let k = i as f64 / steps as f64;
-        let p = CGPoint { x: f.x + (to.x - f.x) * k, y: f.y + (to.y - f.y) * k };
-        post(mouse_event(CGEventType::LeftMouseDragged, p, CGMouseButton::Left, 0), pid);
+        let p = CGPoint {
+            x: f.x + (to.x - f.x) * k,
+            y: f.y + (to.y - f.y) * k,
+        };
+        post(
+            mouse_event(CGEventType::LeftMouseDragged, p, CGMouseButton::Left, 0),
+            pid,
+        );
         if i < steps {
             std::thread::sleep(Duration::from_millis(t.step_ms));
         }
@@ -355,13 +479,19 @@ pub fn input(h: isize, mode: &str, kind: &str, x: i32, y: i32, wheel: i32) -> Re
         return Err(AX_HINT.into());
     }
     let i = info(h).ok_or("fenêtre fermée")?;
-    let p = CGPoint { x: i.bounds.origin.x + x as f64, y: i.bounds.origin.y + y as f64 };
+    let p = CGPoint {
+        x: i.bounds.origin.x + x as f64,
+        y: i.bounds.origin.y + y as f64,
+    };
     let background = mode == "postmessage";
     let target = if background { Some(i.pid) } else { None };
     let mut drag = DRAG.lock().map_err(|_| "verrou")?;
     let t = super::drag_timing();
     let save_cursor = |drag: &mut Option<Drag>| {
-        *drag = Some(Drag { cursor: if background { None } else { cursor_pos() }, pid: target });
+        *drag = Some(Drag {
+            cursor: if background { None } else { cursor_pos() },
+            pid: target,
+        });
         if !background {
             bring_to_front(i.pid);
         }
@@ -373,9 +503,15 @@ pub fn input(h: isize, mode: &str, kind: &str, x: i32, y: i32, wheel: i32) -> Re
                 *l = Some(p);
             }
             // Comme une main : curseur posé, petite pause, bouton enfoncé, maintien.
-            post(mouse_event(CGEventType::MouseMoved, p, CGMouseButton::Left, 0), target);
+            post(
+                mouse_event(CGEventType::MouseMoved, p, CGMouseButton::Left, 0),
+                target,
+            );
             std::thread::sleep(Duration::from_millis(t.before_down_ms));
-            post(mouse_event(CGEventType::LeftMouseDown, p, CGMouseButton::Left, 1), target);
+            post(
+                mouse_event(CGEventType::LeftMouseDown, p, CGMouseButton::Left, 1),
+                target,
+            );
             std::thread::sleep(Duration::from_millis(t.hold_ms));
         }
         "move" => {
@@ -384,7 +520,10 @@ pub fn input(h: isize, mode: &str, kind: &str, x: i32, y: i32, wheel: i32) -> Re
             if drag.is_some() {
                 glide(from, p, pid);
             } else {
-                post(mouse_event(CGEventType::MouseMoved, p, CGMouseButton::Left, 0), pid);
+                post(
+                    mouse_event(CGEventType::MouseMoved, p, CGMouseButton::Left, 0),
+                    pid,
+                );
             }
         }
         "up" => {
@@ -392,16 +531,30 @@ pub fn input(h: isize, mode: &str, kind: &str, x: i32, y: i32, wheel: i32) -> Re
             let from = LAST.lock().ok().and_then(|mut l| l.take());
             glide(from, p, pid);
             std::thread::sleep(Duration::from_millis(t.before_up_ms));
-            post(mouse_event(CGEventType::LeftMouseUp, p, CGMouseButton::Left, 1), pid);
+            post(
+                mouse_event(CGEventType::LeftMouseUp, p, CGMouseButton::Left, 1),
+                pid,
+            );
         }
         "click" | "dblclick" | "rclick" => {
             save_cursor(&mut drag);
             let (d, u, b) = if kind == "rclick" {
-                (CGEventType::RightMouseDown, CGEventType::RightMouseUp, CGMouseButton::Right)
+                (
+                    CGEventType::RightMouseDown,
+                    CGEventType::RightMouseUp,
+                    CGMouseButton::Right,
+                )
             } else {
-                (CGEventType::LeftMouseDown, CGEventType::LeftMouseUp, CGMouseButton::Left)
+                (
+                    CGEventType::LeftMouseDown,
+                    CGEventType::LeftMouseUp,
+                    CGMouseButton::Left,
+                )
             };
-            post(mouse_event(CGEventType::MouseMoved, p, CGMouseButton::Left, 0), target);
+            post(
+                mouse_event(CGEventType::MouseMoved, p, CGMouseButton::Left, 0),
+                target,
+            );
             post(mouse_event(d, p, b, 1), target);
             post(mouse_event(u, p, b, 1), target);
             if kind == "dblclick" {
@@ -413,16 +566,25 @@ pub fn input(h: isize, mode: &str, kind: &str, x: i32, y: i32, wheel: i32) -> Re
         "wheel" => {
             if !background {
                 bring_to_front(i.pid);
-                post(mouse_event(CGEventType::MouseMoved, p, CGMouseButton::Left, 0), None);
+                post(
+                    mouse_event(CGEventType::MouseMoved, p, CGMouseButton::Left, 0),
+                    None,
+                );
             }
             let lines = (wheel / 40).clamp(-10, 10);
             let lines = if lines == 0 { wheel.signum() } else { lines };
-            post(CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 1, lines, 0, 0), target);
+            post(
+                CGEvent::new_scroll_wheel_event2(None, CGScrollEventUnit::Line, 1, lines, 0, 0),
+                target,
+            );
         }
         _ => {}
     }
     if matches!(kind, "up" | "click" | "dblclick" | "rclick") {
-        if let Some(Drag { cursor: Some(c), .. }) = drag.take() {
+        if let Some(Drag {
+            cursor: Some(c), ..
+        }) = drag.take()
+        {
             let wait = if kind == "up" { t.after_up_ms } else { 15 };
             std::thread::sleep(Duration::from_millis(wait));
             let _ = CGWarpMouseCursorPosition(c);

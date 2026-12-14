@@ -1,10 +1,10 @@
 //! Moteur de sortie : chargement, préparation, fondus et transitions.
 
-use crate::protocol::Event;
 use super::mpv::Mpv;
+use crate::protocol::Event;
 use std::time::{Duration, Instant};
 
-use super::{emit, Out, Xfade, PendingLoad, PrepareReq, Prepared, OutputApp, apply_clip, set_crop};
+use super::{apply_clip, emit, set_crop, Out, OutputApp, PendingLoad, PrepareReq, Prepared, Xfade};
 
 impl OutputApp {
     pub(super) fn out(&self) -> &Out {
@@ -45,7 +45,11 @@ impl OutputApp {
             v.push("chargement en attente du fondu".into());
         }
         let a = self.active.min(self.entry.len().saturating_sub(1));
-        if self.entry.get(a).is_some_and(|e| e.get() != 0 && self.started.get(a).is_some_and(|s| *s != e.get())) {
+        if self
+            .entry
+            .get(a)
+            .is_some_and(|e| e.get() != 0 && self.started.get(a).is_some_and(|s| *s != e.get()))
+        {
             v.push("média en cours de chargement".into());
         }
         if self.outgoing.is_some() {
@@ -54,7 +58,9 @@ impl OutputApp {
         match &self.prepared {
             Some(p) if !p.ready => v.push("préparation du média suivant".into()),
             Some(_) => v.push("média suivant prêt sur l'autre lecteur".into()),
-            None if self.prepare_after.is_some() => v.push("préparation du suivant demandée".into()),
+            None if self.prepare_after.is_some() => {
+                v.push("préparation du suivant demandée".into())
+            }
             None => {}
         }
         if !self.warming.is_empty() {
@@ -120,7 +126,11 @@ impl OutputApp {
         let pause_opt = if l.paused { "pause=yes" } else { "pause=no" };
         // Depuis mpv 0.38 (API 2.3), `loadfile` prend un rang avant les options ; les versions
         // plus anciennes (paquets Linux) attendent les options juste après « replace ».
-        let r = if m.api_at_least(2, 3) { self.load_on(a, &[&l.path, "replace", "-1", pause_opt]) } else { self.load_on(a, &[&l.path, "replace", pause_opt]) };
+        let r = if m.api_at_least(2, 3) {
+            self.load_on(a, &[&l.path, "replace", "-1", pause_opt])
+        } else {
+            self.load_on(a, &[&l.path, "replace", pause_opt])
+        };
         let a = a.min(1);
         self.framing = m_framing;
         self.apply_crop(false);
@@ -148,7 +158,9 @@ impl OutputApp {
         let a = self.active as f64;
         if let Some(out) = &self.out {
             out.set_mix(a);
-            let _ = out.deck(self.active).set_property("volume", &format!("{:.1}", self.volume));
+            let _ = out
+                .deck(self.active)
+                .set_property("volume", &format!("{:.1}", self.volume));
         }
     }
 
@@ -176,12 +188,22 @@ impl OutputApp {
             return;
         }
         // Lecteur en attente encore occupé (transition, diaporama) : la préparation attendra.
-        if self.outgoing.is_some() || self.xfade.is_some() || self.xfade_after.is_some() || self.pending.is_some() || self.show.is_some() {
+        if self.outgoing.is_some()
+            || self.xfade.is_some()
+            || self.xfade_after.is_some()
+            || self.pending.is_some()
+            || self.show.is_some()
+        {
             self.prepare_after = Some(r);
             return;
         }
         let deck = (self.active + 1) % self.out().decks();
-        if self.prepared.as_ref().is_some_and(|p| p.deck == deck && p.req.path == r.path && p.req.looping == r.looping && p.req.clip == r.clip) {
+        if self.prepared.as_ref().is_some_and(|p| {
+            p.deck == deck
+                && p.req.path == r.path
+                && p.req.looping == r.looping
+                && p.req.clip == r.clip
+        }) {
             return;
         }
         self.stop_warming(deck);
@@ -195,7 +217,14 @@ impl OutputApp {
         let _ = m.set_property("mute", "no");
         let filters = apply_clip(m, Some(&r.clip), r.looping);
         match self.load_on(deck, &[&r.path, "replace"]) {
-            Ok(()) => self.prepared = Some(Prepared { deck, req: r, filters, ready: false }),
+            Ok(()) => {
+                self.prepared = Some(Prepared {
+                    deck,
+                    req: r,
+                    filters,
+                    ready: false,
+                })
+            }
             Err(e) => {
                 self.prepared = None;
                 emit(&Event::Error { message: e });
@@ -206,7 +235,13 @@ impl OutputApp {
     /// GO sur un média préparé : il passe à l'antenne tout de suite (coupe), ou par un fondu
     /// enchaîné de `xfade` secondes. Faux si le média préparé ne correspond pas (chargement normal).
     pub(super) fn go_prepared(&mut self, l: &PendingLoad, xfade: Option<f64>) -> bool {
-        let fits = self.prepared.as_ref().is_some_and(|p| p.ready && p.deck != self.active && p.req.path == l.path && p.req.looping == l.looping && p.req.clip == l.clip);
+        let fits = self.prepared.as_ref().is_some_and(|p| {
+            p.ready
+                && p.deck != self.active
+                && p.req.path == l.path
+                && p.req.looping == l.looping
+                && p.req.clip == l.clip
+        });
         // Une transition encore en cours occupe les deux lecteurs : chargement normal.
         let busy = self.outgoing.is_some() || self.xfade.is_some() || self.xfade_after.is_some();
         if !fits || busy || self.out().decks() < 2 {
@@ -236,7 +271,12 @@ impl OutputApp {
             Some(secs) => {
                 self.outgoing = Some(from);
                 self.out().set_fx(&self.fx, to);
-                self.xfade = Some(Xfade { from, to, start: Instant::now(), secs });
+                self.xfade = Some(Xfade {
+                    from,
+                    to,
+                    start: Instant::now(),
+                    secs,
+                });
             }
             None => {
                 self.out().set_mix(to as f64);
@@ -246,20 +286,31 @@ impl OutputApp {
         let m = self.out().deck(to);
         let _ = m.set_property("pause", if l.paused { "yes" } else { "no" });
         // Le lecteur préparé se taisait : la régie reçoit ce qu'elle aurait appris au chargement.
-        let duration = m.get_property("duration").and_then(|s| s.parse().ok()).unwrap_or(0.0);
+        let duration = m
+            .get_property("duration")
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(0.0);
         let hwdec = m.get_property("hwdec-current");
         let image = m.get_property("current-tracks/video/image").as_deref() == Some("yes");
         let audio_only = m.get_property("current-tracks/video/id").is_none();
         self.duration = duration;
-        emit(&Event::Loaded { path: l.path.clone() });
+        emit(&Event::Loaded {
+            path: l.path.clone(),
+        });
         if let Some(name) = hwdec {
             emit(&Event::Hwdec { name });
         }
         if audio_only {
             self.out().show(to, false);
         }
-        if let Some(d) = l.clip.image_secs.filter(|_| image && l.clip.sound.fade_out > 0.0) {
-            self.image_fade_at = Some(Instant::now() + Duration::from_secs_f64((d - l.clip.sound.fade_out).max(0.0)));
+        if let Some(d) = l
+            .clip
+            .image_secs
+            .filter(|_| image && l.clip.sound.fade_out > 0.0)
+        {
+            self.image_fade_at = Some(
+                Instant::now() + Duration::from_secs_f64((d - l.clip.sound.fade_out).max(0.0)),
+            );
         }
         self.apply_cadence(to);
         true
@@ -279,13 +330,19 @@ impl OutputApp {
     pub(super) fn step_anims(&mut self) -> bool {
         let mut busy = false;
         if let Some(a) = &self.anim {
-            let k = if a.secs <= 0.0 { 1.0 } else { (a.start.elapsed().as_secs_f64() / a.secs).min(1.0) };
+            let k = if a.secs <= 0.0 {
+                1.0
+            } else {
+                (a.start.elapsed().as_secs_f64() / a.secs).min(1.0)
+            };
             let v = a.from + (a.to - a.from) * k;
             let audio = a.audio;
             let then_stop = a.then_stop;
             self.set_fade(v);
             if audio && self.xfade.is_none() {
-                let _ = self.m().set_property("volume", &format!("{:.1}", self.volume * v));
+                let _ = self
+                    .m()
+                    .set_property("volume", &format!("{:.1}", self.volume * v));
             }
             if k < 1.0 {
                 busy = true;
@@ -305,7 +362,11 @@ impl OutputApp {
             }
         }
         if let Some(x) = &self.xfade {
-            let k = if x.secs <= 0.0 { 1.0 } else { (x.start.elapsed().as_secs_f64() / x.secs).min(1.0) };
+            let k = if x.secs <= 0.0 {
+                1.0
+            } else {
+                (x.start.elapsed().as_secs_f64() / x.secs).min(1.0)
+            };
             // Courbe douce au départ et à l'arrivée.
             let s = k * k * (3.0 - 2.0 * k);
             let (from, to) = (x.from, x.to);
@@ -314,8 +375,12 @@ impl OutputApp {
                 // Son : puissance constante, pas de creux au milieu.
                 let a = (s * std::f64::consts::FRAC_PI_2).cos();
                 let b = (s * std::f64::consts::FRAC_PI_2).sin();
-                let _ = out.deck(from).set_property("volume", &format!("{:.1}", self.volume * a));
-                let _ = out.deck(to).set_property("volume", &format!("{:.1}", self.volume * b));
+                let _ = out
+                    .deck(from)
+                    .set_property("volume", &format!("{:.1}", self.volume * a));
+                let _ = out
+                    .deck(to)
+                    .set_property("volume", &format!("{:.1}", self.volume * b));
             }
             if k < 1.0 {
                 busy = true;

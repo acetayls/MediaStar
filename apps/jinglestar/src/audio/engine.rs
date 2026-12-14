@@ -11,8 +11,8 @@ use cpal::{BufferSize, SampleFormat, SizedSample, StreamConfig};
 use crossbeam_channel::{bounded, unbounded, Receiver, Sender};
 
 use super::buffer::AudioBuffer;
-use star_core::i18n::tr;
 use super::mixer::{Command, Event, Mixer, Telemetry, MAX_BLOCK};
+use star_core::i18n::tr;
 
 #[derive(Debug, Clone)]
 pub struct DeviceInfo {
@@ -32,7 +32,10 @@ pub struct DeviceDesc {
 }
 
 pub fn host_names() -> Vec<String> {
-    cpal::available_hosts().iter().map(|h| h.name().to_string()).collect()
+    cpal::available_hosts()
+        .iter()
+        .map(|h| h.name().to_string())
+        .collect()
 }
 
 fn find_host(name: Option<&str>) -> cpal::Host {
@@ -51,7 +54,9 @@ fn max_channels(device: &cpal::Device) -> usize {
 pub fn list_devices(host: Option<&str>) -> Vec<DeviceDesc> {
     let host = find_host(host);
     let default = host.default_output_device().map(|d| d.to_string());
-    let Ok(devices) = host.output_devices() else { return Vec::new() };
+    let Ok(devices) = host.output_devices() else {
+        return Vec::new();
+    };
     devices
         .map(|d| {
             let name = d.to_string();
@@ -68,7 +73,12 @@ pub fn list_devices(host: Option<&str>) -> Vec<DeviceDesc> {
 fn pick_config(device: &cpal::Device) -> Result<(StreamConfig, SampleFormat), String> {
     let ranges: Vec<_> = device
         .supported_output_configs()
-        .map_err(|e| format!("{} : {e}", tr("configurations indisponibles", "no configuration available")))?
+        .map_err(|e| {
+            format!(
+                "{} : {e}",
+                tr("configurations indisponibles", "no configuration available")
+            )
+        })?
         .collect();
     let best = ranges
         .iter()
@@ -83,7 +93,10 @@ fn pick_config(device: &cpal::Device) -> Result<(StreamConfig, SampleFormat), St
                 _ => 0,
             };
             let fmt_score = (r.sample_format() == SampleFormat::F32) as u8;
-            ((r.channels(), rate_score, fmt_score), r.with_sample_rate(rate))
+            (
+                (r.channels(), rate_score, fmt_score),
+                r.with_sample_rate(rate),
+            )
         })
         .max_by_key(|(score, _)| *score)
         .map(|(_, c)| c);
@@ -92,7 +105,12 @@ fn pick_config(device: &cpal::Device) -> Result<(StreamConfig, SampleFormat), St
         None => device
             .default_output_config()
             .map(|c| (c.config(), c.sample_format()))
-            .map_err(|e| format!("{} : {e}", tr("aucune configuration de sortie", "no output configuration"))),
+            .map_err(|e| {
+                format!(
+                    "{} : {e}",
+                    tr("aucune configuration de sortie", "no output configuration")
+                )
+            }),
     }
 }
 
@@ -141,10 +159,19 @@ impl AudioEngine {
                 let mut stream: Option<cpal::Stream> = None;
                 for msg in host_rx {
                     match msg {
-                        HostMsg::Open { host, device, buffer_size, strict, reply } => {
+                        HostMsg::Open {
+                            host,
+                            device,
+                            buffer_size,
+                            strict,
+                            reply,
+                        } => {
                             if strict && !device_present(host.as_deref(), device.as_deref()) {
                                 let name = device.unwrap_or_default();
-                                let _ = reply.send(Err(format!("{} : {name}", tr("périphérique absent", "device not found"))));
+                                let _ = reply.send(Err(format!(
+                                    "{} : {name}",
+                                    tr("périphérique absent", "device not found")
+                                )));
                                 continue;
                             }
                             stream = None;
@@ -176,7 +203,14 @@ impl AudioEngine {
             })
             .expect("thread audio-host");
 
-        Self { commands: cmd_tx, events: ev_rx, stream_errors: err_rx, telemetry, host_tx, dropped: AtomicU64::new(0) }
+        Self {
+            commands: cmd_tx,
+            events: ev_rx,
+            stream_errors: err_rx,
+            telemetry,
+            host_tx,
+            dropped: AtomicU64::new(0),
+        }
     }
 
     /// N'attend jamais : si le flux est arrêté et la file pleine, la commande est perdue
@@ -203,8 +237,20 @@ impl AudioEngine {
         strict: bool,
     ) -> Receiver<Result<DeviceInfo, String>> {
         let (tx, rx) = bounded(1);
-        if self.host_tx.send(HostMsg::Open { host, device, buffer_size, strict, reply: tx.clone() }).is_err() {
-            let _ = tx.send(Err(tr("moteur audio arrêté", "audio engine stopped").to_string()));
+        if self
+            .host_tx
+            .send(HostMsg::Open {
+                host,
+                device,
+                buffer_size,
+                strict,
+                reply: tx.clone(),
+            })
+            .is_err()
+        {
+            let _ = tx.send(Err(
+                tr("moteur audio arrêté", "audio engine stopped").to_string()
+            ));
         }
         rx
     }
@@ -214,7 +260,9 @@ impl AudioEngine {
 fn device_present(host_name: Option<&str>, device_name: Option<&str>) -> bool {
     let host = find_host(host_name);
     match device_name {
-        Some(n) => host.output_devices().is_ok_and(|mut it| it.any(|d| d.to_string() == n)),
+        Some(n) => host
+            .output_devices()
+            .is_ok_and(|mut it| it.any(|d| d.to_string() == n)),
         None => host.default_output_device().is_some(),
     }
 }
@@ -256,7 +304,10 @@ fn open_stream(
             SampleFormat::I32 => build_typed::<i32>(&device, config, mixer, on_err),
             SampleFormat::U16 => build_typed::<u16>(&device, config, mixer, on_err),
             SampleFormat::U8 => build_typed::<u8>(&device, config, mixer, on_err),
-            other => Err(format!("{} : {other:?}", tr("format d'échantillon non géré", "unsupported sample format"))),
+            other => Err(format!(
+                "{} : {other:?}",
+                tr("format d'échantillon non géré", "unsupported sample format")
+            )),
         }
     };
 
@@ -271,7 +322,12 @@ fn open_stream(
         }
         None => build(config)?,
     };
-    stream.play().map_err(|e| format!("{} : {e}", tr("démarrage du flux impossible", "cannot start stream")))?;
+    stream.play().map_err(|e| {
+        format!(
+            "{} : {e}",
+            tr("démarrage du flux impossible", "cannot start stream")
+        )
+    })?;
     Ok((stream, info))
 }
 
@@ -310,7 +366,12 @@ where
             on_err,
             None,
         )
-        .map_err(|e| format!("{} : {e}", tr("ouverture du flux impossible", "cannot open stream")))
+        .map_err(|e| {
+            format!(
+                "{} : {e}",
+                tr("ouverture du flux impossible", "cannot open stream")
+            )
+        })
 }
 
 /// Conversion vers le format du pilote : écrêtage à la pleine échelle, arrondi au plus
@@ -354,12 +415,18 @@ fn to_int(s: f32, scale: f64) -> i64 {
 #[inline]
 fn to_int_dithered(s: f32, scale: f64, noise: f32) -> i64 {
     let s = if s.is_finite() { s as f64 } else { 0.0 };
-    (s * scale + noise as f64).round().clamp(-scale, scale - 1.0) as i64
+    (s * scale + noise as f64)
+        .round()
+        .clamp(-scale, scale - 1.0) as i64
 }
 
 impl OutputSample for f32 {
     fn from_f32(s: f32) -> Self {
-        if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 }
+        if s.is_finite() {
+            s.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        }
     }
 }
 
@@ -381,7 +448,8 @@ impl OutputSample for i16 {
 
 impl OutputSample for cpal::I24 {
     fn from_f32(s: f32) -> Self {
-        cpal::I24::new(to_int(s, 8_388_608.0) as i32).unwrap_or(<cpal::I24 as cpal::Sample>::EQUILIBRIUM)
+        cpal::I24::new(to_int(s, 8_388_608.0) as i32)
+            .unwrap_or(<cpal::I24 as cpal::Sample>::EQUILIBRIUM)
     }
 }
 
@@ -433,7 +501,10 @@ mod tests {
         // Un fichier 16 bits ressort au bit près.
         for v in [-32_768i16, -12_345, -1, 0, 1, 23_456, 32_767] {
             assert_eq!(i16::from_f32(v as f32 / 32_768.0), v);
-            assert_eq!(cpal::I24::from_f32(v as f32 / 32_768.0).inner(), v as i32 * 256);
+            assert_eq!(
+                cpal::I24::from_f32(v as f32 / 32_768.0).inner(),
+                v as i32 * 256
+            );
         }
     }
 
@@ -448,11 +519,18 @@ mod tests {
             max = max.max(x.abs());
         }
         assert!(max < 1.0, "au plus un pas de quantification : {max}");
-        assert!((sum / n as f64).abs() < 0.01, "sans biais : {}", sum / n as f64);
+        assert!(
+            (sum / n as f64).abs() < 0.01,
+            "sans biais : {}",
+            sum / n as f64
+        );
         // Un niveau d'un tiers de pas, invisible sans dither, ressort en moyenne.
         let level = 0.3 / 32_768.0;
         assert_eq!(i16::from_f32(level), 0);
-        let mean: f64 = (0..n).map(|_| i16::from_f32_dithered(level, d.tpdf()) as f64).sum::<f64>() / n as f64;
+        let mean: f64 = (0..n)
+            .map(|_| i16::from_f32_dithered(level, d.tpdf()) as f64)
+            .sum::<f64>()
+            / n as f64;
         assert!((mean - 0.3).abs() < 0.02, "moyenne {mean}");
         // Les grands niveaux restent bornés.
         assert_eq!(i16::from_f32_dithered(1.0, 0.99), i16::MAX);

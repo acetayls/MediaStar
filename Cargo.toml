@@ -7,7 +7,6 @@ members = [
     "crates/star-ui",
     "crates/star-remote",
     "crates/star-build",
-    "crates/star-pptx",
     "crates/star-pdf",
     "crates/star-text",
     "crates/star-vst3",
@@ -32,7 +31,6 @@ star-core = { path = "crates/star-core" }
 star-ui = { path = "crates/star-ui" }
 star-remote = { path = "crates/star-remote" }
 star-build = { path = "crates/star-build" }
-star-pptx = { path = "crates/star-pptx" }
 star-pdf = { path = "crates/star-pdf" }
 star-text = { path = "crates/star-text" }
 star-vst3 = { path = "crates/star-vst3" }

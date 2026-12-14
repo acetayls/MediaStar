@@ -21,9 +21,9 @@ mod config;
 mod frames;
 mod hotspot;
 mod hub;
+mod jingle;
 mod journal;
 mod midas;
-mod jingle;
 mod osc;
 mod server;
 mod simulator;
@@ -54,7 +54,15 @@ struct Args {
 const USAGE: &str = "oldstar [--console yamaha|m32|aucune] [--lang en|fr] [--simulateur [port]] [--simulateur-m32 [port]] [--config <fichier>] [--port <port http>] [--simulateur-micros] [--sans-fenetre]";
 
 fn parse_args(args: &[String]) -> Result<Args, String> {
-    let mut a = Args { simulator: None, console: None, config: None, port: None, no_window: false, lang: None, sim_mics: false };
+    let mut a = Args {
+        simulator: None,
+        console: None,
+        config: None,
+        port: None,
+        no_window: false,
+        lang: None,
+        sim_mics: false,
+    };
     let mut it = args.iter().skip(1).cloned().peekable();
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -73,7 +81,13 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                 a.simulator = Some(port.unwrap_or(0));
                 a.console = Some(config::ConsoleKind::M32);
             }
-            "--console" => a.console = Some(it.next().ok_or("--console attend yamaha, m32 ou aucune")?.parse()?),
+            "--console" => {
+                a.console = Some(
+                    it.next()
+                        .ok_or("--console attend yamaha, m32 ou aucune")?
+                        .parse()?,
+                )
+            }
             "--lang" => {
                 a.lang = Some(match it.next().as_deref() {
                     Some("en") => star_core::i18n::Lang::En,
@@ -81,8 +95,18 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
                     _ => return Err("--lang attend en ou fr".into()),
                 })
             }
-            "--config" => a.config = Some(PathBuf::from(it.next().ok_or("--config attend un fichier")?)),
-            "--port" => a.port = Some(it.next().and_then(|p| p.parse().ok()).ok_or("--port attend un numéro")?),
+            "--config" => {
+                a.config = Some(PathBuf::from(
+                    it.next().ok_or("--config attend un fichier")?,
+                ))
+            }
+            "--port" => {
+                a.port = Some(
+                    it.next()
+                        .and_then(|p| p.parse().ok())
+                        .ok_or("--port attend un numéro")?,
+                )
+            }
             "--sans-fenetre" | "--headless" => a.no_window = true,
             "--simulateur-micros" | "--simulator-mics" => a.sim_mics = true,
             "-h" | "--help" | "/?" => {
@@ -99,7 +123,10 @@ fn parse_args(args: &[String]) -> Result<Args, String> {
 /// Ne rend pas la main : OldStar termine le processus à la fermeture de sa fenêtre.
 pub fn run(args: &[String]) {
     star_core::log::init(APP);
-    star_core::log::install_panic_hook(&format!("Démarrage d'OldStar {}", env!("CARGO_PKG_VERSION")));
+    star_core::log::install_panic_hook(&format!(
+        "Démarrage d'OldStar {}",
+        env!("CARGO_PKG_VERSION")
+    ));
     let args = match parse_args(args) {
         Ok(a) => a,
         Err(e) => {
@@ -109,9 +136,18 @@ pub fn run(args: &[String]) {
     };
     journal::set_console(args.no_window || cfg!(debug_assertions));
     capture::dpi_aware();
-    journal::info(&format!("OldStar {} ({} du {})", env!("CARGO_PKG_VERSION"), env!("STAR_GIT"), env!("STAR_BUILD_DATE")));
+    journal::info(&format!(
+        "OldStar {} ({} du {})",
+        env!("CARGO_PKG_VERSION"),
+        env!("STAR_GIT"),
+        env!("STAR_BUILD_DATE")
+    ));
 
-    let path = args.config.clone().or_else(config::default_path).unwrap_or_else(|| PathBuf::from("oldstar.json"));
+    let path = args
+        .config
+        .clone()
+        .or_else(config::default_path)
+        .unwrap_or_else(|| PathBuf::from("oldstar.json"));
     let mut cfg = match config::Config::load_or_create(&path) {
         Ok(c) => c,
         Err(e) => {
@@ -124,10 +160,18 @@ pub fn run(args: &[String]) {
     // Essais (simulateurs, port ou console forcés) : leurs changements temporaires ne doivent
     // pas remplacer les vrais réglages (adresse de la console, récepteurs HF). Ce qui est
     // enregistré pendant l'essai va dans un fichier à part.
-    let trial = args.simulator.is_some() || args.sim_mics || args.port.is_some() || args.console.is_some();
-    let save_path = if trial { path.with_file_name("oldstar-essai.json") } else { path.clone() };
+    let trial =
+        args.simulator.is_some() || args.sim_mics || args.port.is_some() || args.console.is_some();
+    let save_path = if trial {
+        path.with_file_name("oldstar-essai.json")
+    } else {
+        path.clone()
+    };
     if trial {
-        journal::info(&format!("Mode essai : réglages enregistrés dans {}", save_path.display()));
+        journal::info(&format!(
+            "Mode essai : réglages enregistrés dans {}",
+            save_path.display()
+        ));
     }
     if let Some(p) = args.port {
         cfg.http_port = p;
@@ -169,13 +213,19 @@ pub fn run(args: &[String]) {
                 cfg.yamaha.enabled = true;
                 cfg.yamaha.host = "127.0.0.1".into();
                 cfg.yamaha.port = port;
-                std::thread::Builder::new().name("simulateur".into()).spawn(move || simulator::run(port)).expect("thread simulateur");
+                std::thread::Builder::new()
+                    .name("simulateur".into())
+                    .spawn(move || simulator::run(port))
+                    .expect("thread simulateur");
             }
             config::ConsoleKind::M32 => {
                 let port = if p == 0 { cfg.m32.port } else { p };
                 cfg.m32.host = "127.0.0.1".into();
                 cfg.m32.port = port;
-                std::thread::Builder::new().name("simulateur-m32".into()).spawn(move || simulator_m32::run(port)).expect("thread simulateur");
+                std::thread::Builder::new()
+                    .name("simulateur-m32".into())
+                    .spawn(move || simulator_m32::run(port))
+                    .expect("thread simulateur");
             }
             config::ConsoleKind::None => {}
         }
@@ -186,10 +236,22 @@ pub fn run(args: &[String]) {
         // Faux récepteurs HF sur ce PC (non enregistrés) : un Sennheiser et un Shure AD4D.
         use config::{WirelessKind, WirelessRx};
         let (ps, pt) = (53212, 2202);
-        std::thread::Builder::new().name("simulateur-sennheiser".into()).spawn(move || simulator_wireless::run_sennheiser(ps)).expect("thread simulateur");
-        std::thread::Builder::new().name("simulateur-shure".into()).spawn(move || simulator_wireless::run_shure(pt)).expect("thread simulateur");
+        std::thread::Builder::new()
+            .name("simulateur-sennheiser".into())
+            .spawn(move || simulator_wireless::run_sennheiser(ps))
+            .expect("thread simulateur");
+        std::thread::Builder::new()
+            .name("simulateur-shure".into())
+            .spawn(move || simulator_wireless::run_shure(pt))
+            .expect("thread simulateur");
         for (kind, port) in [(WirelessKind::Sennheiser, ps), (WirelessKind::Shure, pt)] {
-            let rx = WirelessRx { kind, host: "127.0.0.1".into(), port, enabled: true, colors: vec![] };
+            let rx = WirelessRx {
+                kind,
+                host: "127.0.0.1".into(),
+                port,
+                enabled: true,
+                colors: vec![],
+            };
             if !cfg.wireless.contains(&rx) {
                 cfg.wireless.push(rx);
             }
@@ -205,7 +267,9 @@ pub fn run(args: &[String]) {
     match hub.cfg().console {
         config::ConsoleKind::Yamaha => yamaha::start(hub.clone()),
         config::ConsoleKind::M32 => midas::start(hub.clone()),
-        config::ConsoleKind::None => journal::info("Aucune console : onglets Applis et Fenêtres seulement"),
+        config::ConsoleKind::None => {
+            journal::info("Aucune console : onglets Applis et Fenêtres seulement")
+        }
     }
     osc::start(hub.clone());
     wireless::start(hub.clone());
@@ -216,7 +280,10 @@ pub fn run(args: &[String]) {
         Ok(listener) => {
             server::log_addresses(port);
             let (hub, frames) = (hub.clone(), frames.clone());
-            std::thread::Builder::new().name("serveur".into()).spawn(move || server::serve(listener, hub, frames)).expect("thread serveur");
+            std::thread::Builder::new()
+                .name("serveur".into())
+                .spawn(move || server::serve(listener, hub, frames))
+                .expect("thread serveur");
             None
         }
         Err(e) => {
@@ -240,12 +307,23 @@ pub fn run(args: &[String]) {
             .with_title("OldStar")
             .with_inner_size([820.0, 520.0])
             .with_min_inner_size([560.0, 380.0])
-            .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icons/oldstar-fenetre-256.png")).expect("icône PNG valide")),
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!(
+                    "../assets/icons/oldstar-fenetre-256.png"
+                ))
+                .expect("icône PNG valide"),
+            ),
         ..Default::default()
     };
-    let res = eframe::run_native("OldStar", options, Box::new(move |cc| Ok(Box::new(ui::OldStarUi::new(cc, hub, port, server_error)))));
+    let res = eframe::run_native(
+        "OldStar",
+        options,
+        Box::new(move |cc| Ok(Box::new(ui::OldStarUi::new(cc, hub, port, server_error)))),
+    );
     if let Err(e) = res {
-        journal::error(&format!("Fenêtre impossible ({e}) : relancez avec --sans-fenetre"));
+        journal::error(&format!(
+            "Fenêtre impossible ({e}) : relancez avec --sans-fenetre"
+        ));
         std::process::exit(1);
     }
     // Fenêtre fermée : on arrête tout (serveur, console, simulateur, point d'accès démarré ici).

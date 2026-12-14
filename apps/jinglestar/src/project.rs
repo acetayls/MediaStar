@@ -6,13 +6,13 @@ use serde::{Deserialize, Serialize};
 use star_core::document::{self, Document};
 
 use crate::audio::decode::is_audio_file;
+use crate::audio::loudness::NormalizeSettings;
+use crate::audio::mixer::{JINGLE_SLOTS, MAX_MODULES};
+use crate::remote::Mapping;
 use star_core::eq::EqSettings;
+use star_core::i18n::Lang;
 pub use star_core::sound::SoundSettings;
 pub use star_remote::{ConsoleSettings, M32Settings, MidiSettings};
-use crate::audio::loudness::NormalizeSettings;
-use star_core::i18n::Lang;
-use crate::remote::Mapping;
-use crate::audio::mixer::{JINGLE_SLOTS, MAX_MODULES};
 
 pub const DEFAULT_COLORS: [[u8; 3]; 8] = [
     [74, 144, 226],  // bleu
@@ -72,7 +72,10 @@ pub struct Cue {
 
 impl Cue {
     pub fn new(path: PathBuf) -> Self {
-        let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_stem()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         Self {
             path,
             name,
@@ -105,7 +108,15 @@ pub struct JingleSlot {
 
 impl JingleSlot {
     pub fn new(path: PathBuf, name: String, color: [u8; 3]) -> Self {
-        Self { path, name, color, sound: SoundSettings::default(), hotkey: None, exclusive: false, plugins: Vec::new() }
+        Self {
+            path,
+            name,
+            color,
+            sound: SoundSettings::default(),
+            hotkey: None,
+            exclusive: false,
+            plugins: Vec::new(),
+        }
     }
 }
 
@@ -164,7 +175,11 @@ impl PlaylistConfig {
 
 pub fn scan_folder(folder: &Path) -> Vec<PathBuf> {
     let mut tracks: Vec<PathBuf> = std::fs::read_dir(folder)
-        .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| is_audio_file(p)).collect())
+        .map(|rd| {
+            rd.filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| is_audio_file(p))
+                .collect()
+        })
         .unwrap_or_default();
     tracks.sort_by_key(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()));
     tracks
@@ -218,7 +233,10 @@ pub struct PluginSlot {
 
 impl ModuleConfig {
     pub fn numbered(i: usize) -> Self {
-        Self { name: format!("Module {}", i + 1), ..Default::default() }
+        Self {
+            name: format!("Module {}", i + 1),
+            ..Default::default()
+        }
     }
 }
 
@@ -379,7 +397,8 @@ impl Project {
     /// Garantit 4 modules de 12 jingles, quel que soit le fichier lu.
     fn normalize(&mut self) {
         while self.modules.len() < MAX_MODULES {
-            self.modules.push(ModuleConfig::numbered(self.modules.len()));
+            self.modules
+                .push(ModuleConfig::numbered(self.modules.len()));
         }
         self.modules.truncate(MAX_MODULES);
         for m in &mut self.modules {
@@ -518,29 +537,54 @@ pub(crate) mod golden {
     use crate::remote::{ActionKind, Mapping, Trigger};
 
     pub fn check(name: &str, value: serde_json::Value) {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(name);
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name);
         if std::env::var_os("STAR_UPDATE_FIXTURES").is_some() {
             std::fs::create_dir_all(path.parent().unwrap()).unwrap();
             std::fs::write(&path, serde_json::to_string_pretty(&value).unwrap() + "\n").unwrap();
         }
-        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let text =
+            std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
         let expected: serde_json::Value = serde_json::from_str(&text).unwrap();
         assert_eq!(value, expected, "format de {name} modifié");
     }
 
     /// Projet où chaque sorte de réglage a une valeur autre que celle par défaut.
     pub fn sample_project() -> Project {
-        let mut p = Project { name: "Gala".into(), module_count: 4, ..Project::default() };
-        p.audio = AudioSettings { host: Some("ASIO".into()), device: Some("Carte".into()), buffer_size: Some(256) };
+        let mut p = Project {
+            name: "Gala".into(),
+            module_count: 4,
+            ..Project::default()
+        };
+        p.audio = AudioSettings {
+            host: Some("ASIO".into()),
+            device: Some("Carte".into()),
+            buffer_size: Some(256),
+        };
         let m = &mut p.modules[0];
         m.volume_db = -3.0;
         m.output_pair = 1;
         m.width = 1.5;
         m.eq.low_cut.on = true;
         m.eq.peak1.gain_db = 2.5;
-        let mut j = JingleSlot::new("/sons/applause.wav".into(), "Applaudissements".into(), DEFAULT_COLORS[2]);
+        let mut j = JingleSlot::new(
+            "/sons/applause.wav".into(),
+            "Applaudissements".into(),
+            DEFAULT_COLORS[2],
+        );
         j.hotkey = Some("F1".into());
-        j.sound = SoundSettings { volume_db: -6.0, looping: true, start: 0.5, end: Some(12.0), loop_start: Some(1.0), loop_end: Some(10.0), fade_in: 0.2, fade_out: 1.5, eq: EqSettings::default() };
+        j.sound = SoundSettings {
+            volume_db: -6.0,
+            looping: true,
+            start: 0.5,
+            end: Some(12.0),
+            loop_start: Some(1.0),
+            loop_end: Some(10.0),
+            fade_in: 0.2,
+            fade_out: 1.5,
+            eq: EqSettings::default(),
+        };
         m.jingles[3] = Some(j);
         let m = &mut p.modules[1];
         m.mode = ModuleMode::Playlist;
@@ -551,30 +595,92 @@ pub(crate) mod golden {
         m.playlist.transition = Transition::Crossfade;
         m.playlist.crossfade_secs = 4.0;
         m.playlist.normalize.enabled = true;
-        m.playlist.manual_gains.insert("/musique/01.mp3".into(), -2.0);
+        m.playlist
+            .manual_gains
+            .insert("/musique/01.mp3".into(), -2.0);
         let m = &mut p.modules[2];
         m.mode = ModuleMode::Text;
         m.notes = "**1.** Ouverture\n2. Entracte".into();
         m.notes_zoom = 1.4;
         let m = &mut p.modules[3];
         m.mode = ModuleMode::Go;
-        m.cues = vec![Cue::new("/sons/top.wav".into()), Cue { follow: CueFollow::Continue, ..Cue::new("/sons/suite.wav".into()) }];
+        m.cues = vec![
+            Cue::new("/sons/top.wav".into()),
+            Cue {
+                follow: CueFollow::Continue,
+                ..Cue::new("/sons/suite.wav".into())
+            },
+        ];
         let pr = &mut p.preferences;
         pr.prevent_sleep = false;
         pr.language = Lang::En;
-        pr.osc = OscSettings { enabled: true, port: 9100, prefix: "/js".into(), oscquery: false, oscquery_port: 9101, zeroconf: false, name: "Régie".into() };
-        pr.midi = MidiSettings { enabled: true, port: Some("nanoKONTROL".into()) };
-        pr.console = ConsoleSettings { enabled: true, host: "10.0.0.2".into(), port: 49281 };
-        pr.m32 = M32Settings { enabled: true, host: "10.0.0.3".into(), port: 10024 };
+        pr.osc = OscSettings {
+            enabled: true,
+            port: 9100,
+            prefix: "/js".into(),
+            oscquery: false,
+            oscquery_port: 9101,
+            zeroconf: false,
+            name: "Régie".into(),
+        };
+        pr.midi = MidiSettings {
+            enabled: true,
+            port: Some("nanoKONTROL".into()),
+        };
+        pr.console = ConsoleSettings {
+            enabled: true,
+            host: "10.0.0.2".into(),
+            port: 49281,
+        };
+        pr.m32 = M32Settings {
+            enabled: true,
+            host: "10.0.0.3".into(),
+            port: 10024,
+        };
         pr.escape_stops_playlist = true;
         pr.double_go_ms = 450;
         pr.memory_warn_mb = 2000;
         pr.mappings = vec![
-            Mapping { trigger: Trigger::Note { channel: 1, note: 60 }, action: ActionKind::JingleToggle, module: 0, jingle: 3 },
-            Mapping { trigger: Trigger::Cc { channel: 2, cc: 7 }, action: ActionKind::ModuleVolume, module: 1, jingle: 0 },
-            Mapping { trigger: Trigger::Program { channel: 1, program: 5 }, action: ActionKind::PlaylistTrack, module: 1, jingle: 0 },
-            Mapping { trigger: Trigger::Console { address: "MIXER:Current/InCh/Fader/On".into(), x: 3, y: 0 }, action: ActionKind::CueGo, module: 3, jingle: 0 },
-            Mapping { trigger: Trigger::Scene { number: 12 }, action: ActionKind::StopAll, module: 0, jingle: 0 },
+            Mapping {
+                trigger: Trigger::Note {
+                    channel: 1,
+                    note: 60,
+                },
+                action: ActionKind::JingleToggle,
+                module: 0,
+                jingle: 3,
+            },
+            Mapping {
+                trigger: Trigger::Cc { channel: 2, cc: 7 },
+                action: ActionKind::ModuleVolume,
+                module: 1,
+                jingle: 0,
+            },
+            Mapping {
+                trigger: Trigger::Program {
+                    channel: 1,
+                    program: 5,
+                },
+                action: ActionKind::PlaylistTrack,
+                module: 1,
+                jingle: 0,
+            },
+            Mapping {
+                trigger: Trigger::Console {
+                    address: "MIXER:Current/InCh/Fader/On".into(),
+                    x: 3,
+                    y: 0,
+                },
+                action: ActionKind::CueGo,
+                module: 3,
+                jingle: 0,
+            },
+            Mapping {
+                trigger: Trigger::Scene { number: 12 },
+                action: ActionKind::StopAll,
+                module: 0,
+                jingle: 0,
+            },
             Mapping::default(),
         ];
         p
@@ -585,17 +691,30 @@ pub(crate) mod golden {
         let p = sample_project();
         check("projet-0.1.4.jinglestar", serde_json::to_value(&p).unwrap());
         // Relu par le vrai chargement (normalisation, garde-fous), puis réécrit : identique.
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/projet-0.1.4.jinglestar");
+        let path =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/projet-0.1.4.jinglestar");
         let back: Project = document::load(&path).unwrap();
-        check("projet-0.1.4.jinglestar", serde_json::to_value(&back).unwrap());
+        check(
+            "projet-0.1.4.jinglestar",
+            serde_json::to_value(&back).unwrap(),
+        );
     }
 
     #[test]
     fn config_paths_are_stable() {
         let d = directories::ProjectDirs::from("com", "acetayls", "JingleStar").unwrap();
-        assert_eq!(autosave_path().unwrap(), d.config_dir().join("session.json"));
-        assert_eq!(loudness_cache_path().unwrap(), d.cache_dir().join("loudness.json"));
-        assert_eq!(APP.log_path().unwrap(), d.config_dir().join("jinglestar.log"));
+        assert_eq!(
+            autosave_path().unwrap(),
+            d.config_dir().join("session.json")
+        );
+        assert_eq!(
+            loudness_cache_path().unwrap(),
+            d.cache_dir().join("loudness.json")
+        );
+        assert_eq!(
+            APP.log_path().unwrap(),
+            d.config_dir().join("jinglestar.log")
+        );
     }
 }
 
@@ -606,11 +725,20 @@ mod tests {
     #[test]
     fn manual_gains_and_notes_survive_save() {
         let mut p = Project::default();
-        p.modules[0].playlist.manual_gains.insert(PathBuf::from("/musique/01 Morceau.wav"), -4.5);
+        p.modules[0]
+            .playlist
+            .manual_gains
+            .insert(PathBuf::from("/musique/01 Morceau.wav"), -4.5);
         p.modules[1].mode = ModuleMode::Text;
         p.modules[1].notes = "1. Ouverture\n2. Applaudissements".into();
         let back: Project = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
-        assert_eq!(back.modules[0].playlist.manual_gains.get(Path::new("/musique/01 Morceau.wav")), Some(&-4.5));
+        assert_eq!(
+            back.modules[0]
+                .playlist
+                .manual_gains
+                .get(Path::new("/musique/01 Morceau.wav")),
+            Some(&-4.5)
+        );
         assert!(back.modules[0].playlist.looped.is_empty());
         assert_eq!(back.modules[1].mode, ModuleMode::Text);
         assert_eq!(back.modules[1].notes, p.modules[1].notes);
@@ -620,13 +748,20 @@ mod tests {
     fn go_cues_survive_save() {
         let mut p = Project::default();
         p.modules[2].mode = ModuleMode::Go;
-        p.modules[2].cues = vec![Cue::new(PathBuf::from("/show/01 Ouverture.wav")), Cue {
-            sound: SoundSettings { volume_db: -6.0, fade_in: 1.5, ..Default::default() },
-            follow: CueFollow::Continue,
-            note: "Top comédien".into(),
-            stop_others: true,
-            ..Cue::new(PathBuf::from("/show/02 Pluie.wav"))
-        }];
+        p.modules[2].cues = vec![
+            Cue::new(PathBuf::from("/show/01 Ouverture.wav")),
+            Cue {
+                sound: SoundSettings {
+                    volume_db: -6.0,
+                    fade_in: 1.5,
+                    ..Default::default()
+                },
+                follow: CueFollow::Continue,
+                note: "Top comédien".into(),
+                stop_others: true,
+                ..Cue::new(PathBuf::from("/show/02 Pluie.wav"))
+            },
+        ];
         let json = serde_json::to_string(&p).unwrap();
         assert!(json.contains("\"mode\":\"go\""));
         let back: Project = serde_json::from_str(&json).unwrap();
@@ -636,7 +771,8 @@ mod tests {
     }
 
     fn temp(name: &str) -> PathBuf {
-        let d = std::env::temp_dir().join(format!("jinglestar-projet-{}-{name}", std::process::id()));
+        let d =
+            std::env::temp_dir().join(format!("jinglestar-projet-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d
@@ -655,14 +791,20 @@ mod tests {
         assert!(!text.contains("\"volume_db\": null"));
         let back: Project = document::load(&path).unwrap();
         assert_eq!(back.modules[0].volume_db, 0.0);
-        assert_eq!(back.modules[1].jingles[0].as_ref().unwrap().sound.fade_in, 0.0);
+        assert_eq!(
+            back.modules[1].jingles[0].as_ref().unwrap().sound.fade_in,
+            0.0
+        );
         // Fichier écrit par la 0.1.1 avec un volume NaN : réparé au lieu d'être refusé.
         let broken = text.replacen("\"volume_db\": 0.0", "\"volume_db\": null", 1);
         std::fs::write(&path, broken).unwrap();
         let (back, repaired) = Project::load_checked(&path).unwrap();
         assert!(repaired);
         assert_eq!(back.modules[0].volume_db, 0.0);
-        assert!(back.modules[0].jingles.iter().all(|j| j.is_none()), "emplacements vides gardés");
+        assert!(
+            back.modules[0].jingles.iter().all(|j| j.is_none()),
+            "emplacements vides gardés"
+        );
     }
 
     #[test]
@@ -681,7 +823,15 @@ mod tests {
         let s = load_session(&path);
         assert_eq!(s.project.modules[0].name, "Version 1");
         assert!(s.alert.is_some());
-        let kept = std::fs::read_dir(&dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("session-illisible-")).count();
+        let kept = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .filter(|e| {
+                e.file_name()
+                    .to_string_lossy()
+                    .starts_with("session-illisible-")
+            })
+            .count();
         assert_eq!(kept, 1, "le fichier illisible est mis de côté");
         // Arrêt entre les deux renommages : seule la copie existe.
         let _ = std::fs::remove_file(&path);
@@ -696,13 +846,23 @@ mod tests {
         std::fs::create_dir_all(dir.join("ailleurs/rangement")).unwrap();
         std::fs::write(dir.join("ailleurs/rangement/Final.wav"), b"x").unwrap();
         let mut p = Project::default();
-        p.modules[0].jingles[0] = Some(JingleSlot::new("/ancien/disque/Spectacle/sons/Ouverture.wav".into(), "O".into(), [0; 3]));
+        p.modules[0].jingles[0] = Some(JingleSlot::new(
+            "/ancien/disque/Spectacle/sons/Ouverture.wav".into(),
+            "O".into(),
+            [0; 3],
+        ));
         p.modules[0].cues = vec![Cue::new("/ancien/disque/Spectacle/Final.wav".into())];
         assert_eq!(p.resolve_moved(&dir.join("projet.jinglestar")), 1);
-        assert_eq!(p.modules[0].jingles[0].as_ref().unwrap().path, dir.join("sons/Ouverture.wav"));
+        assert_eq!(
+            p.modules[0].jingles[0].as_ref().unwrap().path,
+            dir.join("sons/Ouverture.wav")
+        );
         assert_eq!(p.missing_files().len(), 1);
         assert_eq!(p.relocate(&dir.join("ailleurs")), 1);
-        assert_eq!(p.modules[0].cues[0].path, dir.join("ailleurs/rangement/Final.wav"));
+        assert_eq!(
+            p.modules[0].cues[0].path,
+            dir.join("ailleurs/rangement/Final.wav")
+        );
         assert!(p.missing_files().is_empty());
     }
 
@@ -714,7 +874,8 @@ mod tests {
         assert_eq!(j.sound.volume_db, -3.0);
         assert!(j.sound.looping);
         assert_eq!(j.sound.fade_out, 2.0);
-        let cue: Cue = serde_json::from_str(r#"{"path":"/b.wav","name":"B","volume_db":-6.0}"#).unwrap();
+        let cue: Cue =
+            serde_json::from_str(r#"{"path":"/b.wav","name":"B","volume_db":-6.0}"#).unwrap();
         assert_eq!(cue.sound.volume_db, -6.0);
         assert_eq!(cue.follow, CueFollow::Stop);
         // Et l'écriture reste à plat, lisible par une version précédente.

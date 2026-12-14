@@ -6,7 +6,10 @@ use std::time::{Duration, Instant};
 use winit::event_loop::ActiveEventLoop;
 
 use super::mpv;
-use super::{emit, P_TIME, P_DURATION, P_PAUSE, P_HWDEC, P_DROPS, P_DELAYED, P_VFPS, P_DFPS, P_EOF, Out, FadeAnim, Xfade, OutputApp};
+use super::{
+    emit, FadeAnim, Out, OutputApp, Xfade, P_DELAYED, P_DFPS, P_DROPS, P_DURATION, P_EOF, P_HWDEC,
+    P_PAUSE, P_TIME, P_VFPS,
+};
 
 impl OutputApp {
     pub(super) fn mpv_events(&mut self, el: &ActiveEventLoop, deck: usize) {
@@ -33,7 +36,11 @@ impl OutputApp {
                 // Début d'un fichier : son numéro dit de quel chargement viennent les événements suivants.
                 if ev.event_id == mpv::EVENT_START_FILE {
                     if let Some(s) = self.started.get_mut(deck) {
-                        *s = if ev.data.is_null() { 0 } else { unsafe { &*(ev.data as *const mpv::RawStartFile) }.playlist_entry_id };
+                        *s = if ev.data.is_null() {
+                            0
+                        } else {
+                            unsafe { &*(ev.data as *const mpv::RawStartFile) }.playlist_entry_id
+                        };
                     }
                     continue;
                 }
@@ -58,7 +65,12 @@ impl OutputApp {
                 let live = want <= 0 || self.started.get(deck).copied().unwrap_or(0) == want;
                 let ours = match ev.event_id {
                     // Une fin de fichier porte son propre numéro.
-                    mpv::EVENT_END_FILE => want <= 0 || ev.data.is_null() || unsafe { &*(ev.data as *const mpv::RawEndFile) }.playlist_entry_id == want,
+                    mpv::EVENT_END_FILE => {
+                        want <= 0
+                            || ev.data.is_null()
+                            || unsafe { &*(ev.data as *const mpv::RawEndFile) }.playlist_entry_id
+                                == want
+                    }
                     // Les propriétés du lecteur (pause, décodeur…) ne dépendent pas du fichier ;
                     // celles qui en dépendent sont triées dans `property`.
                     mpv::EVENT_PROPERTY_CHANGE => true,
@@ -75,7 +87,11 @@ impl OutputApp {
                         // Arrivé au bout sans rien décoder (données abîmées) : illisible aussi.
                         mpv::EVENT_PROPERTY_CHANGE if ev.reply_userdata % 100 == P_EOF => {
                             let r = unsafe { &*(ev.data as *const mpv::RawProperty) };
-                            if r.format == mpv::FORMAT_FLAG && !r.data.is_null() && unsafe { *(r.data as *const c_int) } != 0 && nothing_decoded(m) {
+                            if r.format == mpv::FORMAT_FLAG
+                                && !r.data.is_null()
+                                && unsafe { *(r.data as *const c_int) } != 0
+                                && nothing_decoded(m)
+                            {
                                 failed_prep = true;
                             }
                         }
@@ -101,9 +117,14 @@ impl OutputApp {
                         let end = unsafe { &*(ev.data as *const mpv::RawEndFile) };
                         if end.reason == mpv::END_FILE_ERROR {
                             let path = self.current.clone().unwrap_or_default();
-                            emit(&Event::Error { message: format!("lecture impossible ({path})") });
+                            emit(&Event::Error {
+                                message: format!("lecture impossible ({path})"),
+                            });
                             if let Some(s) = &mut self.show {
-                                emit(&Event::Unreadable { path, restored: None });
+                                emit(&Event::Unreadable {
+                                    path,
+                                    restored: None,
+                                });
                                 s.failures += 1;
                                 // Un média illisible est sauté, sauf si plus rien ne passe.
                                 if s.failures < s.len().max(1) {
@@ -137,10 +158,16 @@ impl OutputApp {
                         // Fichier ouvert (en-tête intact) mais données abîmées : mpv arrive au bout
                         // sans avoir décodé une image ni un son, et le garde « à l'écran » (noir)
                         // sans signaler d'erreur. C'est un média illisible.
-                        let eof = id == P_EOF && p.format == mpv::FORMAT_FLAG && !p.data.is_null() && unsafe { *(p.data as *const c_int) } != 0;
-                        if eof && live && self.show.is_none() && !failed_load && nothing_decoded(m) {
+                        let eof = id == P_EOF
+                            && p.format == mpv::FORMAT_FLAG
+                            && !p.data.is_null()
+                            && unsafe { *(p.data as *const c_int) } != 0;
+                        if eof && live && self.show.is_none() && !failed_load && nothing_decoded(m)
+                        {
                             let path = self.current.clone().unwrap_or_default();
-                            emit(&Event::Error { message: format!("lecture impossible, fichier abîmé ({path})") });
+                            emit(&Event::Error {
+                                message: format!("lecture impossible, fichier abîmé ({path})"),
+                            });
                             failed_load = true;
                             unreadable = Some(path);
                             continue;
@@ -180,7 +207,8 @@ impl OutputApp {
                 if back {
                     // Le lecteur abandonné a pu se dire en pause (arrivé au bout sans rien montrer).
                     let active = self.active;
-                    let paused = self.out().deck(active).get_property("pause").as_deref() == Some("yes");
+                    let paused =
+                        self.out().deck(active).get_property("pause").as_deref() == Some("yes");
                     emit(&Event::Paused { paused });
                 }
             }
@@ -189,7 +217,10 @@ impl OutputApp {
             // Média illisible : marqué dans la liste dès maintenant ; le GO le chargera
             // normalement (et signalera l'erreur).
             if let Some(p) = self.prepared.take() {
-                emit(&Event::Unreadable { path: p.req.path, restored: None });
+                emit(&Event::Unreadable {
+                    path: p.req.path,
+                    restored: None,
+                });
             }
             self.park(deck);
         }
@@ -199,7 +230,9 @@ impl OutputApp {
         }
         if loaded {
             if !self.pattern_on {
-                emit(&Event::Loaded { path: self.current.clone().unwrap_or_default() });
+                emit(&Event::Loaded {
+                    path: self.current.clone().unwrap_or_default(),
+                });
             }
             if audio_only {
                 self.out().show(deck, false);
@@ -210,8 +243,16 @@ impl OutputApp {
             // Image fixe à durée réglée : son fondu de sortie part à l'heure (sa position ne bouge pas).
             let c = &self.clips[deck.min(1)];
             if let Some(d) = c.image_secs.filter(|_| c.sound.fade_out > 0.0) {
-                if self.out().deck(deck).get_property("current-tracks/video/image").as_deref() == Some("yes") {
-                    self.image_fade_at = Some(Instant::now() + Duration::from_secs_f64((d - c.sound.fade_out).max(0.0)));
+                if self
+                    .out()
+                    .deck(deck)
+                    .get_property("current-tracks/video/image")
+                    .as_deref()
+                    == Some("yes")
+                {
+                    self.image_fade_at = Some(
+                        Instant::now() + Duration::from_secs_f64((d - c.sound.fade_out).max(0.0)),
+                    );
                 }
             }
         }
@@ -219,14 +260,26 @@ impl OutputApp {
             // Première image du nouveau média : fondu d'ouverture, ou fondu enchaîné.
             if self.pending.is_none() {
                 if let Some(secs) = self.fade_in_after.take() {
-                    self.anim = Some(FadeAnim { from: self.fade_level, to: 1.0, start: Instant::now(), secs, audio: std::mem::take(&mut self.fade_in_audio), then_stop: false });
+                    self.anim = Some(FadeAnim {
+                        from: self.fade_level,
+                        to: 1.0,
+                        start: Instant::now(),
+                        secs,
+                        audio: std::mem::take(&mut self.fade_in_audio),
+                        then_stop: false,
+                    });
                 }
             }
             if let (Some(secs), Some(from)) = (self.xfade_after.take(), self.outgoing) {
                 if secs > 0.0 {
                     self.out().set_fx(&self.fx, deck);
                 }
-                self.xfade = Some(Xfade { from, to: deck, start: Instant::now(), secs });
+                self.xfade = Some(Xfade {
+                    from,
+                    to: deck,
+                    start: Instant::now(),
+                    secs,
+                });
             }
         }
         if started {
@@ -240,7 +293,9 @@ impl OutputApp {
             self.apply_crop(true);
         }
         if show_dead {
-            emit(&Event::Error { message: "diaporama arrêté : aucun média n'est lisible".into() });
+            emit(&Event::Error {
+                message: "diaporama arrêté : aucun média n'est lisible".into(),
+            });
             self.end_show();
             emit(&Event::Idle);
         }
@@ -275,7 +330,9 @@ impl OutputApp {
                 }
                 let out = self.out();
                 out.set_mix(prev as f64);
-                let _ = out.deck(prev).set_property("volume", &format!("{:.1}", self.volume));
+                let _ = out
+                    .deck(prev)
+                    .set_property("volume", &format!("{:.1}", self.volume));
                 self.park(deck);
                 if self.current.is_none() {
                     emit(&Event::Idle);
@@ -298,7 +355,13 @@ impl OutputApp {
     /// « fin − durée du fondu », et l'image (et le son) arrivent au noir pile à la fin.
     fn check_out_fade(&mut self, t: f64) {
         let c = &self.clips[self.active.min(1)].sound;
-        if self.out_fade_started || c.fade_out <= 0.0 || c.looping || self.anim.is_some() || self.xfade.is_some() || self.pending.is_some() {
+        if self.out_fade_started
+            || c.fade_out <= 0.0
+            || c.looping
+            || self.anim.is_some()
+            || self.xfade.is_some()
+            || self.pending.is_some()
+        {
             return;
         }
         let end = c.end.filter(|e| *e > c.start).unwrap_or(self.duration);
@@ -309,7 +372,14 @@ impl OutputApp {
             return;
         }
         self.out_fade_started = true;
-        self.anim = Some(FadeAnim { from: self.fade_level, to: 0.0, start: Instant::now(), secs: (end - t).max(0.05), audio: true, then_stop: false });
+        self.anim = Some(FadeAnim {
+            from: self.fade_level,
+            to: 0.0,
+            start: Instant::now(),
+            secs: (end - t).max(0.05),
+            audio: true,
+            then_stop: false,
+        });
     }
 
     /// Point de sortie atteint après une boucle décochée : la lecture s'arrête sur cette image
@@ -333,15 +403,24 @@ impl OutputApp {
         if !live && matches!(id, P_TIME | P_DURATION | P_EOF) {
             return;
         }
-        let double = || (p.format == mpv::FORMAT_DOUBLE && !p.data.is_null()).then(|| unsafe { *(p.data as *const f64) });
-        let int = || (p.format == mpv::FORMAT_INT64 && !p.data.is_null()).then(|| unsafe { *(p.data as *const i64) });
+        let double = || {
+            (p.format == mpv::FORMAT_DOUBLE && !p.data.is_null())
+                .then(|| unsafe { *(p.data as *const f64) })
+        };
+        let int = || {
+            (p.format == mpv::FORMAT_INT64 && !p.data.is_null())
+                .then(|| unsafe { *(p.data as *const i64) })
+        };
         match id {
             P_TIME => {
                 if let Some(t) = double() {
                     // 10 positions par seconde suffisent à la régie.
                     if self.last_pos.elapsed() >= Duration::from_millis(100) {
                         self.last_pos = Instant::now();
-                        emit(&Event::Position { time: t, duration: self.duration });
+                        emit(&Event::Position {
+                            time: t,
+                            duration: self.duration,
+                        });
                     }
                     self.time_seen = Some(t);
                 }
@@ -349,7 +428,9 @@ impl OutputApp {
             P_DURATION => self.duration = double().unwrap_or(0.0),
             P_EOF => {
                 // Média gardé à l'écran en fin de lecture : la fin est signalée si on l'a demandé.
-                let eof = p.format == mpv::FORMAT_FLAG && !p.data.is_null() && unsafe { *(p.data as *const c_int) } != 0;
+                let eof = p.format == mpv::FORMAT_FLAG
+                    && !p.data.is_null()
+                    && unsafe { *(p.data as *const c_int) } != 0;
                 if eof && self.signal_end && !self.end_signaled && self.show.is_none() {
                     self.end_signaled = true;
                     emit(&Event::Held);
@@ -365,19 +446,26 @@ impl OutputApp {
                 // Une mesure par seconde suffit (l'estimation bouge à chaque image).
                 if id == P_DFPS || self.last_fps.elapsed() >= Duration::from_secs(1) {
                     self.last_fps = Instant::now();
-                    emit(&Event::Fps { video: self.fps.0, display: self.fps.1 });
+                    emit(&Event::Fps {
+                        video: self.fps.0,
+                        display: self.fps.1,
+                    });
                 }
             }
             P_PAUSE => {
                 if p.format == mpv::FORMAT_FLAG && !p.data.is_null() {
-                    emit(&Event::Paused { paused: unsafe { *(p.data as *const c_int) } != 0 });
+                    emit(&Event::Paused {
+                        paused: unsafe { *(p.data as *const c_int) } != 0,
+                    });
                 }
             }
             P_HWDEC => {
                 if p.format == mpv::FORMAT_STRING && !p.data.is_null() {
                     let s = unsafe { *(p.data as *const *const c_char) };
                     if !s.is_null() {
-                        emit(&Event::Hwdec { name: unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned() });
+                        emit(&Event::Hwdec {
+                            name: unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned(),
+                        });
                     }
                 }
             }
@@ -388,7 +476,11 @@ impl OutputApp {
                     } else {
                         self.drops.1 = v;
                     }
-                    emit(&Event::Drops { dropped: self.drops.0, delayed: self.drops.1, busy: self.busy_note() });
+                    emit(&Event::Drops {
+                        dropped: self.drops.0,
+                        delayed: self.drops.1,
+                        busy: self.busy_note(),
+                    });
                 }
             }
             _ => {}
@@ -398,5 +490,6 @@ impl OutputApp {
 
 /// Rien n'est sorti du décodeur : ni image arrivée à l'affichage, ni son décodé.
 fn nothing_decoded(m: &mpv::Mpv) -> bool {
-    m.get_property("video-out-params/w").is_none() && m.get_property("audio-params/samplerate").is_none()
+    m.get_property("video-out-params/w").is_none()
+        && m.get_property("audio-params/samplerate").is_none()
 }

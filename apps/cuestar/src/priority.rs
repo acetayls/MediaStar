@@ -17,7 +17,10 @@ pub enum Role {
 
 #[cfg(windows)]
 pub fn apply(role: Role) {
-    use windows::Win32::System::Threading::{GetCurrentProcess, SetPriorityClass, ABOVE_NORMAL_PRIORITY_CLASS, BELOW_NORMAL_PRIORITY_CLASS, PROCESS_MODE_BACKGROUND_BEGIN};
+    use windows::Win32::System::Threading::{
+        GetCurrentProcess, SetPriorityClass, ABOVE_NORMAL_PRIORITY_CLASS,
+        BELOW_NORMAL_PRIORITY_CLASS, PROCESS_MODE_BACKGROUND_BEGIN,
+    };
     let class = match role {
         Role::Output => ABOVE_NORMAL_PRIORITY_CLASS,
         Role::Preview => BELOW_NORMAL_PRIORITY_CLASS,
@@ -37,7 +40,11 @@ pub fn apply(role: Role) {
     // `nice` : baisser est toujours permis ; monter demande des droits (refus sans gravité,
     // la sortie garde alors la priorité normale, au-dessus des aides baissées).
     extern "C" {
-        fn setpriority(which: std::os::raw::c_int, who: u32, prio: std::os::raw::c_int) -> std::os::raw::c_int;
+        fn setpriority(
+            which: std::os::raw::c_int,
+            who: u32,
+            prio: std::os::raw::c_int,
+        ) -> std::os::raw::c_int;
     }
     const PRIO_PROCESS: std::os::raw::c_int = 0;
     let nice = match role {

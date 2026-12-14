@@ -14,7 +14,6 @@ Les applications de la suite et leurs briques communes, dans un seul dépôt (wo
 | [`crates/star-remote`](../crates/star-remote) | Télécommandes : MIDI, consoles Yamaha et Midas, correspondances et mode apprendre, serveur OSC / OSCQuery / mDNS ; option `ui` pour la fenêtre Télécommandes | aucune, suit le dépôt |
 | [`crates/star-pdf`](../crates/star-pdf) | Rendu des PDF en images, pour le module Présentation de CueStar | aucune, suit le dépôt |
 | [`crates/star-build`](../crates/star-build) | `build.rs` commun : version git, date, icône Windows | aucune, suit le dépôt |
-| [`crates/star-pptx`](../crates/star-pptx) | Rendu des présentations PowerPoint (.pptx) en images, en Rust pur (plus utilisé par CueStar) | aucune, suit le dépôt |
 
 Les crates communes ne connaissent pas les applis : chaque appli garde ses adresses OSC, ses
 actions et le format de ses fichiers, que des tests de format (`tests/fixtures`) protègent.
@@ -59,13 +58,26 @@ détails : [`apps/jinglestar/README.md`](../apps/jinglestar/README.md).
 
 ## Publier une version
 
-La suite sort d'un bloc, sous le tag `mediastar-vX.Y.Z` :
+La suite sort d'un bloc, sous le tag `mediastar-vX.Y.Z`. Pour synchroniser les numéros de version
+des quatre applications et du module Companion, puis mettre à jour `Cargo.lock` sans toucher aux
+versions des dépendances :
 
-1. Passer la version de JingleStar, CueStar, OldStar et MediaStar à `X.Y.Z` dans leur
-   `Cargo.toml` (et celle du module Companion dans `package.json` s'il a changé).
-2. Dater la section de chaque `CHANGELOG.md` (racine et applis), puis committer et pousser.
-3. Lancer `build-mediastar.yml` (onglet Actions) avec le tag `mediastar-vX.Y.Z` : il crée la
-   release avec l'installeur et le zip Windows, les deux `.dmg`, l'AppImage et le `.tgz` Companion.
+```sh
+python tools/release.py sync-suite X.Y.Z
+```
+
+Pour une release séparée de JingleStar ou CueStar, synchroniser seulement l'application :
+
+```sh
+python tools/release.py sync-app jinglestar X.Y.Z
+python tools/release.py sync-app cuestar X.Y.Z
+```
+
+Mettre ensuite à jour les sections correspondantes des `CHANGELOG.md`, committer et pousser.
+Avant de construire ou publier, le workflow vérifie automatiquement que le tag, les manifests,
+`Cargo.lock` et les entrées de changelog concordent. Les workflows de release restent déclenchés
+à la demande ; `build-mediastar.yml` crée la release suite et les paquets (Windows, macOS, Linux,
+Companion).
 
 La mise à jour intégrée à MediaStar suit ces tags et attend les noms de fichiers produits par ce
 workflow : voir [`apps/mediastar/README.md`](../apps/mediastar/README.md#mise-à-jour). Une release

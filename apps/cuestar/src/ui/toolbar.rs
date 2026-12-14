@@ -1,15 +1,15 @@
 //! Interface CueStar : colonne d'aperçu, barre du haut, pastille et plein écran de la sortie.
 
-use star_core::i18n::tr;
 use crate::protocol::Command;
 use egui::{Align, Color32, Layout, RichText};
-use star_ui::theme::*;
+use star_core::i18n::tr;
 use star_ui::icons::Icon;
+use star_ui::theme::*;
 use star_ui::{app_bar, widgets};
 use std::time::Duration;
 
-use super::{timefmt, preview, monitor_view};
-use super::{Tab, CueStarApp};
+use super::{monitor_view, preview, timefmt};
+use super::{CueStarApp, Tab};
 
 impl CueStarApp {
     /// Colonne d'aperçu, tout à droite : CURRENT (cadre rouge), et NEXT (cadre vert) dans la
@@ -35,13 +35,23 @@ impl CueStarApp {
                     .filter(|p| !p.starts_with("av://"))
                     .map(preview::file_name)
                     .unwrap_or_default();
-                let left = (s.duration > 0.0).then(|| timefmt::fmt((s.duration - s.time).max(0.0), s.video_fps));
+                let left = (s.duration > 0.0)
+                    .then(|| timefmt::fmt((s.duration - s.time).max(0.0), s.video_fps));
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    hide = ui.small_button("✕").on_hover_text(tr("Masquer l'aperçu (languette « APERÇU » à droite pour le réafficher)", "Hide the preview (“PREVIEW” tab on the right to show it again)")).clicked();
+                    hide = ui
+                        .small_button("✕")
+                        .on_hover_text(tr(
+                            "Masquer l'aperçu (languette « APERÇU » à droite pour le réafficher)",
+                            "Hide the preview (“PREVIEW” tab on the right to show it again)",
+                        ))
+                        .clicked();
                     if let Some(t) = left {
-                        ui.label(RichText::new(t).monospace().small().color(TEXT_DIM)).on_hover_text(tr("Temps restant", "Time left"));
+                        ui.label(RichText::new(t).monospace().small().color(TEXT_DIM))
+                            .on_hover_text(tr("Temps restant", "Time left"));
                     }
-                    ui.add(egui::Label::new(RichText::new(name).small().color(TEXT_DIM)).truncate());
+                    ui.add(
+                        egui::Label::new(RichText::new(name).small().color(TEXT_DIM)).truncate(),
+                    );
                 });
             });
             let cur = preview::slot(ui, img);
@@ -76,7 +86,11 @@ impl CueStarApp {
         // l'écran et des onglets plus courts ; enfin les quatre fenêtres regroupées dans un menu.
         let compact = w < 1500.0;
         let grouped = w < 1300.0;
-        let tab_w = if compact { app_bar::TAB_WIDTH_COMPACT } else { app_bar::TAB_WIDTH };
+        let tab_w = if compact {
+            app_bar::TAB_WIDTH_COMPACT
+        } else {
+            app_bar::TAB_WIDTH
+        };
         let center_x = ui.max_rect().center().x;
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -202,9 +216,19 @@ impl CueStarApp {
     fn output_pill(&mut self, ui: &mut egui::Ui, compact: bool) {
         let s = &self.out.state;
         let (bg, line, dot, ink) = if s.ready {
-            (Color32::from_rgb(0x16, 0x26, 0x1a), Color32::from_rgb(0x2f, 0x6b, 0x3c), Color32::from_rgb(0x46, 0xd4, 0x65), Color32::from_rgb(0xcf, 0xee, 0xd6))
+            (
+                Color32::from_rgb(0x16, 0x26, 0x1a),
+                Color32::from_rgb(0x2f, 0x6b, 0x3c),
+                Color32::from_rgb(0x46, 0xd4, 0x65),
+                Color32::from_rgb(0xcf, 0xee, 0xd6),
+            )
         } else {
-            (Color32::from_rgb(0x2a, 0x16, 0x16), Color32::from_rgb(0x6b, 0x2f, 0x2f), STOP, Color32::from_rgb(0xf0, 0xcf, 0xcf))
+            (
+                Color32::from_rgb(0x2a, 0x16, 0x16),
+                Color32::from_rgb(0x6b, 0x2f, 0x2f),
+                STOP,
+                Color32::from_rgb(0xf0, 0xcf, 0xcf),
+            )
         };
         let label = match (&s.monitor, s.ready) {
             (_, false) if !self.output_started => tr("Sortie fermée", "Output closed").to_string(),
@@ -214,9 +238,20 @@ impl CueStarApp {
             (None, true) => tr("Sortie", "Output").to_string(),
         };
         let tip = match &s.monitor {
-            Some(m) if s.ready => trf!("Sortie ouverte sur {} ({} × {}, {:.0} Hz)", "Output open on {} ({} × {}, {:.0} Hz)", m.name, m.width, m.height, m.refresh_hz),
+            Some(m) if s.ready => trf!(
+                "Sortie ouverte sur {} ({} × {}, {:.0} Hz)",
+                "Output open on {} ({} × {}, {:.0} Hz)",
+                m.name,
+                m.width,
+                m.height,
+                m.refresh_hz
+            ),
             _ if s.ready => tr("Sortie ouverte", "Output open").to_string(),
-            _ => tr("Sortie pas encore ouverte, ou arrêtée", "Output not open yet, or stopped").to_string(),
+            _ => tr(
+                "Sortie pas encore ouverte, ou arrêtée",
+                "Output not open yet, or stopped",
+            )
+            .to_string(),
         };
         egui::Frame::new()
             .fill(bg)
@@ -228,7 +263,8 @@ impl CueStarApp {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 ui.set_height(app_bar::BAR_H - 10.0);
                 self.fullscreen_button(ui, line);
-                ui.add(egui::Label::new(RichText::new(label).size(13.0).color(ink)).truncate()).on_hover_text(tip);
+                ui.add(egui::Label::new(RichText::new(label).size(13.0).color(ink)).truncate())
+                    .on_hover_text(tip);
                 let (r, _) = ui.allocate_exact_size(egui::vec2(9.0, 9.0), egui::Sense::hover());
                 ui.painter().circle_filled(r.center(), 4.5, dot);
             });
@@ -241,21 +277,34 @@ impl CueStarApp {
         let on = s.ready && s.fullscreen;
         let waiting = !self.output_started;
         let tip = if waiting {
-            tr("Sortie pas encore ouverte. Clic : l'ouvrir en plein écran sur son écran", "Output not open yet. Click: open it full screen on its screen")
+            tr(
+                "Sortie pas encore ouverte. Clic : l'ouvrir en plein écran sur son écran",
+                "Output not open yet. Click: open it full screen on its screen",
+            )
         } else if !s.ready {
             tr("Sortie pas encore ouverte", "Output not open yet")
         } else if on {
             tr("Sortie en plein écran sur son écran. Clic : la passer dans une fenêtre (confirmation demandée)", "Output full screen on its screen. Click: switch it to a window (asks for confirmation)")
         } else {
-            tr("Sortie dans une fenêtre. Clic : la passer en plein écran sur son écran", "Output in a window. Click: switch it to full screen on its screen")
+            tr(
+                "Sortie dans une fenêtre. Clic : la passer en plein écran sur son écran",
+                "Output in a window. Click: switch it to full screen on its screen",
+            )
         };
         // Plein quand la sortie est en plein écran, seulement cadré quand elle est dans une fenêtre.
-        let button = egui::Button::new(RichText::new(tr("Plein écran", "Full screen")).size(12.0).color(Color32::from_rgb(0xea, 0xfb, 0xee)))
-            .fill(if on { line } else { Color32::TRANSPARENT })
-            .stroke(egui::Stroke::new(1.0, line))
-            .corner_radius(6.0)
-            .min_size(egui::vec2(0.0, 28.0));
-        let resp = ui.add_enabled(s.ready || waiting, button).on_hover_text(tip).on_disabled_hover_text(tip);
+        let button = egui::Button::new(
+            RichText::new(tr("Plein écran", "Full screen"))
+                .size(12.0)
+                .color(Color32::from_rgb(0xea, 0xfb, 0xee)),
+        )
+        .fill(if on { line } else { Color32::TRANSPARENT })
+        .stroke(egui::Stroke::new(1.0, line))
+        .corner_radius(6.0)
+        .min_size(egui::vec2(0.0, 28.0));
+        let resp = ui
+            .add_enabled(s.ready || waiting, button)
+            .on_hover_text(tip)
+            .on_disabled_hover_text(tip);
         if resp.clicked() {
             if waiting {
                 // Première ouverture (nouveau projet) : directement en plein écran.
@@ -296,7 +345,15 @@ impl CueStarApp {
         }
         // Échap ou clic à côté : on reste en plein écran.
         let body = tr("La sortie passe dans une fenêtre : le public verra le bureau autour de l'image. La lecture continue.", "The output switches to a window: the audience will see the desktop around the picture. Playback goes on.");
-        if let Some(yes) = preview::confirm(ctx, "confirm_windowed", 360.0, tr("Quitter le plein écran ?", "Leave full screen?"), body, tr("Passer dans une fenêtre", "Switch to a window"), tr("Rester en plein écran", "Stay full screen")) {
+        if let Some(yes) = preview::confirm(
+            ctx,
+            "confirm_windowed",
+            360.0,
+            tr("Quitter le plein écran ?", "Leave full screen?"),
+            body,
+            tr("Passer dans une fenêtre", "Switch to a window"),
+            tr("Rester en plein écran", "Stay full screen"),
+        ) {
             self.confirm_windowed = false;
             if yes {
                 self.set_output_fullscreen(false);
@@ -307,18 +364,42 @@ impl CueStarApp {
     pub(super) fn output_badge(&mut self, ui: &mut egui::Ui) {
         let s = &self.out.state;
         if !self.output_started {
-            widgets::status_dot(ui, TEXT_DIM, tr("Sortie pas encore ouverte (Plein écran pour l'ouvrir)", "Output not open yet (Full screen to open it)"));
+            widgets::status_dot(
+                ui,
+                TEXT_DIM,
+                tr(
+                    "Sortie pas encore ouverte (Plein écran pour l'ouvrir)",
+                    "Output not open yet (Full screen to open it)",
+                ),
+            );
         } else if !s.running {
-            if ui.button(tr("Relancer la sortie", "Restart the output")).clicked() {
+            if ui
+                .button(tr("Relancer la sortie", "Restart the output"))
+                .clicked()
+            {
                 self.restart_output();
             }
             widgets::status_dot(ui, STOP, tr("Sortie arrêtée", "Output stopped"));
         } else if !s.ready {
-            widgets::status_dot(ui, METER_MID, tr("Ouverture de la sortie…", "Opening the output…"));
+            widgets::status_dot(
+                ui,
+                METER_MID,
+                tr("Ouverture de la sortie…", "Opening the output…"),
+            );
         } else {
             let m = s.monitor.clone().unwrap_or_default();
-            let mode = if s.fullscreen { tr("plein écran", "full screen") } else { tr("fenêtre", "window") };
-            let txt = trf!("Sortie : {}×{} @ {:.2} Hz, {mode}", "Output: {}×{} @ {:.2} Hz, {mode}", m.width, m.height, m.refresh_hz);
+            let mode = if s.fullscreen {
+                tr("plein écran", "full screen")
+            } else {
+                tr("fenêtre", "window")
+            };
+            let txt = trf!(
+                "Sortie : {}×{} @ {:.2} Hz, {mode}",
+                "Output: {}×{} @ {:.2} Hz, {mode}",
+                m.width,
+                m.height,
+                m.refresh_hz
+            );
             let color = if s.mpv.is_some() { GO } else { METER_MID };
             widgets::status_dot(ui, color, txt).on_hover_text(m.name);
         }

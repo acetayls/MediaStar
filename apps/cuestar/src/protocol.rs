@@ -1,8 +1,8 @@
 //! Messages entre la régie et le moteur de sortie : une ligne JSON par message,
 //! sur l'entrée standard (commandes) et la sortie standard (événements) du moteur.
 
-use star_core::i18n::tr;
 use serde::{Deserialize, Serialize};
+use star_core::i18n::tr;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Command {
@@ -34,25 +34,40 @@ pub enum Command {
     },
     /// Réglages d'édition du média en cours, modifiés pendant la lecture : volume, EQ et
     /// fondus s'appliquent tout de suite ; les points au prochain chargement.
-    SetClip { clip: Clip },
+    SetClip {
+        clip: Clip,
+    },
     Play,
     Pause,
     /// Arrête la lecture : écran noir.
     Stop,
     /// Arrête la lecture après un fondu au noir de l'image et du son (GO BACK) ; sans fondu
     /// possible (rien à l'écran, affichage de secours), comme `Stop`.
-    FadeStop { secs: f64 },
+    FadeStop {
+        secs: f64,
+    },
     /// Calque noir au-dessus des médias : l'image disparaît, la lecture continue dessous ;
     /// `on` faux la fait revenir telle qu'elle est à ce moment-là.
-    Blackout { on: bool },
-    Seek { seconds: f64 },
+    Blackout {
+        on: bool,
+    },
+    Seek {
+        seconds: f64,
+    },
     /// Volume 0 à 100.
-    Volume { value: f64 },
+    Volume {
+        value: f64,
+    },
     /// Affiche une mire de test (None : la retire, écran noir).
-    Pattern { kind: Option<PatternKind> },
+    Pattern {
+        kind: Option<PatternKind>,
+    },
     /// Mapping de l'image (None : image droite) et repères affichés sur la sortie pendant le
     /// réglage (None : rien).
-    Warp { geom: Option<WarpGeom>, guides: Option<WarpGuides> },
+    Warp {
+        geom: Option<WarpGeom>,
+        guides: Option<WarpGuides>,
+    },
     /// Lance un diaporama : le moteur de sortie tient le minutage et l'enchaînement.
     /// `transition` : passage d'un média au suivant quand celui qui part est une photo.
     /// `photo_seconds` à 0 : passage manuel (chaque photo reste jusqu'à `Next`).
@@ -80,7 +95,9 @@ pub enum Command {
         framings: Vec<Option<Framing>>,
     },
     /// Cadrage de l'image affichée, changé à chaud (None : aucun).
-    SetFraming { framing: Option<Framing> },
+    SetFraming {
+        framing: Option<Framing>,
+    },
     /// Réglages du diaporama en cours, appliqués à chaud (sans recharger le média affiché).
     SlideshowSettings {
         photo_seconds: f64,
@@ -91,19 +108,31 @@ pub enum Command {
         transition: Transition,
     },
     /// Sortie audio (nom mpv `audio-device` ; None = automatique), à chaud.
-    AudioDevice { name: Option<String> },
+    AudioDevice {
+        name: Option<String>,
+    },
     /// Délai de la sortie audio en millisecondes, à chaud.
-    AudioDelay { ms: f64 },
+    AudioDelay {
+        ms: f64,
+    },
     /// Change l'ajustement des images en cours de diaporama.
-    SetFit { fit: Fit },
+    SetFit {
+        fit: Fit,
+    },
     Next,
     Prev,
     /// Va au média n° `index` (0 = premier) du diaporama.
-    Goto { index: usize },
+    Goto {
+        index: usize,
+    },
     /// Retour image vers la régie, à la cadence de la vidéo.
-    Monitor { on: bool },
+    Monitor {
+        on: bool,
+    },
     /// Fenêtre de sortie en plein écran ou dans une fenêtre (None : bascule), sans toucher à la lecture.
-    Fullscreen { on: Option<bool> },
+    Fullscreen {
+        on: Option<bool>,
+    },
     Quit,
     /// Sortie NDI (image de la sortie envoyée sur le réseau), à chaud : nom de la source et
     /// hauteur maximale de l'image (0 : celle de l'écran de sortie).
@@ -149,14 +178,25 @@ pub struct Framing {
 
 impl Default for Framing {
     fn default() -> Self {
-        Self { fit: None, scale: 1.0, pan: [0.0; 2], crop: [0.0; 4] }
+        Self {
+            fit: None,
+            scale: 1.0,
+            pan: [0.0; 2],
+            crop: [0.0; 4],
+        }
     }
 }
 
 impl Framing {
     /// Rognage borné : il reste toujours au moins 10 % de l'image dans chaque sens.
     pub fn crop_clamped(&self) -> [f32; 4] {
-        let c = self.crop.map(|v| if v.is_finite() { v.clamp(0.0, 0.45) } else { 0.0 });
+        let c = self.crop.map(|v| {
+            if v.is_finite() {
+                v.clamp(0.0, 0.45)
+            } else {
+                0.0
+            }
+        });
         c
     }
 
@@ -196,7 +236,10 @@ impl Clip {
     /// Remet dans leurs bornes les valeurs aberrantes.
     pub fn sanitize(&mut self) {
         self.sound.sanitize(10.0);
-        self.image_secs = self.image_secs.filter(|v| v.is_finite() && *v > 0.0).map(|v| v.clamp(0.1, 86_400.0));
+        self.image_secs = self
+            .image_secs
+            .filter(|v| v.is_finite() && *v > 0.0)
+            .map(|v| v.clamp(0.1, 86_400.0));
         self.rotate = self.rotation();
     }
 }
@@ -249,13 +292,23 @@ const WHITE: [u8; 3] = [255, 255, 255];
 
 impl Default for Transition {
     fn default() -> Self {
-        Self { kind: TransitionKind::Cut, secs: 1.0, direction: Direction::default(), color: WHITE }
+        Self {
+            kind: TransitionKind::Cut,
+            secs: 1.0,
+            direction: Direction::default(),
+            color: WHITE,
+        }
     }
 }
 
 impl Transition {
     pub const fn new(kind: TransitionKind, secs: f64) -> Self {
-        Self { kind, secs, direction: Direction::Left, color: WHITE }
+        Self {
+            kind,
+            secs,
+            direction: Direction::Left,
+            color: WHITE,
+        }
     }
 
     /// Transition qui mélange deux images (deux lecteurs et l'affichage composé).
@@ -265,7 +318,11 @@ impl Transition {
 
     /// Remet dans leurs bornes les valeurs aberrantes.
     pub fn sanitize(&mut self, max_secs: f64) {
-        self.secs = if self.secs.is_finite() { self.secs.clamp(0.0, max_secs) } else { 1.0 };
+        self.secs = if self.secs.is_finite() {
+            self.secs.clamp(0.0, max_secs)
+        } else {
+            1.0
+        };
     }
 
     /// Code de la transition pour le compositeur (`fx.x` du shader).
@@ -350,16 +407,46 @@ impl TransitionKind {
 
     pub fn hint(self) -> &'static str {
         match self {
-            TransitionKind::Cut => tr("Passage direct au média suivant", "Straight to the next media"),
-            TransitionKind::Black => tr("Fondu au noir, puis fondu d'ouverture (le média suivant démarre au noir)", "Fade to black, then fade in (the next media starts from black)"),
-            TransitionKind::Crossfade => tr("Le média suivant apparaît pendant que le précédent disparaît", "The next media appears while the previous one fades out"),
-            TransitionKind::Dip => tr("L'image passe par une couleur (blanc, noir…), puis le média suivant en sort", "The picture dips to a colour (white, black…), then the next media comes out of it"),
-            TransitionKind::Push => tr("Le média suivant pousse le précédent hors de l'écran", "The next media pushes the previous one off the screen"),
-            TransitionKind::Cover => tr("Le média suivant glisse par-dessus le précédent", "The next media slides over the previous one"),
-            TransitionKind::Uncover => tr("Le média précédent glisse hors de l'écran et découvre le suivant", "The previous media slides off the screen and reveals the next one"),
-            TransitionKind::Wipe => tr("Un bord adouci balaie l'écran", "A soft edge sweeps across the screen"),
-            TransitionKind::Iris => tr("Un cercle s'ouvre depuis le centre", "A circle opens from the centre"),
-            TransitionKind::Zoom => tr("Le média précédent avance en s'effaçant, le suivant arrive derrière", "The previous media moves forward as it fades, the next one arrives behind"),
+            TransitionKind::Cut => tr(
+                "Passage direct au média suivant",
+                "Straight to the next media",
+            ),
+            TransitionKind::Black => tr(
+                "Fondu au noir, puis fondu d'ouverture (le média suivant démarre au noir)",
+                "Fade to black, then fade in (the next media starts from black)",
+            ),
+            TransitionKind::Crossfade => tr(
+                "Le média suivant apparaît pendant que le précédent disparaît",
+                "The next media appears while the previous one fades out",
+            ),
+            TransitionKind::Dip => tr(
+                "L'image passe par une couleur (blanc, noir…), puis le média suivant en sort",
+                "The picture dips to a colour (white, black…), then the next media comes out of it",
+            ),
+            TransitionKind::Push => tr(
+                "Le média suivant pousse le précédent hors de l'écran",
+                "The next media pushes the previous one off the screen",
+            ),
+            TransitionKind::Cover => tr(
+                "Le média suivant glisse par-dessus le précédent",
+                "The next media slides over the previous one",
+            ),
+            TransitionKind::Uncover => tr(
+                "Le média précédent glisse hors de l'écran et découvre le suivant",
+                "The previous media slides off the screen and reveals the next one",
+            ),
+            TransitionKind::Wipe => tr(
+                "Un bord adouci balaie l'écran",
+                "A soft edge sweeps across the screen",
+            ),
+            TransitionKind::Iris => tr(
+                "Un cercle s'ouvre depuis le centre",
+                "A circle opens from the centre",
+            ),
+            TransitionKind::Zoom => tr(
+                "Le média précédent avance en s'effaçant, le suivant arrive derrière",
+                "The previous media moves forward as it fades, the next one arrives behind",
+            ),
         }
     }
 
@@ -370,7 +457,13 @@ impl TransitionKind {
     }
 
     pub fn has_direction(self) -> bool {
-        matches!(self, TransitionKind::Push | TransitionKind::Cover | TransitionKind::Uncover | TransitionKind::Wipe)
+        matches!(
+            self,
+            TransitionKind::Push
+                | TransitionKind::Cover
+                | TransitionKind::Uncover
+                | TransitionKind::Wipe
+        )
     }
 
     /// Nom reçu par OSC (`cuelist/transition push`…), en anglais ou en français.
@@ -403,7 +496,12 @@ pub enum Direction {
 }
 
 impl Direction {
-    pub const ALL: [Direction; 4] = [Direction::Left, Direction::Right, Direction::Up, Direction::Down];
+    pub const ALL: [Direction; 4] = [
+        Direction::Left,
+        Direction::Right,
+        Direction::Up,
+        Direction::Down,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -527,7 +625,10 @@ pub fn sync_graph(w: u32, h: u32, fps: u32) -> String {
     let band_h = (h as f64 * 0.44).round() as i64;
     let line = px(3.0).max(2);
     let pct = |v: i64, p: f64| (v as f64 * p).round() as i64;
-    let mut g = vec![format!("smptehdbars=size={w}x{h}:rate={fps}[b]"), format!("smptebars=size={rw}x{rh}:rate={fps}[r]")];
+    let mut g = vec![
+        format!("smptehdbars=size={w}x{h}:rate={fps}[b]"),
+        format!("smptebars=size={rw}x{rh}:rate={fps}[r]"),
+    ];
     for k in 0..5 {
         g.push(format!("color=c=white:size={q}x{q}:rate={fps}[c{k}]"));
     }
@@ -540,20 +641,37 @@ pub fn sync_graph(w: u32, h: u32, fps: u32) -> String {
          drawbox=x={}:y=0:w={t}:h={m}:c=white:t=fill,drawbox=x={}:y={}:w={t}:h={m}:c=white:t=fill,\
          drawbox=x=0:y={}:w={m}:h={t}:c=white:t=fill,drawbox=x={}:y={}:w={m}:h={t}:c=white:t=fill,\
          drawbox=x={}:y={}:w={sq}:h={sq}:c=white:t={}[v0]",
-        pct(w, 0.035), pct(h, 0.035), pct(w, 0.93), pct(h, 0.93),
-        pct(w, 0.05), pct(h, 0.05), pct(w, 0.9), pct(h, 0.9),
-        (w - t) / 2, (w - t) / 2, h - m,
-        (h - t) / 2, w - m, (h - t) / 2,
-        pct(h, 0.07), h - pct(h, 0.07) - sq, px(6.0).max(2),
+        pct(w, 0.035),
+        pct(h, 0.035),
+        pct(w, 0.93),
+        pct(h, 0.93),
+        pct(w, 0.05),
+        pct(h, 0.05),
+        pct(w, 0.9),
+        pct(h, 0.9),
+        (w - t) / 2,
+        (w - t) / 2,
+        h - m,
+        (h - t) / 2,
+        w - m,
+        (h - t) / 2,
+        pct(h, 0.07),
+        h - pct(h, 0.07) - sq,
+        px(6.0).max(2),
     ));
     let rect_y = band_y + px(60.0);
-    g.push(format!("[v0][r]overlay=x='(W-w)*(0.5+0.45*sin(2*PI*t/4))':y={rect_y}[v1]"));
+    g.push(format!(
+        "[v0][r]overlay=x='(W-w)*(0.5+0.45*sin(2*PI*t/4))':y={rect_y}[v1]"
+    ));
     let gap = px(30.0);
     let x0 = (w - (5 * q + 4 * gap)) / 2;
     let y0 = band_y + band_h - q - px(25.0);
     let mut last = "v1".to_string();
     for (k, every) in [2, 3, 4, 5, fps].into_iter().enumerate() {
-        g.push(format!("[{last}][c{k}]overlay=x={}:y={y0}:enable='eq(mod(n,{every}),0)'[w{k}]", x0 + k as i64 * (q + gap)));
+        g.push(format!(
+            "[{last}][c{k}]overlay=x={}:y={y0}:enable='eq(mod(n,{every}),0)'[w{k}]",
+            x0 + k as i64 * (q + gap)
+        ));
         last = format!("w{k}");
     }
     // Textes (timecode, légendes) seulement si le FFmpeg livré a drawtext : celui de Homebrew,
@@ -567,7 +685,11 @@ pub fn sync_graph(w: u32, h: u32, fps: u32) -> String {
             rect_y + rh + px(10.0)
         );
         for (k, label) in ["1/2", "1/3", "1/4", "1/5", "bip"].iter().enumerate() {
-            txt += &format!(",drawtext={font}text='{label}':fontsize={fs}:fontcolor=white:x={}+({q}-tw)/2:y={}", x0 + k as i64 * (q + gap), y0 - fs - px(6.0));
+            txt += &format!(
+                ",drawtext={font}text='{label}':fontsize={fs}:fontcolor=white:x={}+({q}-tw)/2:y={}",
+                x0 + k as i64 * (q + gap),
+                y0 - fs - px(6.0)
+            );
         }
         txt += &format!(",drawtext={font}text='CueStar  {fps} i/s':fontsize={fs}:fontcolor=white:x=(w-tw)/2:y={}[out0]", band_y + px(10.0));
         g.push(txt);
@@ -595,14 +717,17 @@ fn mire_font() -> &'static str {
         let defs = egui::FontDefinitions::default();
         let bytes: &[u8] = match defs.font_data.get("Hack") {
             Some(f) => (*f.font).as_ref(),
-            None => include_bytes!("../../../crates/star-ui/assets/fonts/BarlowCondensed-SemiBold.ttf"),
+            None => {
+                include_bytes!("../../../crates/star-ui/assets/fonts/BarlowCondensed-SemiBold.ttf")
+            }
         };
         // Un chemin avec une apostrophe (nom d'utilisateur « O'Brien ») ne passe pas dans le
         // graphe : on essaie alors un autre dossier.
         let candidates = [
             crate::project::APP.cache_file("mire.ttf"),
             Some(std::env::temp_dir().join("cuestar-mire.ttf")),
-            std::env::var_os("PUBLIC").map(|d| std::path::PathBuf::from(d).join("cuestar-mire.ttf")),
+            std::env::var_os("PUBLIC")
+                .map(|d| std::path::PathBuf::from(d).join("cuestar-mire.ttf")),
         ];
         for path in candidates.into_iter().flatten() {
             // Chemin entre apostrophes, deux-points échappés (« C\:/… ») : forme admise par le graphe lavfi.
@@ -638,7 +763,10 @@ impl Fit {
     pub const ALL: [Fit; 3] = [Fit::Contain, Fit::Cover, Fit::Auto];
     pub fn label(self) -> &'static str {
         match self {
-            Fit::Contain => tr("Image entière (bandes noires)", "Whole picture (black bars)"),
+            Fit::Contain => tr(
+                "Image entière (bandes noires)",
+                "Whole picture (black bars)",
+            ),
             Fit::Cover => tr("Remplir l'écran (recadrer)", "Fill the screen (crop)"),
             Fit::Auto => tr("Automatique", "Automatic"),
         }
@@ -660,13 +788,29 @@ pub struct Monitor {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Event {
     /// Fenêtre de sortie ouverte. `mpv` = version chargée, ou None si libmpv est introuvable.
-    Ready { mpv: Option<String>, monitor: Monitor, fullscreen: bool, monitors: Vec<Monitor> },
-    MpvMissing { detail: String },
-    Loaded { path: String },
-    Position { time: f64, duration: f64 },
-    Paused { paused: bool },
+    Ready {
+        mpv: Option<String>,
+        monitor: Monitor,
+        fullscreen: bool,
+        monitors: Vec<Monitor>,
+    },
+    MpvMissing {
+        detail: String,
+    },
+    Loaded {
+        path: String,
+    },
+    Position {
+        time: f64,
+        duration: f64,
+    },
+    Paused {
+        paused: bool,
+    },
     /// Décodeur réellement utilisé (« d3d11va », « no »…).
-    Hwdec { name: String },
+    Hwdec {
+        name: String,
+    },
     /// Images perdues ou retardées par le moteur de rendu. `busy` : ce que le moteur faisait en
     /// même temps (transition, chargement, préparation du suivant…), pour le journal.
     Drops {
@@ -676,7 +820,10 @@ pub enum Event {
         busy: String,
     },
     /// Images par seconde : vidéo affichée et rafraîchissement de l'écran.
-    Fps { video: f64, display: f64 },
+    Fps {
+        video: f64,
+        display: f64,
+    },
     /// La première image du média chargé vient d'être affichée sur l'écran de sortie.
     OnScreen,
     Ended,
@@ -685,14 +832,26 @@ pub enum Event {
     Held,
     Idle,
     /// Position dans le diaporama (index à partir de 0). `count` = 0 : diaporama terminé.
-    Slide { index: usize, count: usize, path: String },
+    Slide {
+        index: usize,
+        count: usize,
+        path: String,
+    },
     /// Minutage du diaporama, envoyé à chaque changement (média, pause, réglages) : média
     /// suivant (None : fin), passage manuel, et pour une photo minutée sa durée, son temps
     /// restant à l'envoi et si le décompte tourne (faux : pause, ou photo en chargement).
-    SlideTimer { next: Option<String>, manual: bool, timer: Option<(f64, f64, bool)> },
+    SlideTimer {
+        next: Option<String>,
+        manual: bool,
+        timer: Option<(f64, f64, bool)>,
+    },
     /// Sorties audio disponibles : (nom mpv, description).
-    AudioDevices { list: Vec<(String, String)> },
-    Error { message: String },
+    AudioDevices {
+        list: Vec<(String, String)>,
+    },
+    Error {
+        message: String,
+    },
     /// Média illisible (fichier abîmé, format non pris en charge) : la régie le marque dans ses
     /// listes et le journal. `restored` : le média resté à l'antenne à sa place (le précédent,
     /// qui attendait la première image du nouveau) ; None : la sortie a dit ce qu'elle montre
@@ -703,16 +862,22 @@ pub enum Event {
         restored: Option<String>,
     },
     /// Touche appuyée dans la fenêtre de sortie (télécommande de présentation, clavier).
-    Key { key: RemoteKey },
+    Key {
+        key: RemoteKey,
+    },
     /// La fenêtre de sortie vient de passer en plein écran (true) ou dans une fenêtre (false).
-    Fullscreen { on: bool },
+    Fullscreen {
+        on: bool,
+    },
     /// Signe de vie, chaque seconde : sans lui, la régie signale une sortie figée.
     Alive,
     /// Fermeture voulue (demandée par la régie, ou fenêtre de sortie fermée). Une sortie qui
     /// disparaît sans l'avoir envoyé a planté : la régie la relance.
     Closing,
     /// État de la sortie NDI, à chaque changement (et nombre de récepteurs).
-    Ndi { state: NdiState },
+    Ndi {
+        state: NdiState,
+    },
 }
 
 /// Image envoyée en NDI : taille (None : celle de l'écran de sortie ; sinon largeur × hauteur,
@@ -774,12 +939,33 @@ mod tests_mire {
         for (w, h, fps) in [(1920, 1080, 25), (1920, 1080, 50), (1280, 720, 60)] {
             let g = super::sync_graph(w, h, fps);
             let Ok(out) = std::process::Command::new("ffmpeg")
-                .args(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", &g, "-map", "0:v", "-map", "0:a", "-t", "0.2", "-f", "null", "-"])
+                .args([
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-f",
+                    "lavfi",
+                    "-i",
+                    &g,
+                    "-map",
+                    "0:v",
+                    "-map",
+                    "0:a",
+                    "-t",
+                    "0.2",
+                    "-f",
+                    "null",
+                    "-",
+                ])
                 .output()
             else {
                 return;
             };
-            assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
         }
     }
 }
@@ -799,13 +985,35 @@ mod tests_aller_retour {
 
     #[test]
     fn toutes_les_commandes() {
-        let framing = Framing { fit: Some(Fit::Cover), scale: 1.5, pan: [0.1, -0.2], crop: [0.1, 0.0, 0.05, 0.0] };
-        let clip = Clip { image_secs: Some(8.0), rotate: 90, framing: Some(framing), ..Default::default() };
+        let framing = Framing {
+            fit: Some(Fit::Cover),
+            scale: 1.5,
+            pan: [0.1, -0.2],
+            crop: [0.1, 0.0, 0.05, 0.0],
+        };
+        let clip = Clip {
+            image_secs: Some(8.0),
+            rotate: 90,
+            framing: Some(framing),
+            ..Default::default()
+        };
         let tr = Transition::new(TransitionKind::Dip, 1.2);
         let path = "C:\\Vidéos\\clip « été »\nligne.mp4".to_string();
         let cmds = [
-            Command::Load { path: path.clone(), paused: true, looping: false, hold: true, transition: tr, clip: clip.clone(), signal_end: true },
-            Command::Prepare { path: path.clone(), looping: true, clip: clip.clone() },
+            Command::Load {
+                path: path.clone(),
+                paused: true,
+                looping: false,
+                hold: true,
+                transition: tr,
+                clip: clip.clone(),
+                signal_end: true,
+            },
+            Command::Prepare {
+                path: path.clone(),
+                looping: true,
+                clip: clip.clone(),
+            },
             Command::SetClip { clip },
             Command::Play,
             Command::Pause,
@@ -814,15 +1022,43 @@ mod tests_aller_retour {
             Command::Blackout { on: true },
             Command::Seek { seconds: 12.5 },
             Command::Volume { value: 80.0 },
-            Command::Pattern { kind: Some(PatternKind::Sync25) },
+            Command::Pattern {
+                kind: Some(PatternKind::Sync25),
+            },
             Command::Pattern { kind: None },
-            Command::Warp { geom: Some(WarpGeom::default()), guides: Some(WarpGuides::default()) },
-            Command::Slideshow { items: vec![path.clone(), "b.jpg".into()], photo_seconds: 0.0, looping: true, shuffle: false, fit: Fit::Auto, video_sound: true, transition: tr, framings: vec![None, Some(framing)], start: 1 },
-            Command::SlideshowItems { items: vec![path.clone()], framings: vec![Some(framing)] },
-            Command::SetFraming { framing: Some(framing) },
+            Command::Warp {
+                geom: Some(WarpGeom::default()),
+                guides: Some(WarpGuides::default()),
+            },
+            Command::Slideshow {
+                items: vec![path.clone(), "b.jpg".into()],
+                photo_seconds: 0.0,
+                looping: true,
+                shuffle: false,
+                fit: Fit::Auto,
+                video_sound: true,
+                transition: tr,
+                framings: vec![None, Some(framing)],
+                start: 1,
+            },
+            Command::SlideshowItems {
+                items: vec![path.clone()],
+                framings: vec![Some(framing)],
+            },
+            Command::SetFraming {
+                framing: Some(framing),
+            },
             Command::SetFraming { framing: None },
-            Command::SlideshowSettings { photo_seconds: 5.0, looping: false, shuffle: true, video_sound: false, transition: tr },
-            Command::AudioDevice { name: Some("wasapi/{x}".into()) },
+            Command::SlideshowSettings {
+                photo_seconds: 5.0,
+                looping: false,
+                shuffle: true,
+                video_sound: false,
+                transition: tr,
+            },
+            Command::AudioDevice {
+                name: Some("wasapi/{x}".into()),
+            },
             Command::AudioDelay { ms: -40.0 },
             Command::SetFit { fit: Fit::Contain },
             Command::Next,
@@ -831,7 +1067,15 @@ mod tests_aller_retour {
             Command::Monitor { on: true },
             Command::Fullscreen { on: None },
             Command::Quit,
-            Command::Ndi { on: true, name: "Régie « A »".into(), format: NdiFormat { size: Some((1280, 720)), mapping: true, fps: Some((25, 1)) } },
+            Command::Ndi {
+                on: true,
+                name: "Régie « A »".into(),
+                format: NdiFormat {
+                    size: Some((1280, 720)),
+                    mapping: true,
+                    fps: Some((25, 1)),
+                },
+            },
         ];
         for c in &cmds {
             same(c);
@@ -840,36 +1084,107 @@ mod tests_aller_retour {
 
     #[test]
     fn tous_les_evenements() {
-        let m = Monitor { name: "DELL".into(), width: 1920, height: 1080, ..Default::default() };
+        let m = Monitor {
+            name: "DELL".into(),
+            width: 1920,
+            height: 1080,
+            ..Default::default()
+        };
         let evs = [
-            Event::Ready { mpv: Some("mpv 0.40".into()), monitor: m.clone(), fullscreen: true, monitors: vec![m.clone(), m] },
-            Event::Ready { mpv: None, monitor: Monitor::default(), fullscreen: false, monitors: vec![] },
+            Event::Ready {
+                mpv: Some("mpv 0.40".into()),
+                monitor: m.clone(),
+                fullscreen: true,
+                monitors: vec![m.clone(), m],
+            },
+            Event::Ready {
+                mpv: None,
+                monitor: Monitor::default(),
+                fullscreen: false,
+                monitors: vec![],
+            },
             Event::MpvMissing { detail: "x".into() },
-            Event::Loaded { path: "a.mp4".into() },
-            Event::Position { time: 1.5, duration: 10.0 },
+            Event::Loaded {
+                path: "a.mp4".into(),
+            },
+            Event::Position {
+                time: 1.5,
+                duration: 10.0,
+            },
             Event::Paused { paused: true },
-            Event::Hwdec { name: "d3d11va".into() },
-            Event::Drops { dropped: 3, delayed: 1, busy: String::new() },
-            Event::Drops { dropped: 3, delayed: 1, busy: "transition".into() },
-            Event::Fps { video: 25.0, display: 50.0 },
+            Event::Hwdec {
+                name: "d3d11va".into(),
+            },
+            Event::Drops {
+                dropped: 3,
+                delayed: 1,
+                busy: String::new(),
+            },
+            Event::Drops {
+                dropped: 3,
+                delayed: 1,
+                busy: "transition".into(),
+            },
+            Event::Fps {
+                video: 25.0,
+                display: 50.0,
+            },
             Event::OnScreen,
             Event::Ended,
             Event::Held,
             Event::Idle,
-            Event::Slide { index: 1, count: 4, path: "b.jpg".into() },
-            Event::SlideTimer { next: Some("c.jpg".into()), manual: false, timer: Some((5.0, 2.5, true)) },
-            Event::SlideTimer { next: None, manual: true, timer: None },
-            Event::AudioDevices { list: vec![("auto".into(), "Automatique".into())] },
-            Event::Error { message: "erreur « x »".into() },
-            Event::Unreadable { path: "/a.mp4".into(), restored: Some("/b.mp4".into()) },
-            Event::Key { key: RemoteKey::StartHere },
+            Event::Slide {
+                index: 1,
+                count: 4,
+                path: "b.jpg".into(),
+            },
+            Event::SlideTimer {
+                next: Some("c.jpg".into()),
+                manual: false,
+                timer: Some((5.0, 2.5, true)),
+            },
+            Event::SlideTimer {
+                next: None,
+                manual: true,
+                timer: None,
+            },
+            Event::AudioDevices {
+                list: vec![("auto".into(), "Automatique".into())],
+            },
+            Event::Error {
+                message: "erreur « x »".into(),
+            },
+            Event::Unreadable {
+                path: "/a.mp4".into(),
+                restored: Some("/b.mp4".into()),
+            },
+            Event::Key {
+                key: RemoteKey::StartHere,
+            },
             Event::Fullscreen { on: false },
             Event::Alive,
             Event::Closing,
-            Event::Ndi { state: NdiState::Off },
-            Event::Ndi { state: NdiState::Missing { detail: "introuvable".into() } },
-            Event::Ndi { state: NdiState::Unavailable },
-            Event::Ndi { state: NdiState::On { source: "PC (CueStar)".into(), version: "6.1".into(), width: 1920, height: 1080, connections: 2, fps: 25.0 } },
+            Event::Ndi {
+                state: NdiState::Off,
+            },
+            Event::Ndi {
+                state: NdiState::Missing {
+                    detail: "introuvable".into(),
+                },
+            },
+            Event::Ndi {
+                state: NdiState::Unavailable,
+            },
+            Event::Ndi {
+                state: NdiState::On {
+                    source: "PC (CueStar)".into(),
+                    version: "6.1".into(),
+                    width: 1920,
+                    height: 1080,
+                    connections: 2,
+                    fps: 25.0,
+                },
+            },
         ];
         for e in &evs {
             same(e);
@@ -880,10 +1195,21 @@ mod tests_aller_retour {
     fn ancienne_regie_ou_ancien_moteur() {
         // Champs ajoutés depuis (transition, clip, signal_end, framings, start) : absents, valeur
         // par défaut ; la commande est comprise.
-        let c: Command = serde_json::from_str(r#"{"Load":{"path":"a.mp4","paused":false,"looping":false,"hold":false}}"#).unwrap();
-        assert!(matches!(c, Command::Load { signal_end: false, .. }));
+        let c: Command = serde_json::from_str(
+            r#"{"Load":{"path":"a.mp4","paused":false,"looping":false,"hold":false}}"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            c,
+            Command::Load {
+                signal_end: false,
+                ..
+            }
+        ));
         let c: Command = serde_json::from_str(r#"{"Slideshow":{"items":["a.jpg"],"photo_seconds":5.0,"looping":true,"shuffle":false,"fit":"Auto","video_sound":false}}"#).unwrap();
-        assert!(matches!(c, Command::Slideshow { start: 0, ref framings, .. } if framings.is_empty()));
+        assert!(
+            matches!(c, Command::Slideshow { start: 0, ref framings, .. } if framings.is_empty())
+        );
         let e: Event = serde_json::from_str(r#"{"Drops":{"dropped":1,"delayed":0}}"#).unwrap();
         assert!(matches!(e, Event::Drops { ref busy, .. } if busy.is_empty()));
     }

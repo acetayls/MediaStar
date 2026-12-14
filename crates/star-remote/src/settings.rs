@@ -23,7 +23,11 @@ pub struct ConsoleSettings {
 
 impl Default for ConsoleSettings {
     fn default() -> Self {
-        Self { enabled: false, host: "192.168.0.128".into(), port: 49280 }
+        Self {
+            enabled: false,
+            host: "192.168.0.128".into(),
+            port: 49280,
+        }
     }
 }
 
@@ -38,6 +42,10 @@ pub struct M32Settings {
 
 impl Default for M32Settings {
     fn default() -> Self {
-        Self { enabled: false, host: "192.168.0.64".into(), port: 10023 }
+        Self {
+            enabled: false,
+            host: "192.168.0.64".into(),
+            port: 10023,
+        }
     }
 }

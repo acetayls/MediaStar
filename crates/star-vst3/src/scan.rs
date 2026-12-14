@@ -25,7 +25,12 @@ pub fn default_dirs() -> Vec<PathBuf> {
             v.push(PathBuf::from(p).join("VST3"));
         }
         if let Some(p) = std::env::var_os("LOCALAPPDATA") {
-            v.push(PathBuf::from(p).join("Programs").join("Common").join("VST3"));
+            v.push(
+                PathBuf::from(p)
+                    .join("Programs")
+                    .join("Common")
+                    .join("VST3"),
+            );
         }
     }
     #[cfg(target_os = "macos")]
@@ -49,10 +54,14 @@ pub fn default_dirs() -> Vec<PathBuf> {
 /// Les fichiers `.vst3` sous ces dossiers (sans entrer dans les paquets `.vst3`).
 pub fn find_bundles(dirs: &[PathBuf]) -> Vec<PathBuf> {
     fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in rd.flatten() {
             let p = e.path();
-            let is_vst3 = p.extension().is_some_and(|x| x.eq_ignore_ascii_case("vst3"));
+            let is_vst3 = p
+                .extension()
+                .is_some_and(|x| x.eq_ignore_ascii_case("vst3"));
             if is_vst3 {
                 out.push(p);
             } else if depth < 4 && p.is_dir() {
@@ -75,7 +84,10 @@ pub fn child_main(args: &[String]) -> i32 {
     match crate::module::Module::load(Path::new(path)) {
         Ok(m) => {
             let list = m.effects();
-            println!("{}", serde_json::to_string(&list).unwrap_or_else(|_| "[]".into()));
+            println!(
+                "{}",
+                serde_json::to_string(&list).unwrap_or_else(|_| "[]".into())
+            );
             // Pas de déchargement : certains plugins plantent à la sortie, le résultat est déjà écrit.
             std::mem::forget(m);
             0
@@ -105,7 +117,17 @@ pub struct ScanResult {
 
 /// Empreinte d'un fichier ou d'un paquet `.vst3` (taille et date de sa bibliothèque).
 fn fingerprint(p: &Path) -> (u64, u64) {
-    let meta = |q: &Path| std::fs::metadata(q).ok().map(|m| (m.len(), m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_secs())));
+    let meta = |q: &Path| {
+        std::fs::metadata(q).ok().map(|m| {
+            (
+                m.len(),
+                m.modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map_or(0, |d| d.as_secs()),
+            )
+        })
+    };
     if p.is_file() {
         return meta(p).unwrap_or_default();
     }
@@ -127,12 +149,19 @@ fn fingerprint(p: &Path) -> (u64, u64) {
 
 /// Scanne les dossiers standard. `exe` : l'exécutable à lancer en scanner (l'appli elle-même).
 /// `progress(fait, total)` est appelé après chaque fichier.
-pub fn scan(exe: &Path, cache_file: Option<&Path>, extra_dirs: &[PathBuf], mut progress: impl FnMut(usize, usize)) -> ScanResult {
+pub fn scan(
+    exe: &Path,
+    cache_file: Option<&Path>,
+    extra_dirs: &[PathBuf],
+    mut progress: impl FnMut(usize, usize),
+) -> ScanResult {
     let mut dirs = default_dirs();
     dirs.extend(extra_dirs.iter().cloned());
     let bundles = find_bundles(&dirs);
-    let mut cache: HashMap<String, CacheEntry> =
-        cache_file.and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let mut cache: HashMap<String, CacheEntry> = cache_file
+        .and_then(|f| std::fs::read(f).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default();
     let total = bundles.len();
     // Empreintes et cache d'abord ; les fichiers nouveaux ou changés sont ouverts en parallèle.
     let mut entries: Vec<Option<CacheEntry>> = Vec::with_capacity(total);
@@ -150,7 +179,10 @@ pub fn scan(exe: &Path, cache_file: Option<&Path>, extra_dirs: &[PathBuf], mut p
     let mut done = total - todo.len();
     progress(done, total);
     if !todo.is_empty() {
-        let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 6).min(todo.len());
+        let workers = std::thread::available_parallelism()
+            .map_or(4, |n| n.get())
+            .clamp(2, 6)
+            .min(todo.len());
         let next = std::sync::atomic::AtomicUsize::new(0);
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::scope(|sc| {
@@ -158,12 +190,25 @@ pub fn scan(exe: &Path, cache_file: Option<&Path>, extra_dirs: &[PathBuf], mut p
                 let (tx, next, todo, bundles) = (tx.clone(), &next, &todo, &bundles);
                 sc.spawn(move || loop {
                     let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                    let Some(&(i, size, modified)) = todo.get(k) else { break };
+                    let Some(&(i, size, modified)) = todo.get(k) else {
+                        break;
+                    };
                     let (plugins, error) = match scan_one(exe, &bundles[i]) {
                         Ok(p) => (p, None),
                         Err(e) => (Vec::new(), Some(e)),
                     };
-                    if tx.send((i, CacheEntry { size, modified, plugins, error })).is_err() {
+                    if tx
+                        .send((
+                            i,
+                            CacheEntry {
+                                size,
+                                modified,
+                                plugins,
+                                error,
+                            },
+                        ))
+                        .is_err()
+                    {
                         break;
                     }
                 });
@@ -191,14 +236,23 @@ pub fn scan(exe: &Path, cache_file: Option<&Path>, extra_dirs: &[PathBuf], mut p
             let _ = std::fs::write(f, json);
         }
     }
-    result.plugins.sort_by(|a, b| a.vendor.to_lowercase().cmp(&b.vendor.to_lowercase()).then(a.name.to_lowercase().cmp(&b.name.to_lowercase())));
+    result.plugins.sort_by(|a, b| {
+        a.vendor
+            .to_lowercase()
+            .cmp(&b.vendor.to_lowercase())
+            .then(a.name.to_lowercase().cmp(&b.name.to_lowercase()))
+    });
     result
 }
 
 /// Décrit un fichier dans un processus à part.
 pub fn scan_one(exe: &Path, bundle: &Path) -> Result<Vec<PluginInfo>, String> {
     let mut cmd = Command::new(exe);
-    cmd.arg(crate::SCAN_ARG).arg(bundle).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    cmd.arg(crate::SCAN_ARG)
+        .arg(bundle)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -240,7 +294,9 @@ pub fn scan_one(exe: &Path, bundle: &Path) -> Result<Vec<PluginInfo>, String> {
     }
     match status {
         None => Err("le plugin ne répond pas".into()),
-        Some(_) if !err.trim().is_empty() => Err(err.trim().lines().last().unwrap_or_default().to_string()),
+        Some(_) if !err.trim().is_empty() => {
+            Err(err.trim().lines().last().unwrap_or_default().to_string())
+        }
         Some(s) => Err(format!("le plugin s'est arrêté ({s})")),
     }
 }

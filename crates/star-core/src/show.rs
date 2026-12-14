@@ -67,20 +67,41 @@ impl ShowFile {
     }
 
     fn open_at(path: Option<PathBuf>) -> (Self, Option<Recovery>) {
-        let previous: ShowState = path.as_deref().and_then(crate::prefs::load).unwrap_or_default();
-        let recovery = (previous.running && previous.show && previous.resume).then(|| Recovery { standby: previous.standby.clone() });
+        let previous: ShowState = path
+            .as_deref()
+            .and_then(crate::prefs::load)
+            .unwrap_or_default();
+        let recovery = (previous.running && previous.show && previous.resume).then(|| Recovery {
+            standby: previous.standby.clone(),
+        });
         if recovery.is_some() {
             set(true);
             crate::log::write("Reprise après un arrêt inattendu en mode Show");
         }
-        let mut file = Self { path, state: ShowState { show: recovery.is_some(), running: false, standby: previous.standby, resume: previous.resume } };
-        file.write(ShowState { running: true, ..file.state.clone() });
+        let mut file = Self {
+            path,
+            state: ShowState {
+                show: recovery.is_some(),
+                running: false,
+                standby: previous.standby,
+                resume: previous.resume,
+            },
+        };
+        file.write(ShowState {
+            running: true,
+            ..file.state.clone()
+        });
         (file, recovery)
     }
 
     /// Note le mode Show et les cues en attente (à appeler à chaque image : n'écrit que si ça change).
     pub fn update(&mut self, standby: Vec<usize>) {
-        let next = ShowState { show: is_on(), running: true, standby, resume: self.state.resume };
+        let next = ShowState {
+            show: is_on(),
+            running: true,
+            standby,
+            resume: self.state.resume,
+        };
         if next != self.state {
             self.write(next);
         }
@@ -93,13 +114,19 @@ impl ShowFile {
 
     pub fn set_resume(&mut self, on: bool) {
         if on != self.state.resume {
-            self.write(ShowState { resume: on, ..self.state.clone() });
+            self.write(ShowState {
+                resume: on,
+                ..self.state.clone()
+            });
         }
     }
 
     /// Fermeture normale : le prochain lancement ne reprendra rien.
     pub fn close(&mut self) {
-        let next = ShowState { running: false, ..self.state.clone() };
+        let next = ShowState {
+            running: false,
+            ..self.state.clone()
+        };
         self.write(next);
     }
 
@@ -136,11 +163,21 @@ mod tests {
         let (mut f, rec) = ShowFile::open_at(Some(p.clone()));
         assert!(rec.is_none());
         f.state.show = false;
-        f.write(ShowState { show: true, running: true, standby: vec![3, 0], resume: true });
+        f.write(ShowState {
+            show: true,
+            running: true,
+            standby: vec![3, 0],
+            resume: true,
+        });
         // Arrêt brutal : `close` n'est pas appelé.
         drop(f);
         let (mut f, rec) = ShowFile::open_at(Some(p.clone()));
-        assert_eq!(rec, Some(Recovery { standby: vec![3, 0] }));
+        assert_eq!(
+            rec,
+            Some(Recovery {
+                standby: vec![3, 0]
+            })
+        );
         assert!(f.state.show && f.state.running);
         // Fermeture normale, même en mode Show : rien à reprendre ensuite.
         f.close();
@@ -152,11 +189,29 @@ mod tests {
     #[test]
     fn crash_outside_show_mode_is_not_recovered() {
         let p = temp("normal");
-        crate::prefs::save(&p, &ShowState { show: false, running: true, standby: vec![2], resume: true }).unwrap();
+        crate::prefs::save(
+            &p,
+            &ShowState {
+                show: false,
+                running: true,
+                standby: vec![2],
+                resume: true,
+            },
+        )
+        .unwrap();
         let (_, rec) = ShowFile::open_at(Some(p.clone()));
         assert!(rec.is_none());
         // Option décochée (par défaut) : arrêt brutal en mode Show, rien n'est repris.
-        crate::prefs::save(&p, &ShowState { show: true, running: true, standby: vec![2], resume: false }).unwrap();
+        crate::prefs::save(
+            &p,
+            &ShowState {
+                show: true,
+                running: true,
+                standby: vec![2],
+                resume: false,
+            },
+        )
+        .unwrap();
         let (f, rec) = ShowFile::open_at(Some(p.clone()));
         assert!(rec.is_none());
         assert!(!f.state.show && !f.resume());

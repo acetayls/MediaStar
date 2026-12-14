@@ -24,12 +24,19 @@ fn socket() -> Option<&'static UdpSocket> {
 }
 
 fn resolve(t: &OscTarget) -> Option<SocketAddr> {
-    (t.host.trim(), t.port).to_socket_addrs().ok()?.find(|a| a.is_ipv4())
+    (t.host.trim(), t.port)
+        .to_socket_addrs()
+        .ok()?
+        .find(|a| a.is_ipv4())
 }
 
 pub fn full_address(t: &OscTarget, address: &str) -> String {
     let prefix = t.prefix.trim().trim_end_matches('/');
-    let prefix = if prefix.is_empty() || prefix.starts_with('/') { prefix.to_string() } else { format!("/{prefix}") };
+    let prefix = if prefix.is_empty() || prefix.starts_with('/') {
+        prefix.to_string()
+    } else {
+        format!("/{prefix}")
+    };
     format!("{prefix}/{}", address.trim().trim_start_matches('/'))
 }
 
@@ -46,7 +53,10 @@ pub fn arg_of(v: &Value) -> Option<OscType> {
 pub fn send(t: &OscTarget, address: &str, args: &[Value]) -> Result<(), String> {
     let sock = socket().ok_or("socket UDP indisponible")?;
     let to = resolve(t).ok_or_else(|| format!("adresse introuvable : {}", t.host))?;
-    let msg = OscMessage { addr: full_address(t, address), args: args.iter().filter_map(arg_of).collect() };
+    let msg = OscMessage {
+        addr: full_address(t, address),
+        args: args.iter().filter_map(arg_of).collect(),
+    };
     let bytes = rosc::encoder::encode(&OscPacket::Message(msg)).map_err(|e| e.to_string())?;
     sock.send_to(&bytes, to).map_err(|e| e.to_string())?;
     Ok(())
@@ -76,7 +86,9 @@ pub fn start(hub: Arc<Hub>) {
                     }
                 }
                 if let Ok((n, from)) = sock.recv_from(&mut buf) {
-                    let decoded = star_core::osc_bytes::nesting_ok(&buf[..n]).then(|| rosc::decoder::decode_udp(&buf[..n]).ok()).flatten();
+                    let decoded = star_core::osc_bytes::nesting_ok(&buf[..n])
+                        .then(|| rosc::decoder::decode_udp(&buf[..n]).ok())
+                        .flatten();
                     if let Some((_, packet)) = decoded {
                         let mut msgs = Vec::new();
                         flatten(packet, &mut msgs);
@@ -85,7 +97,10 @@ pub fn start(hub: Arc<Hub>) {
                         }
                     }
                 }
-                let alive = last_rx.iter().map(|t| t.is_some_and(|t| t.elapsed() < Duration::from_secs(7))).collect();
+                let alive = last_rx
+                    .iter()
+                    .map(|t| t.is_some_and(|t| t.elapsed() < Duration::from_secs(7)))
+                    .collect();
                 hub.set_osc_alive(alive);
             }
         })
@@ -99,16 +114,29 @@ fn flatten(p: OscPacket, out: &mut Vec<OscMessage>) {
     }
 }
 
-fn receive(hub: &Hub, targets: &[OscTarget], from: SocketAddr, m: OscMessage, last_rx: &mut [Option<Instant>]) {
+fn receive(
+    hub: &Hub,
+    targets: &[OscTarget],
+    from: SocketAddr,
+    m: OscMessage,
+    last_rx: &mut [Option<Instant>],
+) {
     for (i, t) in targets.iter().enumerate() {
         let prefix = full_address(t, "");
-        let Some(rest) = m.addr.strip_prefix(prefix.as_str()) else { continue };
+        let Some(rest) = m.addr.strip_prefix(prefix.as_str()) else {
+            continue;
+        };
         // Retour d'état accepté de l'appli seulement (adresse et port), pas d'un appareil quelconque.
-        if resolve(t).is_some_and(|a| a.port() != from.port() || (!a.ip().is_loopback() && a.ip() != from.ip())) {
+        if resolve(t).is_some_and(|a| {
+            a.port() != from.port() || (!a.ip().is_loopback() && a.ip() != from.ip())
+        }) {
             continue;
         }
         last_rx[i] = Some(Instant::now());
-        if t.feedback.iter().any(|f| f.address.trim_start_matches('/') == rest) {
+        if t.feedback
+            .iter()
+            .any(|f| f.address.trim_start_matches('/') == rest)
+        {
             let v = match m.args.first() {
                 Some(OscType::String(s)) => Value::from(s.clone()),
                 Some(OscType::Int(n)) => Value::from(*n),
@@ -129,7 +157,10 @@ mod tests {
 
     #[test]
     fn addresses() {
-        let mut t = OscTarget { prefix: "/cuestar".into(), ..Default::default() };
+        let mut t = OscTarget {
+            prefix: "/cuestar".into(),
+            ..Default::default()
+        };
         assert_eq!(full_address(&t, "cuelist/go"), "/cuestar/cuelist/go");
         t.prefix = "jinglestar/".into();
         assert_eq!(full_address(&t, "/go"), "/jinglestar/go");

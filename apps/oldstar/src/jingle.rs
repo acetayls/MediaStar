@@ -20,7 +20,12 @@ const MAX_INDEX: u64 = 64;
 
 /// La cible OSC qui désigne JingleStar : celle dont le préfixe est « /jinglestar ».
 pub fn target(cfg: &Config) -> Option<(usize, &OscTarget)> {
-    cfg.osc.iter().enumerate().find(|(_, t)| t.prefix.trim().trim_matches('/').eq_ignore_ascii_case("jinglestar"))
+    cfg.osc.iter().enumerate().find(|(_, t)| {
+        t.prefix
+            .trim()
+            .trim_matches('/')
+            .eq_ignore_ascii_case("jinglestar")
+    })
 }
 
 /// Lance le suivi (un seul fil pour toute la durée du programme).
@@ -44,13 +49,30 @@ pub fn start(hub: Arc<Hub>) {
 
 /// Interroge `/<préfixe>/module` en HTTP/1.0 (réponse lue jusqu'à la fermeture).
 fn fetch(t: &OscTarget) -> Result<Value, String> {
-    let port = if t.query_port == 0 { t.port.saturating_add(1) } else { t.query_port };
-    let addr = (t.host.trim(), port).to_socket_addrs().map_err(|e| e.to_string())?.find(|a| a.is_ipv4()).ok_or("adresse introuvable")?;
-    let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(800)).map_err(|e| format!("OSCQuery {addr} : {e}"))?;
+    let port = if t.query_port == 0 {
+        t.port.saturating_add(1)
+    } else {
+        t.query_port
+    };
+    let addr = (t.host.trim(), port)
+        .to_socket_addrs()
+        .map_err(|e| e.to_string())?
+        .find(|a| a.is_ipv4())
+        .ok_or("adresse introuvable")?;
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(800))
+        .map_err(|e| format!("OSCQuery {addr} : {e}"))?;
     let _ = s.set_read_timeout(Some(Duration::from_millis(1500)));
     let prefix = t.prefix.trim().trim_matches('/');
-    let path = if prefix.is_empty() { "/module".to_string() } else { format!("/{prefix}/module") };
-    s.write_all(format!("GET {path} HTTP/1.0\r\nHost: {addr}\r\nAccept: application/json\r\n\r\n").as_bytes()).map_err(|e| e.to_string())?;
+    let path = if prefix.is_empty() {
+        "/module".to_string()
+    } else {
+        format!("/{prefix}/module")
+    };
+    s.write_all(
+        format!("GET {path} HTTP/1.0\r\nHost: {addr}\r\nAccept: application/json\r\n\r\n")
+            .as_bytes(),
+    )
+    .map_err(|e| e.to_string())?;
     // 4 Mo au plus, et 5 s en tout : un serveur qui répond au goutte-à-goutte ne bloque pas le suivi.
     let deadline = std::time::Instant::now() + Duration::from_secs(5);
     let mut raw = Vec::new();
@@ -66,7 +88,9 @@ fn fetch(t: &OscTarget) -> Result<Value, String> {
         }
     }
     let text = String::from_utf8_lossy(&raw);
-    let (head, body) = text.split_once("\r\n\r\n").ok_or("réponse HTTP incomplète")?;
+    let (head, body) = text
+        .split_once("\r\n\r\n")
+        .ok_or("réponse HTTP incomplète")?;
     let status = head.split_whitespace().nth(1).unwrap_or("");
     if status == "404" {
         return Err("aucun module : le préfixe OSC est-il bien celui de JingleStar ?".into());
@@ -88,7 +112,10 @@ fn leaf<'a>(node: &'a Value, path: &[&str]) -> Option<&'a Value> {
 }
 
 fn text(node: &Value, path: &[&str]) -> String {
-    leaf(node, path).and_then(Value::as_str).unwrap_or("").to_string()
+    leaf(node, path)
+        .and_then(Value::as_str)
+        .unwrap_or("")
+        .to_string()
 }
 
 fn num(node: &Value, path: &[&str]) -> f64 {
@@ -109,20 +136,29 @@ pub fn modules(tree: &Value) -> Value {
     let mut keys: Vec<(u64, &String)> = tree
         .get("CONTENTS")
         .and_then(Value::as_object)
-        .map(|o| o.keys().filter_map(|k| k.parse::<u64>().ok().map(|n| (n, k))).collect())
+        .map(|o| {
+            o.keys()
+                .filter_map(|k| k.parse::<u64>().ok().map(|n| (n, k)))
+                .collect()
+        })
         .unwrap_or_default();
     keys.sort();
     let mut out = Vec::new();
     for (n, key) in keys {
         let m = &tree["CONTENTS"][key.as_str()];
         let mode = text(m, &["mode"]);
-        let mut o = json!({ "n": n, "name": text(m, &["name"]), "mode": mode, "vol": num(m, &["volume"]) });
+        let mut o =
+            json!({ "n": n, "name": text(m, &["name"]), "mode": mode, "vol": num(m, &["volume"]) });
         match mode.as_str() {
             "jingle" => {
                 let mut slots: Vec<(u64, &String)> = m
                     .pointer("/CONTENTS/jingle/CONTENTS")
                     .and_then(Value::as_object)
-                    .map(|o| o.keys().filter_map(|k| k.parse::<u64>().ok().map(|n| (n, k))).collect())
+                    .map(|o| {
+                        o.keys()
+                            .filter_map(|k| k.parse::<u64>().ok().map(|n| (n, k)))
+                            .collect()
+                    })
                     .unwrap_or_default();
                 slots.sort();
                 let jingles: Vec<Value> = slots
@@ -185,8 +221,12 @@ pub fn address(module: u64, action: &str) -> Option<String> {
     let ok = match action.split('/').collect::<Vec<_>>().as_slice() {
         ["stop"] | ["go"] => true,
         ["cue", "next" | "previous" | "pause"] => true,
-        ["playlist", "play" | "stop" | "pause" | "next" | "previous" | "shuffle" | "loop" | "track"] => true,
-        ["jingle", s, "toggle" | "play" | "stop"] => s.parse::<u64>().is_ok_and(|s| (1..=MAX_INDEX).contains(&s)),
+        ["playlist", "play" | "stop" | "pause" | "next" | "previous" | "shuffle" | "loop" | "track"] => {
+            true
+        }
+        ["jingle", s, "toggle" | "play" | "stop"] => {
+            s.parse::<u64>().is_ok_and(|s| (1..=MAX_INDEX).contains(&s))
+        }
         _ => false,
     };
     ok.then(|| format!("module/{module}/{action}"))
@@ -199,10 +239,14 @@ pub fn command(hub: &Hub, v: &Value) {
     let Some((_, t)) = target(&cfg) else { return };
     let action = v.get("a").and_then(Value::as_str).unwrap_or("");
     let module = v.get("m").and_then(Value::as_u64).unwrap_or(0);
-    let Some(addr) = address(module, action) else { return };
+    let Some(addr) = address(module, action) else {
+        return;
+    };
     let args: Vec<Value> = match (action.rsplit('/').next(), v.get("v")) {
         (Some("shuffle" | "loop"), Some(Value::Bool(b))) => vec![Value::Bool(*b)],
-        (Some("track"), Some(n)) if n.as_u64().is_some_and(|n| (1..=9999).contains(&n)) => vec![n.clone()],
+        (Some("track"), Some(n)) if n.as_u64().is_some_and(|n| (1..=9999).contains(&n)) => {
+            vec![n.clone()]
+        }
         (Some("shuffle" | "loop" | "track"), _) => return,
         _ => vec![],
     };
@@ -218,8 +262,14 @@ mod tests {
     #[test]
     fn adresses_autorisees() {
         assert_eq!(address(0, "stop_all").as_deref(), Some("stop_all"));
-        assert_eq!(address(2, "playlist/pause").as_deref(), Some("module/2/playlist/pause"));
-        assert_eq!(address(1, "jingle/3/toggle").as_deref(), Some("module/1/jingle/3/toggle"));
+        assert_eq!(
+            address(2, "playlist/pause").as_deref(),
+            Some("module/2/playlist/pause")
+        );
+        assert_eq!(
+            address(1, "jingle/3/toggle").as_deref(),
+            Some("module/1/jingle/3/toggle")
+        );
         assert_eq!(address(1, "cue/next").as_deref(), Some("module/1/cue/next"));
         assert_eq!(address(0, "go"), None, "un module est obligatoire");
         assert_eq!(address(65, "go"), None);

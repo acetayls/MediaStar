@@ -2,8 +2,8 @@
 //! latence), décodage GPU d3d11va sans copie. Voir `screen` pour l'ensemble.
 
 use super::monitor::MonitorFeed;
-use super::ndi::NdiOut;
 use super::mpv::{self, Handle, Mpv, RenderApi, RenderParam};
+use super::ndi::NdiOut;
 use super::screen::{on_update, Backend, DeckRc, Params, Screen, Shared, THUMB_W};
 use std::ffi::{c_int, c_void, CString};
 use std::sync::Arc;
@@ -27,8 +27,17 @@ const SWAP_CHOICES: [(DXGI_SWAP_EFFECT, u32, bool); 4] = [
 const SWAP_NAMES: [&str; 4] = ["flip, latence réglée", "flip", "flip séquentiel", "copie"];
 
 /// Ouvre l'affichage Direct3D 11 dans la fenêtre `hwnd`, sur la carte reliée à l'écran `hmonitor`.
-pub fn open(hwnd: isize, hmonitor: isize, size: (u32, u32), refresh_hz: f64, decks: Vec<Mpv>) -> Result<Screen, String> {
-    let (hw, hm) = (super::screen::SendPtr(hwnd), super::screen::SendPtr(hmonitor));
+pub fn open(
+    hwnd: isize,
+    hmonitor: isize,
+    size: (u32, u32),
+    refresh_hz: f64,
+    decks: Vec<Mpv>,
+) -> Result<Screen, String> {
+    let (hw, hm) = (
+        super::screen::SendPtr(hwnd),
+        super::screen::SendPtr(hmonitor),
+    );
     Screen::start(size, refresh_hz, decks, move |shared, links| {
         let (hw, hm) = (hw, hm);
         unsafe { setup(shared, hw.0, hm.0, links) }
@@ -37,7 +46,11 @@ pub fn open(hwnd: isize, hmonitor: isize, size: (u32, u32), refresh_hz: f64, dec
 
 /// Source HLSL : en-tête, calcul commun du mapping (`warp::hlsl_core`), puis les shaders.
 fn shader_src() -> String {
-    format!("{SHADER_HEAD}{}{}{SHADER}", super::warp::hlsl_core(), super::warp::hlsl_transitions())
+    format!(
+        "{SHADER_HEAD}{}{}{SHADER}",
+        super::warp::hlsl_core(),
+        super::warp::hlsl_transitions()
+    )
 }
 
 const SHADER_HEAD: &str = r#"
@@ -114,7 +127,9 @@ unsafe fn compile(entry: &str, target: &str) -> Result<ID3DBlob, String> {
         )
     };
     if let Err(err) = r {
-        let msg = errs.map(|b| unsafe { String::from_utf8_lossy(blob(&b)).into_owned() }).unwrap_or_default();
+        let msg = errs
+            .map(|b| unsafe { String::from_utf8_lossy(blob(&b)).into_owned() })
+            .unwrap_or_default();
         return Err(format!("shader {entry} : {err} {msg}"));
     }
     code.ok_or_else(|| "shader vide".into())
@@ -131,7 +146,10 @@ fn tex_desc(w: u32, h: u32, usage: D3D11_USAGE, bind: u32, cpu: u32) -> D3D11_TE
         MipLevels: 1,
         ArraySize: 1,
         Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+        SampleDesc: DXGI_SAMPLE_DESC {
+            Count: 1,
+            Quality: 0,
+        },
         Usage: usage,
         BindFlags: bind,
         CPUAccessFlags: cpu,
@@ -139,15 +157,20 @@ fn tex_desc(w: u32, h: u32, usage: D3D11_USAGE, bind: u32, cpu: u32) -> D3D11_TE
     }
 }
 
-unsafe fn texture(dev: &ID3D11Device, desc: &D3D11_TEXTURE2D_DESC) -> Result<ID3D11Texture2D, String> {
+unsafe fn texture(
+    dev: &ID3D11Device,
+    desc: &D3D11_TEXTURE2D_DESC,
+) -> Result<ID3D11Texture2D, String> {
     let mut t = None;
-    unsafe { dev.CreateTexture2D(desc, None, Some(&mut t)) }.map_err(|e| format!("texture : {e}"))?;
+    unsafe { dev.CreateTexture2D(desc, None, Some(&mut t)) }
+        .map_err(|e| format!("texture : {e}"))?;
     t.ok_or_else(|| "texture".into())
 }
 
 unsafe fn rtv(dev: &ID3D11Device, t: &ID3D11Texture2D) -> Result<ID3D11RenderTargetView, String> {
     let mut v = None;
-    unsafe { dev.CreateRenderTargetView(t, None, Some(&mut v)) }.map_err(|e| format!("vue de rendu : {e}"))?;
+    unsafe { dev.CreateRenderTargetView(t, None, Some(&mut v)) }
+        .map_err(|e| format!("vue de rendu : {e}"))?;
     v.ok_or_else(|| "vue de rendu".into())
 }
 
@@ -211,17 +234,44 @@ struct Grab {
 
 unsafe fn make_grab(dev: &ID3D11Device, w: u32, h: u32) -> Result<Grab, String> {
     unsafe {
-        let tex = texture(dev, &tex_desc(w, h, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0 as u32, 0))?;
+        let tex = texture(
+            dev,
+            &tex_desc(
+                w,
+                h,
+                D3D11_USAGE_DEFAULT,
+                D3D11_BIND_RENDER_TARGET.0 as u32,
+                0,
+            ),
+        )?;
         let rtv = rtv(dev, &tex)?;
         let mut staging = Vec::new();
         for _ in 0..3 {
-            staging.push((texture(dev, &tex_desc(w, h, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32))?, false));
+            staging.push((
+                texture(
+                    dev,
+                    &tex_desc(w, h, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32),
+                )?,
+                false,
+            ));
         }
-        Ok(Grab { tex, rtv, w, h, staging, slot: 0 })
+        Ok(Grab {
+            tex,
+            rtv,
+            w,
+            h,
+            staging,
+            slot: 0,
+        })
     }
 }
 
-unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Handle, RenderApi)]) -> Result<(D3d, Vec<DeckRc>), String> {
+unsafe fn setup(
+    shared: &Arc<Shared>,
+    hwnd: isize,
+    hmonitor: isize,
+    links: &[(Handle, RenderApi)],
+) -> Result<(D3d, Vec<DeckRc>), String> {
     unsafe {
         let adapter = adapter_for(hmonitor);
         let mut dev: Option<ID3D11Device> = None;
@@ -229,14 +279,44 @@ unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Ha
         let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
         let levels = [D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0];
         let r = match &adapter {
-            Some(a) => D3D11CreateDevice(a, D3D_DRIVER_TYPE_UNKNOWN, HMODULE::default(), flags, Some(&levels), D3D11_SDK_VERSION, Some(&mut dev), None, Some(&mut ctx)),
-            None => D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), flags, Some(&levels), D3D11_SDK_VERSION, Some(&mut dev), None, Some(&mut ctx)),
+            Some(a) => D3D11CreateDevice(
+                a,
+                D3D_DRIVER_TYPE_UNKNOWN,
+                HMODULE::default(),
+                flags,
+                Some(&levels),
+                D3D11_SDK_VERSION,
+                Some(&mut dev),
+                None,
+                Some(&mut ctx),
+            ),
+            None => D3D11CreateDevice(
+                None,
+                D3D_DRIVER_TYPE_HARDWARE,
+                HMODULE::default(),
+                flags,
+                Some(&levels),
+                D3D11_SDK_VERSION,
+                Some(&mut dev),
+                None,
+                Some(&mut ctx),
+            ),
         };
         r.map_err(|e| format!("Direct3D 11 : {e}"))?;
         let dev = dev.ok_or("Direct3D 11 : pas de carte")?;
         let ctx = ctx.ok_or("Direct3D 11 : pas de contexte")?;
-        let dxgi_adapter = dev.cast::<IDXGIDevice>().and_then(|d| d.GetAdapter()).map_err(|e| e.to_string())?;
-        let gpu = dxgi_adapter.GetDesc().map(|d| String::from_utf16_lossy(&d.Description).trim_end_matches('\0').to_string()).unwrap_or_default();
+        let dxgi_adapter = dev
+            .cast::<IDXGIDevice>()
+            .and_then(|d| d.GetAdapter())
+            .map_err(|e| e.to_string())?;
+        let gpu = dxgi_adapter
+            .GetDesc()
+            .map(|d| {
+                String::from_utf16_lossy(&d.Description)
+                    .trim_end_matches('\0')
+                    .to_string()
+            })
+            .unwrap_or_default();
         let factory: IDXGIFactory2 = dxgi_adapter.GetParent().map_err(|e| e.to_string())?;
         let size = shared.st.lock().map(|s| s.size).unwrap_or((1, 1));
         let hw = HWND(hwnd as *mut c_void);
@@ -250,13 +330,20 @@ unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Ha
                 Height: size.1,
                 Format: DXGI_FORMAT_B8G8R8A8_UNORM,
                 Stereo: false.into(),
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                SampleDesc: DXGI_SAMPLE_DESC {
+                    Count: 1,
+                    Quality: 0,
+                },
                 BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
                 BufferCount: *count,
                 Scaling: DXGI_SCALING_STRETCH,
                 SwapEffect: *effect,
                 AlphaMode: DXGI_ALPHA_MODE_IGNORE,
-                Flags: if *waitable { DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0 as u32 } else { 0 },
+                Flags: if *waitable {
+                    DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0 as u32
+                } else {
+                    0
+                },
             };
             match factory.CreateSwapChainForHwnd(&dev, hw, &desc, None, None) {
                 Ok(sw) => {
@@ -270,7 +357,11 @@ unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Ha
             return Err(format!("chaîne d'affichage : {}", errors.join(" ; ")));
         };
         if choice > 0 {
-            star_core::log::warn(&format!("Sortie : chaîne d'affichage « {} » (refusé avant : {})", SWAP_NAMES[choice], errors.join(" ; ")));
+            star_core::log::warn(&format!(
+                "Sortie : chaîne d'affichage « {} » (refusé avant : {})",
+                SWAP_NAMES[choice],
+                errors.join(" ; ")
+            ));
         }
         // Alt+Entrée de DXGI désactivé : c'est CueStar qui gère le plein écran.
         let _ = factory.MakeWindowAssociation(hw, DXGI_MWA_NO_ALT_ENTER);
@@ -285,7 +376,11 @@ unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Ha
             }
             HANDLE::default()
         };
-        let swap_flags = if waitable_on { DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0 } else { 0 };
+        let swap_flags = if waitable_on {
+            DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0
+        } else {
+            0
+        };
 
         // Contextes de rendu mpv sur notre carte.
         let api_type = CString::new("d3d11").unwrap();
@@ -294,9 +389,18 @@ unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Ha
             let mut dev_ptr: [*mut c_void; 1] = [dev.as_raw()];
             let mut adv: c_int = 1;
             let mut params = [
-                RenderParam { kind: mpv::RENDER_PARAM_API_TYPE, data: api_type.as_ptr() as *mut c_void },
-                RenderParam { kind: mpv::RENDER_PARAM_D3D11_INIT_PARAMS, data: dev_ptr.as_mut_ptr() as *mut c_void },
-                RenderParam { kind: mpv::RENDER_PARAM_ADVANCED_CONTROL, data: &mut adv as *mut c_int as *mut c_void },
+                RenderParam {
+                    kind: mpv::RENDER_PARAM_API_TYPE,
+                    data: api_type.as_ptr() as *mut c_void,
+                },
+                RenderParam {
+                    kind: mpv::RENDER_PARAM_D3D11_INIT_PARAMS,
+                    data: dev_ptr.as_mut_ptr() as *mut c_void,
+                },
+                RenderParam {
+                    kind: mpv::RENDER_PARAM_ADVANCED_CONTROL,
+                    data: &mut adv as *mut c_int as *mut c_void,
+                },
                 RenderParam::END,
             ];
             let mut rc: Handle = std::ptr::null_mut();
@@ -306,7 +410,9 @@ unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Ha
                     let d: &DeckRc = d;
                     (d.api.free)(d.rc);
                 }
-                return Err(format!("API de rendu Direct3D 11 de mpv indisponible (code {r})"));
+                return Err(format!(
+                    "API de rendu Direct3D 11 de mpv indisponible (code {r})"
+                ));
             }
             (api.set_update_callback)(rc, Some(on_update), Arc::as_ptr(shared) as *mut c_void);
             decks.push(DeckRc::new(rc, *handle, *api));
@@ -315,12 +421,20 @@ unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Ha
         let vsb = compile("vs", "vs_4_0")?;
         let psb = compile("ps", "ps_4_0")?;
         let mut vs = None;
-        dev.CreateVertexShader(blob(&vsb), None, Some(&mut vs)).map_err(|e| e.to_string())?;
+        dev.CreateVertexShader(blob(&vsb), None, Some(&mut vs))
+            .map_err(|e| e.to_string())?;
         let mut ps = None;
-        dev.CreatePixelShader(blob(&psb), None, Some(&mut ps)).map_err(|e| e.to_string())?;
-        let cbd = D3D11_BUFFER_DESC { ByteWidth: std::mem::size_of::<Params>() as u32, Usage: D3D11_USAGE_DEFAULT, BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32, ..Default::default() };
+        dev.CreatePixelShader(blob(&psb), None, Some(&mut ps))
+            .map_err(|e| e.to_string())?;
+        let cbd = D3D11_BUFFER_DESC {
+            ByteWidth: std::mem::size_of::<Params>() as u32,
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: D3D11_BIND_CONSTANT_BUFFER.0 as u32,
+            ..Default::default()
+        };
         let mut cb = None;
-        dev.CreateBuffer(&cbd, None, Some(&mut cb)).map_err(|e| e.to_string())?;
+        dev.CreateBuffer(&cbd, None, Some(&mut cb))
+            .map_err(|e| e.to_string())?;
         let sd = D3D11_SAMPLER_DESC {
             Filter: D3D11_FILTER_MIN_MAG_MIP_LINEAR,
             AddressU: D3D11_TEXTURE_ADDRESS_CLAMP,
@@ -330,7 +444,8 @@ unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Ha
             ..Default::default()
         };
         let mut sampler = None;
-        dev.CreateSamplerState(&sd, Some(&mut sampler)).map_err(|e| e.to_string())?;
+        dev.CreateSamplerState(&sd, Some(&mut sampler))
+            .map_err(|e| e.to_string())?;
         let thumb = make_thumb(&dev, size)?;
         let mut g = D3d {
             gpu,
@@ -355,10 +470,24 @@ unsafe fn setup(shared: &Arc<Shared>, hwnd: isize, hmonitor: isize, links: &[(Ha
     }
 }
 
-unsafe fn make_thumb(dev: &ID3D11Device, size: (u32, u32)) -> Result<(ID3D11Texture2D, ID3D11RenderTargetView, u32, u32), String> {
+unsafe fn make_thumb(
+    dev: &ID3D11Device,
+    size: (u32, u32),
+) -> Result<(ID3D11Texture2D, ID3D11RenderTargetView, u32, u32), String> {
     let tw = THUMB_W.min(size.0).max(2);
     let th = ((size.1 as u64 * tw as u64 / size.0.max(1) as u64) as u32).max(2) & !1;
-    let t = unsafe { texture(dev, &tex_desc(tw, th, D3D11_USAGE_DEFAULT, D3D11_BIND_RENDER_TARGET.0 as u32, 0)) }?;
+    let t = unsafe {
+        texture(
+            dev,
+            &tex_desc(
+                tw,
+                th,
+                D3D11_USAGE_DEFAULT,
+                D3D11_BIND_RENDER_TARGET.0 as u32,
+                0,
+            ),
+        )
+    }?;
     let v = unsafe { rtv(dev, &t) }?;
     Ok((t, v, tw, th))
 }
@@ -368,17 +497,44 @@ impl D3d {
         unsafe {
             self.targets.clear();
             for _ in 0..n {
-                let tex = texture(&self.dev, &tex_desc(self.size.0, self.size.1, D3D11_USAGE_DEFAULT, (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32, 0))?;
+                let tex = texture(
+                    &self.dev,
+                    &tex_desc(
+                        self.size.0,
+                        self.size.1,
+                        D3D11_USAGE_DEFAULT,
+                        (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
+                        0,
+                    ),
+                )?;
                 // Noir au départ.
-                self.ctx.ClearRenderTargetView(&rtv(&self.dev, &tex)?, &[0.0, 0.0, 0.0, 1.0]);
+                self.ctx
+                    .ClearRenderTargetView(&rtv(&self.dev, &tex)?, &[0.0, 0.0, 0.0, 1.0]);
                 let mut srv = None;
-                self.dev.CreateShaderResourceView(&tex, None, Some(&mut srv)).map_err(|e| format!("vue de texture : {e}"))?;
-                self.targets.push(Target { tex, srv: srv.ok_or("vue de texture")? });
+                self.dev
+                    .CreateShaderResourceView(&tex, None, Some(&mut srv))
+                    .map_err(|e| format!("vue de texture : {e}"))?;
+                self.targets.push(Target {
+                    tex,
+                    srv: srv.ok_or("vue de texture")?,
+                });
             }
             let (tw, th) = (self.thumb.2, self.thumb.3);
             self.staging.clear();
             for _ in 0..3 {
-                self.staging.push((texture(&self.dev, &tex_desc(tw, th, D3D11_USAGE_STAGING, 0, D3D11_CPU_ACCESS_READ.0 as u32))?, false));
+                self.staging.push((
+                    texture(
+                        &self.dev,
+                        &tex_desc(
+                            tw,
+                            th,
+                            D3D11_USAGE_STAGING,
+                            0,
+                            D3D11_CPU_ACCESS_READ.0 as u32,
+                        ),
+                    )?,
+                    false,
+                ));
             }
             self.slot = 0;
             Ok(())
@@ -390,7 +546,12 @@ impl D3d {
     }
 
     /// Composition dans le rectangle (x, y, largeur, hauteur) de la cible.
-    unsafe fn draw_in(&self, target: &ID3D11RenderTargetView, rect: (u32, u32, u32, u32), p: &Params) {
+    unsafe fn draw_in(
+        &self,
+        target: &ID3D11RenderTargetView,
+        rect: (u32, u32, u32, u32),
+        p: &Params,
+    ) {
         let (x, y, w, h) = rect;
         unsafe {
             let c = &self.ctx;
@@ -398,13 +559,21 @@ impl D3d {
             c.ClearState();
             c.UpdateSubresource(&self.cb, 0, None, p as *const Params as *const c_void, 0, 0);
             c.OMSetRenderTargets(Some(&[Some(target.clone())]), None);
-            c.RSSetViewports(Some(&[D3D11_VIEWPORT { TopLeftX: x as f32, TopLeftY: y as f32, Width: w as f32, Height: h as f32, MinDepth: 0.0, MaxDepth: 1.0 }]));
+            c.RSSetViewports(Some(&[D3D11_VIEWPORT {
+                TopLeftX: x as f32,
+                TopLeftY: y as f32,
+                Width: w as f32,
+                Height: h as f32,
+                MinDepth: 0.0,
+                MaxDepth: 1.0,
+            }]));
             c.IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             c.VSSetShader(&self.vs, None);
             c.PSSetShader(&self.ps, None);
             c.PSSetConstantBuffers(0, Some(&[Some(self.cb.clone())]));
             c.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
-            let srvs: Vec<Option<ID3D11ShaderResourceView>> = self.targets.iter().map(|t| Some(t.srv.clone())).collect();
+            let srvs: Vec<Option<ID3D11ShaderResourceView>> =
+                self.targets.iter().map(|t| Some(t.srv.clone())).collect();
             c.PSSetShaderResources(0, Some(&srvs));
             c.Draw(3, 0);
             c.PSSetShaderResources(0, Some(&[None, None]));
@@ -423,7 +592,13 @@ impl Backend for D3d {
             self.ctx.ClearState();
             self.ctx.Flush();
             self.swap
-                .ResizeBuffers(0, size.0, size.1, DXGI_FORMAT_UNKNOWN, DXGI_SWAP_CHAIN_FLAG(self.swap_flags))
+                .ResizeBuffers(
+                    0,
+                    size.0,
+                    size.1,
+                    DXGI_FORMAT_UNKNOWN,
+                    DXGI_SWAP_CHAIN_FLAG(self.swap_flags),
+                )
                 .map_err(|e| format!("redimensionnement : {e}"))?;
             self.size = size;
             self.thumb = make_thumb(&self.dev, size)?;
@@ -445,8 +620,14 @@ impl Backend for D3d {
             let mut fbo: [*mut c_void; 1] = [self.targets[i].tex.as_raw()];
             let mut block: c_int = 0;
             let mut rp = [
-                RenderParam { kind: mpv::RENDER_PARAM_D3D11_FBO, data: fbo.as_mut_ptr() as *mut c_void },
-                RenderParam { kind: mpv::RENDER_PARAM_BLOCK_FOR_TARGET_TIME, data: &mut block as *mut c_int as *mut c_void },
+                RenderParam {
+                    kind: mpv::RENDER_PARAM_D3D11_FBO,
+                    data: fbo.as_mut_ptr() as *mut c_void,
+                },
+                RenderParam {
+                    kind: mpv::RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
+                    data: &mut block as *mut c_int as *mut c_void,
+                },
                 RenderParam::END,
             ];
             (d.api.render)(d.rc, rp.as_mut_ptr());
@@ -455,7 +636,9 @@ impl Backend for D3d {
 
     fn compose(&mut self, p: &Params) {
         unsafe {
-            let Ok(back) = self.swap.GetBuffer::<ID3D11Texture2D>(0) else { return };
+            let Ok(back) = self.swap.GetBuffer::<ID3D11Texture2D>(0) else {
+                return;
+            };
             if let Ok(v) = rtv(&self.dev, &back) {
                 self.draw(&v, self.size.0, self.size.1, p);
             }
@@ -469,7 +652,12 @@ impl Backend for D3d {
             if self.staging[slot].1 {
                 return false;
             }
-            let (t, v, w, h) = (self.thumb.0.clone(), self.thumb.1.clone(), self.thumb.2, self.thumb.3);
+            let (t, v, w, h) = (
+                self.thumb.0.clone(),
+                self.thumb.1.clone(),
+                self.thumb.2,
+                self.thumb.3,
+            );
             self.draw(&v, w, h, p);
             self.ctx.CopyResource(&self.staging[slot].0, &t);
             self.staging[slot].1 = true;
@@ -483,8 +671,13 @@ impl Backend for D3d {
         // Périphérique perdu (plantage du pilote, mise à jour, écran rebranché) : l'image resterait
         // figée sans rien dire. La sortie s'arrête sans « Closing » : la régie la relance et alerte.
         if hr == DXGI_ERROR_DEVICE_REMOVED || hr == DXGI_ERROR_DEVICE_RESET {
-            let why = unsafe { self.dev.GetDeviceRemovedReason() }.err().map(|e| e.message()).unwrap_or_default();
-            star_core::log::critical(&format!("Sortie : périphérique Direct3D perdu ({hr:?} {why}), arrêt pour relance"));
+            let why = unsafe { self.dev.GetDeviceRemovedReason() }
+                .err()
+                .map(|e| e.message())
+                .unwrap_or_default();
+            star_core::log::critical(&format!(
+                "Sortie : périphérique Direct3D perdu ({hr:?} {why}), arrêt pour relance"
+            ));
             std::process::exit(3);
         }
     }
@@ -510,7 +703,13 @@ impl Backend for D3d {
         if g.staging[slot].1 {
             return false;
         }
-        let (t, v, w, h, st) = (g.tex.clone(), g.rtv.clone(), g.w, g.h, g.staging[slot].0.clone());
+        let (t, v, w, h, st) = (
+            g.tex.clone(),
+            g.rtv.clone(),
+            g.w,
+            g.h,
+            g.staging[slot].0.clone(),
+        );
         unsafe {
             // Bandes noires autour de l'image quand ses proportions diffèrent de celles de la sortie.
             if rect != (0, 0, w, h) {
@@ -527,7 +726,9 @@ impl Backend for D3d {
     }
 
     fn ndi_pending(&self) -> bool {
-        self.ndi.as_ref().is_some_and(|g| g.staging.iter().any(|s| s.1))
+        self.ndi
+            .as_ref()
+            .is_some_and(|g| g.staging.iter().any(|s| s.1))
     }
 
     fn read_ndi(&mut self, out: &NdiOut) {
@@ -540,7 +741,17 @@ impl Backend for D3d {
                 continue;
             }
             let mut m = D3D11_MAPPED_SUBRESOURCE::default();
-            if unsafe { self.ctx.Map(&g.staging[k].0, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT.0 as u32, Some(&mut m)) }.is_err() {
+            if unsafe {
+                self.ctx.Map(
+                    &g.staging[k].0,
+                    0,
+                    D3D11_MAP_READ,
+                    D3D11_MAP_FLAG_DO_NOT_WAIT.0 as u32,
+                    Some(&mut m),
+                )
+            }
+            .is_err()
+            {
                 continue;
             }
             let pitch = m.RowPitch as usize;
@@ -561,12 +772,23 @@ impl Backend for D3d {
                 continue;
             }
             let mut m = D3D11_MAPPED_SUBRESOURCE::default();
-            if unsafe { self.ctx.Map(&self.staging[k].0, 0, D3D11_MAP_READ, D3D11_MAP_FLAG_DO_NOT_WAIT.0 as u32, Some(&mut m)) }.is_err() {
+            if unsafe {
+                self.ctx.Map(
+                    &self.staging[k].0,
+                    0,
+                    D3D11_MAP_READ,
+                    D3D11_MAP_FLAG_DO_NOT_WAIT.0 as u32,
+                    Some(&mut m),
+                )
+            }
+            .is_err()
+            {
                 continue;
             }
             let pitch = m.RowPitch as usize;
             // Simple copie mémoire ici ; la conversion se fait dans le fil d'envoi.
-            let data = unsafe { std::slice::from_raw_parts(m.pData as *const u8, pitch * h) }.to_vec();
+            let data =
+                unsafe { std::slice::from_raw_parts(m.pData as *const u8, pitch * h) }.to_vec();
             unsafe { self.ctx.Unmap(&self.staging[k].0, 0) };
             self.staging[k].1 = false;
             feed.send_raw(w, h, pitch, true, false, data);
@@ -598,7 +820,9 @@ mod tests {
 mod swap_tests {
     use super::*;
     use windows::core::w;
-    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, WS_VISIBLE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    };
 
     /// `cargo test -- --ignored swapchain_on_plain_window` : la chaîne d'affichage sur une
     /// fenêtre Win32 simple, sur chaque carte (diagnostic de DXGI_ERROR_INVALID_CALL).
@@ -606,37 +830,85 @@ mod swap_tests {
     #[ignore]
     fn swapchain_on_plain_window() {
         unsafe {
-            let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("essai"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 640, 360, None, None, None, None).unwrap();
+            let hwnd = CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                w!("essai"),
+                WS_OVERLAPPEDWINDOW | WS_VISIBLE,
+                0,
+                0,
+                640,
+                360,
+                None,
+                None,
+                None,
+                None,
+            )
+            .unwrap();
             let factory: IDXGIFactory1 = CreateDXGIFactory1().unwrap();
             let mut i = 0;
             while let Ok(ad) = factory.EnumAdapters1(i) {
-                let name = ad.GetDesc1().map(|d| String::from_utf16_lossy(&d.Description).trim_end_matches('\0').to_string()).unwrap_or_default();
+                let name = ad
+                    .GetDesc1()
+                    .map(|d| {
+                        String::from_utf16_lossy(&d.Description)
+                            .trim_end_matches('\0')
+                            .to_string()
+                    })
+                    .unwrap_or_default();
                 let mut dev: Option<ID3D11Device> = None;
                 let flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT;
                 let levels = [D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0];
-                let r = D3D11CreateDevice(&ad, D3D_DRIVER_TYPE_UNKNOWN, HMODULE::default(), flags, Some(&levels), D3D11_SDK_VERSION, Some(&mut dev), None, None);
+                let r = D3D11CreateDevice(
+                    &ad,
+                    D3D_DRIVER_TYPE_UNKNOWN,
+                    HMODULE::default(),
+                    flags,
+                    Some(&levels),
+                    D3D11_SDK_VERSION,
+                    Some(&mut dev),
+                    None,
+                    None,
+                );
                 let Some(dev) = dev.filter(|_| r.is_ok()) else {
                     println!("{name} : pas de périphérique {r:?}");
                     i += 1;
                     continue;
                 };
-                let f2: IDXGIFactory2 = dev.cast::<IDXGIDevice>().unwrap().GetAdapter().unwrap().GetParent().unwrap();
+                let f2: IDXGIFactory2 = dev
+                    .cast::<IDXGIDevice>()
+                    .unwrap()
+                    .GetAdapter()
+                    .unwrap()
+                    .GetParent()
+                    .unwrap();
                 for (k, (effect, count, waitable)) in SWAP_CHOICES.iter().enumerate() {
                     let desc = DXGI_SWAP_CHAIN_DESC1 {
                         Width: 640,
                         Height: 360,
                         Format: DXGI_FORMAT_B8G8R8A8_UNORM,
                         Stereo: false.into(),
-                        SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                        SampleDesc: DXGI_SAMPLE_DESC {
+                            Count: 1,
+                            Quality: 0,
+                        },
                         BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
                         BufferCount: *count,
                         Scaling: DXGI_SCALING_STRETCH,
                         SwapEffect: *effect,
                         AlphaMode: DXGI_ALPHA_MODE_IGNORE,
-                        Flags: if *waitable { DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0 as u32 } else { 0 },
+                        Flags: if *waitable {
+                            DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0 as u32
+                        } else {
+                            0
+                        },
                     };
                     let r = f2.CreateSwapChainForHwnd(&dev, hwnd, &desc, None, None);
-                    println!("{name} / {} : {:?}", SWAP_NAMES[k], r.as_ref().map(|_| "ok"));
+                    println!(
+                        "{name} / {} : {:?}",
+                        SWAP_NAMES[k],
+                        r.as_ref().map(|_| "ok")
+                    );
                     drop(r);
                 }
                 i += 1;
@@ -651,7 +923,9 @@ mod swap_tests {
 /// qu'une fenêtre Win32 simple l'accepte. Clavier et souris restent à la fenêtre de sortie.
 pub fn child_window(parent: isize, size: (u32, u32)) -> Option<isize> {
     use windows::core::w;
-    use windows::Win32::UI::WindowsAndMessaging::{CreateWindowExW, WINDOW_EX_STYLE, WS_CHILD, WS_DISABLED, WS_VISIBLE};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        CreateWindowExW, WINDOW_EX_STYLE, WS_CHILD, WS_DISABLED, WS_VISIBLE,
+    };
     let h = unsafe {
         CreateWindowExW(
             WINDOW_EX_STYLE(0),
@@ -675,10 +949,22 @@ pub fn child_window(parent: isize, size: (u32, u32)) -> Option<isize> {
 /// La fenêtre fille suit la taille de la fenêtre de sortie.
 pub fn resize_child(child: isize, w: u32, h: u32) {
     use windows::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
-    let _ = unsafe { SetWindowPos(HWND(child as *mut c_void), None, 0, 0, w as i32, h as i32, SWP_NOACTIVATE | SWP_NOZORDER) };
+    let _ = unsafe {
+        SetWindowPos(
+            HWND(child as *mut c_void),
+            None,
+            0,
+            0,
+            w as i32,
+            h as i32,
+            SWP_NOACTIVATE | SWP_NOZORDER,
+        )
+    };
 }
 
 /// Retire la fenêtre fille (affichage composé abandonné).
 pub fn destroy_child(child: isize) {
-    let _ = unsafe { windows::Win32::UI::WindowsAndMessaging::DestroyWindow(HWND(child as *mut c_void)) };
+    let _ = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::DestroyWindow(HWND(child as *mut c_void))
+    };
 }

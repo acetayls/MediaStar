@@ -55,10 +55,20 @@ pub enum Support {
 }
 
 pub fn support() -> Support {
-    if cfg!(target_os = "macos") { Support::Settings } else { Support::Native }
+    if cfg!(target_os = "macos") {
+        Support::Settings
+    } else {
+        Support::Native
+    }
 }
 
-static STATUS: Mutex<Status> = Mutex::new(Status { state: State::Unknown, ip: String::new(), clients: None, error: String::new(), checked: None });
+static STATUS: Mutex<Status> = Mutex::new(Status {
+    state: State::Unknown,
+    ip: String::new(),
+    clients: None,
+    error: String::new(),
+    checked: None,
+});
 static BUSY: AtomicBool = AtomicBool::new(false);
 /// Démarré par OldStar (à arrêter à la fermeture).
 static OURS: AtomicBool = AtomicBool::new(false);
@@ -125,13 +135,15 @@ fn spawn(f: impl FnOnce() + Send + 'static) -> bool {
 /// Comme `spawn`, mais attend la fin de la commande en cours (une lecture d'état prend 1 à
 /// 3 s) au lieu d'abandonner : un démarrage ou un arrêt demandé n'est jamais perdu.
 fn spawn_waiting(f: impl FnOnce() + Send + 'static) {
-    let spawned = std::thread::Builder::new().name("hotspot".into()).spawn(move || {
-        while BUSY.swap(true, Ordering::AcqRel) {
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-        f();
-        BUSY.store(false, Ordering::Release);
-    });
+    let spawned = std::thread::Builder::new()
+        .name("hotspot".into())
+        .spawn(move || {
+            while BUSY.swap(true, Ordering::AcqRel) {
+                std::thread::sleep(std::time::Duration::from_millis(100));
+            }
+            f();
+            BUSY.store(false, Ordering::Release);
+        });
     if let Err(e) = spawned {
         set(|s| s.error = e.to_string());
     }
@@ -144,7 +156,11 @@ pub fn start(cfg: HotspotConfig) {
         return;
     }
     if let Err(what) = validate(&cfg.ssid, &cfg.password) {
-        let msg = if what == "ssid" { "nom du réseau vide ou trop long (32 caractères au plus)" } else { "mot de passe de 8 à 63 caractères" };
+        let msg = if what == "ssid" {
+            "nom du réseau vide ou trop long (32 caractères au plus)"
+        } else {
+            "mot de passe de 8 à 63 caractères"
+        };
         set(|s| s.error = msg.into());
         return;
     }
@@ -153,7 +169,10 @@ pub fn start(cfg: HotspotConfig) {
         s.error.clear();
     });
     spawn_waiting(move || {
-        journal::info(&format!("Point d'accès Wi-Fi : démarrage de « {} »", cfg.ssid));
+        journal::info(&format!(
+            "Point d'accès Wi-Fi : démarrage de « {} »",
+            cfg.ssid
+        ));
         match sys::start(&cfg) {
             Ok(()) => {
                 OURS.store(true, Ordering::Relaxed);
@@ -197,7 +216,10 @@ pub fn refresh(max_age_s: u64) {
     if support() == Support::Settings {
         return;
     }
-    let old = status().checked.map(|t| t.elapsed().as_secs() >= max_age_s).unwrap_or(true);
+    let old = status()
+        .checked
+        .map(|t| t.elapsed().as_secs() >= max_age_s)
+        .unwrap_or(true);
     if old {
         spawn(|| update(sys::query()));
     }
@@ -227,7 +249,9 @@ pub fn stop_if_ours() {
     if OURS.load(Ordering::Relaxed) && STOP_ON_EXIT.load(Ordering::Relaxed) {
         match sys::stop() {
             Ok(()) => journal::info("Point d'accès Wi-Fi arrêté (fermeture d'OldStar)"),
-            Err(e) => journal::warn(&format!("Point d'accès Wi-Fi non arrêté à la fermeture : {e}")),
+            Err(e) => journal::warn(&format!(
+                "Point d'accès Wi-Fi non arrêté à la fermeture : {e}"
+            )),
         }
     }
 }
@@ -242,14 +266,26 @@ pub fn open_settings() {
             .arg("-productVersion")
             .output()
             .ok()
-            .and_then(|o| String::from_utf8_lossy(&o.stdout).split('.').next().and_then(|v| v.trim().parse().ok()))
+            .and_then(|o| {
+                String::from_utf8_lossy(&o.stdout)
+                    .split('.')
+                    .next()
+                    .and_then(|v| v.trim().parse().ok())
+            })
             .unwrap_or(13);
-        let pane = if major >= 13 { "x-apple.systempreferences:com.apple.Sharing-Settings.extension" } else { "x-apple.systempreferences:com.apple.preferences.sharing" };
+        let pane = if major >= 13 {
+            "x-apple.systempreferences:com.apple.Sharing-Settings.extension"
+        } else {
+            "x-apple.systempreferences:com.apple.preferences.sharing"
+        };
         crate::ui::open_url(pane);
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        if std::process::Command::new("nm-connection-editor").spawn().is_err() {
+        if std::process::Command::new("nm-connection-editor")
+            .spawn()
+            .is_err()
+        {
             journal::warn("nm-connection-editor introuvable : ouvrez les réglages Wi-Fi du bureau");
         }
     }
@@ -307,15 +343,29 @@ try {
 "#;
 
     fn run(action: &str, cfg: Option<&HotspotConfig>) -> Result<String, String> {
-        let utf16: Vec<u8> = SCRIPT.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        let utf16: Vec<u8> = SCRIPT
+            .encode_utf16()
+            .flat_map(|u| u.to_le_bytes())
+            .collect();
         let mut cmd = std::process::Command::new("powershell.exe");
-        cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", &super::base64(&utf16)])
-            .env("OLDSTAR_HS_ACTION", action)
-            .creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        cmd.args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-EncodedCommand",
+            &super::base64(&utf16),
+        ])
+        .env("OLDSTAR_HS_ACTION", action)
+        .creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         if let Some(c) = cfg {
-            cmd.env("OLDSTAR_HS_SSID", &c.ssid).env("OLDSTAR_HS_PASS", &c.password).env("OLDSTAR_HS_24", if c.band_24 { "1" } else { "0" });
+            cmd.env("OLDSTAR_HS_SSID", &c.ssid)
+                .env("OLDSTAR_HS_PASS", &c.password)
+                .env("OLDSTAR_HS_24", if c.band_24 { "1" } else { "0" });
         }
-        let out = cmd.output().map_err(|e| format!("PowerShell introuvable : {e}"))?;
+        let out = cmd
+            .output()
+            .map_err(|e| format!("PowerShell introuvable : {e}"))?;
         let text = String::from_utf8_lossy(&out.stdout).to_string();
         for line in text.lines() {
             if let Some(e) = line.strip_prefix("ERR ") {
@@ -339,14 +389,22 @@ try {
         let code = r.split_whitespace().next().unwrap_or("");
         let why = match code {
             "WiFiDeviceOff" => "le Wi-Fi est coupé",
-            "MobileBroadbandDeviceOff" | "NetworkLimitedConnectivity" => "connexion à partager absente ou limitée",
+            "MobileBroadbandDeviceOff" | "NetworkLimitedConnectivity" => {
+                "connexion à partager absente ou limitée"
+            }
             "OperationInProgress" => "une opération est déjà en cours",
             "BluetoothDeviceOff" => "Bluetooth coupé",
-            "EntitlementCheckFailure" | "EntitlementCheckTimeout" => "partage refusé par l'opérateur",
+            "EntitlementCheckFailure" | "EntitlementCheckTimeout" => {
+                "partage refusé par l'opérateur"
+            }
             "TechnologyNotAvailable" => "carte Wi-Fi sans mode point d'accès",
             _ => "",
         };
-        if why.is_empty() { r.to_string() } else { format!("{why} ({code})") }
+        if why.is_empty() {
+            r.to_string()
+        } else {
+            format!("{why} ({code})")
+        }
     }
 
     pub fn start(cfg: &HotspotConfig) -> Result<(), String> {
@@ -359,7 +417,10 @@ try {
 
     pub fn query() -> Result<(State, String, Option<u32>), String> {
         let text = run("state", None)?;
-        let line = text.lines().find_map(|l| l.strip_prefix("STATE ")).ok_or("réponse de Windows illisible")?;
+        let line = text
+            .lines()
+            .find_map(|l| l.strip_prefix("STATE "))
+            .ok_or("réponse de Windows illisible")?;
         let mut w = line.split_whitespace();
         let state = match w.next() {
             Some("On") => State::On,
@@ -368,7 +429,11 @@ try {
             _ => State::Unknown,
         };
         let clients = w.next().and_then(|n| n.parse().ok());
-        let ip = if state == State::On { super::find_ip(|ip| ip.octets()[..3] == [192, 168, 137]).unwrap_or_default() } else { String::new() };
+        let ip = if state == State::On {
+            super::find_ip(|ip| ip.octets()[..3] == [192, 168, 137]).unwrap_or_default()
+        } else {
+            String::new()
+        };
         Ok((state, ip, clients))
     }
 }
@@ -382,17 +447,34 @@ mod sys {
     use std::process::Command;
 
     fn nmcli(args: &[&str]) -> Result<String, String> {
-        let out = Command::new("nmcli").args(args).output().map_err(|e| format!("nmcli introuvable (NetworkManager requis) : {e}"))?;
+        let out = Command::new("nmcli")
+            .args(args)
+            .output()
+            .map_err(|e| format!("nmcli introuvable (NetworkManager requis) : {e}"))?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).to_string())
         } else {
             let err = String::from_utf8_lossy(&out.stderr).trim().to_string();
-            Err(if err.is_empty() { format!("nmcli : code {}", out.status) } else { err })
+            Err(if err.is_empty() {
+                format!("nmcli : code {}", out.status)
+            } else {
+                err
+            })
         }
     }
 
     pub fn start(cfg: &HotspotConfig) -> Result<(), String> {
-        let mut args = vec!["device", "wifi", "hotspot", "con-name", NM_NAME, "ssid", cfg.ssid.as_str(), "password", cfg.password.as_str()];
+        let mut args = vec![
+            "device",
+            "wifi",
+            "hotspot",
+            "con-name",
+            NM_NAME,
+            "ssid",
+            cfg.ssid.as_str(),
+            "password",
+            cfg.password.as_str(),
+        ];
         if cfg.band_24 {
             args.extend(["band", "bg"]);
         }
@@ -413,7 +495,11 @@ mod sys {
         }
         let ip = nmcli(&["-g", "IP4.ADDRESS", "connection", "show", NM_NAME])
             .ok()
-            .and_then(|t| t.lines().next().map(|l| l.split('/').next().unwrap_or("").trim().to_string()))
+            .and_then(|t| {
+                t.lines()
+                    .next()
+                    .map(|l| l.split('/').next().unwrap_or("").trim().to_string())
+            })
             .unwrap_or_default();
         Ok((State::On, ip, None))
     }
@@ -444,7 +530,11 @@ mod sys {
 /// Première adresse IPv4 de ce PC qui convient.
 #[allow(dead_code)]
 fn find_ip(f: impl Fn(&std::net::Ipv4Addr) -> bool) -> Option<String> {
-    crate::server::addresses().into_iter().map(|(_, ip)| ip).find(|ip| f(ip)).map(|ip| ip.to_string())
+    crate::server::addresses()
+        .into_iter()
+        .map(|(_, ip)| ip)
+        .find(|ip| f(ip))
+        .map(|ip| ip.to_string())
 }
 
 /// Base64 standard (pour -EncodedCommand de PowerShell).
@@ -453,7 +543,9 @@ fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut o = String::with_capacity(data.len().div_ceil(3) * 4);
     for c in data.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         for i in 0..4 {
             if i <= c.len() {
                 o.push(T[(n >> (18 - 6 * i) & 63) as usize] as char);
@@ -480,7 +572,10 @@ mod tests {
 
     #[test]
     fn qr_wifi_echappe() {
-        assert_eq!(wifi_qr_text("Old;Star", "a:b\\c"), r"WIFI:T:WPA;S:Old\;Star;P:a\:b\\c;;");
+        assert_eq!(
+            wifi_qr_text("Old;Star", "a:b\\c"),
+            r"WIFI:T:WPA;S:Old\;Star;P:a\:b\\c;;"
+        );
     }
 
     #[test]

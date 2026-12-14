@@ -1,7 +1,7 @@
 //! Interface principale.
 
-mod theme;
 mod dialogs;
+mod theme;
 
 mod go_view;
 mod hotkeys;
@@ -28,16 +28,16 @@ const HELP_EN: &str = include_str!("../../docs/help.md");
 use egui::{vec2, Color32, CornerRadius, FontId, Key, Rect, RichText};
 
 use crate::audio::engine::{host_names, list_devices, DeviceDesc};
-use crate::audio::mixer::{JINGLE_SLOTS, MAX_MODULES};
 use crate::audio::loudness::Loudness;
+use crate::audio::mixer::{JINGLE_SLOTS, MAX_MODULES};
 use crate::controller::{Controller, TrackGain};
-use star_core::i18n::tr;
 use crate::project::{AudioSettings, ModuleMode};
 use dialogs::{Dialogs, Kind, Pick};
+use star_core::i18n::tr;
+use star_ui::icons;
 use star_ui::project_flow::{start_screen, CloseAction, CloseGuard, StartChoice, StartInfo};
 use theme::*;
 use widgets::*;
-use star_ui::icons;
 
 /// Largeur du bouton boucle à droite de chaque morceau de playlist.
 const LOOP_W: f32 = 24.0;
@@ -84,13 +84,17 @@ impl SharedCtrl {
 impl Deref for SharedCtrl {
     type Target = Controller;
     fn deref(&self) -> &Controller {
-        self.guard.as_deref().expect("contrôleur verrouillé pendant l'image")
+        self.guard
+            .as_deref()
+            .expect("contrôleur verrouillé pendant l'image")
     }
 }
 
 impl DerefMut for SharedCtrl {
     fn deref_mut(&mut self) -> &mut Controller {
-        self.guard.as_deref_mut().expect("contrôleur verrouillé pendant l'image")
+        self.guard
+            .as_deref_mut()
+            .expect("contrôleur verrouillé pendant l'image")
     }
 }
 
@@ -233,7 +237,9 @@ impl JingleStarApp {
             module_plugins: None,
             plugin_pick: None,
             settings: None,
-            help: star_ui::help::HelpWindow::new(AIDE_FR, HELP_EN).app("JingleStar").version(crate::VERSION),
+            help: star_ui::help::HelpWindow::new(AIDE_FR, HELP_EN)
+                .app("JingleStar")
+                .version(crate::VERSION),
             remote: remote_view::RemoteWindow::default(),
             meters: [[-120.0; 2]; MAX_MODULES],
             last_frame: Instant::now(),
@@ -270,7 +276,11 @@ impl JingleStarApp {
     fn new_settings_draft(&mut self) {
         let audio = self.ctrl.project.audio.clone();
         let devices = list_devices(audio.host.as_deref());
-        self.settings = Some(SettingsDraft { audio, hosts: host_names(), devices });
+        self.settings = Some(SettingsDraft {
+            audio,
+            hosts: host_names(),
+            devices,
+        });
     }
 
     fn update_meters(&mut self) {
@@ -290,7 +300,9 @@ impl JingleStarApp {
 
     /// Écran d'accueil : dernier projet, nouveau, ouvrir (ou reprendre la session non enregistrée).
     fn start_screen(&mut self, ui: &mut egui::Ui) {
-        let Some((last_name, resume)) = self.start.clone() else { return };
+        let Some((last_name, resume)) = self.start.clone() else {
+            return;
+        };
         let last = self.ctrl.recent_project.clone();
         let info = StartInfo {
             logo: star_ui::app_bar::Logo::Jingle,
@@ -312,7 +324,10 @@ impl JingleStarApp {
                 self.ctrl.new_project();
                 self.start = None;
             }
-            Some(StartChoice::Open) => self.dialogs.show(ui.ctx(), Pick::OpenProject, Kind::OpenProject),
+            Some(StartChoice::Open) => {
+                self.dialogs
+                    .show(ui.ctx(), Pick::OpenProject, Kind::OpenProject)
+            }
             Some(StartChoice::Resume) => {
                 self.ctrl.modified = true;
                 self.start = None;
@@ -357,7 +372,9 @@ impl JingleStarApp {
                 self.start = None;
             }
             Pick::JingleFile(m, s) => self.ctrl.assign_jingle(m, s, first),
-            Pick::PlaylistFiles(m) | Pick::PlaylistAddFolder(m) => self.ctrl.add_playlist_files(m, files),
+            Pick::PlaylistFiles(m) | Pick::PlaylistAddFolder(m) => {
+                self.ctrl.add_playlist_files(m, files)
+            }
             Pick::PlaylistSetFolder(m) => self.ctrl.set_playlist_folder(m, first),
             Pick::CueFile(m, i) => self.ctrl.update_cue(m, i, |c| c.path = first),
             Pick::CueFiles(m) => self.ctrl.add_cues(m, files, None),
@@ -369,28 +386,55 @@ impl JingleStarApp {
     /// Bandeaux d'alerte en haut de la fenêtre : sortie audio perdue (rouge), interface
     /// absente (orange), message important à lire (session réparée…).
     fn alerts(&mut self, ui: &mut egui::Ui) {
-        let banner = |ui: &mut egui::Ui, fill: Color32, text: String, add: &mut dyn FnMut(&mut egui::Ui)| {
-            egui::Frame::new().fill(fill).inner_margin(egui::Margin::symmetric(12, 6)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.horizontal_wrapped(|ui| {
-                    icons::text_with_icons(ui, &text, |t| RichText::new(t).strong().color(Color32::WHITE), Color32::WHITE);
-                    add(ui);
-                });
-            });
-        };
-        let lost = self.ctrl.device_lost || (self.ctrl.device.is_none() && !self.ctrl.is_opening_device());
+        let banner =
+            |ui: &mut egui::Ui, fill: Color32, text: String, add: &mut dyn FnMut(&mut egui::Ui)| {
+                egui::Frame::new()
+                    .fill(fill)
+                    .inner_margin(egui::Margin::symmetric(12, 6))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.horizontal_wrapped(|ui| {
+                            icons::text_with_icons(
+                                ui,
+                                &text,
+                                |t| RichText::new(t).strong().color(Color32::WHITE),
+                                Color32::WHITE,
+                            );
+                            add(ui);
+                        });
+                    });
+            };
+        let lost =
+            self.ctrl.device_lost || (self.ctrl.device.is_none() && !self.ctrl.is_opening_device());
         if lost {
-            let name = self.ctrl.project.audio.device.clone().unwrap_or_else(|| tr("sortie par défaut", "default output").into());
+            let name = self
+                .ctrl
+                .project
+                .audio
+                .device
+                .clone()
+                .unwrap_or_else(|| tr("sortie par défaut", "default output").into());
             let text = if self.ctrl.device_lost {
-                format!("⚠ {} ({name}) — {}", tr("SORTIE AUDIO PERDUE", "AUDIO OUTPUT LOST"), tr("reconnexion automatique en cours…", "reconnecting automatically…"))
+                format!(
+                    "⚠ {} ({name}) — {}",
+                    tr("SORTIE AUDIO PERDUE", "AUDIO OUTPUT LOST"),
+                    tr(
+                        "reconnexion automatique en cours…",
+                        "reconnecting automatically…"
+                    )
+                )
             } else {
-                format!("⚠ {} ({name})", tr("AUCUNE SORTIE AUDIO", "NO AUDIO OUTPUT"))
+                format!(
+                    "⚠ {} ({name})",
+                    tr("AUCUNE SORTIE AUDIO", "NO AUDIO OUTPUT")
+                )
             };
             let mut reconnect = false;
             let mut prefs = false;
             banner(ui, STOP, text, &mut |ui| {
                 reconnect |= ui.button(tr("Reconnecter", "Reconnect")).clicked();
-                prefs |= !star_core::show::is_on() && ui.button(tr("Préférences…", "Preferences…")).clicked();
+                prefs |= !star_core::show::is_on()
+                    && ui.button(tr("Préférences…", "Preferences…")).clicked();
             });
             if reconnect {
                 if self.ctrl.device_lost {
@@ -402,7 +446,12 @@ impl JingleStarApp {
             if prefs {
                 self.open_settings(ui.ctx());
             }
-        } else if let Some(missing) = self.ctrl.device.as_ref().and_then(|d| d.wanted_missing.clone().map(|w| (w, d.name.clone()))) {
+        } else if let Some(missing) = self
+            .ctrl
+            .device
+            .as_ref()
+            .and_then(|d| d.wanted_missing.clone().map(|w| (w, d.name.clone())))
+        {
             let text = format!(
                 "⚠ {} « {} » {} « {} »",
                 tr("Interface", "Interface"),
@@ -412,8 +461,15 @@ impl JingleStarApp {
             );
             let mut prefs = false;
             banner(ui, Color32::from_rgb(0xb0, 0x62, 0x10), text, &mut |ui| {
-                ui.label(RichText::new(tr("(reprise automatique dès qu'elle revient)", "(switches back as soon as it returns)")).color(Color32::WHITE));
-                prefs |= !star_core::show::is_on() && ui.button(tr("Préférences…", "Preferences…")).clicked();
+                ui.label(
+                    RichText::new(tr(
+                        "(reprise automatique dès qu'elle revient)",
+                        "(switches back as soon as it returns)",
+                    ))
+                    .color(Color32::WHITE),
+                );
+                prefs |= !star_core::show::is_on()
+                    && ui.button(tr("Préférences…", "Preferences…")).clicked();
             });
             if prefs {
                 self.open_settings(ui.ctx());
@@ -438,7 +494,12 @@ impl JingleStarApp {
             return;
         }
         let files: Vec<PathBuf> = ctx.input(|i| {
-            i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect()
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect()
         });
         let pos = self.drag_pos;
         if files.is_empty() {
@@ -446,21 +507,40 @@ impl JingleStarApp {
         }
         // Seuls les sons lisibles sont gardés : fichiers cachés de macOS (`._son.wav`,
         // `.DS_Store`), autres types ou fichiers abîmés sont écartés. Les dossiers sont triés plus loin.
-        let (files, refused): (Vec<PathBuf>, Vec<PathBuf>) =
-            files.into_iter().partition(|p| p.is_dir() || crate::audio::decode::is_playable_audio(p));
-        let refused = refused.iter().filter(|p| !crate::audio::decode::is_hidden(p)).count();
+        let (files, refused): (Vec<PathBuf>, Vec<PathBuf>) = files
+            .into_iter()
+            .partition(|p| p.is_dir() || crate::audio::decode::is_playable_audio(p));
+        let refused = refused
+            .iter()
+            .filter(|p| !crate::audio::decode::is_hidden(p))
+            .count();
         if refused > 0 {
             self.ctrl.status = Some(if refused == 1 {
-                tr("1 fichier ignoré : ce n'est pas un son lisible", "1 file ignored: not a playable sound").to_string()
+                tr(
+                    "1 fichier ignoré : ce n'est pas un son lisible",
+                    "1 file ignored: not a playable sound",
+                )
+                .to_string()
             } else {
-                format!("{refused} {}", tr("fichiers ignorés : ce ne sont pas des sons lisibles", "files ignored: not playable sounds"))
+                format!(
+                    "{refused} {}",
+                    tr(
+                        "fichiers ignorés : ce ne sont pas des sons lisibles",
+                        "files ignored: not playable sounds"
+                    )
+                )
             });
         }
         if files.is_empty() {
             return;
         }
         let target = pos
-            .and_then(|p| self.drop_targets.iter().find(|(r, _)| r.contains(p)).map(|(_, t)| *t))
+            .and_then(|p| {
+                self.drop_targets
+                    .iter()
+                    .find(|(r, _)| r.contains(p))
+                    .map(|(_, t)| *t)
+            })
             .or_else(|| self.selected.map(|(m, s)| DropTarget::Jingle(m, s)));
         match target {
             Some(DropTarget::Jingle(m, s)) => {
@@ -486,7 +566,10 @@ impl JingleStarApp {
 /// Gain d'un morceau pour l'affichage : texte, couleur, bulle d'aide, et valeur de départ d'une saisie.
 fn gain_label(g: &TrackGain) -> (String, Color32, String, f32) {
     let details = |l: &Loudness| {
-        let lufs = l.integrated.map(|v| format!("{v:.1} LUFS")).unwrap_or_else(|| "—".into());
+        let lufs = l
+            .integrated
+            .map(|v| format!("{v:.1} LUFS"))
+            .unwrap_or_else(|| "—".into());
         format!(
             "{} : {lufs}\n{} : {:.1} dBFS\n{} : {:.1} dBTP\nRMS : {:.1} dBFS",
             tr("Sonie intégrée", "Integrated loudness"),
@@ -498,22 +581,73 @@ fn gain_label(g: &TrackGain) -> (String, Color32, String, f32) {
         )
     };
     match g {
-        TrackGain::Off => (fmt_db(0.0, -60.0), TEXT_DIM.gamma_multiply(0.6), tr("Aucun gain appliqué", "No gain applied").into(), 0.0),
+        TrackGain::Off => (
+            fmt_db(0.0, -60.0),
+            TEXT_DIM.gamma_multiply(0.6),
+            tr("Aucun gain appliqué", "No gain applied").into(),
+            0.0,
+        ),
         TrackGain::Manual(db) => (
             fmt_db(*db, -60.0),
             EDIT,
-            tr("Gain réglé à la main (clic droit : revenir au gain automatique)", "Manual gain (right-click: back to automatic gain)").into(),
+            tr(
+                "Gain réglé à la main (clic droit : revenir au gain automatique)",
+                "Manual gain (right-click: back to automatic gain)",
+            )
+            .into(),
             *db,
         ),
-        TrackGain::Pending => ("…".into(), TEXT_DIM, tr("Mesure en cours", "Measuring").into(), 0.0),
-        TrackGain::Failed(e) => ("⚠".into(), STOP, format!("{} : {e}", tr("Mesure impossible", "Cannot measure")), 0.0),
-        TrackGain::Unmeasurable(l) => ("—".into(), TEXT_DIM, format!("{}\n{}", tr("Son muet ou trop court : gain inchangé", "Silent or too short: gain unchanged"), details(l)), 0.0),
-        TrackGain::Ready { db, limited, loudness } => {
-            let mut tip = format!("{} : {}\n{}", tr("Gain appliqué", "Applied gain"), fmt_db(*db, -60.0), details(loudness));
+        TrackGain::Pending => (
+            "…".into(),
+            TEXT_DIM,
+            tr("Mesure en cours", "Measuring").into(),
+            0.0,
+        ),
+        TrackGain::Failed(e) => (
+            "⚠".into(),
+            STOP,
+            format!("{} : {e}", tr("Mesure impossible", "Cannot measure")),
+            0.0,
+        ),
+        TrackGain::Unmeasurable(l) => (
+            "—".into(),
+            TEXT_DIM,
+            format!(
+                "{}\n{}",
+                tr(
+                    "Son muet ou trop court : gain inchangé",
+                    "Silent or too short: gain unchanged"
+                ),
+                details(l)
+            ),
+            0.0,
+        ),
+        TrackGain::Ready {
+            db,
+            limited,
+            loudness,
+        } => {
+            let mut tip = format!(
+                "{} : {}\n{}",
+                tr("Gain appliqué", "Applied gain"),
+                fmt_db(*db, -60.0),
+                details(loudness)
+            );
             if *limited {
-                tip += &format!("\n{}", tr("Gain réduit pour ne pas dépasser le plafond de crête vraie", "Gain reduced to stay under the true peak ceiling"));
+                tip += &format!(
+                    "\n{}",
+                    tr(
+                        "Gain réduit pour ne pas dépasser le plafond de crête vraie",
+                        "Gain reduced to stay under the true peak ceiling"
+                    )
+                );
             }
-            (fmt_db(*db, -60.0), if *limited { ACCENT } else { TEXT_DIM }, tip, *db)
+            (
+                fmt_db(*db, -60.0),
+                if *limited { ACCENT } else { TEXT_DIM },
+                tip,
+                *db,
+            )
         }
     }
 }
@@ -522,7 +656,8 @@ fn gain_label(g: &TrackGain) -> (String, Color32, String, f32) {
 /// Sous Windows et macOS, winit ne transmet pas le mouvement de la souris pendant un
 /// glisser-déposer : on lit directement la position du curseur système.
 fn file_drag_pos(ctx: &egui::Context, frame: &eframe::Frame) -> Option<egui::Pos2> {
-    let dragging = ctx.input(|i| !i.raw.hovered_files.is_empty() || !i.raw.dropped_files.is_empty());
+    let dragging =
+        ctx.input(|i| !i.raw.hovered_files.is_empty() || !i.raw.dropped_files.is_empty());
     if !dragging {
         return None;
     }
@@ -536,7 +671,9 @@ fn os_cursor_pos(ctx: &egui::Context, frame: &eframe::Frame) -> Option<egui::Pos
     use windows_sys::Win32::Graphics::Gdi::ScreenToClient;
     use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
 
-    let RawWindowHandle::Win32(h) = frame.window_handle().ok()?.as_raw() else { return None };
+    let RawWindowHandle::Win32(h) = frame.window_handle().ok()?.as_raw() else {
+        return None;
+    };
     let mut pt = POINT { x: 0, y: 0 };
     // SAFETY : appels Win32 simples sur la fenêtre de l'application et une structure locale.
     unsafe {
@@ -579,7 +716,10 @@ fn os_cursor_pos(ctx: &egui::Context, _frame: &eframe::Frame) -> Option<egui::Po
         CFRelease(e);
         p
     };
-    Some(egui::pos2(p.x as f32 - inner.min.x, p.y as f32 - inner.min.y))
+    Some(egui::pos2(
+        p.x as f32 - inner.min.x,
+        p.y as f32 - inner.min.y,
+    ))
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
@@ -591,15 +731,28 @@ fn os_cursor_pos(_ctx: &egui::Context, _frame: &eframe::Frame) -> Option<egui::P
 /// « 1,2 Go », « 350 Mo ».
 fn fmt_bytes(b: usize) -> String {
     let mb = b as f64 / 1_000_000.0;
-    let s = if mb >= 1000.0 { format!("{:.1} {}", mb / 1000.0, tr("Go", "GB")) } else { format!("{mb:.0} {}", tr("Mo", "MB")) };
-    if star_core::i18n::is_en() { s } else { s.replace('.', ",") }
+    let s = if mb >= 1000.0 {
+        format!("{:.1} {}", mb / 1000.0, tr("Go", "GB"))
+    } else {
+        format!("{mb:.0} {}", tr("Mo", "MB"))
+    };
+    if star_core::i18n::is_en() {
+        s
+    } else {
+        s.replace('.', ",")
+    }
 }
 
 pub(super) fn load_status(ctrl: &Controller, path: &std::path::Path) -> Option<RichText> {
     if ctrl.is_loading(path) {
-        Some(RichText::new(tr("Chargement de la forme d'onde…", "Loading waveform…")))
+        Some(RichText::new(tr(
+            "Chargement de la forme d'onde…",
+            "Loading waveform…",
+        )))
     } else {
-        ctrl.load_errors.get(path).map(|e| RichText::new(format!("⚠ {e}")).color(STOP))
+        ctrl.load_errors
+            .get(path)
+            .map(|e| RichText::new(format!("⚠ {e}")).color(STOP))
     }
 }
 
@@ -613,7 +766,9 @@ impl eframe::App for JingleStarApp {
         self.ctrl.lock();
         // Une panique dans l'affichage ne coupe pas le son (le mixeur vit dans son propre fil) :
         // l'image en cours est perdue, l'appli continue avec un bandeau. Le journal a les détails.
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.frame(ui, frame))).is_err() && self.ctrl.alert.is_none() {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.frame(ui, frame))).is_err()
+            && self.ctrl.alert.is_none()
+        {
             self.ctrl.alert = Some(tr("Erreur interne de l'affichage (détails dans le journal). Le son et la lecture continuent ; enregistrez et relancez après le spectacle.", "Internal display error (details in the log). Sound and playback continue; save and restart after the show.").into());
         }
         self.ctrl.unlock();
@@ -634,7 +789,11 @@ impl JingleStarApp {
     /// Avec des modifications, c'est la question « Enregistrer ? » qui s'en charge.
     /// Renvoie vrai tant que la question est affichée.
     fn quit_guard(&mut self, ctx: &egui::Context) -> bool {
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quit_ok && !self.ctrl.modified && !self.close.asking() {
+        if ctx.input(|i| i.viewport().close_requested())
+            && !self.quit_ok
+            && !self.ctrl.modified
+            && !self.close.asking()
+        {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             self.quit_ask = true;
         }
@@ -643,13 +802,31 @@ impl JingleStarApp {
         }
         let playing = self.ctrl.anything_playing();
         let warning = if playing {
-            Some((tr("Un son est en cours de lecture.", "A sound is playing."), tr("Il sera coupé en quittant.", "It will be cut off when quitting.")))
+            Some((
+                tr("Un son est en cours de lecture.", "A sound is playing."),
+                tr(
+                    "Il sera coupé en quittant.",
+                    "It will be cut off when quitting.",
+                ),
+            ))
         } else if star_core::show::is_on() {
-            Some((tr("Mode Show actif.", "Show mode is on."), tr("Cliquez sur Quitter pour fermer JingleStar.", "Click Quit to close JingleStar.")))
+            Some((
+                tr("Mode Show actif.", "Show mode is on."),
+                tr(
+                    "Cliquez sur Quitter pour fermer JingleStar.",
+                    "Click Quit to close JingleStar.",
+                ),
+            ))
         } else {
             None
         };
-        match star_ui::project_flow::quit_dialog(ctx, "jinglestar-quit", tr("Quitter JingleStar ?", "Quit JingleStar?"), tr("Rien à enregistrer.", "Nothing to save."), warning) {
+        match star_ui::project_flow::quit_dialog(
+            ctx,
+            "jinglestar-quit",
+            tr("Quitter JingleStar ?", "Quit JingleStar?"),
+            tr("Rien à enregistrer.", "Nothing to save."),
+            warning,
+        ) {
             Some(true) => {
                 self.quit_ask = false;
                 self.quit_ok = true;
@@ -725,14 +902,16 @@ impl JingleStarApp {
             (save_as, save, open, new)
         });
         if save_as && !star_core::show::is_on() {
-            self.dialogs.show(&ctx, Pick::SaveProject, Kind::SaveProject);
+            self.dialogs
+                .show(&ctx, Pick::SaveProject, Kind::SaveProject);
         } else if save {
             self.save(&ctx);
         }
         // Mode Show : ni Ouvrir, ni Nouveau, ni Enregistrer sous.
         let locked = star_core::show::is_on();
         if open && !locked {
-            self.dialogs.show(&ctx, Pick::OpenProject, Kind::OpenProject);
+            self.dialogs
+                .show(&ctx, Pick::OpenProject, Kind::OpenProject);
         }
         // Fermer / Nouveau : la confirmation « Remplacer le projet ? » s'affiche en haut.
         if new && !locked {
@@ -745,20 +924,44 @@ impl JingleStarApp {
         star_ui::app_bar::show(ui, |ui| self.toolbar(ui));
         egui::Panel::bottom("status")
             .exact_size(26.0)
-            .frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 4)))
+            .frame(
+                egui::Frame::new()
+                    .fill(PANEL)
+                    .inner_margin(egui::Margin::symmetric(12, 4)),
+            )
             .show(ui, |ui| self.status_bar(ui));
-        egui::Panel::top("alerts").frame(egui::Frame::new()).show_separator_line(false).show(ui, |ui| self.alerts(ui));
+        egui::Panel::top("alerts")
+            .frame(egui::Frame::new())
+            .show_separator_line(false)
+            .show(ui, |ui| self.alerts(ui));
         egui::CentralPanel::default()
             .frame(egui::Frame::new().fill(BG).inner_margin(10))
             .show(ui, |ui| self.modules_grid(ui));
 
         // Étiquette qui suit le pointeur pendant le glisser d'un morceau.
         let dragged = egui::DragAndDrop::payload::<TrackPayload>(&ctx)
-            .map(|t| format!("♪ {}", t.path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()))
-            .or_else(|| egui::DragAndDrop::payload::<go_view::CuePayload>(&ctx).map(|c| format!("{}  {}", c.index + 1, c.name)))
-            .or_else(|| egui::DragAndDrop::payload::<JinglePayload>(&ctx).map(|j| format!("{}.{}  {}", j.module + 1, j.slot + 1, j.name)));
+            .map(|t| {
+                format!(
+                    "♪ {}",
+                    t.path
+                        .file_stem()
+                        .map(|n| n.to_string_lossy().into_owned())
+                        .unwrap_or_default()
+                )
+            })
+            .or_else(|| {
+                egui::DragAndDrop::payload::<go_view::CuePayload>(&ctx)
+                    .map(|c| format!("{}  {}", c.index + 1, c.name))
+            })
+            .or_else(|| {
+                egui::DragAndDrop::payload::<JinglePayload>(&ctx)
+                    .map(|j| format!("{}.{}  {}", j.module + 1, j.slot + 1, j.name))
+            });
         if let (Some(name), Some(p)) = (dragged, ctx.pointer_interact_pos()) {
-            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::unique("track-drag")));
+            let painter = ctx.layer_painter(egui::LayerId::new(
+                egui::Order::Tooltip,
+                egui::Id::unique("track-drag"),
+            ));
             let galley = painter.layout_no_wrap(name, FontId::proportional(13.0), Color32::WHITE);
             let r = Rect::from_min_size(p + vec2(12.0, 8.0), galley.size() + vec2(12.0, 6.0));
             painter.rect_filled(r, CornerRadius::same(4), EDIT.gamma_multiply(0.9));
@@ -772,12 +975,14 @@ impl JingleStarApp {
         self.help.show(&ctx);
         self.remote.show(&ctx, &mut self.ctrl);
         self.handle_drops(&ctx);
-        if self.show_exit && star_ui::show_mode::exit_dialog(&ctx, "jinglestar-show-exit").is_some() {
+        if self.show_exit && star_ui::show_mode::exit_dialog(&ctx, "jinglestar-show-exit").is_some()
+        {
             self.show_exit = false;
         }
         star_ui::show_mode::paint_frame(&ctx);
 
-        let busy = self.ctrl.anything_playing() || self.meters.iter().flatten().any(|d| *d > -100.0);
+        let busy =
+            self.ctrl.anything_playing() || self.meters.iter().flatten().any(|d| *d > -100.0);
         ctx.request_repaint_after(Duration::from_millis(if busy { 16 } else { 250 }));
     }
 }
@@ -820,29 +1025,83 @@ fn settings_viewport() -> egui::ViewportId {
 /// Onglet « Raccourcis » des Télécommandes : la liste de toutes les touches.
 fn shortcuts_page(ui: &mut egui::Ui) {
     let rows: [(&str, &str, &str, &str); 15] = [
-        ("Espace", "Space", "GO de la première Cuelist", "GO of the first Cuelist"),
-        ("Retour arrière", "Backspace", "GO BACK de la première Cuelist : annule le dernier GO", "GO BACK of the first Cuelist: undoes the last GO"),
-        ("P", "P", "Pause / reprise de la première Cuelist", "Pause / resume the first Cuelist"),
-        ("↑ / ↓", "↑ / ↓", "Cue précédent / suivant en attente, sans le lancer", "Previous / next standby cue, without playing it"),
-        ("Échap", "Esc", "Tout arrêter (jingles, et playlists selon le réglage)", "Stop all (jingles, and playlists if set)"),
-        ("+ / −", "+ / −", "Volume du fader sélectionné (clic dessus), par pas de 1 dB", "Volume of the selected fader (click it), 1 dB steps"),
-        ("Double-clic", "Double-click", "Fader à 0 dB", "Fader to 0 dB"),
-        ("Ctrl+S", "Ctrl+S", "Enregistrer le projet", "Save the project"),
-        ("Ctrl+Maj+S", "Ctrl+Shift+S", "Enregistrer sous…", "Save as…"),
+        (
+            "Espace",
+            "Space",
+            "GO de la première Cuelist",
+            "GO of the first Cuelist",
+        ),
+        (
+            "Retour arrière",
+            "Backspace",
+            "GO BACK de la première Cuelist : annule le dernier GO",
+            "GO BACK of the first Cuelist: undoes the last GO",
+        ),
+        (
+            "P",
+            "P",
+            "Pause / reprise de la première Cuelist",
+            "Pause / resume the first Cuelist",
+        ),
+        (
+            "↑ / ↓",
+            "↑ / ↓",
+            "Cue précédent / suivant en attente, sans le lancer",
+            "Previous / next standby cue, without playing it",
+        ),
+        (
+            "Échap",
+            "Esc",
+            "Tout arrêter (jingles, et playlists selon le réglage)",
+            "Stop all (jingles, and playlists if set)",
+        ),
+        (
+            "+ / −",
+            "+ / −",
+            "Volume du fader sélectionné (clic dessus), par pas de 1 dB",
+            "Volume of the selected fader (click it), 1 dB steps",
+        ),
+        (
+            "Double-clic",
+            "Double-click",
+            "Fader à 0 dB",
+            "Fader to 0 dB",
+        ),
+        (
+            "Ctrl+S",
+            "Ctrl+S",
+            "Enregistrer le projet",
+            "Save the project",
+        ),
+        (
+            "Ctrl+Maj+S",
+            "Ctrl+Shift+S",
+            "Enregistrer sous…",
+            "Save as…",
+        ),
         ("Ctrl+O", "Ctrl+O", "Ouvrir un projet", "Open a project"),
-        ("Ctrl+W / Ctrl+N", "Ctrl+W / Ctrl+N", "Fermer le projet : projet vierge, après confirmation", "Close the project: blank project, after confirmation"),
+        (
+            "Ctrl+W / Ctrl+N",
+            "Ctrl+W / Ctrl+N",
+            "Fermer le projet : projet vierge, après confirmation",
+            "Close the project: blank project, after confirmation",
+        ),
         ("F1", "F1", "Ouvrir ou fermer l'aide", "Open or close help"),
         ("Ctrl+B", "Ctrl+B", "Texte : gras", "Text: bold"),
         ("Ctrl+I", "Ctrl+I", "Texte : italique", "Text: italic"),
         ("Ctrl+U", "Ctrl+U", "Texte : souligné", "Text: underline"),
     ];
-    egui::Grid::new("shortcuts").num_columns(2).spacing([16.0, 6.0]).striped(true).show(ui, |ui| {
-        for (kf, ke, af, ae) in rows {
-            ui.label(RichText::new(tr(kf, ke)).monospace().strong().color(ACCENT));
-            ui.label(tr(af, ae));
-            ui.end_row();
-        }
-    });
+    egui::Grid::new("shortcuts")
+        .num_columns(2)
+        .spacing([16.0, 6.0])
+        .striped(true)
+        .show(ui, |ui| {
+            for (kf, ke, af, ae) in rows {
+                ui.label(RichText::new(tr(kf, ke)).monospace().strong().color(ACCENT));
+                ui.label(tr(af, ae));
+                ui.end_row();
+            }
+        });
     ui.add_space(6.0);
     ui.label(RichText::new(tr(
         "Espace, P, les flèches et + / − ne font rien pendant la saisie d'un texte : ils vont au texte.          Échap arrête quand même tout depuis le module Texte.",

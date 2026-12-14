@@ -86,7 +86,13 @@ pub const ACCESS_WRITE: u8 = 2;
 pub const ACCESS_RW: u8 = 3;
 
 /// Feuille de l'arborescence OSCQuery.
-pub fn leaf(ty: &str, access: u8, description: &str, value: Option<Value>, range: Option<Value>) -> Value {
+pub fn leaf(
+    ty: &str,
+    access: u8,
+    description: &str,
+    value: Option<Value>,
+    range: Option<Value>,
+) -> Value {
     let mut node = json!({ "TYPE": ty, "ACCESS": access, "DESCRIPTION": description });
     if let Some(v) = value {
         node["VALUE"] = json!([v]);
@@ -141,7 +147,15 @@ pub fn insert(root: &mut Value, path: &str, mut node: Value) {
     }
 }
 
-const ATTRIBUTES: [&str; 7] = ["FULL_PATH", "CONTENTS", "TYPE", "ACCESS", "VALUE", "RANGE", "DESCRIPTION"];
+const ATTRIBUTES: [&str; 7] = [
+    "FULL_PATH",
+    "CONTENTS",
+    "TYPE",
+    "ACCESS",
+    "VALUE",
+    "RANGE",
+    "DESCRIPTION",
+];
 
 /// Réponse HTTP à une requête OSCQuery : (code, corps JSON). `tree` n'est construit que si
 /// la requête le demande.
@@ -239,7 +253,12 @@ pub struct OscServer<C, S> {
 }
 
 impl<C: Send + 'static, S: Clone + Default + PartialEq + Send + 'static> OscServer<C, S> {
-    pub fn start(cfg: ServerConfig, parse: Parser<C>, tree: Tree<S>, repaint: Arc<dyn Fn() + Send + Sync>) -> Self {
+    pub fn start(
+        cfg: ServerConfig,
+        parse: Parser<C>,
+        tree: Tree<S>,
+        repaint: Arc<dyn Fn() + Send + Sync>,
+    ) -> Self {
         let (cmd_tx, commands) = unbounded();
         let (err_tx, errors) = unbounded();
         let mut s = Self {
@@ -268,11 +287,26 @@ impl<C: Send + 'static, S: Clone + Default + PartialEq + Send + 'static> OscServ
                 s.threads.push(
                     std::thread::Builder::new()
                         .name("osc-udp".into())
-                        .spawn(move || udp_loop(sock, subscribe_addr, stop, parse, cmd_tx, err_tx, subs, repaint))
+                        .spawn(move || {
+                            udp_loop(
+                                sock,
+                                subscribe_addr,
+                                stop,
+                                parse,
+                                cmd_tx,
+                                err_tx,
+                                subs,
+                                repaint,
+                            )
+                        })
                         .expect("thread OSC"),
                 );
             }
-            Err(e) => s.startup_errors.push(format!("OSC : {} {} ({e})", tr("port UDP indisponible", "UDP port unavailable"), cfg.port)),
+            Err(e) => s.startup_errors.push(format!(
+                "OSC : {} {} ({e})",
+                tr("port UDP indisponible", "UDP port unavailable"),
+                cfg.port
+            )),
         }
         if let Some(http_port) = cfg.oscquery_port {
             match tiny_http::Server::http((host, http_port)) {
@@ -289,11 +323,18 @@ impl<C: Send + 'static, S: Clone + Default + PartialEq + Send + 'static> OscServ
                     if let Some(mdns_host) = &cfg.zeroconf {
                         match advertise(&cfg.name, mdns_host, cfg.port, http_port) {
                             Ok(d) => s.mdns = Some(d),
-                            Err(e) => s.startup_errors.push(format!("{} : {e}", tr("Annonce mDNS impossible", "mDNS announcement failed"))),
+                            Err(e) => s.startup_errors.push(format!(
+                                "{} : {e}",
+                                tr("Annonce mDNS impossible", "mDNS announcement failed")
+                            )),
                         }
                     }
                 }
-                Err(e) => s.startup_errors.push(format!("OSCQuery : {} {} ({e})", tr("port HTTP indisponible", "HTTP port unavailable"), http_port)),
+                Err(e) => s.startup_errors.push(format!(
+                    "OSCQuery : {} {} ({e})",
+                    tr("port HTTP indisponible", "HTTP port unavailable"),
+                    http_port
+                )),
             }
         }
         s
@@ -312,12 +353,17 @@ impl<C: Send + 'static, S: Clone + Default + PartialEq + Send + 'static> OscServ
 impl<C, S> OscServer<C, S> {
     /// Quelqu'un attend-il le retour d'état ?
     pub fn has_subscribers(&self) -> bool {
-        self.subscribers.lock().map(|s| !s.is_empty()).unwrap_or(false)
+        self.subscribers
+            .lock()
+            .map(|s| !s.is_empty())
+            .unwrap_or(false)
     }
 
     /// Envoie `messages`, groupés en un paquet, aux abonnés encore actifs.
     pub fn send_to_subscribers(&self, messages: Vec<OscMessage>) {
-        let Some(sock) = self.sender.as_ref() else { return };
+        let Some(sock) = self.sender.as_ref() else {
+            return;
+        };
         let targets: Vec<SocketAddr> = match self.subscribers.lock() {
             Ok(mut subs) => {
                 subs.retain(|(_, t)| t.elapsed() < SUBSCRIPTION);
@@ -329,7 +375,13 @@ impl<C, S> OscServer<C, S> {
             return;
         }
         let content = messages.into_iter().map(OscPacket::Message).collect();
-        let bundle = OscPacket::Bundle(rosc::OscBundle { timetag: rosc::OscTime { seconds: 0, fractional: 1 }, content });
+        let bundle = OscPacket::Bundle(rosc::OscBundle {
+            timetag: rosc::OscTime {
+                seconds: 0,
+                fractional: 1,
+            },
+            content,
+        });
         if let Ok(bytes) = rosc::encoder::encode(&bundle) {
             for t in targets {
                 let _ = sock.send_to(&bytes, t);
@@ -354,7 +406,12 @@ fn subscribe(subs: &Mutex<Vec<(SocketAddr, Instant)>>, mut from: SocketAddr, msg
         // Table pleine : le plus ancien abonnement cède sa place (une source bavarde ne prive
         // pas une vraie surface de contrôle de son retour d'état).
         if s.len() >= 16 {
-            if let Some(i) = s.iter().enumerate().min_by_key(|(_, (_, t))| *t).map(|(i, _)| i) {
+            if let Some(i) = s
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, (_, t))| *t)
+                .map(|(i, _)| i)
+            {
                 s.remove(i);
             }
         }
@@ -419,18 +476,31 @@ fn udp_loop<C>(
                 repaint();
             }
             Err(e) => {
-                let _ = errors.send(format!("{} ({e})", tr("paquet OSC illisible", "unreadable OSC packet")));
+                let _ = errors.send(format!(
+                    "{} ({e})",
+                    tr("paquet OSC illisible", "unreadable OSC packet")
+                ));
                 repaint();
             }
         }
     }
 }
 
-fn http_loop<S: Clone + Default>(http: tiny_http::Server, name: &str, port: u16, tree: Tree<S>, snap: Arc<Mutex<S>>, stop: Arc<AtomicBool>) {
-    let json_header = tiny_http::Header::from_bytes("Content-Type", "application/json").expect("en-tête");
+fn http_loop<S: Clone + Default>(
+    http: tiny_http::Server,
+    name: &str,
+    port: u16,
+    tree: Tree<S>,
+    snap: Arc<Mutex<S>>,
+    stop: Arc<AtomicBool>,
+) {
+    let json_header =
+        tiny_http::Header::from_bytes("Content-Type", "application/json").expect("en-tête");
     let cors = tiny_http::Header::from_bytes("Access-Control-Allow-Origin", "*").expect("en-tête");
     while !stop.load(Ordering::Relaxed) {
-        let Ok(Some(req)) = http.recv_timeout(Duration::from_millis(200)) else { continue };
+        let Ok(Some(req)) = http.recv_timeout(Duration::from_millis(200)) else {
+            continue;
+        };
         let current = snap.lock().map(|s| s.clone()).unwrap_or_default();
         let (code, body) = answer(req.url(), name, port, || tree(&current));
         let resp = if code == 200 {
@@ -442,11 +512,18 @@ fn http_loop<S: Clone + Default>(http: tiny_http::Server, name: &str, port: u16,
     }
 }
 
-fn advertise(name: &str, host: &str, osc_port: u16, http_port: u16) -> Result<mdns_sd::ServiceDaemon, mdns_sd::Error> {
+fn advertise(
+    name: &str,
+    host: &str,
+    osc_port: u16,
+    http_port: u16,
+) -> Result<mdns_sd::ServiceDaemon, mdns_sd::Error> {
     let daemon = mdns_sd::ServiceDaemon::new()?;
-    let query = mdns_sd::ServiceInfo::new("_oscjson._tcp.local.", name, host, (), http_port, None)?.enable_addr_auto();
+    let query = mdns_sd::ServiceInfo::new("_oscjson._tcp.local.", name, host, (), http_port, None)?
+        .enable_addr_auto();
     daemon.register(query)?;
-    let osc = mdns_sd::ServiceInfo::new("_osc._udp.local.", name, host, (), osc_port, None)?.enable_addr_auto();
+    let osc = mdns_sd::ServiceInfo::new("_osc._udp.local.", name, host, (), osc_port, None)?
+        .enable_addr_auto();
     daemon.register(osc)?;
     Ok(daemon)
 }
@@ -466,50 +543,94 @@ mod tests {
         let tree = || {
             let mut r = root("Test");
             insert(&mut r, "/t/go", trigger_leaf("GO"));
-            insert(&mut r, "/t/name", leaf("s", ACCESS_READ, "Nom", Some(json!("Ouverture")), None));
+            insert(
+                &mut r,
+                "/t/name",
+                leaf("s", ACCESS_READ, "Nom", Some(json!("Ouverture")), None),
+            );
             r
         };
-        assert_eq!(answer("/t/name?VALUE", "Test", 8000, tree), (200, json!({ "VALUE": ["Ouverture"] })));
+        assert_eq!(
+            answer("/t/name?VALUE", "Test", 8000, tree),
+            (200, json!({ "VALUE": ["Ouverture"] }))
+        );
         assert_eq!(answer("/t/go", "Test", 8000, tree).1["FULL_PATH"], "/t/go");
         assert_eq!(answer("/t/absent", "Test", 8000, tree).0, 404);
         assert_eq!(answer("/t/go?NOPE", "Test", 8000, tree).0, 400);
         assert_eq!(answer("/t/go?VALUE", "Test", 8000, tree).0, 204);
         let (_, info) = answer("/?HOST_INFO", "Test", 8000, tree);
-        assert_eq!((info["NAME"].as_str(), info["OSC_PORT"].as_u64()), (Some("Test"), Some(8000)));
+        assert_eq!(
+            (info["NAME"].as_str(), info["OSC_PORT"].as_u64()),
+            (Some("Test"), Some(8000))
+        );
     }
 
     #[test]
     fn local_server_roundtrip() {
-        let cfg = ServerConfig { name: "Test".into(), port: 39_861, network: false, prefix: "/t".into(), oscquery_port: Some(39_862), zeroconf: None };
+        let cfg = ServerConfig {
+            name: "Test".into(),
+            port: 39_861,
+            network: false,
+            prefix: "/t".into(),
+            oscquery_port: Some(39_862),
+            zeroconf: None,
+        };
         let parse: Parser<String> = Arc::new(|m| Ok(m.addr.strip_prefix("/t/").map(str::to_owned)));
         let tree: Tree<u32> = Arc::new(|n| {
             let mut r = root("Test");
-            insert(&mut r, "/t/count", leaf("i", ACCESS_READ, "", Some(json!(n)), None));
+            insert(
+                &mut r,
+                "/t/count",
+                leaf("i", ACCESS_READ, "", Some(json!(n)), None),
+            );
             r
         });
         let server = OscServer::start(cfg, parse, tree, Arc::new(|| {}));
-        assert!(server.startup_errors.is_empty(), "{:?}", server.startup_errors);
+        assert!(
+            server.startup_errors.is_empty(),
+            "{:?}",
+            server.startup_errors
+        );
         server.publish(7);
 
         let client = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
-        client.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_secs(2)))
+            .unwrap();
         let send = |addr: &str| {
-            let p = OscPacket::Message(OscMessage { addr: addr.into(), args: vec![] });
-            client.send_to(&rosc::encoder::encode(&p).unwrap(), ("127.0.0.1", 39_861)).unwrap();
+            let p = OscPacket::Message(OscMessage {
+                addr: addr.into(),
+                args: vec![],
+            });
+            client
+                .send_to(&rosc::encoder::encode(&p).unwrap(), ("127.0.0.1", 39_861))
+                .unwrap();
         };
         send("/t/subscribe");
         send("/t/go");
-        assert_eq!(server.commands.recv_timeout(Duration::from_secs(2)).unwrap(), "go");
+        assert_eq!(
+            server
+                .commands
+                .recv_timeout(Duration::from_secs(2))
+                .unwrap(),
+            "go"
+        );
         assert!(server.has_subscribers());
-        server.send_to_subscribers(vec![OscMessage { addr: "/t/state".into(), args: vec![OscType::Int(1)] }]);
+        server.send_to_subscribers(vec![OscMessage {
+            addr: "/t/state".into(),
+            args: vec![OscType::Int(1)],
+        }]);
         let mut buf = [0u8; 512];
         let (n, _) = client.recv_from(&mut buf).unwrap();
-        let OscPacket::Bundle(b) = rosc::decoder::decode_udp(&buf[..n]).unwrap().1 else { panic!("paquet groupé attendu") };
+        let OscPacket::Bundle(b) = rosc::decoder::decode_udp(&buf[..n]).unwrap().1 else {
+            panic!("paquet groupé attendu")
+        };
         assert!(matches!(&b.content[0], OscPacket::Message(m) if m.addr == "/t/state"));
 
         use std::io::{Read, Write};
         let mut tcp = std::net::TcpStream::connect(("127.0.0.1", 39_862)).unwrap();
-        tcp.write_all(b"GET /t/count?VALUE HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").unwrap();
+        tcp.write_all(b"GET /t/count?VALUE HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+            .unwrap();
         let mut resp = String::new();
         tcp.read_to_string(&mut resp).unwrap();
         assert!(resp.ends_with(r#"{"VALUE":[7]}"#), "{resp}");

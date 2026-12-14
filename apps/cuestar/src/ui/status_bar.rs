@@ -1,7 +1,7 @@
 //! Interface CueStar : barre d'état et journal de ses messages.
 
-use star_core::i18n::tr;
 use egui::RichText;
+use star_core::i18n::tr;
 use star_ui::theme::*;
 
 use super::CueStarApp;
@@ -15,7 +15,21 @@ impl CueStarApp {
             let msg = self.status.as_deref().unwrap_or_default();
             // Les messages d'échec de la barre d'état passent en alerte.
             let low = msg.to_lowercase();
-            if ["impossible", "introuvable", "indisponible", "erreur", "échec", "cannot", "not found", "unavailable", "error", "failed"].iter().any(|w| low.contains(w)) {
+            if [
+                "impossible",
+                "introuvable",
+                "indisponible",
+                "erreur",
+                "échec",
+                "cannot",
+                "not found",
+                "unavailable",
+                "error",
+                "failed",
+            ]
+            .iter()
+            .any(|w| low.contains(w))
+            {
                 star_core::log::warn(msg);
             } else {
                 star_core::log::write(msg);
@@ -44,10 +58,25 @@ impl CueStarApp {
             let col = if s.dropped > 0 { METER_HIGH } else { TEXT_DIM };
             let (media_dropped, media_delayed) = (s.media_dropped, s.media_delayed);
             let resp = ui
-                .add(egui::Label::new(RichText::new(format!("{} {}  {} {}", tr("Images perdues :", "Dropped frames:"), s.dropped, tr("retardées :", "delayed:"), s.delayed)).color(col)).sense(egui::Sense::click()))
+                .add(
+                    egui::Label::new(
+                        RichText::new(format!(
+                            "{} {}  {} {}",
+                            tr("Images perdues :", "Dropped frames:"),
+                            s.dropped,
+                            tr("retardées :", "delayed:"),
+                            s.delayed
+                        ))
+                        .color(col),
+                    )
+                    .sense(egui::Sense::click()),
+                )
                 .on_hover_text(format!(
                     "{}\n{} {media_dropped}, {} {media_delayed}\n{}",
-                    tr("Depuis la dernière remise à zéro, tous médias confondus.", "Since the last reset, all media."),
+                    tr(
+                        "Depuis la dernière remise à zéro, tous médias confondus.",
+                        "Since the last reset, all media."
+                    ),
                     tr("Média en cours : perdues", "Current media: dropped"),
                     tr("retardées", "delayed"),
                     tr("Clic droit : remettre à zéro.", "Right-click: reset.")
@@ -58,7 +87,12 @@ impl CueStarApp {
                     ui.close();
                 }
             });
-            if (s.dropped > 0 || s.delayed > 0) && ui.small_button("↺").on_hover_text(tr("Remettre le compteur à zéro", "Reset the counter")).clicked() {
+            if (s.dropped > 0 || s.delayed > 0)
+                && ui
+                    .small_button("↺")
+                    .on_hover_text(tr("Remettre le compteur à zéro", "Reset the counter"))
+                    .clicked()
+            {
                 reset = true;
             }
         }
@@ -69,9 +103,18 @@ impl CueStarApp {
             sep = true;
             // Deux chiffres distincts : la cadence du média (fixée par le fichier) et la fréquence de
             // la sortie (réglée par « FPS de sortie »). Seule la seconde suit le réglage.
-            let fps = if s.current.is_some() && s.video_fps > 0.0 { trf!("Média {:.2} i/s", "Media {:.2} fps", s.video_fps) } else { tr("Média —", "Media —").into() };
+            let fps = if s.current.is_some() && s.video_fps > 0.0 {
+                trf!("Média {:.2} i/s", "Media {:.2} fps", s.video_fps)
+            } else {
+                tr("Média —", "Media —").into()
+            };
             ui.label(RichText::new(fps).color(TEXT_DIM)).on_hover_text(tr("Images par seconde du média affiché : celles du fichier, le réglage « FPS de sortie » ne les change pas", "Frames per second of the media shown: those of the file, the “Output FPS” setting does not change them"));
-            let out_hz = s.monitor.as_ref().map(|m| m.refresh_hz).filter(|hz| *hz > 0.0).or((s.display_fps > 0.0).then_some(s.display_fps));
+            let out_hz = s
+                .monitor
+                .as_ref()
+                .map(|m| m.refresh_hz)
+                .filter(|hz| *hz > 0.0)
+                .or((s.display_fps > 0.0).then_some(s.display_fps));
             if let Some(hz) = out_hz {
                 let asked = self.prefs.fps.filter(|f| s.ready && (f - hz).abs() >= 0.5);
                 let (txt, col, tip) = match asked {
@@ -94,17 +137,31 @@ impl CueStarApp {
                 _ => TEXT_DIM,
             };
             ui.separator();
-            ui.label(RichText::new(format!("CPU {}", pct(load.cpu))).color(heat(load.cpu))).on_hover_text(tr("Charge processeur de la machine", "Machine CPU load"));
+            ui.label(RichText::new(format!("CPU {}", pct(load.cpu))).color(heat(load.cpu)))
+                .on_hover_text(tr("Charge processeur de la machine", "Machine CPU load"));
             ui.separator();
-            ui.label(RichText::new(format!("GPU {}", pct(load.gpu))).color(heat(load.gpu))).on_hover_text(tr("Charge 3D de la carte graphique la plus sollicitée", "3D load of the busiest graphics card"));
+            ui.label(RichText::new(format!("GPU {}", pct(load.gpu))).color(heat(load.gpu)))
+                .on_hover_text(tr(
+                    "Charge 3D de la carte graphique la plus sollicitée",
+                    "3D load of the busiest graphics card",
+                ));
         }
         if let (true, Some(ms)) = (debug, s.go_latency_ms) {
             if sep {
                 ui.separator();
             }
             sep = true;
-            ui.label(RichText::new(format!("{} {ms:.0} ms", tr("GO → image :", "GO → picture:"))).color(TEXT_DIM))
-                .on_hover_text(tr("Temps entre le dernier GO et sa première image sur l'écran de sortie.", "Time from the last GO to its first picture on the output screen."));
+            ui.label(
+                RichText::new(format!(
+                    "{} {ms:.0} ms",
+                    tr("GO → image :", "GO → picture:")
+                ))
+                .color(TEXT_DIM),
+            )
+            .on_hover_text(tr(
+                "Temps entre le dernier GO et sa première image sur l'écran de sortie.",
+                "Time from the last GO to its first picture on the output screen.",
+            ));
         }
         if let Some(e) = &s.last_error {
             if sep {
@@ -124,7 +181,11 @@ impl CueStarApp {
             if sep {
                 ui.separator();
             }
-            let dec = if s.hwdec.is_empty() || s.hwdec == "no" { "CPU".to_string() } else { format!("GPU ({})", s.hwdec) };
+            let dec = if s.hwdec.is_empty() || s.hwdec == "no" {
+                "CPU".to_string()
+            } else {
+                format!("GPU ({})", s.hwdec)
+            };
             ui.label(RichText::new(trf!("Décodage : {dec}", "Decoding: {dec}")).color(TEXT_DIM));
         }
         match (&s.mpv, &s.mpv_missing) {

@@ -1,8 +1,8 @@
 //! Onglet « Log » des Préférences : le journal `cuestar.log` (régie et sortie), relu quand il
 //! change. Les messages de la barre d'état y sont aussi inscrits, pour les relire en entier.
 
-use star_core::i18n::tr;
 use egui::{RichText, TextStyle};
+use star_core::i18n::tr;
 use star_core::log::Level;
 use star_ui::theme::*;
 use std::path::{Path, PathBuf};
@@ -28,7 +28,15 @@ pub struct LogView {
 
 impl Default for LogView {
     fn default() -> Self {
-        Self { text: String::new(), shown: String::new(), levels: crate::prefs::DEFAULT_LOG_LEVELS, seen: None, last_poll: None, follow: true, error: None }
+        Self {
+            text: String::new(),
+            shown: String::new(),
+            levels: crate::prefs::DEFAULT_LOG_LEVELS,
+            seen: None,
+            last_poll: None,
+            follow: true,
+            error: None,
+        }
     }
 }
 
@@ -59,7 +67,12 @@ impl LogView {
                 self.seen = Some(stamp);
                 self.error = None;
             }
-            Err(e) => self.error = Some(trf!("Lecture du journal impossible : {e}", "Cannot read the log: {e}")),
+            Err(e) => {
+                self.error = Some(trf!(
+                    "Lecture du journal impossible : {e}",
+                    "Cannot read the log: {e}"
+                ))
+            }
         }
     }
 
@@ -71,7 +84,13 @@ impl LogView {
             self.shown = filter(&self.text, self.levels);
         }
         let Some(path) = star_core::log::log_path() else {
-            ui.label(RichText::new(tr("Pas de journal pour cette session.", "No log for this session.")).color(TEXT_DIM));
+            ui.label(
+                RichText::new(tr(
+                    "Pas de journal pour cette session.",
+                    "No log for this session.",
+                ))
+                .color(TEXT_DIM),
+            );
             return false;
         };
         self.refresh(&path, false);
@@ -80,11 +99,26 @@ impl LogView {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(path.display().to_string()).color(TEXT_DIM));
             ui.separator();
-            ui.checkbox(&mut self.follow, tr("Suivre la fin", "Follow the end")).on_hover_text(tr("Descendre automatiquement aux dernières lignes", "Scroll down to the latest lines automatically"));
-            if ui.button(tr("Copier", "Copy")).on_hover_text(tr("Copier les lignes affichées", "Copy the lines shown")).clicked() {
+            ui.checkbox(&mut self.follow, tr("Suivre la fin", "Follow the end"))
+                .on_hover_text(tr(
+                    "Descendre automatiquement aux dernières lignes",
+                    "Scroll down to the latest lines automatically",
+                ));
+            if ui
+                .button(tr("Copier", "Copy"))
+                .on_hover_text(tr("Copier les lignes affichées", "Copy the lines shown"))
+                .clicked()
+            {
                 ui.ctx().copy_text(self.shown.clone());
             }
-            if ui.button(tr("Ouvrir le dossier", "Open the folder")).on_hover_text(tr("Dossier du journal (cuestar.log, cuestar.old.log)", "Log folder (cuestar.log, cuestar.old.log)")).clicked() {
+            if ui
+                .button(tr("Ouvrir le dossier", "Open the folder"))
+                .on_hover_text(tr(
+                    "Dossier du journal (cuestar.log, cuestar.old.log)",
+                    "Log folder (cuestar.log, cuestar.old.log)",
+                ))
+                .clicked()
+            {
                 if let Some(dir) = path.parent() {
                     if let Err(e) = open_path(dir) {
                         self.error = Some(e);
@@ -130,14 +164,29 @@ impl LogView {
             return changed;
         }
         if self.shown.is_empty() {
-            ui.label(RichText::new(tr("Aucune ligne à ces niveaux.", "No lines at these levels.")).color(TEXT_DIM));
+            ui.label(
+                RichText::new(tr(
+                    "Aucune ligne à ces niveaux.",
+                    "No lines at these levels.",
+                ))
+                .color(TEXT_DIM),
+            );
             return changed;
         }
-        egui::ScrollArea::both().auto_shrink(false).stick_to_bottom(self.follow).show(ui, |ui| {
-            // Lecture seule, mais sélectionnable pour copier un passage.
-            let mut shown = self.shown.as_str();
-            ui.add(egui::TextEdit::multiline(&mut shown).font(TextStyle::Monospace).desired_width(f32::INFINITY).code_editor());
-        });        changed
+        egui::ScrollArea::both()
+            .auto_shrink(false)
+            .stick_to_bottom(self.follow)
+            .show(ui, |ui| {
+                // Lecture seule, mais sélectionnable pour copier un passage.
+                let mut shown = self.shown.as_str();
+                ui.add(
+                    egui::TextEdit::multiline(&mut shown)
+                        .font(TextStyle::Monospace)
+                        .desired_width(f32::INFINITY)
+                        .code_editor(),
+                );
+            });
+        changed
     }
 }
 
@@ -152,7 +201,10 @@ fn filter(text: &str, levels: [bool; 4]) -> String {
     for line in text.split_inclusive('\n') {
         if let Some(l) = Level::of_line(line) {
             current = l;
-        } else if line.get(..4).is_some_and(|y| y.bytes().all(|b| b.is_ascii_digit())) {
+        } else if line
+            .get(..4)
+            .is_some_and(|y| y.bytes().all(|b| b.is_ascii_digit()))
+        {
             // Ligne datée d'avant les niveaux.
             current = Level::Info;
         }
@@ -187,7 +239,12 @@ fn open_path(p: &Path) -> Result<(), String> {
     let r = std::process::Command::new("open").arg(&p).spawn();
     #[cfg(all(unix, not(target_os = "macos")))]
     let r = std::process::Command::new("xdg-open").arg(&p).spawn();
-    r.map(|_| ()).map_err(|e| trf!("Ouverture du dossier impossible : {e}", "Cannot open the folder: {e}"))
+    r.map(|_| ()).map_err(|e| {
+        trf!(
+            "Ouverture du dossier impossible : {e}",
+            "Cannot open the folder: {e}"
+        )
+    })
 }
 
 #[cfg(test)]
@@ -204,7 +261,11 @@ mod tests {
                    2026-11-07 10:00:04 UTC DEBUG détail\n";
         let only_warn = filter(log, [false, false, true, true]);
         assert_eq!(only_warn.lines().count(), 3);
-        assert!(only_warn.contains("ALERTE") && only_warn.contains("0: trace") && !only_warn.contains("Projet"));
+        assert!(
+            only_warn.contains("ALERTE")
+                && only_warn.contains("0: trace")
+                && !only_warn.contains("Projet")
+        );
         let info = filter(log, [false, true, false, false]);
         assert_eq!(info.lines().count(), 2);
         assert_eq!(filter(log, [true; 4]), log);

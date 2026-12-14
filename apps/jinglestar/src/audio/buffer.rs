@@ -17,7 +17,11 @@ pub struct AudioBuffer {
 
 impl std::fmt::Debug for AudioBuffer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "AudioBuffer({} images à {} Hz)", self.frames, self.sample_rate)
+        write!(
+            f,
+            "AudioBuffer({} images à {} Hz)",
+            self.frames, self.sample_rate
+        )
     }
 }
 
@@ -51,7 +55,14 @@ impl AudioBuffer {
             let d = &mut detail[i / DETAIL_FRAMES];
             *d = d.max(v);
         }
-        Self { samples, stream: None, frames, sample_rate, overview, detail }
+        Self {
+            samples,
+            stream: None,
+            frames,
+            sample_rate,
+            overview,
+            detail,
+        }
     }
 
     /// Son long : passe en lecture depuis le disque et libère sa copie en mémoire.
@@ -65,7 +76,9 @@ impl AudioBuffer {
                 self.stream = Some(s);
                 self.samples = Vec::new();
             }
-            Err(e) => star_core::log::write(&format!("Son long gardé en mémoire (fichier temporaire impossible : {e})")),
+            Err(e) => star_core::log::write(&format!(
+                "Son long gardé en mémoire (fichier temporaire impossible : {e})"
+            )),
         }
     }
 
@@ -107,17 +120,22 @@ impl AudioBuffer {
         (0..cols)
             .map(|c| {
                 let a = (f0 + c as f64 * per_col) as usize;
-                let b = ((f0 + (c + 1) as f64 * per_col).ceil() as usize).clamp(a + 1, n.max(a + 1));
+                let b =
+                    ((f0 + (c + 1) as f64 * per_col).ceil() as usize).clamp(a + 1, n.max(a + 1));
                 if a >= n {
                     0.0
                 } else if per_col >= (n / bins) as f64 * 2.0 {
-                    max(&self.overview[a * bins / n..(b * bins).div_ceil(n).clamp(a * bins / n + 1, bins)])
+                    max(&self.overview
+                        [a * bins / n..(b * bins).div_ceil(n).clamp(a * bins / n + 1, bins)])
                 } else if per_col >= DETAIL_FRAMES as f64 || self.samples.is_empty() {
                     // Son lu depuis le disque : le niveau de détail suffit au zoom maximal.
                     let da = a / DETAIL_FRAMES;
-                    max(&self.detail[da..b.div_ceil(DETAIL_FRAMES).clamp(da + 1, self.detail.len())])
+                    max(&self.detail
+                        [da..b.div_ceil(DETAIL_FRAMES).clamp(da + 1, self.detail.len())])
                 } else {
-                    self.samples[a * 2..b.min(n) * 2].iter().fold(0.0f32, |m, v| m.max(v.abs()))
+                    self.samples[a * 2..b.min(n) * 2]
+                        .iter()
+                        .fold(0.0f32, |m, v| m.max(v.abs()))
                 }
             })
             .collect()
@@ -157,9 +175,15 @@ mod tests {
             let p = b.peaks(t0, t1, 400);
             assert_eq!(p.len(), 400);
             let max = p.iter().cloned().fold(0.0, f32::max);
-            assert!((max - 0.9).abs() < 1e-6, "crête vue entre {t0} et {t1} : {max}");
+            assert!(
+                (max - 0.9).abs() < 1e-6,
+                "crête vue entre {t0} et {t1} : {max}"
+            );
         }
-        assert!(b.peaks(0.0, 4.0, 300).iter().all(|&v| (v - 0.1).abs() < 1e-6));
+        assert!(b
+            .peaks(0.0, 4.0, 300)
+            .iter()
+            .all(|&v| (v - 0.1).abs() < 1e-6));
     }
 
     #[test]

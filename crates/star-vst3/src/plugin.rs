@@ -7,11 +7,15 @@ use std::sync::{Arc, Mutex};
 
 use base64::Engine as _;
 use vst3::Steinberg::Vst::{
-    AudioBusBuffers, AudioBusBuffers__type0, BusInfo, IAudioProcessor, IAudioProcessorTrait, IComponent, IComponentHandler, IComponentTrait,
-    IConnectionPoint, IConnectionPointTrait, IEditController, IEditControllerTrait, IParameterChanges, ParamID, ParamValue, ProcessContext,
+    AudioBusBuffers, AudioBusBuffers__type0, BusInfo, IAudioProcessor, IAudioProcessorTrait,
+    IComponent, IComponentHandler, IComponentTrait, IConnectionPoint, IConnectionPointTrait,
+    IEditController, IEditControllerTrait, IParameterChanges, ParamID, ParamValue, ProcessContext,
     ProcessData, ProcessSetup, SpeakerArrangement,
 };
-use vst3::Steinberg::{kResultOk, kResultTrue, FUnknown, IBStream, IPluginBaseTrait, IPluginFactoryTrait, IPlugView, TUID};
+use vst3::Steinberg::{
+    kResultOk, kResultTrue, FUnknown, IBStream, IPlugView, IPluginBaseTrait, IPluginFactoryTrait,
+    TUID,
+};
 use vst3::{ComPtr, ComWrapper, Interface};
 
 use crate::com::{ComponentHandler, EditShared, MemoryStream, ParamChanges};
@@ -113,10 +117,14 @@ impl Instance {
         unsafe {
             let factory = module.factory();
             let mut obj = std::ptr::null_mut();
-            if factory.createInstance(cid.as_ptr(), IComponent::IID.as_ptr() as *const _, &mut obj) != kResultOk || obj.is_null() {
+            if factory.createInstance(cid.as_ptr(), IComponent::IID.as_ptr() as *const _, &mut obj)
+                != kResultOk
+                || obj.is_null()
+            {
                 return Err("le plugin n'a pas pu être créé".into());
             }
-            let component = ComPtr::<IComponent>::from_raw(obj as *mut IComponent).ok_or("plugin vide")?;
+            let component =
+                ComPtr::<IComponent>::from_raw(obj as *mut IComponent).ok_or("plugin vide")?;
             if component.initialize(host.as_ptr()) != kResultOk {
                 return Err("le plugin refuse de s'initialiser".into());
             }
@@ -131,10 +139,19 @@ impl Instance {
                 Some(c) => Some(c),
                 None => {
                     let mut ccid: TUID = [0; 16];
-                    if component.getControllerClassId(&mut ccid) == kResultOk && ccid.iter().any(|b| *b != 0) {
+                    if component.getControllerClassId(&mut ccid) == kResultOk
+                        && ccid.iter().any(|b| *b != 0)
+                    {
                         let mut obj = std::ptr::null_mut();
-                        if factory.createInstance(ccid.as_ptr(), IEditController::IID.as_ptr() as *const _, &mut obj) == kResultOk && !obj.is_null() {
-                            let c = ComPtr::<IEditController>::from_raw(obj as *mut IEditController);
+                        if factory.createInstance(
+                            ccid.as_ptr(),
+                            IEditController::IID.as_ptr() as *const _,
+                            &mut obj,
+                        ) == kResultOk
+                            && !obj.is_null()
+                        {
+                            let c =
+                                ComPtr::<IEditController>::from_raw(obj as *mut IEditController);
                             if let Some(c) = &c {
                                 if c.initialize(host.as_ptr()) != kResultOk {
                                     c.terminate();
@@ -152,14 +169,19 @@ impl Instance {
             };
 
             let edit = Arc::new(EditShared::default());
-            let handler = ComWrapper::new(ComponentHandler { shared: edit.clone() });
+            let handler = ComWrapper::new(ComponentHandler {
+                shared: edit.clone(),
+            });
             let mut connections = None;
             if let Some(c) = &controller {
                 if let Some(h) = handler.to_com_ptr::<IComponentHandler>() {
                     c.setComponentHandler(h.as_ptr());
                 }
                 if separate {
-                    if let (Some(a), Some(b)) = (component.cast::<IConnectionPoint>(), c.cast::<IConnectionPoint>()) {
+                    if let (Some(a), Some(b)) = (
+                        component.cast::<IConnectionPoint>(),
+                        c.cast::<IConnectionPoint>(),
+                    ) {
                         a.connect(b.as_ptr());
                         b.connect(a.as_ptr());
                         connections = Some((a, b));
@@ -180,25 +202,37 @@ impl Instance {
             for (i, _) in outs.iter().enumerate() {
                 component.activateBus(K_AUDIO, K_OUTPUT, i as i32, (i == 0) as u8);
             }
-            let mut in_arr: Vec<SpeakerArrangement> = (0..ins.len()).map(|i| arrangement(&processor, K_INPUT, i)).collect();
-            let mut out_arr: Vec<SpeakerArrangement> = (0..outs.len()).map(|i| arrangement(&processor, K_OUTPUT, i)).collect();
+            let mut in_arr: Vec<SpeakerArrangement> = (0..ins.len())
+                .map(|i| arrangement(&processor, K_INPUT, i))
+                .collect();
+            let mut out_arr: Vec<SpeakerArrangement> = (0..outs.len())
+                .map(|i| arrangement(&processor, K_OUTPUT, i))
+                .collect();
             if let Some(a) = in_arr.first_mut() {
                 *a = K_STEREO;
             }
             out_arr[0] = K_STEREO;
-            let ok = processor.setBusArrangements(in_arr.as_mut_ptr(), in_arr.len() as i32, out_arr.as_mut_ptr(), out_arr.len() as i32)
-                == kResultTrue;
+            let ok = processor.setBusArrangements(
+                in_arr.as_mut_ptr(),
+                in_arr.len() as i32,
+                out_arr.as_mut_ptr(),
+                out_arr.len() as i32,
+            ) == kResultTrue;
             if !ok {
                 // Le plugin garde sa configuration (souvent mono) : on lit ce qu'il a choisi.
-                in_arr = (0..ins.len()).map(|i| arrangement(&processor, K_INPUT, i)).collect();
-                out_arr = (0..outs.len()).map(|i| arrangement(&processor, K_OUTPUT, i)).collect();
+                in_arr = (0..ins.len())
+                    .map(|i| arrangement(&processor, K_INPUT, i))
+                    .collect();
+                out_arr = (0..outs.len())
+                    .map(|i| arrangement(&processor, K_OUTPUT, i))
+                    .collect();
                 if out_arr[0] == 0 {
                     out_arr[0] = K_MONO;
                 }
             }
 
             let mut setup = ProcessSetup {
-                processMode: 0, // temps réel
+                processMode: 0,        // temps réel
                 symbolicSampleSize: 0, // 32 bits flottants
                 maxSamplesPerBlock: max_block as i32,
                 sampleRate: sample_rate,
@@ -215,7 +249,10 @@ impl Instance {
 
             let out_values = Arc::new(Mutex::new(Vec::new()));
             let in_channels: Vec<i32> = in_arr.iter().map(|a| channels_of(*a)).collect();
-            let out_channels: Vec<i32> = out_arr.iter().map(|a| channels_of(*a).max(if a == &out_arr[0] { 1 } else { 0 })).collect();
+            let out_channels: Vec<i32> = out_arr
+                .iter()
+                .map(|a| channels_of(*a).max(if a == &out_arr[0] { 1 } else { 0 }))
+                .collect();
             let mut ctx = std::mem::zeroed::<ProcessContext>();
             ctx.sampleRate = sample_rate;
             ctx.tempo = 120.0;
@@ -302,7 +339,11 @@ impl Instance {
     pub fn state(&self) -> SlotState {
         unsafe {
             let (s, p) = stream(Vec::new());
-            let component = if self.component.getState(p.as_ptr()) == kResultOk { encode(&s.bytes()) } else { String::new() };
+            let component = if self.component.getState(p.as_ptr()) == kResultOk {
+                encode(&s.bytes())
+            } else {
+                String::new()
+            };
             let controller = match &self.controller {
                 Some(c) => {
                     let (s, p) = stream(Vec::new());
@@ -314,7 +355,10 @@ impl Instance {
                 }
                 None => String::new(),
             };
-            SlotState { component, controller }
+            SlotState {
+                component,
+                controller,
+            }
         }
     }
 
@@ -345,12 +389,21 @@ impl Drop for Instance {
     fn drop(&mut self) {
         unsafe {
             self.component.setActive(0);
-            Self::teardown(&self.component, &self.controller, self.separate, &self.connections);
+            Self::teardown(
+                &self.component,
+                &self.controller,
+                self.separate,
+                &self.connections,
+            );
         }
     }
 }
 
-unsafe fn arrangement(processor: &ComPtr<IAudioProcessor>, dir: i32, index: usize) -> SpeakerArrangement {
+unsafe fn arrangement(
+    processor: &ComPtr<IAudioProcessor>,
+    dir: i32,
+    index: usize,
+) -> SpeakerArrangement {
     let mut a: SpeakerArrangement = 0;
     processor.getBusArrangement(dir, index as i32, &mut a);
     a
@@ -393,7 +446,9 @@ impl Processor {
             p.in_abb.push(AudioBusBuffers {
                 numChannels: *c,
                 silenceFlags: 0,
-                __field0: AudioBusBuffers__type0 { channelBuffers32: unsafe { p.in_ptrs.as_mut_ptr().add(off) } },
+                __field0: AudioBusBuffers__type0 {
+                    channelBuffers32: unsafe { p.in_ptrs.as_mut_ptr().add(off) },
+                },
             });
             off += *c as usize;
         }
@@ -402,7 +457,9 @@ impl Processor {
             p.out_abb.push(AudioBusBuffers {
                 numChannels: *c,
                 silenceFlags: 0,
-                __field0: AudioBusBuffers__type0 { channelBuffers32: unsafe { p.out_ptrs.as_mut_ptr().add(off) } },
+                __field0: AudioBusBuffers__type0 {
+                    channelBuffers32: unsafe { p.out_ptrs.as_mut_ptr().add(off) },
+                },
             });
             off += *c as usize;
         }
@@ -443,10 +500,20 @@ impl Processor {
             numSamples: n as i32,
             numInputs: self.in_abb.len() as i32,
             numOutputs: self.out_abb.len() as i32,
-            inputs: if self.in_abb.is_empty() { std::ptr::null_mut() } else { self.in_abb.as_mut_ptr() },
+            inputs: if self.in_abb.is_empty() {
+                std::ptr::null_mut()
+            } else {
+                self.in_abb.as_mut_ptr()
+            },
             outputs: self.out_abb.as_mut_ptr(),
-            inputParameterChanges: self.params_in.as_com_ref::<IParameterChanges>().map_or(std::ptr::null_mut(), |r| r.as_ptr()),
-            outputParameterChanges: self.params_out.as_com_ref::<IParameterChanges>().map_or(std::ptr::null_mut(), |r| r.as_ptr()),
+            inputParameterChanges: self
+                .params_in
+                .as_com_ref::<IParameterChanges>()
+                .map_or(std::ptr::null_mut(), |r| r.as_ptr()),
+            outputParameterChanges: self
+                .params_out
+                .as_com_ref::<IParameterChanges>()
+                .map_or(std::ptr::null_mut(), |r| r.as_ptr()),
             inputEvents: std::ptr::null_mut(),
             outputEvents: std::ptr::null_mut(),
             processContext: &mut self.ctx,

@@ -179,12 +179,17 @@ impl Hub {
         if let Ok(mut s) = self.state.lock() {
             let key = (addr.to_string(), x, y);
             let old = s.params.get(&key).cloned();
-            let text = text.or_else(|| old.as_ref().filter(|o| o.0 == v).map(|o| o.1.clone())).unwrap_or_default();
+            let text = text
+                .or_else(|| old.as_ref().filter(|o| o.0 == v).map(|o| o.1.clone()))
+                .unwrap_or_default();
             if old.as_ref() == Some(&(v.clone(), text.clone())) {
                 return;
             }
             s.params.insert(key, (v.clone(), text.clone()));
-            self.push_locked(&mut s, json!({ "e": "p", "a": addr, "x": x, "y": y, "v": v, "s": text }));
+            self.push_locked(
+                &mut s,
+                json!({ "e": "p", "a": addr, "x": x, "y": y, "v": v, "s": text }),
+            );
         }
         self.changed.notify_all();
     }
@@ -194,14 +199,20 @@ impl Hub {
     pub fn resend_param(&self, addr: &str, x: u32, y: u32) {
         if let Ok(mut s) = self.state.lock() {
             if let Some((v, text)) = s.params.get(&(addr.to_string(), x, y)).cloned() {
-                self.push_locked(&mut s, json!({ "e": "p", "a": addr, "x": x, "y": y, "v": v, "s": text }));
+                self.push_locked(
+                    &mut s,
+                    json!({ "e": "p", "a": addr, "x": x, "y": y, "v": v, "s": text }),
+                );
             }
         }
         self.changed.notify_all();
     }
 
     pub fn yamaha_status(&self) -> YamahaStatus {
-        self.state.lock().map(|s| s.yamaha.clone()).unwrap_or_default()
+        self.state
+            .lock()
+            .map(|s| s.yamaha.clone())
+            .unwrap_or_default()
     }
 
     pub fn set_yamaha_status(&self, f: impl FnOnce(&mut YamahaStatus)) {
@@ -209,7 +220,8 @@ impl Hub {
             let before = s.yamaha.clone();
             f(&mut s.yamaha);
             let y = s.yamaha.clone();
-            if before.connected != y.connected || before.model != y.model || before.error != y.error {
+            if before.connected != y.connected || before.model != y.model || before.error != y.error
+            {
                 self.push_locked(&mut s, json!({ "e": "ys", "connected": y.connected, "model": y.model, "error": y.error }));
             } else {
                 return;
@@ -261,7 +273,12 @@ impl Hub {
     pub fn meters_since(&self, seen: u64) -> Option<(u64, Value)> {
         let cfg = self.cfg();
         let s = self.state.lock().ok()?;
-        (s.meters.seq > seen).then(|| (s.meters.seq, json!({ "i": s.meters.inch, "m": s.meters.mix, "w": colored(&s.mics, &cfg) })))
+        (s.meters.seq > seen).then(|| {
+            (
+                s.meters.seq,
+                json!({ "i": s.meters.inch, "m": s.meters.mix, "w": colored(&s.mics, &cfg) }),
+            )
+        })
     }
 
     /// Change l'état d'une voie de micro (créée au besoin) ; la page le reçoit au relevé suivant.
@@ -270,9 +287,16 @@ impl Hub {
             let i = match s.mics.iter().position(|m| m.rx == rx && m.ch == ch) {
                 Some(i) => i,
                 None => {
-                    s.mics.push(Mic { rx, ch, ..Default::default() });
+                    s.mics.push(Mic {
+                        rx,
+                        ch,
+                        ..Default::default()
+                    });
                     s.mics.sort_by_key(|m| (m.rx, m.ch));
-                    s.mics.iter().position(|m| m.rx == rx && m.ch == ch).unwrap_or(0)
+                    s.mics
+                        .iter()
+                        .position(|m| m.rx == rx && m.ch == ch)
+                        .unwrap_or(0)
                 }
             };
             f(&mut s.mics[i]);
@@ -314,7 +338,14 @@ impl Hub {
                     st.detail = detail.to_string();
                 }
                 None => {
-                    s.rx_status.insert(rx, RxStatus { online, detail: detail.to_string(), since: Instant::now() });
+                    s.rx_status.insert(
+                        rx,
+                        RxStatus {
+                            online,
+                            detail: detail.to_string(),
+                            since: Instant::now(),
+                        },
+                    );
                 }
             }
         }
@@ -329,9 +360,29 @@ impl Hub {
             .iter()
             .filter(|m| m.online)
             .map(|m| {
-                let bat = if m.tx { m.bat.map(i16::from).or(m.bars.map(|b| i16::from(b) * 20)).unwrap_or(-1) } else { -1 };
-                let (rf_a, rf_b, af) = if m.tx { (m.rf_a, m.rf_b, m.af) } else { (0, 0, 0) };
-                ((m.rx, m.ch), MicPoint { t, bat, rf_a, rf_b, af })
+                let bat = if m.tx {
+                    m.bat
+                        .map(i16::from)
+                        .or(m.bars.map(|b| i16::from(b) * 20))
+                        .unwrap_or(-1)
+                } else {
+                    -1
+                };
+                let (rf_a, rf_b, af) = if m.tx {
+                    (m.rf_a, m.rf_b, m.af)
+                } else {
+                    (0, 0, 0)
+                };
+                (
+                    (m.rx, m.ch),
+                    MicPoint {
+                        t,
+                        bat,
+                        rf_a,
+                        rf_b,
+                        af,
+                    },
+                )
             })
             .collect();
         for (k, p) in points {
@@ -347,13 +398,18 @@ impl Hub {
     /// tableau par grandeur (t : temps, b : pile, a et c : antennes A et B, f : audio).
     pub fn mic_history(&self, since: Option<u64>) -> Value {
         let now = self.started.elapsed().as_secs();
-        let Ok(s) = self.state.lock() else { return json!({ "now": now, "series": [] }) };
+        let Ok(s) = self.state.lock() else {
+            return json!({ "now": now, "series": [] });
+        };
         let mut keys: Vec<&(usize, u32)> = s.mic_hist.keys().collect();
         keys.sort();
         let series: Vec<Value> = keys
             .into_iter()
             .map(|k| {
-                let pts: Vec<&MicPoint> = s.mic_hist[k].iter().filter(|p| since.is_none_or(|x| p.t > x)).collect();
+                let pts: Vec<&MicPoint> = s.mic_hist[k]
+                    .iter()
+                    .filter(|p| since.is_none_or(|x| p.t > x))
+                    .collect();
                 json!({
                     "k": format!("{}-{}", k.0, k.1),
                     "t": pts.iter().map(|p| p.t).collect::<Vec<_>>(),
@@ -376,7 +432,10 @@ impl Hub {
     }
 
     pub fn jingle(&self) -> Value {
-        self.state.lock().map(|s| s.jingle.clone()).unwrap_or(Value::Null)
+        self.state
+            .lock()
+            .map(|s| s.jingle.clone())
+            .unwrap_or(Value::Null)
     }
 
     pub fn rx_status(&self, rx: usize) -> Option<RxStatus> {
@@ -385,7 +444,10 @@ impl Hub {
 
     pub fn mics(&self) -> Vec<Mic> {
         let cfg = self.cfg();
-        self.state.lock().map(|s| colored(&s.mics, &cfg)).unwrap_or_default()
+        self.state
+            .lock()
+            .map(|s| colored(&s.mics, &cfg))
+            .unwrap_or_default()
     }
 
     /// Monte (`delta` = −1) ou descend (+1) un récepteur dans la liste, et l'enregistre. Les
@@ -406,7 +468,10 @@ impl Hub {
     /// n'est relancé : les récepteurs restent connectés et la tablette la reçoit au relevé suivant.
     pub fn set_mic_color(&self, rx: usize, ch: u32, hex: &str) -> Result<(), String> {
         let cfg = {
-            let mut cur = self.config.write().map_err(|_| "config verrouillée".to_string())?;
+            let mut cur = self
+                .config
+                .write()
+                .map_err(|_| "config verrouillée".to_string())?;
             let r = cur.wireless.get_mut(rx).ok_or("récepteur inconnu")?;
             let i = ch.saturating_sub(1) as usize;
             if r.colors.len() <= i {
@@ -433,14 +498,21 @@ impl Hub {
                 return None;
             }
         }
-        let evs = s.events.iter().filter(|(n, _)| *n > since).map(|(_, e)| e.clone()).collect();
+        let evs = s
+            .events
+            .iter()
+            .filter(|(n, _)| *n > since)
+            .map(|(_, e)| e.clone())
+            .collect();
         Some((s.seq, evs))
     }
 
     /// Attend un nouvel événement (ou un relevé des vu-mètres si `meters` est donné).
     pub fn wait(&self, since: u64, meters: Option<u64>, timeout: Duration) {
         let Ok(guard) = self.state.lock() else { return };
-        let _ = self.changed.wait_timeout_while(guard, timeout, |s| s.seq <= since && meters.is_none_or(|m| s.meters.seq <= m));
+        let _ = self.changed.wait_timeout_while(guard, timeout, |s| {
+            s.seq <= since && meters.is_none_or(|m| s.meters.seq <= m)
+        });
     }
 
     /// Tout l'état, pour un client qui arrive (ou qui a trop de retard).
@@ -450,8 +522,16 @@ impl Hub {
             Ok(s) => s,
             Err(_) => return json!({}),
         };
-        let params: Vec<Value> = s.params.iter().map(|((a, x, y), (v, t))| json!([a, x, y, v, t])).collect();
-        let osc: Vec<Value> = s.osc_values.iter().map(|((t, a), v)| json!([t, a, v])).collect();
+        let params: Vec<Value> = s
+            .params
+            .iter()
+            .map(|((a, x, y), (v, t))| json!([a, x, y, v, t]))
+            .collect();
+        let osc: Vec<Value> = s
+            .osc_values
+            .iter()
+            .map(|((t, a), v)| json!([t, a, v]))
+            .collect();
         let targets: Vec<Value> = cfg
             .osc
             .iter()
@@ -528,7 +608,14 @@ impl Hub {
     }
 
     pub fn poll_count(&self) -> usize {
-        self.poll_clients.lock().map(|p| p.values().filter(|t| t.elapsed() < Duration::from_secs(30)).count()).unwrap_or(0)
+        self.poll_clients
+            .lock()
+            .map(|p| {
+                p.values()
+                    .filter(|t| t.elapsed() < Duration::from_secs(30))
+                    .count()
+            })
+            .unwrap_or(0)
     }
 
     /// Nouvelle config : prévient les clients et fait reconnecter la console.
@@ -564,8 +651,16 @@ fn colored(mics: &[Mic], cfg: &Config) -> Vec<Mic> {
     mics.iter()
         .cloned()
         .map(|mut m| {
-            m.bg = cfg.wireless.get(m.rx).map(|r| r.bg(m.ch)).unwrap_or_default();
-            m.host = cfg.wireless.get(m.rx).map(|r| r.host.trim().to_string()).unwrap_or_default();
+            m.bg = cfg
+                .wireless
+                .get(m.rx)
+                .map(|r| r.bg(m.ch))
+                .unwrap_or_default();
+            m.host = cfg
+                .wireless
+                .get(m.rx)
+                .map(|r| r.host.trim().to_string())
+                .unwrap_or_default();
             m
         })
         .collect()
@@ -599,8 +694,16 @@ mod reload_tests {
     /// Un réglage sans rapport (point d'accès) ne relance ni la console ni les micros.
     #[test]
     fn only_changed_links_restart() {
-        let hub = Hub::new(Config::default(), std::env::temp_dir().join("oldstar-hub-test.json"));
-        let gens = |h: &Hub| (h.generation.load(Ordering::Relaxed), h.wireless_generation.load(Ordering::Relaxed));
+        let hub = Hub::new(
+            Config::default(),
+            std::env::temp_dir().join("oldstar-hub-test.json"),
+        );
+        let gens = |h: &Hub| {
+            (
+                h.generation.load(Ordering::Relaxed),
+                h.wireless_generation.load(Ordering::Relaxed),
+            )
+        };
         let mut c = hub.cfg();
         c.hotspot.auto_start = !c.hotspot.auto_start;
         hub.replace_config(c.clone());
@@ -608,7 +711,13 @@ mod reload_tests {
         c.yamaha.host = "10.0.0.9".into();
         hub.replace_config(c.clone());
         assert_eq!(gens(&hub), (1, 0));
-        c.wireless.push(crate::config::WirelessRx { kind: crate::config::WirelessKind::Shure, host: "10.0.0.20".into(), port: 2202, enabled: true, colors: vec![] });
+        c.wireless.push(crate::config::WirelessRx {
+            kind: crate::config::WirelessKind::Shure,
+            host: "10.0.0.20".into(),
+            port: 2202,
+            enabled: true,
+            colors: vec![],
+        });
         hub.replace_config(c.clone());
         assert_eq!(gens(&hub), (1, 1));
         c.wireless[0].colors = vec!["#ff0000".into()];

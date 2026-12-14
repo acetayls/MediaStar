@@ -81,14 +81,21 @@ fn native_handle(window: &Window) -> Option<*mut c_void> {
 }
 
 impl App {
-    fn open_editor(&mut self, el: &ActiveEventLoop, slot: usize, title: String) -> Result<(), String> {
+    fn open_editor(
+        &mut self,
+        el: &ActiveEventLoop,
+        slot: usize,
+        title: String,
+    ) -> Result<(), String> {
         if let Some(e) = self.editors.get(&slot) {
             e.window.focus_window();
             return Ok(());
         }
         let inst = self.state.instances.get(&slot).ok_or("slot vide")?;
         crate::crash::step(&format!("ouverture de la fenêtre de « {} »", inst.name));
-        let view = inst.create_view().ok_or("ce plugin n'a pas de fenêtre d'édition")?;
+        let view = inst
+            .create_view()
+            .ok_or("ce plugin n'a pas de fenêtre d'édition")?;
         unsafe {
             if view.isPlatformTypeSupported(PLATFORM.as_ptr()) != kResultTrue {
                 return Err("fenêtre d'édition non prévue pour ce système".into());
@@ -142,20 +149,29 @@ impl App {
             e.close();
             self.state.flush_state(slot);
             if notify {
-                self.state.out.send(&FromHost::EditorClosed { slot, error: None });
+                self.state
+                    .out
+                    .send(&FromHost::EditorClosed { slot, error: None });
             }
         }
     }
 
     fn command(&mut self, el: &ActiveEventLoop, cmd: ToHost) {
         match cmd {
-            ToHost::Load { slot, plugin, state } => {
+            ToHost::Load {
+                slot,
+                plugin,
+                state,
+            } => {
                 self.close_editor(slot, true);
                 self.state.load(slot, plugin, state);
             }
             ToHost::OpenEditor { slot, title } => {
                 if let Err(e) = self.open_editor(el, slot, title) {
-                    self.state.out.send(&FromHost::EditorClosed { slot, error: Some(e) });
+                    self.state.out.send(&FromHost::EditorClosed {
+                        slot,
+                        error: Some(e),
+                    });
                 }
                 crate::crash::step("");
             }
@@ -186,7 +202,9 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn window_event(&mut self, _el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        let Some(&slot) = self.windows.get(&id) else { return };
+        let Some(&slot) = self.windows.get(&id) else {
+            return;
+        };
         match event {
             WindowEvent::CloseRequested => {
                 crate::crash::step("fermeture d'une fenêtre de plugin");
@@ -194,7 +212,9 @@ impl ApplicationHandler<UserEvent> for App {
                 crate::crash::step("");
             }
             WindowEvent::Resized(size) => {
-                let Some(e) = self.editors.get(&slot) else { return };
+                let Some(e) = self.editors.get(&slot) else {
+                    return;
+                };
                 if !e.resizable {
                     return;
                 }
@@ -204,12 +224,20 @@ impl ApplicationHandler<UserEvent> for App {
                 } else {
                     (size.width as i32, size.height as i32)
                 };
-                let mut rect = ViewRect { left: 0, top: 0, right: w, bottom: h };
+                let mut rect = ViewRect {
+                    left: 0,
+                    top: 0,
+                    right: w,
+                    bottom: h,
+                };
                 unsafe {
                     if e.view.checkSizeConstraint(&mut rect) == kResultTrue
                         && (rect.right - rect.left != w || rect.bottom - rect.top != h)
                     {
-                        let _ = e.window.request_inner_size(size_of(rect.right - rect.left, rect.bottom - rect.top));
+                        let _ = e.window.request_inner_size(size_of(
+                            rect.right - rect.left,
+                            rect.bottom - rect.top,
+                        ));
                     }
                     e.view.onSize(&mut rect);
                 }
@@ -224,14 +252,21 @@ impl ApplicationHandler<UserEvent> for App {
             let req = e.frame_shared.resize.lock().ok().and_then(|mut g| g.take());
             if let Some((w, h)) = req {
                 let _ = e.window.request_inner_size(size_of(w, h));
-                let mut rect = ViewRect { left: 0, top: 0, right: w, bottom: h };
+                let mut rect = ViewRect {
+                    left: 0,
+                    top: 0,
+                    right: w,
+                    bottom: h,
+                };
                 unsafe { e.view.onSize(&mut rect) };
             }
             #[cfg(all(unix, not(target_os = "macos")))]
             e.run_loop.pump();
         }
         self.state.tick();
-        el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + Duration::from_millis(15)));
+        el.set_control_flow(ControlFlow::WaitUntil(
+            Instant::now() + Duration::from_millis(15),
+        ));
     }
 }
 
@@ -250,7 +285,11 @@ pub fn run(state: HostState, start: impl FnOnce(EventLoopProxy<UserEvent>)) {
         use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
         builder.with_activation_policy(ActivationPolicy::Accessory);
     }
-    let mut app = App { state, editors: HashMap::new(), windows: HashMap::new() };
+    let mut app = App {
+        state,
+        editors: HashMap::new(),
+        windows: HashMap::new(),
+    };
     match builder.build() {
         Ok(event_loop) => {
             start(event_loop.create_proxy());
@@ -260,7 +299,9 @@ pub fn run(state: HostState, start: impl FnOnce(EventLoopProxy<UserEvent>)) {
         }
         Err(e) => {
             // Pas d'affichage (serveur sans écran) : le son et les commandes marchent quand même.
-            app.state.out.send(&FromHost::Log { message: format!("fenêtres d'édition indisponibles : {e}") });
+            app.state.out.send(&FromHost::Log {
+                message: format!("fenêtres d'édition indisponibles : {e}"),
+            });
             headless(app.state, start);
         }
     }
@@ -284,10 +325,15 @@ fn headless(mut state: HostState, start: impl FnOnce(EventLoopProxy<UserEvent>))
     });
     loop {
         match rx.recv_timeout(Duration::from_millis(15)) {
-            Ok(ToHost::Load { slot, plugin, state: s }) => state.load(slot, plugin, s),
-            Ok(ToHost::OpenEditor { slot, .. }) => {
-                state.out.send(&FromHost::EditorClosed { slot, error: Some("pas d'affichage".into()) })
-            }
+            Ok(ToHost::Load {
+                slot,
+                plugin,
+                state: s,
+            }) => state.load(slot, plugin, s),
+            Ok(ToHost::OpenEditor { slot, .. }) => state.out.send(&FromHost::EditorClosed {
+                slot,
+                error: Some("pas d'affichage".into()),
+            }),
             Ok(ToHost::CloseEditor { .. }) => {}
             Ok(ToHost::Bypass { slot, bypass }) => state.set_bypass(slot, bypass),
             Ok(ToHost::Quit) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,

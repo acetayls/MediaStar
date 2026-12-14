@@ -14,10 +14,18 @@ pub struct SleepGuard {
 impl SleepGuard {
     /// À appeler à chaque image. `want` : faut-il empêcher la veille maintenant.
     /// Renvoie le message d'erreur quand la prise du verrou vient d'échouer.
-    pub fn update(&mut self, want: bool, reason: &str, app_name: &str, app_reverse_domain: &str) -> Option<String> {
+    pub fn update(
+        &mut self,
+        want: bool,
+        reason: &str,
+        app_name: &str,
+        app_reverse_domain: &str,
+    ) -> Option<String> {
         // Après un échec (pas de D-Bus, etc.), on ne réessaie qu'au bout de 30 s :
         // la tentative est lente et bloquerait l'interface à chaque image.
-        let may_retry = self.failed.is_none_or(|t| t.elapsed() > Duration::from_secs(30));
+        let may_retry = self
+            .failed
+            .is_none_or(|t| t.elapsed() > Duration::from_secs(30));
         if want && self.inner.is_none() && may_retry {
             self.failed = Some(Instant::now());
             match keepawake::Builder::default()

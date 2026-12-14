@@ -4,7 +4,9 @@
 //! commandes que l'OSC.
 
 use crate::osc::Msg;
-use crate::remote::{ActionKind, ConsoleSettings, Flag, M32Settings, Mapping, RemoteSettings, Trigger};
+use crate::remote::{
+    ActionKind, ConsoleSettings, Flag, M32Settings, Mapping, RemoteSettings, Trigger,
+};
 use egui::{RichText, Ui};
 use star_core::i18n::tr;
 use star_remote::ui::{self as remote_ui, Apply, MappingRows};
@@ -28,7 +30,13 @@ impl Remotes {
         inputs.restart_midi(&settings.midi);
         inputs.restart_console(&settings.console);
         inputs.restart_m32(&settings.m32);
-        Self { settings, inputs, midi_ports: Vec::new(), console_draft: None, m32_draft: None }
+        Self {
+            settings,
+            inputs,
+            midi_ports: Vec::new(),
+            console_draft: None,
+            m32_draft: None,
+        }
     }
 
     fn save(&self) {
@@ -78,7 +86,14 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 6] = [Tab::Osc, Tab::Midi, Tab::Yamaha, Tab::M32, Tab::Mappings, Tab::Keyboard];
+    pub const ALL: [Tab; 6] = [
+        Tab::Osc,
+        Tab::Midi,
+        Tab::Yamaha,
+        Tab::M32,
+        Tab::Mappings,
+        Tab::Keyboard,
+    ];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -110,7 +125,12 @@ impl Remotes {
     }
 
     pub fn console_section(&mut self, ui: &mut Ui) {
-        match remote_ui::console_section(ui, &self.settings.console, &mut self.console_draft, &self.inputs) {
+        match remote_ui::console_section(
+            ui,
+            &self.settings.console,
+            &mut self.console_draft,
+            &self.inputs,
+        ) {
             Some(Apply::Settings(s)) => {
                 self.settings.console = s;
                 self.save();
@@ -159,11 +179,14 @@ impl MappingRows for Remotes {
     }
 
     fn action_cells(&mut self, ui: &mut Ui, i: usize, m: &mut Mapping) {
-        egui::ComboBox::from_id_salt(("map-action", i)).selected_text(m.action.label()).width(240.0).show_ui(ui, |ui| {
-            for a in ActionKind::ALL {
-                ui.selectable_value(&mut m.action, a, a.label());
-            }
-        });
+        egui::ComboBox::from_id_salt(("map-action", i))
+            .selected_text(m.action.label())
+            .width(240.0)
+            .show_ui(ui, |ui| {
+                for a in ActionKind::ALL {
+                    ui.selectable_value(&mut m.action, a, a.label());
+                }
+            });
     }
 
     fn update(&mut self, i: usize, m: Mapping) {
@@ -178,7 +201,14 @@ impl MappingRows for Remotes {
 
     /// Reprend l'action de la dernière ligne.
     fn next(&self) -> Mapping {
-        self.settings.mappings.last().map(|m| Mapping { trigger: Trigger::Unset, action: m.action }).unwrap_or_default()
+        self.settings
+            .mappings
+            .last()
+            .map(|m| Mapping {
+                trigger: Trigger::Unset,
+                action: m.action,
+            })
+            .unwrap_or_default()
     }
 
     fn add(&mut self, m: Mapping) {
@@ -210,11 +240,15 @@ pub fn shortcuts(ui: &mut Ui) {
         ("I / O", tr("Réglages d'un cue : point d'entrée / de sortie sur l'image affichée", "Cue settings: in / out point on the frame shown")),
         (tr("Ctrl+molette", "Ctrl+wheel"), tr("Présentation : taille des vignettes", "Presentation: thumbnail size")),
     ];
-    egui::Grid::new("shortcuts").num_columns(2).spacing([16.0, 6.0]).striped(true).show(ui, |ui| {
-        for (k, d) in rows {
-            ui.label(RichText::new(*k).monospace().strong());
-            ui.label(*d);
-            ui.end_row();
-        }
-    });
+    egui::Grid::new("shortcuts")
+        .num_columns(2)
+        .spacing([16.0, 6.0])
+        .striped(true)
+        .show(ui, |ui| {
+            for (k, d) in rows {
+                ui.label(RichText::new(*k).monospace().strong());
+                ui.label(*d);
+                ui.end_row();
+            }
+        });
 }

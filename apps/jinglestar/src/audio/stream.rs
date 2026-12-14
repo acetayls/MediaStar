@@ -78,7 +78,12 @@ pub struct Stream {
 
 impl std::fmt::Debug for Stream {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Stream({} images, {} blocs en mémoire)", self.frames, self.resident.load(Ordering::Relaxed))
+        write!(
+            f,
+            "Stream({} images, {} blocs en mémoire)",
+            self.frames,
+            self.resident.load(Ordering::Relaxed)
+        )
     }
 }
 
@@ -91,7 +96,9 @@ impl Stream {
         let mut bytes = Vec::with_capacity(BLOCK_SAMPLES * 4);
         for (i, chunk) in samples.chunks(BLOCK_SAMPLES).enumerate() {
             bytes.clear();
-            chunk.iter().for_each(|s| bytes.extend_from_slice(&s.to_ne_bytes()));
+            chunk
+                .iter()
+                .for_each(|s| bytes.extend_from_slice(&s.to_ne_bytes()));
             write_at(&file, &bytes, (i * BLOCK_SAMPLES * 4) as u64)?;
         }
         let frames = samples.len() / 2;
@@ -100,7 +107,9 @@ impl Stream {
             file: Some(file),
             frames,
             rate,
-            blocks: (0..count).map(|_| AtomicPtr::new(std::ptr::null_mut())).collect(),
+            blocks: (0..count)
+                .map(|_| AtomicPtr::new(std::ptr::null_mut()))
+                .collect(),
             resident: AtomicUsize::new(0),
             readers: std::array::from_fn(|_| Reader {
                 owner: AtomicU64::new(0),
@@ -120,10 +129,16 @@ impl Stream {
             stream.install(b, block);
         }
         let registry = REGISTRY.get_or_init(|| {
-            std::thread::Builder::new().name("audio-streamer".into()).spawn(streamer).expect("thread audio-streamer");
+            std::thread::Builder::new()
+                .name("audio-streamer".into())
+                .spawn(streamer)
+                .expect("thread audio-streamer");
             Mutex::new(Vec::new())
         });
-        registry.lock().unwrap_or_else(|e| e.into_inner()).push(Arc::downgrade(&stream));
+        registry
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .push(Arc::downgrade(&stream));
         Ok(stream)
     }
 
@@ -162,21 +177,32 @@ impl Stream {
     /// Publie la position d'une lecture (fil audio, sans verrou ni allocation). Renvoie
     /// l'emplacement à repasser au prochain appel ; `None` si toutes les places sont prises.
     #[inline]
-    pub fn publish(&self, slot: ReaderSlot, pos: usize, extra: Option<usize>, loop_end: Option<usize>) -> ReaderSlot {
+    pub fn publish(
+        &self,
+        slot: ReaderSlot,
+        pos: usize,
+        extra: Option<usize>,
+        loop_end: Option<usize>,
+    ) -> ReaderSlot {
         let (i, token) = match slot {
             Some((i, t)) if self.readers[i].owner.load(Ordering::Relaxed) == t => (i, t),
             _ => {
                 let t = NEXT_TOKEN.fetch_add(1, Ordering::Relaxed);
                 let i = (0..READERS).find(|&i| {
-                    self.readers[i].owner.compare_exchange(0, t, Ordering::AcqRel, Ordering::Relaxed).is_ok()
+                    self.readers[i]
+                        .owner
+                        .compare_exchange(0, t, Ordering::AcqRel, Ordering::Relaxed)
+                        .is_ok()
                 })?;
                 (i, t)
             }
         };
         let r = &self.readers[i];
         r.pos.store(pos as u64, Ordering::Relaxed);
-        r.extra.store(extra.map_or(NONE, |e| e as u64), Ordering::Relaxed);
-        r.loop_end.store(loop_end.map_or(NONE, |e| e as u64), Ordering::Relaxed);
+        r.extra
+            .store(extra.map_or(NONE, |e| e as u64), Ordering::Relaxed);
+        r.loop_end
+            .store(loop_end.map_or(NONE, |e| e as u64), Ordering::Relaxed);
         r.beat.fetch_add(1, Ordering::Release);
         Some((i, token))
     }
@@ -184,12 +210,17 @@ impl Stream {
     /// Rend la place d'une lecture terminée.
     pub fn release(&self, slot: ReaderSlot) {
         if let Some((i, t)) = slot {
-            let _ = self.readers[i].owner.compare_exchange(t, 0, Ordering::AcqRel, Ordering::Relaxed);
+            let _ =
+                self.readers[i]
+                    .owner
+                    .compare_exchange(t, 0, Ordering::AcqRel, Ordering::Relaxed);
         }
     }
 
     fn secs_to_blocks(&self, secs: f64) -> usize {
-        ((secs * self.rate.max(1) as f64) as usize).div_ceil(BLOCK_FRAMES).max(1)
+        ((secs * self.rate.max(1) as f64) as usize)
+            .div_ceil(BLOCK_FRAMES)
+            .max(1)
     }
 
     /// Blocs couvrant `HEAD_SECS` à partir de l'image `from`.
@@ -215,7 +246,9 @@ impl Stream {
     }
 
     fn load(&self, b: usize) -> std::io::Result<()> {
-        let Some(file) = self.file.as_ref() else { return Ok(()) };
+        let Some(file) = self.file.as_ref() else {
+            return Ok(());
+        };
         let start = b * BLOCK_SAMPLES;
         let len = (self.frames * 2).saturating_sub(start).min(BLOCK_SAMPLES);
         let mut bytes = vec![0u8; len * 4];
@@ -245,14 +278,20 @@ impl Drop for Stream {
 }
 
 fn new_block() -> Box<Block> {
-    vec![0f32; BLOCK_SAMPLES].into_boxed_slice().try_into().expect("taille de bloc")
+    vec![0f32; BLOCK_SAMPLES]
+        .into_boxed_slice()
+        .try_into()
+        .expect("taille de bloc")
 }
 
 /// Blocs retirés en attente de libération.
 static RETIRED: Mutex<Vec<(usize, Instant)>> = Mutex::new(Vec::new());
 
 fn retire_later(p: *mut Block) {
-    RETIRED.lock().unwrap_or_else(|e| e.into_inner()).push((p as usize, Instant::now()));
+    RETIRED
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push((p as usize, Instant::now()));
 }
 
 fn free_retired() {
@@ -302,11 +341,18 @@ fn streamer() {
                     Some(x) if x.beat != beat => (x.beat, x.at) = (beat, Instant::now()),
                     Some(x) if x.at.elapsed() > READER_TIMEOUT => {
                         // Lecture disparue sans rendre sa place (sortie audio rouverte…).
-                        let _ = r.owner.compare_exchange(owner, 0, Ordering::AcqRel, Ordering::Relaxed);
+                        let _ =
+                            r.owner
+                                .compare_exchange(owner, 0, Ordering::AcqRel, Ordering::Relaxed);
                         continue;
                     }
                     Some(_) => {}
-                    None => seen.push(Seen { stream: key.0, reader: i, beat, at: Instant::now() }),
+                    None => seen.push(Seen {
+                        stream: key.0,
+                        reader: i,
+                        beat,
+                        at: Instant::now(),
+                    }),
                 }
                 let pos = r.pos.load(Ordering::Relaxed);
                 if pos != NONE {
@@ -344,8 +390,15 @@ fn streamer() {
             }
             // Ce qui n'est ni un départ ni autour d'une lecture est rendu.
             let ahead = s.secs_to_blocks(AHEAD_SECS);
-            for r in s.readers.iter().filter(|r| r.owner.load(Ordering::Acquire) != 0) {
-                for v in [r.pos.load(Ordering::Relaxed), r.extra.load(Ordering::Relaxed)] {
+            for r in s
+                .readers
+                .iter()
+                .filter(|r| r.owner.load(Ordering::Acquire) != 0)
+            {
+                for v in [
+                    r.pos.load(Ordering::Relaxed),
+                    r.extra.load(Ordering::Relaxed),
+                ] {
                     if v != NONE {
                         keep.extend(s.around(v as usize, ahead));
                     }
@@ -378,7 +431,11 @@ fn temp_file() -> std::io::Result<File> {
         .unwrap_or_else(|| std::env::temp_dir().join("JingleStar-flux"));
     std::fs::create_dir_all(&dir)?;
     static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let name: PathBuf = dir.join(format!("{}-{}.raw", std::process::id(), COUNTER.fetch_add(1, Ordering::Relaxed)));
+    let name: PathBuf = dir.join(format!(
+        "{}-{}.raw",
+        std::process::id(),
+        COUNTER.fetch_add(1, Ordering::Relaxed)
+    ));
     let mut opts = std::fs::OpenOptions::new();
     opts.read(true).write(true).create_new(true);
     #[cfg(windows)]
@@ -466,7 +523,11 @@ mod tests {
         assert!(slot.is_some());
         assert!(wait_for(|| loaded(&s, far)), "bloc lointain chargé");
         assert_eq!(s.frame(far), ((far * 2) as f32, (far * 2 + 1) as f32));
-        assert_eq!(s.frame(frames + 10), (0.0, 0.0), "au-delà de la fin : silence");
+        assert_eq!(
+            s.frame(frames + 10),
+            (0.0, 0.0),
+            "au-delà de la fin : silence"
+        );
         s.release(slot);
     }
 
@@ -486,6 +547,9 @@ mod tests {
         assert!(wait_for(|| loaded(&s, mid)));
         s.release(slot);
         s.set_pins(Vec::new());
-        assert!(wait_for(|| s.resident.load(Ordering::Relaxed) == s.head_blocks(0).len()), "mémoire rendue");
+        assert!(
+            wait_for(|| s.resident.load(Ordering::Relaxed) == s.head_blocks(0).len()),
+            "mémoire rendue"
+        );
     }
 }

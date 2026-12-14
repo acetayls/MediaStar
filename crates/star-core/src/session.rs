@@ -21,9 +21,15 @@ pub fn load_session<D: Document>(path: &Path) -> SessionLoad<D> {
     if !path.exists() {
         // Arrêt brutal entre les deux renommages de la sauvegarde : la copie est complète.
         if let Ok(p) = load::<D>(&bak) {
-            return SessionLoad { project: p, alert: None };
+            return SessionLoad {
+                project: p,
+                alert: None,
+            };
         }
-        return SessionLoad { project: D::default(), alert: None };
+        return SessionLoad {
+            project: D::default(),
+            alert: None,
+        };
     }
     let aside = || {
         let name = format!("session-illisible-{}.json", log::now(true));
@@ -41,7 +47,10 @@ pub fn load_session<D: Document>(path: &Path) -> SessionLoad<D> {
         res = load_checked::<D>(path);
     }
     match res {
-        Ok((p, false)) => SessionLoad { project: p, alert: None },
+        Ok((p, false)) => SessionLoad {
+            project: p,
+            alert: None,
+        },
         Ok((p, true)) => {
             let kept = aside();
             let msg = format!(
@@ -53,7 +62,10 @@ pub fn load_session<D: Document>(path: &Path) -> SessionLoad<D> {
                 kept.map(|k| format!(" {} {}", tr("Original gardé :", "Original kept:"), k.display())).unwrap_or_default()
             );
             log::write(&msg);
-            SessionLoad { project: p, alert: Some(msg) }
+            SessionLoad {
+                project: p,
+                alert: Some(msg),
+            }
         }
         Err(e) => {
             // Illisible par le disque (pas par son contenu) : le fichier reste en place, on ne le
@@ -62,13 +74,38 @@ pub fn load_session<D: Document>(path: &Path) -> SessionLoad<D> {
             if kept.is_some() {
                 let _ = std::fs::remove_file(path);
             }
-            let kept = kept.map(|k| format!(" {} {}", tr("Fichier gardé :", "File kept:"), k.display())).unwrap_or_default();
+            let kept = kept
+                .map(|k| format!(" {} {}", tr("Fichier gardé :", "File kept:"), k.display()))
+                .unwrap_or_default();
             let (project, msg) = match load::<D>(&bak) {
-                Ok(p) => (p, format!("{} ({e}). {}{kept}", tr("Session illisible", "Unreadable session"), tr("La copie de secours précédente a été chargée.", "The previous backup copy was loaded."))),
-                Err(_) => (D::default(), format!("{} ({e}). {}{kept}", tr("Session illisible", "Unreadable session"), tr("Aucune copie de secours lisible : projet vierge.", "No readable backup: blank project."))),
+                Ok(p) => (
+                    p,
+                    format!(
+                        "{} ({e}). {}{kept}",
+                        tr("Session illisible", "Unreadable session"),
+                        tr(
+                            "La copie de secours précédente a été chargée.",
+                            "The previous backup copy was loaded."
+                        )
+                    ),
+                ),
+                Err(_) => (
+                    D::default(),
+                    format!(
+                        "{} ({e}). {}{kept}",
+                        tr("Session illisible", "Unreadable session"),
+                        tr(
+                            "Aucune copie de secours lisible : projet vierge.",
+                            "No readable backup: blank project."
+                        )
+                    ),
+                ),
             };
             log::write(&msg);
-            SessionLoad { project, alert: Some(msg) }
+            SessionLoad {
+                project,
+                alert: Some(msg),
+            }
         }
     }
 }
@@ -81,7 +118,9 @@ fn is_io_error(e: &anyhow::Error) -> bool {
 /// Au premier lancement du jour, garde une copie datée de la session dans « sauvegardes » (les
 /// 5 derniers jours de lancement ; plusieurs lancements le même jour ne font pas tourner les copies).
 pub fn snapshot_session(path: &Path) {
-    let Some(dir) = path.parent().map(|d| d.join("sauvegardes")) else { return };
+    let Some(dir) = path.parent().map(|d| d.join("sauvegardes")) else {
+        return;
+    };
     if !path.exists() || std::fs::create_dir_all(&dir).is_err() {
         return;
     }
@@ -89,10 +128,18 @@ pub fn snapshot_session(path: &Path) {
     let today = format!("session-{}", &stamp[..8]);
     let list = |dir: &Path| -> Vec<PathBuf> {
         std::fs::read_dir(dir)
-            .map(|rd| rd.flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|e| e == "json")).collect())
+            .map(|rd| {
+                rd.flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.extension().is_some_and(|e| e == "json"))
+                    .collect()
+            })
             .unwrap_or_default()
     };
-    if list(&dir).iter().any(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&today))) {
+    if list(&dir).iter().any(|p| {
+        p.file_name()
+            .is_some_and(|n| n.to_string_lossy().starts_with(&today))
+    }) {
         return;
     }
     let _ = std::fs::copy(path, dir.join(format!("session-{stamp}.json")));
@@ -132,7 +179,11 @@ mod tests {
         std::fs::write(&session, "{}").unwrap();
         snapshot_session(&session);
         snapshot_session(&session);
-        assert_eq!(std::fs::read_dir(d.join("sauvegardes")).unwrap().count(), 1, "un seul par jour");
+        assert_eq!(
+            std::fs::read_dir(d.join("sauvegardes")).unwrap().count(),
+            1,
+            "un seul par jour"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -144,12 +195,20 @@ mod tests {
         let d = dir("lock");
         let f = d.join("session.json");
         std::fs::write(&f, "{}").unwrap();
-        let lock = std::fs::OpenOptions::new().read(true).share_mode(0).open(&f).unwrap();
+        let lock = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(&f)
+            .unwrap();
         let s = load_session::<Doc>(&f);
         assert!(s.alert.is_some());
         drop(lock);
         assert!(f.exists(), "session gardée");
-        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 1, "rien mis de côté");
+        assert_eq!(
+            std::fs::read_dir(&d).unwrap().count(),
+            1,
+            "rien mis de côté"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 

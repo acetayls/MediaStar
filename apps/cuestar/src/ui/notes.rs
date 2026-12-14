@@ -6,7 +6,11 @@ use egui::Rect;
 
 /// Noms des textes, dans l'ordre de `NotesPanel::texts`.
 pub fn tabs() -> [&'static str; 3] {
-    ["Cuelist", star_core::i18n::tr("Diaporama", "Slideshow"), star_core::i18n::tr("Présentation", "Presentation")]
+    [
+        "Cuelist",
+        star_core::i18n::tr("Diaporama", "Slideshow"),
+        star_core::i18n::tr("Présentation", "Presentation"),
+    ]
 }
 
 pub struct NotesPanel {
@@ -23,7 +27,13 @@ pub struct NotesPanel {
 
 impl Default for NotesPanel {
     fn default() -> Self {
-        Self { texts: Default::default(), current: 0, zoom: 1.0, import_requested: false, import_tab: 0 }
+        Self {
+            texts: Default::default(),
+            current: 0,
+            zoom: 1.0,
+            import_requested: false,
+            import_tab: 0,
+        }
     }
 }
 

@@ -4,10 +4,10 @@
 //! premier clic (curl, présent sur Windows 10+, macOS et la plupart des Linux), rangé dans le
 //! dossier de cache de CueStar, puis joué en boucle sur la sortie, avec son son.
 
-use star_core::i18n::tr;
 use crate::link::{OutputLink, Owner};
 use crate::protocol::{Clip, Command, Transition};
 use egui::{vec2, RichText};
+use star_core::i18n::tr;
 use star_ui::theme::*;
 use std::path::PathBuf;
 use std::process::{Child, Command as Process, Stdio};
@@ -26,18 +26,50 @@ struct Mire {
 
 impl Mire {
     fn name(&self) -> &'static str {
-        if self.still { tr("six25 image fixe", "six25 still image") } else { self.label }
+        if self.still {
+            tr("six25 image fixe", "six25 still image")
+        } else {
+            self.label
+        }
     }
     fn info(&self) -> String {
-        if star_core::i18n::is_en() { self.detail.replace(" Mo", " MB") } else { self.detail.to_string() }
+        if star_core::i18n::is_en() {
+            self.detail.replace(" Mo", " MB")
+        } else {
+            self.detail.to_string()
+        }
     }
 }
 
 const MIRES: [Mire; 4] = [
-    Mire { label: "six25 1080p25", detail: "MP4 H.264, 39 Mo", file: "Mire_Progressive_25p.mp4", size: 39_268_743, still: false },
-    Mire { label: "six25 1080p60", detail: "MP4 H.264, 81 Mo", file: "Mire_Progressive_60p.mp4", size: 81_260_400, still: false },
-    Mire { label: "six25 1080i50", detail: "MOV ProRes 422, 715 Mo", file: "Mire_Interlaced_50i.mov", size: 714_802_104, still: false },
-    Mire { label: "six25 image fixe", detail: "BMP 1080p25, 6 Mo", file: "Mire_Progressive_25p.bmp", size: 6_220_856, still: true },
+    Mire {
+        label: "six25 1080p25",
+        detail: "MP4 H.264, 39 Mo",
+        file: "Mire_Progressive_25p.mp4",
+        size: 39_268_743,
+        still: false,
+    },
+    Mire {
+        label: "six25 1080p60",
+        detail: "MP4 H.264, 81 Mo",
+        file: "Mire_Progressive_60p.mp4",
+        size: 81_260_400,
+        still: false,
+    },
+    Mire {
+        label: "six25 1080i50",
+        detail: "MOV ProRes 422, 715 Mo",
+        file: "Mire_Interlaced_50i.mov",
+        size: 714_802_104,
+        still: false,
+    },
+    Mire {
+        label: "six25 image fixe",
+        detail: "BMP 1080p25, 6 Mo",
+        file: "Mire_Progressive_25p.bmp",
+        size: 6_220_856,
+        still: true,
+    },
 ];
 
 fn url(m: &Mire) -> String {
@@ -54,7 +86,10 @@ fn path(m: &Mire) -> Option<PathBuf> {
 
 /// Fichier complet sur le disque.
 fn ready(m: &Mire) -> bool {
-    path(m).and_then(|p| std::fs::metadata(p).ok()).map(|md| md.len() > 0 && (m.size == 0 || md.len() == m.size)).unwrap_or(false)
+    path(m)
+        .and_then(|p| std::fs::metadata(p).ok())
+        .map(|md| md.len() > 0 && (m.size == 0 || md.len() == m.size))
+        .unwrap_or(false)
 }
 
 struct Download {
@@ -86,7 +121,12 @@ impl Six25 {
         let part = dest.with_extension("part");
         let _ = std::fs::remove_file(&part);
         let mut cmd = Process::new("curl");
-        cmd.args(["-L", "-f", "-s", "-S", "-o"]).arg(&part).arg(url(m)).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
+        cmd.args(["-L", "-f", "-s", "-S", "-o"])
+            .arg(&part)
+            .arg(url(m))
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -95,10 +135,21 @@ impl Six25 {
         match cmd.spawn() {
             Ok(child) => {
                 self.error = None;
-                self.download = Some(Download { index, child, part, play: true });
+                self.download = Some(Download {
+                    index,
+                    child,
+                    part,
+                    play: true,
+                });
                 star_core::log::write(&format!("mires six25 : téléchargement de {}", url(m)));
             }
-            Err(e) => self.error = Some(trf!("curl introuvable ({e}) : télécharge la mire depuis {PAGE} et place-la dans {}", "curl not found ({e}): download the pattern from {PAGE} and put it in {}", dest.display())),
+            Err(e) => {
+                self.error = Some(trf!(
+                    "curl introuvable ({e}) : télécharge la mire depuis {PAGE} et place-la dans {}",
+                    "curl not found ({e}): download the pattern from {PAGE} and put it in {}",
+                    dest.display()
+                ))
+            }
         }
     }
 
@@ -131,14 +182,23 @@ impl Six25 {
                     Err(e) => e,
                     Ok(_) => stderr.trim().to_string(),
                 };
-                let msg = trf!("téléchargement de {} impossible : {why}", "cannot download {}: {why}", m.file);
+                let msg = trf!(
+                    "téléchargement de {} impossible : {why}",
+                    "cannot download {}: {why}",
+                    m.file
+                );
                 star_core::log::warn(&format!("mires six25 : {msg}"));
                 self.error = Some(msg);
             }
         }
     }
 
-    fn play(&mut self, index: usize, out: &mut OutputLink, pattern: &mut Option<crate::protocol::PatternKind>) {
+    fn play(
+        &mut self,
+        index: usize,
+        out: &mut OutputLink,
+        pattern: &mut Option<crate::protocol::PatternKind>,
+    ) {
         let m = &MIRES[index];
         let Some(p) = path(m) else { return };
         *pattern = None;
@@ -161,7 +221,12 @@ impl Six25 {
         }
     }
 
-    pub fn ui(&mut self, ui: &mut egui::Ui, out: &mut OutputLink, pattern: &mut Option<crate::protocol::PatternKind>) {
+    pub fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        out: &mut OutputLink,
+        pattern: &mut Option<crate::protocol::PatternKind>,
+    ) {
         self.poll(out, pattern);
         // Une mire générée choisie entre-temps remplace la mire six25.
         if pattern.is_some() {
@@ -173,7 +238,9 @@ impl Six25 {
                 let loading = self.download.as_ref().is_some_and(|d| d.index == i);
                 let have = ready(m);
                 let text = if loading {
-                    let got = std::fs::metadata(&self.download.as_ref().unwrap().part).map(|md| md.len()).unwrap_or(0);
+                    let got = std::fs::metadata(&self.download.as_ref().unwrap().part)
+                        .map(|md| md.len())
+                        .unwrap_or(0);
                     if m.size > 0 {
                         trf!("{} : {} %", "{}: {} %", m.name(), got * 100 / m.size)
                     } else {
@@ -182,11 +249,34 @@ impl Six25 {
                 } else {
                     m.name().to_string()
                 };
-                let b = egui::Button::new(RichText::new(text).color(if sel { PLAYING_INK } else if have { TEXT } else { TEXT_DIM }))
-                    .fill(if sel { ACCENT } else { PANEL_HI })
-                    .min_size(vec2(150.0, 30.0));
-                let hover = if have { trf!("{} : jouée en boucle avec son son", "{}: looped with its sound", m.info()) } else { trf!("{} : téléchargée au premier clic depuis media.six25.fr", "{}: downloaded from media.six25.fr on first click", m.info()) };
-                if ui.add_enabled(self.download.is_none() || loading, b).on_hover_text(hover).clicked() && !loading {
+                let b = egui::Button::new(RichText::new(text).color(if sel {
+                    PLAYING_INK
+                } else if have {
+                    TEXT
+                } else {
+                    TEXT_DIM
+                }))
+                .fill(if sel { ACCENT } else { PANEL_HI })
+                .min_size(vec2(150.0, 30.0));
+                let hover = if have {
+                    trf!(
+                        "{} : jouée en boucle avec son son",
+                        "{}: looped with its sound",
+                        m.info()
+                    )
+                } else {
+                    trf!(
+                        "{} : téléchargée au premier clic depuis media.six25.fr",
+                        "{}: downloaded from media.six25.fr on first click",
+                        m.info()
+                    )
+                };
+                if ui
+                    .add_enabled(self.download.is_none() || loading, b)
+                    .on_hover_text(hover)
+                    .clicked()
+                    && !loading
+                {
                     if sel {
                         self.stop(out);
                     } else if have {
@@ -198,8 +288,12 @@ impl Six25 {
             }
         });
         if self.download.is_some() {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
-            if ui.button(tr("Annuler le téléchargement", "Cancel the download")).clicked() {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(250));
+            if ui
+                .button(tr("Annuler le téléchargement", "Cancel the download"))
+                .clicked()
+            {
                 if let Some(mut d) = self.download.take() {
                     let _ = d.child.kill();
                     let _ = d.child.wait();

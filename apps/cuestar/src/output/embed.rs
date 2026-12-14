@@ -20,7 +20,14 @@ pub struct Embedded {
 
 impl Embedded {
     pub fn new(mpv: Mpv, light: bool) -> Self {
-        Self { mpv, shaders: warp::ShaderFiles::new(), fade_ok: false, level: 1.0, light, warp: None }
+        Self {
+            mpv,
+            shaders: warp::ShaderFiles::new(),
+            fade_ok: false,
+            level: 1.0,
+            light,
+            warp: None,
+        }
     }
 
     pub fn deck(&self) -> &Mpv {
@@ -34,12 +41,18 @@ impl Embedded {
     pub fn set_level(&mut self, v: f64) {
         self.level = v.clamp(0.0, 1.0);
         if self.fade_ok {
-            let _ = self.mpv.set_property("glsl-shader-opts", &format!("fade={:.4}", self.level));
+            let _ = self
+                .mpv
+                .set_property("glsl-shader-opts", &format!("fade={:.4}", self.level));
         }
     }
 
     /// Shader de sortie : mapping 4 coins, et réglage de niveau pour les fondus (vo gpu-next).
-    pub fn set_warp(&mut self, geom: Option<&crate::protocol::WarpGeom>, guides: Option<&crate::protocol::WarpGuides>) -> Result<(), String> {
+    pub fn set_warp(
+        &mut self,
+        geom: Option<&crate::protocol::WarpGeom>,
+        guides: Option<&crate::protocol::WarpGuides>,
+    ) -> Result<(), String> {
         let with_fade = !self.light;
         self.fade_ok = false;
         self.warp = geom.copied();
@@ -85,7 +98,14 @@ impl Embedded {
 
 /// Image droite retrouvée dans une capture de la sortie mappée : chaque point de l'image est
 /// lu là où le mapping l'envoie sur l'écran (plus proche voisin, largeur `max_w` au plus).
-pub fn unwarp(g: &crate::protocol::WarpGeom, w: usize, h: usize, stride: usize, px: &[u8], max_w: usize) -> (usize, usize, Vec<u8>) {
+pub fn unwarp(
+    g: &crate::protocol::WarpGeom,
+    w: usize,
+    h: usize,
+    stride: usize,
+    px: &[u8],
+    max_w: usize,
+) -> (usize, usize, Vec<u8>) {
     let tw = max_w.min(w).max(1);
     let th = (h * tw / w.max(1)).max(1);
     let mut out = vec![0u8; tw * th * 4];
@@ -120,11 +140,19 @@ mod tests {
         let mut px = vec![0u8; w * h * 4];
         for y in 0..h {
             for x in 0..w {
-                let c = if x < 50 && y < 25 { [255, 0, 0, 255] } else { [0, 0, 255, 255] };
+                let c = if x < 50 && y < 25 {
+                    [255, 0, 0, 255]
+                } else {
+                    [0, 0, 255, 255]
+                };
                 px[(y * w + x) * 4..][..4].copy_from_slice(&c);
             }
         }
-        let g = crate::protocol::WarpGeom { corners: [[0.0, 0.0], [0.5, 0.0], [0.5, 0.5], [0.0, 0.5]], mesh: None, feather: 0.0 };
+        let g = crate::protocol::WarpGeom {
+            corners: [[0.0, 0.0], [0.5, 0.0], [0.5, 0.5], [0.0, 0.5]],
+            mesh: None,
+            feather: 0.0,
+        };
         let (tw, th, img) = unwarp(&g, w, h, w * 4, &px, 40);
         assert_eq!((tw, th), (40, 20));
         assert!(img.chunks(4).all(|p| p == [255, 0, 0, 255]));

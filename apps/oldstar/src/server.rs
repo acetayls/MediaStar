@@ -18,20 +18,76 @@ use crate::yamaha::Out;
 
 /// Fichiers de la page : chemin → (type, contenu).
 const FILES: &[(&str, &str, &str)] = &[
-    ("/", "text/html; charset=utf-8", include_str!("../web/index.html")),
-    ("/index.html", "text/html; charset=utf-8", include_str!("../web/index.html")),
-    ("/oldstar.css", "text/css; charset=utf-8", include_str!("../web/oldstar.css")),
-    ("/js/util.js", "application/javascript; charset=utf-8", include_str!("../web/js/util.js")),
-    ("/js/transport.js", "application/javascript; charset=utf-8", include_str!("../web/js/transport.js")),
-    ("/js/eq.js", "application/javascript; charset=utf-8", include_str!("../web/js/eq.js")),
-    ("/js/console.js", "application/javascript; charset=utf-8", include_str!("../web/js/console.js")),
-    ("/js/micros.js", "application/javascript; charset=utf-8", include_str!("../web/js/micros.js")),
-    ("/js/jingle.js", "application/javascript; charset=utf-8", include_str!("../web/js/jingle.js")),
-    ("/js/applis.js", "application/javascript; charset=utf-8", include_str!("../web/js/applis.js")),
-    ("/js/fenetres.js", "application/javascript; charset=utf-8", include_str!("../web/js/fenetres.js")),
-    ("/js/companion.js", "application/javascript; charset=utf-8", include_str!("../web/js/companion.js")),
-    ("/js/aide.js", "application/javascript; charset=utf-8", include_str!("../web/js/aide.js")),
-    ("/js/app.js", "application/javascript; charset=utf-8", include_str!("../web/js/app.js")),
+    (
+        "/",
+        "text/html; charset=utf-8",
+        include_str!("../web/index.html"),
+    ),
+    (
+        "/index.html",
+        "text/html; charset=utf-8",
+        include_str!("../web/index.html"),
+    ),
+    (
+        "/oldstar.css",
+        "text/css; charset=utf-8",
+        include_str!("../web/oldstar.css"),
+    ),
+    (
+        "/js/util.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/util.js"),
+    ),
+    (
+        "/js/transport.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/transport.js"),
+    ),
+    (
+        "/js/eq.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/eq.js"),
+    ),
+    (
+        "/js/console.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/console.js"),
+    ),
+    (
+        "/js/micros.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/micros.js"),
+    ),
+    (
+        "/js/jingle.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/jingle.js"),
+    ),
+    (
+        "/js/applis.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/applis.js"),
+    ),
+    (
+        "/js/fenetres.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/fenetres.js"),
+    ),
+    (
+        "/js/companion.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/companion.js"),
+    ),
+    (
+        "/js/aide.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/aide.js"),
+    ),
+    (
+        "/js/app.js",
+        "application/javascript; charset=utf-8",
+        include_str!("../web/js/app.js"),
+    ),
 ];
 
 /// Déplacements reçus depuis le dernier appui (résumé du glisser au journal).
@@ -61,13 +117,15 @@ pub fn serve(listener: TcpListener, hub: Arc<Hub>, frames: Arc<Frames>) {
         OPEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let hub = hub.clone();
         let frames = frames.clone();
-        let spawned = std::thread::Builder::new().name("http".into()).spawn(move || {
-            let _ = stream.set_nodelay(true);
-            if let Err(e) = connection(&hub, &frames, stream) {
-                star_core::log::debug(&format!("HTTP : {e}"));
-            }
-            OPEN.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
-        });
+        let spawned = std::thread::Builder::new()
+            .name("http".into())
+            .spawn(move || {
+                let _ = stream.set_nodelay(true);
+                if let Err(e) = connection(&hub, &frames, stream) {
+                    star_core::log::debug(&format!("HTTP : {e}"));
+                }
+                OPEN.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+            });
         if spawned.is_err() {
             OPEN.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
         }
@@ -93,10 +151,14 @@ pub fn addresses() -> Vec<(String, std::net::Ipv4Addr)> {
 
 /// Adresses à taper, dans le journal.
 pub fn log_addresses(port: u16) {
-    crate::journal::info(&format!("Page OldStar sur ce PC : http://localhost:{port}/"));
+    crate::journal::info(&format!(
+        "Page OldStar sur ce PC : http://localhost:{port}/"
+    ));
     let list = addresses();
     for (name, ip) in &list {
-        crate::journal::info(&format!("Page OldStar pour la tablette : http://{ip}:{port}/ ({name})"));
+        crate::journal::info(&format!(
+            "Page OldStar pour la tablette : http://{ip}:{port}/ ({name})"
+        ));
     }
     if list.is_empty() {
         crate::journal::warn("Aucune adresse réseau trouvée : le PC est-il branché au réseau ?");
@@ -115,7 +177,11 @@ struct Request {
 /// la mémoire.
 fn read_line_limited(reader: &mut BufReader<TcpStream>, out: &mut String) -> Result<usize, String> {
     const MAX: u64 = 8192;
-    let n = reader.by_ref().take(MAX).read_line(out).map_err(|e| e.to_string())?;
+    let n = reader
+        .by_ref()
+        .take(MAX)
+        .read_line(out)
+        .map_err(|e| e.to_string())?;
     if n as u64 == MAX && !out.ends_with('\n') {
         return Err("ligne trop longue".into());
     }
@@ -145,7 +211,10 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> Result<Request, String> {
             return Err("trop d'en-têtes".into());
         }
     }
-    let len: usize = headers.get("content-length").and_then(|v| v.parse().ok()).unwrap_or(0);
+    let len: usize = headers
+        .get("content-length")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0);
     if len > 1 << 20 {
         return Err("corps trop gros".into());
     }
@@ -158,7 +227,13 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> Result<Request, String> {
         .filter(|(k, _)| !k.is_empty())
         .map(|(k, v)| (k.to_string(), v.to_string()))
         .collect();
-    Ok(Request { method, path: path.to_string(), query, headers, body })
+    Ok(Request {
+        method,
+        path: path.to_string(),
+        query,
+        headers,
+        body,
+    })
 }
 
 fn respond(mut s: &TcpStream, code: u16, ctype: &str, body: &[u8]) -> std::io::Result<()> {
@@ -186,15 +261,29 @@ fn connection(hub: &Arc<Hub>, frames: &Arc<Frames>, stream: TcpStream) -> Result
     let io = |r: std::io::Result<()>| r.map_err(|e| e.to_string());
 
     if req.path == "/ws" {
-        if req.headers.get("upgrade").is_some_and(|u| u.eq_ignore_ascii_case("websocket")) {
+        if req
+            .headers
+            .get("upgrade")
+            .is_some_and(|u| u.eq_ignore_ascii_case("websocket"))
+        {
             return websocket(hub, frames, stream, reader, &req);
         }
-        return io(respond(&stream, 400, "text/plain; charset=utf-8", "WebSocket attendu".as_bytes()));
+        return io(respond(
+            &stream,
+            400,
+            "text/plain; charset=utf-8",
+            "WebSocket attendu".as_bytes(),
+        ));
     }
     match (req.method.as_str(), req.path.as_str()) {
         ("GET", "/poll") => {
             let msgs = poll(hub, &req);
-            io(respond(&stream, 200, "application/json", json!({ "msgs": msgs }).to_string().as_bytes()))
+            io(respond(
+                &stream,
+                200,
+                "application/json",
+                json!({ "msgs": msgs }).to_string().as_bytes(),
+            ))
         }
         ("POST", "/cmd") => {
             if let Ok(v) = serde_json::from_slice::<Value>(&req.body) {
@@ -203,15 +292,26 @@ fn connection(hub: &Arc<Hub>, frames: &Arc<Frames>, stream: TcpStream) -> Result
             io(respond(&stream, 204, "text/plain", b""))
         }
         ("GET", "/frame") => {
-            let target = match (req.query.get("h").and_then(|v| v.parse().ok()), req.query.get("w").and_then(|v| v.parse().ok())) {
+            let target = match (
+                req.query.get("h").and_then(|v| v.parse().ok()),
+                req.query.get("w").and_then(|v| v.parse().ok()),
+            ) {
                 (Some(h), _) => Some(Target::Free(h)),
                 (None, Some(w)) => Some(Target::Config(w)),
                 _ => None,
             };
             let z = req.query.get("z").and_then(|v| v.parse().ok());
-            match target.ok_or_else(|| "fenêtre manquante".to_string()).and_then(|t| frames.jpeg(hub, t, z)) {
+            match target
+                .ok_or_else(|| "fenêtre manquante".to_string())
+                .and_then(|t| frames.jpeg(hub, t, z))
+            {
                 Ok(jpg) => io(respond(&stream, 200, "image/jpeg", &jpg)),
-                Err(e) => io(respond(&stream, 404, "text/plain; charset=utf-8", e.as_bytes())),
+                Err(e) => io(respond(
+                    &stream,
+                    404,
+                    "text/plain; charset=utf-8",
+                    e.as_bytes(),
+                )),
             }
         }
         ("GET", "/windows") => {
@@ -223,37 +323,91 @@ fn connection(hub: &Arc<Hub>, frames: &Arc<Frames>, stream: TcpStream) -> Result
             } else {
                 vec![]
             };
-            let body = json!({ "available": crate::capture::AVAILABLE, "free": free, "list": list });
-            io(respond(&stream, 200, "application/json", body.to_string().as_bytes()))
+            let body =
+                json!({ "available": crate::capture::AVAILABLE, "free": free, "list": list });
+            io(respond(
+                &stream,
+                200,
+                "application/json",
+                body.to_string().as_bytes(),
+            ))
         }
         // État de JingleStar (modules, pads, playlists) pour l'onglet JingleStar.
-        ("GET", "/jingle") => io(respond(&stream, 200, "application/json", hub.jingle().to_string().as_bytes())),
+        ("GET", "/jingle") => io(respond(
+            &stream,
+            200,
+            "application/json",
+            hub.jingle().to_string().as_bytes(),
+        )),
         // Courbes des micros HF (`?since=` : secondes du dernier point déjà reçu).
         ("GET", "/mics/history") => {
             let since = req.query.get("since").and_then(|v| v.parse().ok());
-            io(respond(&stream, 200, "application/json", hub.mic_history(since).to_string().as_bytes()))
+            io(respond(
+                &stream,
+                200,
+                "application/json",
+                hub.mic_history(since).to_string().as_bytes(),
+            ))
         }
         // Onglet Aide de la page : le manuel du PC, en HTML dans du JSON (`?en` : en anglais).
         ("GET", "/aide") => {
             let body = json!({ "html": crate::aide_web::html(req.query.contains_key("en")) });
-            io(respond(&stream, 200, "application/json", body.to_string().as_bytes()))
+            io(respond(
+                &stream,
+                200,
+                "application/json",
+                body.to_string().as_bytes(),
+            ))
         }
         // Icônes de la page (onglet du navigateur, écran d'accueil de l'iPad).
         ("GET", "/favicon.png" | "/apple-touch-icon.png" | "/apple-touch-icon-precomposed.png") => {
-            io(respond(&stream, 200, "image/png", include_bytes!("../assets/icons/oldstar-256.png")))
+            io(respond(
+                &stream,
+                200,
+                "image/png",
+                include_bytes!("../assets/icons/oldstar-256.png"),
+            ))
         }
-        ("GET", "/favicon.ico") => io(respond(&stream, 200, "image/x-icon", include_bytes!("../assets/icons/oldstar.ico"))),
+        ("GET", "/favicon.ico") => io(respond(
+            &stream,
+            200,
+            "image/x-icon",
+            include_bytes!("../assets/icons/oldstar.ico"),
+        )),
         // Page : servie dans la langue des réglages (la page la lit dans <html lang>).
         ("GET", "/" | "/index.html") => {
-            let lang = if hub.cfg().language == star_core::i18n::Lang::En { "en" } else { "fr" };
-            let page = include_str!("../web/index.html").replacen("<html lang=\"fr\">", &format!("<html lang=\"{lang}\">"), 1);
-            io(respond(&stream, 200, "text/html; charset=utf-8", page.as_bytes()))
+            let lang = if hub.cfg().language == star_core::i18n::Lang::En {
+                "en"
+            } else {
+                "fr"
+            };
+            let page = include_str!("../web/index.html").replacen(
+                "<html lang=\"fr\">",
+                &format!("<html lang=\"{lang}\">"),
+                1,
+            );
+            io(respond(
+                &stream,
+                200,
+                "text/html; charset=utf-8",
+                page.as_bytes(),
+            ))
         }
         ("GET", path) => match FILES.iter().find(|f| f.0 == path) {
             Some((_, ctype, body)) => io(respond(&stream, 200, ctype, body.as_bytes())),
-            None => io(respond(&stream, 404, "text/plain; charset=utf-8", "introuvable".as_bytes())),
+            None => io(respond(
+                &stream,
+                404,
+                "text/plain; charset=utf-8",
+                "introuvable".as_bytes(),
+            )),
         },
-        _ => io(respond(&stream, 405, "text/plain; charset=utf-8", "méthode non prise en charge".as_bytes())),
+        _ => io(respond(
+            &stream,
+            405,
+            "text/plain; charset=utf-8",
+            "méthode non prise en charge".as_bytes(),
+        )),
     }
 }
 
@@ -269,7 +423,11 @@ fn meter_fps(hub: &Hub) -> u32 {
     let cfg = hub.cfg();
     let fps = cfg.meters().1;
     // Micros HF : au moins 5 relevés par seconde.
-    if cfg.wireless.iter().any(|r| r.enabled) { fps.max(5) } else { fps }
+    if cfg.wireless.iter().any(|r| r.enabled) {
+        fps.max(5)
+    } else {
+        fps
+    }
 }
 
 /// Voies et mix de la console choisie : bornes des numéros reçus de la page.
@@ -289,35 +447,59 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
     let f = |k: &str| v.get(k).and_then(Value::as_f64);
     match s("c") {
         Some("set") => {
-            let (Some(a), Some(x), Some(y), Some(val)) = (s("a"), n("x"), n("y"), v.get("v")) else { return };
+            let (Some(a), Some(x), Some(y), Some(val)) = (s("a"), n("x"), n("y"), v.get("v"))
+            else {
+                return;
+            };
             // Seuls les paramètres de la console passent : la page ne peut pas envoyer n'importe quoi.
             if !a.starts_with("MIXER:Current/") || a.contains(char::is_whitespace) {
                 return;
             }
             // Liste fermée d'adresses, numéros et valeurs dans leurs limites, selon la console.
             let cfg = hub.cfg();
-            let (Ok(x32), Ok(y32)) = (u32::try_from(x), u32::try_from(y)) else { return };
+            let (Ok(x32), Ok(y32)) = (u32::try_from(x), u32::try_from(y)) else {
+                return;
+            };
             let allowed = match hub.console {
                 crate::config::ConsoleKind::Yamaha => {
                     let dm3 = crate::config::is_dm3(&cfg.yamaha.model, &hub.yamaha_status().model);
-                    crate::yamaha::set_allowed(cfg.yamaha.channels, cfg.yamaha.mixes, dm3, a, x32, y32, val)
+                    crate::yamaha::set_allowed(
+                        cfg.yamaha.channels,
+                        cfg.yamaha.mixes,
+                        dm3,
+                        a,
+                        x32,
+                        y32,
+                        val,
+                    )
                 }
-                crate::config::ConsoleKind::M32 => crate::midas::set_allowed(cfg.m32.channels, cfg.m32.buses, a, x32, y32, val),
+                crate::config::ConsoleKind::M32 => {
+                    crate::midas::set_allowed(cfg.m32.channels, cfg.m32.buses, a, x32, y32, val)
+                }
                 crate::config::ConsoleKind::None => false,
             };
             if !allowed {
-                crate::journal::warn(&format!("Ordre refusé (hors des limites autorisées) : {a} {x} {y} {val}"));
+                crate::journal::warn(&format!(
+                    "Ordre refusé (hors des limites autorisées) : {a} {x} {y} {val}"
+                ));
                 hub.resend_param(a, x32, y32);
                 return;
             }
             if let Ok(tx) = hub.yamaha_tx.lock() {
                 if let Some(tx) = tx.as_ref() {
-                    let _ = tx.send(Out::Set { addr: a.to_string(), x: x as u32, y: y as u32, value: val.clone() });
+                    let _ = tx.send(Out::Set {
+                        addr: a.to_string(),
+                        x: x as u32,
+                        y: y as u32,
+                        value: val.clone(),
+                    });
                 }
             }
         }
         Some("load") => {
-            let Some(ch) = n("ch").filter(|&c| c < console_size(hub).0 as u64) else { return };
+            let Some(ch) = n("ch").filter(|&c| c < console_size(hub).0 as u64) else {
+                return;
+            };
             if let Ok(tx) = hub.yamaha_tx.lock() {
                 if let Some(tx) = tx.as_ref() {
                     let _ = tx.send(Out::LoadChannel(ch as u32));
@@ -325,7 +507,9 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
             }
         }
         Some("loadsends") => {
-            let Some(m) = n("mix").filter(|&m| m < console_size(hub).1 as u64) else { return };
+            let Some(m) = n("mix").filter(|&m| m < console_size(hub).1 as u64) else {
+                return;
+            };
             if let Ok(tx) = hub.yamaha_tx.lock() {
                 if let Some(tx) = tx.as_ref() {
                     let _ = tx.send(Out::LoadSends(m as u32));
@@ -335,22 +519,34 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
         Some("js") => crate::jingle::command(hub, v),
         Some("osc") => {
             let cfg = hub.cfg();
-            let (Some(t), Some(b)) = (n("t"), n("b")) else { return };
-            let Some(target) = cfg.osc.get(t as usize) else { return };
-            let Some(button) = target.buttons.get(b as usize) else { return };
+            let (Some(t), Some(b)) = (n("t"), n("b")) else {
+                return;
+            };
+            let Some(target) = cfg.osc.get(t as usize) else {
+                return;
+            };
+            let Some(button) = target.buttons.get(b as usize) else {
+                return;
+            };
             if let Err(e) = crate::osc::send(target, &button.address, &button.args) {
                 crate::journal::warn(&format!("OSC vers {} : {e}", target.name));
             }
         }
         Some("input") => {
-            let (Some(k), Some(x), Some(y)) = (s("k"), f("x"), f("y")) else { return };
+            let (Some(k), Some(x), Some(y)) = (s("k"), f("x"), f("y")) else {
+                return;
+            };
             let target = match (v.get("h").and_then(Value::as_i64), n("w")) {
                 (Some(h), _) => Target::Free(h as isize),
                 (None, Some(w)) => Target::Config(w as usize),
                 _ => return,
             };
             let z = n("z").map(|z| z as usize);
-            let wheel = v.get("wheel").and_then(Value::as_i64).unwrap_or(0).clamp(-1200, 1200) as i32;
+            let wheel = v
+                .get("wheel")
+                .and_then(Value::as_i64)
+                .unwrap_or(0)
+                .clamp(-1200, 1200) as i32;
             // Journal des touchers (console) : utile pour comprendre un geste qui ne passe pas.
             match k {
                 "down" => MOVES.store(0, Ordering::Relaxed),
@@ -367,7 +563,11 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
                     s("m").unwrap_or("réglages")
                 ));
             } else if k != "move" {
-                crate::journal::detail(&format!("Toucher : {k} {:?} mode={} x={x:.3} y={y:.3} molette={wheel}", target, s("m").unwrap_or("réglages")));
+                crate::journal::detail(&format!(
+                    "Toucher : {k} {:?} mode={} x={x:.3} y={y:.3} molette={wheel}",
+                    target,
+                    s("m").unwrap_or("réglages")
+                ));
             }
             if let Err(e) = frames.input(hub, target, z, s("m"), k, x, y, wheel) {
                 star_core::log::debug(&format!("Toucher : {e}"));
@@ -380,7 +580,12 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
 /* ---------- Long-polling ---------- */
 
 fn poll(hub: &Hub, req: &Request) -> Vec<Value> {
-    let q = |k: &str| req.query.get(k).and_then(|v| v.parse::<u64>().ok()).unwrap_or(0);
+    let q = |k: &str| {
+        req.query
+            .get(k)
+            .and_then(|v| v.parse::<u64>().ok())
+            .unwrap_or(0)
+    };
     let since = q("since");
     let ms = q("ms");
     let meters = q("meters") == 1;
@@ -388,7 +593,11 @@ fn poll(hub: &Hub, req: &Request) -> Vec<Value> {
         hub.poll_seen(id.chars().take(40).collect());
     }
     let mut msgs = Vec::new();
-    let events = if since == 0 { None } else { hub.events_since(since) };
+    let events = if since == 0 {
+        None
+    } else {
+        hub.events_since(since)
+    };
     match events {
         None => msgs.push(snap_msg(hub).1),
         Some((_, evs)) => {
@@ -397,7 +606,9 @@ fn poll(hub: &Hub, req: &Request) -> Vec<Value> {
                 hub.wait(since, meters.then_some(ms), POLL_WAIT);
             }
             match hub.events_since(since) {
-                Some((seq, evs)) if !evs.is_empty() => msgs.push(json!({ "t": "ev", "seq": seq, "d": evs })),
+                Some((seq, evs)) if !evs.is_empty() => {
+                    msgs.push(json!({ "t": "ev", "seq": seq, "d": evs }))
+                }
                 Some(_) => {}
                 None => msgs.push(snap_msg(hub).1),
             }
@@ -422,23 +633,48 @@ struct WsState {
     alive: bool,
 }
 
-fn websocket(hub: &Arc<Hub>, frames: &Arc<Frames>, stream: TcpStream, mut reader: BufReader<TcpStream>, req: &Request) -> Result<(), String> {
-    let key = req.headers.get("sec-websocket-key").ok_or("clé WebSocket manquante")?;
-    let accept = base64(&sha1(format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes()));
+fn websocket(
+    hub: &Arc<Hub>,
+    frames: &Arc<Frames>,
+    stream: TcpStream,
+    mut reader: BufReader<TcpStream>,
+    req: &Request,
+) -> Result<(), String> {
+    let key = req
+        .headers
+        .get("sec-websocket-key")
+        .ok_or("clé WebSocket manquante")?;
+    let accept = base64(&sha1(
+        format!("{key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11").as_bytes(),
+    ));
     let head = format!("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n");
-    (&stream).write_all(head.as_bytes()).map_err(|e| e.to_string())?;
+    (&stream)
+        .write_all(head.as_bytes())
+        .map_err(|e| e.to_string())?;
     let _ = stream.set_read_timeout(None);
 
     let writer = Arc::new(Mutex::new(stream.try_clone().map_err(|e| e.to_string())?));
-    let state = Arc::new(Mutex::new(WsState { alive: true, ..Default::default() }));
+    let state = Arc::new(Mutex::new(WsState {
+        alive: true,
+        ..Default::default()
+    }));
     hub.ws_clients.fetch_add(1, Ordering::Relaxed);
-    crate::journal::info(&format!("Tablette connectée : {}", stream.peer_addr().map(|a| a.to_string()).unwrap_or_default()));
+    crate::journal::info(&format!(
+        "Tablette connectée : {}",
+        stream
+            .peer_addr()
+            .map(|a| a.to_string())
+            .unwrap_or_default()
+    ));
 
     let pump = {
         let hub = hub.clone();
         let writer = writer.clone();
         let state = state.clone();
-        std::thread::Builder::new().name("ws-envoi".into()).spawn(move || ws_pump(&hub, &writer, &state)).map_err(|e| e.to_string())?
+        std::thread::Builder::new()
+            .name("ws-envoi".into())
+            .spawn(move || ws_pump(&hub, &writer, &state))
+            .map_err(|e| e.to_string())?
     };
 
     let result = ws_read(hub, frames, &mut reader, &writer, &state);
@@ -472,7 +708,13 @@ fn ws_send(writer: &Mutex<TcpStream>, opcode: u8, data: &[u8]) -> std::io::Resul
     w.flush()
 }
 
-fn ws_read(hub: &Hub, frames: &Frames, reader: &mut BufReader<TcpStream>, writer: &Mutex<TcpStream>, state: &Mutex<WsState>) -> Result<(), String> {
+fn ws_read(
+    hub: &Hub,
+    frames: &Frames,
+    reader: &mut BufReader<TcpStream>,
+    writer: &Mutex<TcpStream>,
+    state: &Mutex<WsState>,
+) -> Result<(), String> {
     let mut message: Vec<u8> = Vec::new();
     loop {
         let mut h = [0u8; 2];
@@ -528,7 +770,9 @@ fn ws_read(hub: &Hub, frames: &Frames, reader: &mut BufReader<TcpStream>, writer
             _ => continue,
         }
         let text = std::mem::take(&mut message);
-        let Ok(v) = serde_json::from_slice::<Value>(&text) else { continue };
+        let Ok(v) = serde_json::from_slice::<Value>(&text) else {
+            continue;
+        };
         match v.get("c").and_then(Value::as_str) {
             Some("hello") => {
                 let seq = v.get("seq").and_then(Value::as_u64).unwrap_or(0);
@@ -584,7 +828,13 @@ fn ws_pump(hub: &Hub, writer: &Mutex<TcpStream>, state: &Mutex<WsState>) {
             if let Some(since) = seq {
                 match hub.events_since(since) {
                     Some((s, evs)) if !evs.is_empty() => {
-                        ws_send(writer, 0x1, json!({ "t": "ev", "seq": s, "d": evs }).to_string().as_bytes())?;
+                        ws_send(
+                            writer,
+                            0x1,
+                            json!({ "t": "ev", "seq": s, "d": evs })
+                                .to_string()
+                                .as_bytes(),
+                        )?;
                         if let Ok(mut st) = state.lock() {
                             st.seq = Some(s);
                         }
@@ -604,7 +854,13 @@ fn ws_pump(hub: &Hub, writer: &Mutex<TcpStream>, state: &Mutex<WsState>) {
                 if let Some((m, d)) = hub.meters_since(ms) {
                     ms = m;
                     last_meter = Instant::now();
-                    ws_send(writer, 0x1, json!({ "t": "mtr", "ms": m, "d": d }).to_string().as_bytes())?;
+                    ws_send(
+                        writer,
+                        0x1,
+                        json!({ "t": "mtr", "ms": m, "d": d })
+                            .to_string()
+                            .as_bytes(),
+                    )?;
                     return Ok(());
                 }
             }
@@ -625,9 +881,12 @@ fn ws_pump(hub: &Hub, writer: &Mutex<TcpStream>, state: &Mutex<WsState>) {
             continue;
         }
         // Rien à envoyer : on attend un événement, ou le prochain relevé des vu-mètres.
-        let wait_meters = meters && last_meter.elapsed() >= Duration::from_millis(1000 / meter_fps(hub) as u64);
+        let wait_meters =
+            meters && last_meter.elapsed() >= Duration::from_millis(1000 / meter_fps(hub) as u64);
         let timeout = if meters && !wait_meters {
-            Duration::from_millis(1000 / meter_fps(hub) as u64).saturating_sub(last_meter.elapsed()).max(Duration::from_millis(5))
+            Duration::from_millis(1000 / meter_fps(hub) as u64)
+                .saturating_sub(last_meter.elapsed())
+                .max(Duration::from_millis(5))
         } else {
             // Court : un « hello » ou un changement de vu-mètres du client est pris en compte vite.
             Duration::from_millis(100)
@@ -650,7 +909,12 @@ fn sha1(data: &[u8]) -> [u8; 20] {
     for chunk in msg.chunks(64) {
         let mut w = [0u32; 80];
         for i in 0..16 {
-            w[i] = u32::from_be_bytes([chunk[4 * i], chunk[4 * i + 1], chunk[4 * i + 2], chunk[4 * i + 3]]);
+            w[i] = u32::from_be_bytes([
+                chunk[4 * i],
+                chunk[4 * i + 1],
+                chunk[4 * i + 2],
+                chunk[4 * i + 3],
+            ]);
         }
         for i in 16..80 {
             w[i] = (w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16]).rotate_left(1);
@@ -663,7 +927,12 @@ fn sha1(data: &[u8]) -> [u8; 20] {
                 40..=59 => ((b & c) | (b & d) | (c & d), 0x8F1BBCDC),
                 _ => (b ^ c ^ d, 0xCA62C1D6),
             };
-            let t = a.rotate_left(5).wrapping_add(f).wrapping_add(e).wrapping_add(k).wrapping_add(*wi);
+            let t = a
+                .rotate_left(5)
+                .wrapping_add(f)
+                .wrapping_add(e)
+                .wrapping_add(k)
+                .wrapping_add(*wi);
             e = d;
             d = c;
             c = b.rotate_left(30);
@@ -687,11 +956,21 @@ fn base64(data: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let mut out = String::with_capacity(data.len().div_ceil(3) * 4);
     for c in data.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -711,7 +990,9 @@ mod tests {
 
     #[test]
     fn page_files_are_embedded() {
-        assert!(FILES.iter().any(|f| f.0 == "/" && f.2.contains("transport.js")));
+        assert!(FILES
+            .iter()
+            .any(|f| f.0 == "/" && f.2.contains("transport.js")));
         for (p, _, body) in FILES {
             assert!(!body.is_empty(), "{p} vide");
         }

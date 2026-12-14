@@ -18,14 +18,17 @@ const STRIP_COUNT: usize = 24;
 /// Fichier ou dossier caché (nom commençant par « . ») : `._photo.jpg` et `.DS_Store` laissés
 /// par macOS sur une clé ou un disque partagé, par exemple.
 pub fn is_hidden(p: &Path) -> bool {
-    p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'))
+    p.file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with('.'))
 }
 
 /// Fichier qu'on peut vraiment lire : il s'ouvre, n'est pas vide et n'est pas un fichier
 /// AppleDouble de macOS (métadonnées sous un nom de média).
 pub fn is_readable(p: &Path) -> bool {
     use std::io::Read;
-    let Ok(mut f) = std::fs::File::open(p) else { return false };
+    let Ok(mut f) = std::fs::File::open(p) else {
+        return false;
+    };
     let mut head = [0u8; 4];
     f.read_exact(&mut head).is_ok() && head != [0x00, 0x05, 0x16, 0x07]
 }
@@ -33,7 +36,12 @@ pub fn is_readable(p: &Path) -> bool {
 pub use crate::thumb::is_image;
 
 pub fn is_audio(p: &Path) -> bool {
-    p.extension().map(|e| ["mp3", "wav", "flac", "aac", "m4a", "ogg"].contains(&e.to_string_lossy().to_lowercase().as_str())).unwrap_or(false)
+    p.extension()
+        .map(|e| {
+            ["mp3", "wav", "flac", "aac", "m4a", "ogg"]
+                .contains(&e.to_string_lossy().to_lowercase().as_str())
+        })
+        .unwrap_or(false)
 }
 
 /// Fond de l'éditeur : vignettes de la vidéo sur la partie visible, assombries pendant les
@@ -61,10 +69,19 @@ fn strip_background(
         let n = tiles.len().max(1);
         let step_t = duration.max(1e-6) / n as f64;
         // Largeur d'une vignette : proportions de l'image, tournée comme à l'écran.
-        let aspect = tiles.iter().flatten().chain(detail.values()).next().map_or(16.0 / 9.0, |t| {
-            let s = t.size_vec2();
-            if rot == 90 || rot == 270 { s.y / s.x.max(1.0) } else { s.x / s.y.max(1.0) }
-        });
+        let aspect = tiles
+            .iter()
+            .flatten()
+            .chain(detail.values())
+            .next()
+            .map_or(16.0 / 9.0, |t| {
+                let s = t.size_vec2();
+                if rot == 90 || rot == 270 {
+                    s.y / s.x.max(1.0)
+                } else {
+                    s.x / s.y.max(1.0)
+                }
+            });
         let tile_w = (r.height() * aspect).max(8.0);
         let seg_w = (w.x_of(step_t) - w.x_of(0.0)).max(1e-3);
         let tile = |clip: &egui::Painter, cell: Rect, tex: Option<&egui::TextureHandle>| match tex {
@@ -87,8 +104,15 @@ fn strip_background(
                     break;
                 }
                 let x1 = w.x_of(((i + k).min(n)) as f64 * step_t).min(r.right());
-                let clip = p.with_clip_rect(Rect::from_x_y_ranges(x0.max(r.left())..=x1, r.y_range()).intersect(p.clip_rect()));
-                tile(&clip, Rect::from_min_size(pos2(x0, r.top()), vec2(tile_w, r.height())), tiles.get(i).and_then(|t| t.as_ref()));
+                let clip = p.with_clip_rect(
+                    Rect::from_x_y_ranges(x0.max(r.left())..=x1, r.y_range())
+                        .intersect(p.clip_rect()),
+                );
+                tile(
+                    &clip,
+                    Rect::from_min_size(pos2(x0, r.top()), vec2(tile_w, r.height())),
+                    tiles.get(i).and_then(|t| t.as_ref()),
+                );
                 i += k;
             }
         } else {
@@ -106,8 +130,15 @@ fn strip_background(
                     break;
                 }
                 let x1 = w.x_of(t + step).min(r.right());
-                let clip = p.with_clip_rect(Rect::from_x_y_ranges(x0.max(r.left())..=x1, r.y_range()).intersect(p.clip_rect()));
-                tile(&clip, Rect::from_min_size(pos2(x0, r.top()), vec2(tile_w, r.height())), detail.get(&crate::preview::ms(t)));
+                let clip = p.with_clip_rect(
+                    Rect::from_x_y_ranges(x0.max(r.left())..=x1, r.y_range())
+                        .intersect(p.clip_rect()),
+                );
+                tile(
+                    &clip,
+                    Rect::from_min_size(pos2(x0, r.top()), vec2(tile_w, r.height())),
+                    detail.get(&crate::preview::ms(t)),
+                );
                 if x1 - x0 > tile_w + 2.0 {
                     // Case plus large que l'image : limite de l'image du film.
                     p.vline(x0, r.y_range(), egui::Stroke::new(1.0, PANEL_HI));
@@ -124,7 +155,11 @@ fn strip_background(
             let g = (w.fade_gain)(w.t_of(x + step / 2.0));
             if g < 0.999 {
                 let a = ((1.0 - g.clamp(0.0, 1.0)) * 235.0) as u8;
-                p.rect_filled(Rect::from_x_y_ranges(x..=(x + step).min(r.right()), r.y_range()), CornerRadius::ZERO, Color32::from_black_alpha(a));
+                p.rect_filled(
+                    Rect::from_x_y_ranges(x..=(x + step).min(r.right()), r.y_range()),
+                    CornerRadius::ZERO,
+                    Color32::from_black_alpha(a),
+                );
             }
             x += step;
         }
@@ -139,9 +174,16 @@ pub fn paint_texture(painter: &egui::Painter, tex: &egui::TextureHandle, rect: R
     let k = (rect.width() / shown.x.max(1.0)).min(rect.height() / shown.y.max(1.0));
     let r = Rect::from_center_size(rect.center(), ts * k);
     let mut mesh = egui::Mesh::with_texture(tex.id());
-    mesh.add_rect_with_uv(r, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+    mesh.add_rect_with_uv(
+        r,
+        Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)),
+        Color32::WHITE,
+    );
     if rot != 0 {
-        mesh.rotate(egui::emath::Rot2::from_angle((rot as f32).to_radians()), rect.center());
+        mesh.rotate(
+            egui::emath::Rot2::from_angle((rot as f32).to_radians()),
+            rect.center(),
+        );
     }
     painter.add(egui::Shape::mesh(mesh));
 }
@@ -149,22 +191,56 @@ pub fn paint_texture(painter: &egui::Painter, tex: &egui::TextureHandle, rect: R
 /// Image de l'aperçu, ajustée dans `rect` (16:9) et tournée comme sur la sortie, ou la vignette
 /// fixe en attendant.
 /// `framing` : cadrage du cue, appliqué comme sur la sortie (aperçu NEXT) ; None : image entière.
-pub fn preview_image(ui: &mut Ui, preview: &mut Preview, path: &Path, rect: Rect, fallback: Option<&egui::TextureHandle>, rot: u16, framing: Option<&crate::protocol::Framing>) {
+pub fn preview_image(
+    ui: &mut Ui,
+    preview: &mut Preview,
+    path: &Path,
+    rect: Rect,
+    fallback: Option<&egui::TextureHandle>,
+    rot: u16,
+    framing: Option<&crate::protocol::Framing>,
+) {
     ui.painter().rect_filled(rect, 3, Color32::BLACK);
     let ctx = ui.ctx().clone();
-    let live = if preview.state.path.as_deref() == Some(path) { preview.texture(&ctx).cloned() } else { None };
+    let live = if preview.state.path.as_deref() == Some(path) {
+        preview.texture(&ctx).cloned()
+    } else {
+        None
+    };
     match live.as_ref().or(fallback) {
         // Image de l'aperçu : brute, la rotation du fichier s'ajoute à celle du cue.
         Some(t) => {
-            let rot = if live.is_some() { (rot + preview.state.rotate) % 360 } else { rot };
+            let rot = if live.is_some() {
+                (rot + preview.state.rotate) % 360
+            } else {
+                rot
+            };
             match framing {
-                Some(f) => super::framing::paint_framed(&ui.painter_at(rect), t, rect, t.size_vec2(), Some(f), crate::protocol::Fit::Contain, rot),
+                Some(f) => super::framing::paint_framed(
+                    &ui.painter_at(rect),
+                    t,
+                    rect,
+                    t.size_vec2(),
+                    Some(f),
+                    crate::protocol::Fit::Contain,
+                    rot,
+                ),
                 None => paint_texture(&ui.painter_at(rect), t, rect, rot),
             }
         }
         None => {
-            let txt = if is_audio(path) { tr("son seul", "audio only") } else { "…" };
-            ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, txt, egui::FontId::proportional(14.0), TEXT_DIM);
+            let txt = if is_audio(path) {
+                tr("son seul", "audio only")
+            } else {
+                "…"
+            };
+            ui.painter().text(
+                rect.center(),
+                egui::Align2::CENTER_CENTER,
+                txt,
+                egui::FontId::proportional(14.0),
+                TEXT_DIM,
+            );
         }
     }
 }
@@ -189,7 +265,11 @@ impl Mark {
             }
             Mark::Out(t) => {
                 if t > s.start {
-                    s.end = if duration > 0.0 && t >= duration - 1e-3 { None } else { Some(t) };
+                    s.end = if duration > 0.0 && t >= duration - 1e-3 {
+                        None
+                    } else {
+                        Some(t)
+                    };
                 }
             }
         }
@@ -201,9 +281,20 @@ impl Mark {
 /// `trimmed` : la barre ne couvre que la partie jouée du cue (de l'entrée à la sortie), et le
 /// temps se compte depuis l'entrée ; sinon, tout le fichier.
 /// Glisser : saut aux images clés (fluide) ; au relâché, position exacte.
-pub fn scrub_bar(ui: &mut Ui, id: impl std::hash::Hash, preview: &mut Preview, path: &Path, clip: &Clip, trimmed: bool) {
+pub fn scrub_bar(
+    ui: &mut Ui,
+    id: impl std::hash::Hash,
+    preview: &mut Preview,
+    path: &Path,
+    clip: &Clip,
+    trimmed: bool,
+) {
     let ctx = ui.ctx().clone();
-    let len = if preview.state.path.as_deref() == Some(path) { preview.state.duration } else { 0.0 };
+    let len = if preview.state.path.as_deref() == Some(path) {
+        preview.state.duration
+    } else {
+        0.0
+    };
     let (st, end) = if len > 0.0 {
         let (st, _, _, end) = clip.sound.markers(len);
         (st, end)
@@ -211,10 +302,19 @@ pub fn scrub_bar(ui: &mut Ui, id: impl std::hash::Hash, preview: &mut Preview, p
         (0.0, 0.0)
     };
     // Bornes de la barre.
-    let (a, b) = if trimmed && end > st { (st, end) } else { (0.0, len) };
+    let (a, b) = if trimmed && end > st {
+        (st, end)
+    } else {
+        (0.0, len)
+    };
     let span = (b - a).max(1e-6);
-    let mut t = if len > 0.0 { preview.state.time.clamp(a, b.max(a)) } else { 0.0 };
-    let (hit, bar) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::click_and_drag());
+    let mut t = if len > 0.0 {
+        preview.state.time.clamp(a, b.max(a))
+    } else {
+        0.0
+    };
+    let (hit, bar) =
+        ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::click_and_drag());
     let r = Rect::from_center_size(hit.center(), vec2(hit.width(), 6.0));
     let t_at = |x: f32| a + ((x - r.left()) / r.width()).clamp(0.0, 1.0) as f64 * span;
     let x_at = |t: f64| r.left() + r.width() * ((t - a) / span).clamp(0.0, 1.0) as f32;
@@ -237,39 +337,89 @@ pub fn scrub_bar(ui: &mut Ui, id: impl std::hash::Hash, preview: &mut Preview, p
         }
         let p = ui.painter();
         // Partie jouée de l'élément, entre ses poignées.
-        p.rect_filled(Rect::from_x_y_ranges(x_at(st)..=x_at(end), r.y_range()), CornerRadius::same(3), GO.gamma_multiply(0.35));
+        p.rect_filled(
+            Rect::from_x_y_ranges(x_at(st)..=x_at(end), r.y_range()),
+            CornerRadius::same(3),
+            GO.gamma_multiply(0.35),
+        );
         for (x, c) in [(x_at(st), GO), (x_at(end), STOP)] {
-            p.line_segment([pos2(x, hit.top()), pos2(x, hit.bottom())], Stroke::new(2.0, c));
+            p.line_segment(
+                [pos2(x, hit.top()), pos2(x, hit.bottom())],
+                Stroke::new(2.0, c),
+            );
         }
         let x = x_at(t);
-        p.line_segment([pos2(x, hit.top()), pos2(x, hit.bottom())], Stroke::new(2.0, Color32::WHITE));
+        p.line_segment(
+            [pos2(x, hit.top()), pos2(x, hit.bottom())],
+            Stroke::new(2.0, Color32::WHITE),
+        );
     }
     ui.horizontal(|ui| {
         let playing = !preview.state.paused && len > 0.0;
         let small = |ui: &mut Ui, icon, salt: &str, tip: &str| {
             let (r, _) = ui.allocate_exact_size(vec2(30.0, 22.0), Sense::hover());
-            star_ui::widgets::transport_button(ui, r, salt, icon, None, PANEL_HI, TEXT).on_hover_text(tip).clicked()
+            star_ui::widgets::transport_button(ui, r, salt, icon, None, PANEL_HI, TEXT)
+                .on_hover_text(tip)
+                .clicked()
         };
         use star_ui::widgets::TransportIcon;
         let (icon, tip) = if playing {
-            (TransportIcon::Pause, tr("Mettre l'aperçu en pause", "Pause the preview"))
+            (
+                TransportIcon::Pause,
+                tr("Mettre l'aperçu en pause", "Pause the preview"),
+            )
         } else {
-            (TransportIcon::Play, tr("Lire l'aperçu (sans son, la sortie ne bouge pas)", "Play the preview (muted, the output is not touched)"))
+            (
+                TransportIcon::Play,
+                tr(
+                    "Lire l'aperçu (sans son, la sortie ne bouge pas)",
+                    "Play the preview (muted, the output is not touched)",
+                ),
+            )
         };
         if small(ui, icon, "pv-play", tip) {
             preview.play(&ctx, !playing);
         }
-        if small(ui, TransportIcon::Prev, "pv-back", tr("Image précédente", "Previous frame")) {
+        if small(
+            ui,
+            TransportIcon::Prev,
+            "pv-back",
+            tr("Image précédente", "Previous frame"),
+        ) {
             preview.step(&ctx, true);
         }
-        if small(ui, TransportIcon::Next, "pv-fwd", tr("Image suivante (→)", "Next frame (→)")) {
+        if small(
+            ui,
+            TransportIcon::Next,
+            "pv-fwd",
+            tr("Image suivante (→)", "Next frame (→)"),
+        ) {
             preview.step(&ctx, false);
         }
         let fps = preview.state.fps;
         ui.label(RichText::new(fmt_tc(t - a, fps)).monospace().color(TEXT))
-            .on_hover_text(if fps > 1.0 { format!("{} {fps:.3} {}", tr("heures:minutes:secondes:image, à", "hours:minutes:seconds:frame, at"), tr("images/s", "fps")) } else { tr("Cadence inconnue : temps au centième", "Unknown frame rate: time in hundredths").to_string() });
+            .on_hover_text(if fps > 1.0 {
+                format!(
+                    "{} {fps:.3} {}",
+                    tr(
+                        "heures:minutes:secondes:image, à",
+                        "hours:minutes:seconds:frame, at"
+                    ),
+                    tr("images/s", "fps")
+                )
+            } else {
+                tr(
+                    "Cadence inconnue : temps au centième",
+                    "Unknown frame rate: time in hundredths",
+                )
+                .to_string()
+            });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.label(RichText::new(format!("-{}", super::timefmt::fmt((b - t).max(0.0), fps))).monospace().color(TEXT_DIM));
+            ui.label(
+                RichText::new(format!("-{}", super::timefmt::fmt((b - t).max(0.0), fps)))
+                    .monospace()
+                    .color(TEXT_DIM),
+            );
         });
     });
     let _ = id;
@@ -324,10 +474,19 @@ fn preview_keys(ui: &mut Ui, preview: &mut Preview, path: &Path) -> Option<Mark>
 /// inconnue (son seul) : « HH:MM:SS.cc », au centième.
 pub fn fmt_tc(t: f64, fps: f64) -> String {
     let t = t.max(0.0);
-    let (per, rate, sep) = if fps > 1.0 { (fps.round().max(1.0) as u64, fps, ':') } else { (100, 100.0, '.') };
+    let (per, rate, sep) = if fps > 1.0 {
+        (fps.round().max(1.0) as u64, fps, ':')
+    } else {
+        (100, 100.0, '.')
+    };
     let n = (t * rate + 1e-6).floor() as u64;
     let (secs, f) = (n / per, n % per);
-    format!("{:02}:{:02}:{:02}{sep}{f:02}", secs / 3600, (secs / 60) % 60, secs % 60)
+    format!(
+        "{:02}:{:02}:{:02}{sep}{f:02}",
+        secs / 3600,
+        (secs / 60) % 60,
+        secs % 60
+    )
 }
 
 /// Instant ramené au début de l'image la plus proche (sans dépasser `duration`).
@@ -336,7 +495,11 @@ pub fn snap_frame(t: f64, fps: f64, duration: f64) -> f64 {
         return t;
     }
     let s = (t * fps).round() / fps;
-    if duration > 0.0 && s > duration { duration } else { s.max(0.0) }
+    if duration > 0.0 && s > duration {
+        duration
+    } else {
+        s.max(0.0)
+    }
 }
 
 /// Lit un timecode saisi : « HH:MM:SS:FF » (image dans la seconde), ou « [[HH:]MM:]SS[.ss] »
@@ -344,14 +507,31 @@ pub fn snap_frame(t: f64, fps: f64, duration: f64) -> f64 {
 pub fn parse_tc(s: &str, fps: f64) -> Option<f64> {
     let s = s.trim().replace(',', ".");
     let parts: Vec<&str> = s.split([':', ';']).map(str::trim).collect();
-    let (per, rate) = if fps > 1.0 { (fps.round().max(1.0), fps) } else { (100.0, 100.0) };
-    let num = |x: &str| if x.is_empty() { Some(0.0) } else { x.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0) };
+    let (per, rate) = if fps > 1.0 {
+        (fps.round().max(1.0), fps)
+    } else {
+        (100.0, 100.0)
+    };
+    let num = |x: &str| {
+        if x.is_empty() {
+            Some(0.0)
+        } else {
+            x.parse::<f64>().ok().filter(|v| v.is_finite() && *v >= 0.0)
+        }
+    };
     if parts.len() == 4 {
-        let (h, m, sec, f) = (num(parts[0])?, num(parts[1])?, num(parts[2])?, num(parts[3])?);
+        let (h, m, sec, f) = (
+            num(parts[0])?,
+            num(parts[1])?,
+            num(parts[2])?,
+            num(parts[3])?,
+        );
         let n = ((h * 3600.0 + m * 60.0 + sec.floor()) * per + f.floor().min(per - 1.0)).round();
         Some(n / rate)
     } else if (1..=3).contains(&parts.len()) {
-        parts.iter().try_fold(0.0, |acc, x| Some(acc * 60.0 + num(x)?))
+        parts
+            .iter()
+            .try_fold(0.0, |acc, x| Some(acc * 60.0 + num(x)?))
     } else {
         None
     }
@@ -363,12 +543,28 @@ fn tc_field(ui: &mut Ui, id: egui::Id, v: &mut f64, fps: f64, max: f64) {
     let buf_id = id.with("buf");
     let shown = fmt_tc(*v, fps);
     let editing = ui.memory(|m| m.has_focus(id));
-    let mut buf = if editing { ui.data(|d| d.get_temp::<String>(buf_id)).unwrap_or(shown) } else { shown };
-    let resp = ui.add(egui::TextEdit::singleline(&mut buf).id(id).font(egui::TextStyle::Monospace).desired_width(100.0).align(egui::Align2::CENTER_CENTER));
-    let resp = resp.on_hover_text(if fps > 1.0 {
-        tr("HH:MM:SS:II (heures, minutes, secondes, image). Accepte aussi MM:SS ou des secondes.", "HH:MM:SS:FF (hours, minutes, seconds, frame). Also accepts MM:SS or seconds.")
+    let mut buf = if editing {
+        ui.data(|d| d.get_temp::<String>(buf_id)).unwrap_or(shown)
     } else {
-        tr("HH:MM:SS.cc (au centième). Accepte aussi MM:SS ou des secondes.", "HH:MM:SS.cc (hundredths). Also accepts MM:SS or seconds.")
+        shown
+    };
+    let resp = ui.add(
+        egui::TextEdit::singleline(&mut buf)
+            .id(id)
+            .font(egui::TextStyle::Monospace)
+            .desired_width(100.0)
+            .align(egui::Align2::CENTER_CENTER),
+    );
+    let resp = resp.on_hover_text(if fps > 1.0 {
+        tr(
+            "HH:MM:SS:II (heures, minutes, secondes, image). Accepte aussi MM:SS ou des secondes.",
+            "HH:MM:SS:FF (hours, minutes, seconds, frame). Also accepts MM:SS or seconds.",
+        )
+    } else {
+        tr(
+            "HH:MM:SS.cc (au centième). Accepte aussi MM:SS ou des secondes.",
+            "HH:MM:SS.cc (hundredths). Also accepts MM:SS or seconds.",
+        )
     });
     if resp.has_focus() {
         ui.data_mut(|d| d.insert_temp(buf_id, buf));
@@ -384,61 +580,131 @@ fn tc_field(ui: &mut Ui, id: egui::Id, v: &mut f64, fps: f64, max: f64) {
 
 /// Points du cue rassemblés : entrée et son fondu, boucle, sortie et son fondu, avec les
 /// boutons qui calent l'entrée ou la sortie sur l'image affichée par l'aperçu (`now`).
-fn points_rows(ui: &mut Ui, id_salt: impl std::hash::Hash + std::fmt::Debug + Copy, s: &mut SoundSettings, duration: f64, fps: f64, now: f64) -> Option<Mark> {
+fn points_rows(
+    ui: &mut Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug + Copy,
+    s: &mut SoundSettings,
+    duration: f64,
+    fps: f64,
+    now: f64,
+) -> Option<Mark> {
     let mut mark = None;
     let (st, ls, le, end) = s.markers(duration);
-    let mut mk = Markers { start: st, loop_start: ls, loop_end: le, end };
+    let mut mk = Markers {
+        start: st,
+        loop_start: ls,
+        loop_end: le,
+        end,
+    };
     let before = mk;
-    let fade_tip = tr("Les fondus partent du noir et y reviennent, image et son ensemble.", "Fades go from and to black, picture and sound together.");
+    let fade_tip = tr(
+        "Les fondus partent du noir et y reviennent, image et son ensemble.",
+        "Fades go from and to black, picture and sound together.",
+    );
     let id = |k: &str| egui::Id::unique(("cue-tc", id_salt, k.to_string()));
-    egui::Grid::new(("clip-points", id_salt)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-        ui.label(RichText::new(tr("Entrée", "In point")).color(GO));
-        ui.horizontal(|ui| {
-            tc_field(ui, id("in"), &mut mk.start, fps, duration);
-            ui.label(RichText::new(tr("fondu", "fade")).color(TEXT_DIM)).on_hover_text(fade_tip);
-            ui.add(egui::DragValue::new(&mut s.fade_in).range(0.0..=30.0).speed(0.05).suffix(" s").max_decimals(2)).on_hover_text(fade_tip);
-            if ui.add(egui::Button::new(RichText::new(tr("[ Entrée ici", "[ Set in")).color(GO)).small())
-                .on_hover_text(tr("Le point d'entrée se cale sur l'image affichée (touche I)", "Set the in point on the frame shown (I key)"))
-                .clicked()
-            {
-                mark = Some(Mark::In(now));
-            }
-        });
-        ui.end_row();
-        if s.looping {
-            ui.label(RichText::new(tr("Boucle", "Loop")).color(ACCENT));
+    egui::Grid::new(("clip-points", id_salt))
+        .num_columns(2)
+        .spacing([12.0, 8.0])
+        .show(ui, |ui| {
+            ui.label(RichText::new(tr("Entrée", "In point")).color(GO));
             ui.horizontal(|ui| {
-                tc_field(ui, id("loop-in"), &mut mk.loop_start, fps, duration);
-                ui.label("→");
-                tc_field(ui, id("loop-out"), &mut mk.loop_end, fps, duration);
+                tc_field(ui, id("in"), &mut mk.start, fps, duration);
+                ui.label(RichText::new(tr("fondu", "fade")).color(TEXT_DIM))
+                    .on_hover_text(fade_tip);
+                ui.add(
+                    egui::DragValue::new(&mut s.fade_in)
+                        .range(0.0..=30.0)
+                        .speed(0.05)
+                        .suffix(" s")
+                        .max_decimals(2),
+                )
+                .on_hover_text(fade_tip);
+                if ui
+                    .add(
+                        egui::Button::new(RichText::new(tr("[ Entrée ici", "[ Set in")).color(GO))
+                            .small(),
+                    )
+                    .on_hover_text(tr(
+                        "Le point d'entrée se cale sur l'image affichée (touche I)",
+                        "Set the in point on the frame shown (I key)",
+                    ))
+                    .clicked()
+                {
+                    mark = Some(Mark::In(now));
+                }
             });
             ui.end_row();
-        }
-        ui.label(RichText::new(tr("Sortie", "Out point")).color(STOP));
-        ui.horizontal(|ui| {
-            tc_field(ui, id("out"), &mut mk.end, fps, duration);
-            ui.label(RichText::new(tr("fondu", "fade")).color(TEXT_DIM)).on_hover_text(fade_tip);
-            ui.add(egui::DragValue::new(&mut s.fade_out).range(0.0..=30.0).speed(0.05).suffix(" s").max_decimals(2)).on_hover_text(fade_tip);
-            if ui.add(egui::Button::new(RichText::new(tr("Sortie ici ]", "Set out ]")).color(STOP)).small())
-                .on_hover_text(tr("Le point de sortie se cale sur l'image affichée (touche O)", "Set the out point on the frame shown (O key)"))
-                .clicked()
-            {
-                mark = Some(Mark::Out(now));
+            if s.looping {
+                ui.label(RichText::new(tr("Boucle", "Loop")).color(ACCENT));
+                ui.horizontal(|ui| {
+                    tc_field(ui, id("loop-in"), &mut mk.loop_start, fps, duration);
+                    ui.label("→");
+                    tc_field(ui, id("loop-out"), &mut mk.loop_end, fps, duration);
+                });
+                ui.end_row();
             }
+            ui.label(RichText::new(tr("Sortie", "Out point")).color(STOP));
+            ui.horizontal(|ui| {
+                tc_field(ui, id("out"), &mut mk.end, fps, duration);
+                ui.label(RichText::new(tr("fondu", "fade")).color(TEXT_DIM))
+                    .on_hover_text(fade_tip);
+                ui.add(
+                    egui::DragValue::new(&mut s.fade_out)
+                        .range(0.0..=30.0)
+                        .speed(0.05)
+                        .suffix(" s")
+                        .max_decimals(2),
+                )
+                .on_hover_text(fade_tip);
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new(tr("Sortie ici ]", "Set out ]")).color(STOP),
+                        )
+                        .small(),
+                    )
+                    .on_hover_text(tr(
+                        "Le point de sortie se cale sur l'image affichée (touche O)",
+                        "Set the out point on the frame shown (O key)",
+                    ))
+                    .clicked()
+                {
+                    mark = Some(Mark::Out(now));
+                }
+            });
+            ui.end_row();
+            ui.label("");
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(format!(
+                        "{} {}",
+                        tr("Durée", "Duration"),
+                        fmt_tc(mk.end - mk.start, fps)
+                    ))
+                    .monospace()
+                    .color(TEXT_DIM),
+                );
+                if ui
+                    .small_button(tr("Réinitialiser les points", "Reset points"))
+                    .on_hover_text(tr(
+                        "Tout le fichier, sans boucle ni fondus",
+                        "The whole file, no loop or fades",
+                    ))
+                    .clicked()
+                {
+                    mark = None;
+                    mk = Markers {
+                        start: 0.0,
+                        loop_start: 0.0,
+                        loop_end: duration,
+                        end: duration,
+                    };
+                    s.fade_in = 0.0;
+                    s.fade_out = 0.0;
+                }
+            });
+            ui.end_row();
         });
-        ui.end_row();
-        ui.label("");
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("{} {}", tr("Durée", "Duration"), fmt_tc(mk.end - mk.start, fps))).monospace().color(TEXT_DIM));
-            if ui.small_button(tr("Réinitialiser les points", "Reset points")).on_hover_text(tr("Tout le fichier, sans boucle ni fondus", "The whole file, no loop or fades")).clicked() {
-                mark = None;
-                mk = Markers { start: 0.0, loop_start: 0.0, loop_end: duration, end: duration };
-                s.fade_in = 0.0;
-                s.fade_out = 0.0;
-            }
-        });
-        ui.end_row();
-    });
     if mk != before {
         mk.end = mk.end.max(mk.start);
         mk.loop_start = mk.loop_start.clamp(mk.start, mk.end);
@@ -459,7 +725,13 @@ fn set_markers(s: &mut SoundSettings, mk: &Markers) {
 /// barre de déplacement dessous, points, volume, égaliseur. La lecture (une fois ou en
 /// boucle) se règle avec la transition d'entrée, dans la fenêtre du cue.
 /// À placer dans une fenêtre ; `clip` est modifié en place.
-pub fn clip_editor(ui: &mut Ui, id_salt: impl std::hash::Hash + std::fmt::Debug + Copy, path: &Path, clip: &mut Clip, preview: &mut Preview) {
+pub fn clip_editor(
+    ui: &mut Ui,
+    id_salt: impl std::hash::Hash + std::fmt::Debug + Copy,
+    path: &Path,
+    clip: &mut Clip,
+    preview: &mut Preview,
+) {
     let ctx = ui.ctx().clone();
     let image = is_image(path);
     let audio = is_audio(path);
@@ -467,72 +739,122 @@ pub fn clip_editor(ui: &mut Ui, id_salt: impl std::hash::Hash + std::fmt::Debug 
     preview.poll();
 
     if !audio {
-        egui::Grid::new(("clip-fields", id_salt)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-            ui.label(tr("Rotation", "Rotation"));
-            ui.horizontal(|ui| {
-                let mut r = clip.rotation();
-                for (v, l) in [(0u16, "0°"), (90, "90°"), (180, "180°"), (270, "270°")] {
-                    ui.radio_value(&mut r, v, l);
-                }
-                clip.rotate = r;
-                ui.label(RichText::new(tr("sens des aiguilles d'une montre, aperçu et sortie", "clockwise, preview and output")).small().color(TEXT_DIM));
-            });
-            ui.end_row();
-            if image {
-                ui.label(tr("Affichage", "Display"));
+        egui::Grid::new(("clip-fields", id_salt))
+            .num_columns(2)
+            .spacing([12.0, 8.0])
+            .show(ui, |ui| {
+                ui.label(tr("Rotation", "Rotation"));
                 ui.horizontal(|ui| {
-                    let mut timed = clip.image_secs.is_some();
-                    ui.radio_value(&mut timed, false, tr("Jusqu'au média suivant", "Until the next media"));
-                    ui.radio_value(&mut timed, true, tr("Pendant", "For"));
-                    if timed {
-                        let mut d = clip.image_secs.unwrap_or(5.0);
-                        ui.add(egui::DragValue::new(&mut d).range(0.1..=3600.0).speed(0.1).suffix(" s").max_decimals(1));
-                        clip.image_secs = Some(d);
-                    } else {
-                        clip.image_secs = None;
+                    let mut r = clip.rotation();
+                    for (v, l) in [(0u16, "0°"), (90, "90°"), (180, "180°"), (270, "270°")] {
+                        ui.radio_value(&mut r, v, l);
                     }
+                    clip.rotate = r;
+                    ui.label(
+                        RichText::new(tr(
+                            "sens des aiguilles d'une montre, aperçu et sortie",
+                            "clockwise, preview and output",
+                        ))
+                        .small()
+                        .color(TEXT_DIM),
+                    );
                 });
                 ui.end_row();
-                ui.label(tr("Fondus au noir", "Fades to black"));
-                ui.horizontal(|ui| {
-                    ui.label(tr("entrée", "in"));
-                    ui.add(egui::DragValue::new(&mut clip.sound.fade_in).range(0.0..=30.0).speed(0.05).suffix(" s").max_decimals(2));
-                    ui.label(tr("sortie", "out"));
-                    ui.add_enabled(
-                        clip.image_secs.is_some(),
-                        egui::DragValue::new(&mut clip.sound.fade_out).range(0.0..=30.0).speed(0.05).suffix(" s").max_decimals(2),
-                    )
-                    .on_disabled_hover_text(tr("Le fondu de sortie d'une image demande une durée d'affichage", "An image's fade out needs a display time"));
-                });
-                ui.end_row();
-            }
-        });
+                if image {
+                    ui.label(tr("Affichage", "Display"));
+                    ui.horizontal(|ui| {
+                        let mut timed = clip.image_secs.is_some();
+                        ui.radio_value(
+                            &mut timed,
+                            false,
+                            tr("Jusqu'au média suivant", "Until the next media"),
+                        );
+                        ui.radio_value(&mut timed, true, tr("Pendant", "For"));
+                        if timed {
+                            let mut d = clip.image_secs.unwrap_or(5.0);
+                            ui.add(
+                                egui::DragValue::new(&mut d)
+                                    .range(0.1..=3600.0)
+                                    .speed(0.1)
+                                    .suffix(" s")
+                                    .max_decimals(1),
+                            );
+                            clip.image_secs = Some(d);
+                        } else {
+                            clip.image_secs = None;
+                        }
+                    });
+                    ui.end_row();
+                    ui.label(tr("Fondus au noir", "Fades to black"));
+                    ui.horizontal(|ui| {
+                        ui.label(tr("entrée", "in"));
+                        ui.add(
+                            egui::DragValue::new(&mut clip.sound.fade_in)
+                                .range(0.0..=30.0)
+                                .speed(0.05)
+                                .suffix(" s")
+                                .max_decimals(2),
+                        );
+                        ui.label(tr("sortie", "out"));
+                        ui.add_enabled(
+                            clip.image_secs.is_some(),
+                            egui::DragValue::new(&mut clip.sound.fade_out)
+                                .range(0.0..=30.0)
+                                .speed(0.05)
+                                .suffix(" s")
+                                .max_decimals(2),
+                        )
+                        .on_disabled_hover_text(tr(
+                            "Le fondu de sortie d'une image demande une durée d'affichage",
+                            "An image's fade out needs a display time",
+                        ));
+                    });
+                    ui.end_row();
+                }
+            });
         ui.add_space(6.0);
     }
 
     // Volume, avant les volets (une image n'a pas de son).
     if !image {
-        egui::Grid::new(("clip-volume", id_salt)).num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-            ui.label("Volume");
-            ui.spacing_mut().slider_width = (ui.available_width() - 80.0).max(160.0);
-            ui.add(egui::Slider::new(&mut clip.sound.volume_db, -40.0..=10.0).suffix(" dB").step_by(0.5));
-            ui.end_row();
-        });
+        egui::Grid::new(("clip-volume", id_salt))
+            .num_columns(2)
+            .spacing([12.0, 8.0])
+            .show(ui, |ui| {
+                ui.label("Volume");
+                ui.spacing_mut().slider_width = (ui.available_width() - 80.0).max(160.0);
+                ui.add(
+                    egui::Slider::new(&mut clip.sound.volume_db, -40.0..=10.0)
+                        .suffix(" dB")
+                        .step_by(0.5),
+                );
+                ui.end_row();
+            });
         ui.add_space(4.0);
     }
 
     // Aperçu centré, dans un volet : l'image à la position de la tête de lecture.
     ui.separator();
-    egui::CollapsingHeader::new(tr("Aperçu", "Preview")).id_salt(("clip-preview-zone", id_salt)).default_open(true).show(ui, |ui| {
-        let w = ui.available_width().min(420.0);
-        ui.vertical_centered(|ui| {
-            let (rect, _) = ui.allocate_exact_size(vec2(w, w * 9.0 / 16.0), Sense::hover());
-            preview_image(ui, preview, path, rect, None, clip.rotation(), None);
+    egui::CollapsingHeader::new(tr("Aperçu", "Preview"))
+        .id_salt(("clip-preview-zone", id_salt))
+        .default_open(true)
+        .show(ui, |ui| {
+            let w = ui.available_width().min(420.0);
+            ui.vertical_centered(|ui| {
+                let (rect, _) = ui.allocate_exact_size(vec2(w, w * 9.0 / 16.0), Sense::hover());
+                preview_image(ui, preview, path, rect, None, clip.rotation(), None);
+            });
+            if let Some(e) = &preview.state.missing {
+                ui.label(
+                    RichText::new(format!(
+                        "{} ({e})",
+                        tr("Aperçu indisponible", "Preview unavailable")
+                    ))
+                    .small()
+                    .color(METER_MID),
+                );
+            }
         });
-        if let Some(e) = &preview.state.missing {
-            ui.label(RichText::new(format!("{} ({e})", tr("Aperçu indisponible", "Preview unavailable"))).small().color(METER_MID));
-        }
-    });
     if image {
         return;
     }
@@ -544,7 +866,12 @@ pub fn clip_editor(ui: &mut Ui, id_salt: impl std::hash::Hash + std::fmt::Debug 
     let shown = preview.shows(path);
     let duration = preview.state.duration;
     let before = (clip.sound.start, clip.sound.end);
-    let points_before = (clip.sound.start, clip.sound.end, clip.sound.loop_start, clip.sound.loop_end);
+    let points_before = (
+        clip.sound.start,
+        clip.sound.end,
+        clip.sound.loop_start,
+        clip.sound.loop_end,
+    );
     let mut seek_to = None;
     let mut mark = preview_keys(ui, preview, path);
     egui::CollapsingHeader::new(tr("Points d'entrée et de sortie", "In and out points")).id_salt(("clip-points-zone", id_salt)).default_open(false).show(ui, |ui| {
@@ -622,11 +949,18 @@ pub fn clip_editor(ui: &mut Ui, id_salt: impl std::hash::Hash + std::fmt::Debug 
 
     ui.separator();
     let eq = &mut clip.sound.eq;
-    let eq_title = if eq.is_flat() { RichText::new(tr("Égaliseur", "Equalizer")) } else { RichText::new(tr("Égaliseur (actif)", "Equalizer (on)")).color(ACCENT) };
+    let eq_title = if eq.is_flat() {
+        RichText::new(tr("Égaliseur", "Equalizer"))
+    } else {
+        RichText::new(tr("Égaliseur (actif)", "Equalizer (on)")).color(ACCENT)
+    };
     let open_by_default = !eq.is_flat();
-    egui::CollapsingHeader::new(eq_title).id_salt(("sound-eq", ("clip", id_salt))).default_open(open_by_default).show(ui, |ui| {
-        star_ui::eq_view::eq_editor(ui, ("sound", ("clip", id_salt)), eq, 48_000);
-    });
+    egui::CollapsingHeader::new(eq_title)
+        .id_salt(("sound-eq", ("clip", id_salt)))
+        .default_open(open_by_default)
+        .show(ui, |ui| {
+            star_ui::eq_view::eq_editor(ui, ("sound", ("clip", id_salt)), eq, 48_000);
+        });
 
     // Un point déplacé : l'aperçu montre l'image exacte à cet endroit, même pendant le
     // glisser (mpv ne garde que le dernier saut demandé), pour caler le point à l'image près.

@@ -22,7 +22,11 @@ pub struct Stage {
 impl Stage {
     /// Entrée de la propriété mpv `af` : « @étiquette:lavfi-filtre=k=v:k=v ».
     fn entry(&self) -> String {
-        let params: Vec<String> = self.params.iter().map(|(k, v)| format!("{k}={v}")).collect();
+        let params: Vec<String> = self
+            .params
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect();
         format!("@{}:lavfi-{}={}", self.label, self.filter, params.join(":"))
     }
 }
@@ -54,7 +58,9 @@ pub fn eq_stages(eq: &EqSettings) -> Vec<Stage> {
             continue;
         }
         let b = eq.band(k);
-        let f = finite(b.freq, 1000.0).min(SAMPLE_RATE * 0.45).max(MIN_FREQ as f64);
+        let f = finite(b.freq, 1000.0)
+            .min(SAMPLE_RATE * 0.45)
+            .max(MIN_FREQ as f64);
         let q = finite(b.q, 1.0).clamp(0.1, 18.0);
         let g = finite(b.gain_db, 0.0).clamp(-GAIN_RANGE as f64, GAIN_RANGE as f64);
         let shaped = |label, filter, q: f64, gain: Option<f64>| {
@@ -64,11 +70,20 @@ pub fn eq_stages(eq: &EqSettings) -> Vec<Stage> {
             } else {
                 params.push(("p", "2".to_string()));
             }
-            Stage { label, filter, params }
+            Stage {
+                label,
+                filter,
+                params,
+            }
         };
         match k {
             BandKind::LowCut => match eq.low_cut_slope {
-                CutSlope::Db12 => v.push(shaped("cs_lc1", "highpass", std::f64::consts::FRAC_1_SQRT_2, None)),
+                CutSlope::Db12 => v.push(shaped(
+                    "cs_lc1",
+                    "highpass",
+                    std::f64::consts::FRAC_1_SQRT_2,
+                    None,
+                )),
                 // Butterworth d'ordre 4 : deux cellules aux Q de 0,54 et 1,31 (comme JingleStar).
                 CutSlope::Db24 => {
                     v.push(shaped("cs_lc1", "highpass", 0.541_196, None));
@@ -78,7 +93,9 @@ pub fn eq_stages(eq: &EqSettings) -> Vec<Stage> {
             // Bande extrême passée en cloche : même étiquette, filtre « equalizer » (la chaîne est
             // reconstruite au changement de forme, `live_commands` voyant un autre filtre).
             BandKind::LowShelf if eq.is_bell(k) => v.push(shaped("cs_ls", "equalizer", q, Some(g))),
-            BandKind::HighShelf if eq.is_bell(k) => v.push(shaped("cs_hs", "equalizer", q, Some(g))),
+            BandKind::HighShelf if eq.is_bell(k) => {
+                v.push(shaped("cs_hs", "equalizer", q, Some(g)))
+            }
             BandKind::LowShelf => v.push(shaped("cs_ls", "lowshelf", q, Some(g))),
             BandKind::Peak1 => v.push(shaped("cs_p1", "equalizer", q, Some(g))),
             BandKind::Peak2 => v.push(shaped("cs_p2", "equalizer", q, Some(g))),
@@ -93,7 +110,11 @@ pub fn stages(s: &SoundSettings) -> Vec<Stage> {
     let mut v = Vec::new();
     let db = finite(s.volume_db, 0.0).clamp(-60.0, 10.0);
     if db != 0.0 {
-        v.push(Stage { label: "cs_vol", filter: "volume", params: vec![("volume", format!("{}dB", num(db)))] });
+        v.push(Stage {
+            label: "cs_vol",
+            filter: "volume",
+            params: vec![("volume", format!("{}dB", num(db)))],
+        });
     }
     v.extend(eq_stages(&s.eq));
     v
@@ -101,13 +122,22 @@ pub fn stages(s: &SoundSettings) -> Vec<Stage> {
 
 /// Valeur de la propriété mpv `af` (vide : aucun filtre).
 pub fn af_value(stages: &[Stage]) -> String {
-    stages.iter().map(Stage::entry).collect::<Vec<_>>().join(",")
+    stages
+        .iter()
+        .map(Stage::entry)
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// Commandes `af-command` (étiquette, paramètre, valeur, filtre ffmpeg visé) qui font passer la chaîne `old` à `new` sans la reconstruire,
 /// ou None si les filtres ne sont plus les mêmes (bande allumée ou éteinte, pente changée).
 pub fn live_commands(old: &[Stage], new: &[Stage]) -> Option<Vec<[String; 4]>> {
-    if old.len() != new.len() || old.iter().zip(new).any(|(a, b)| a.label != b.label || a.filter != b.filter) {
+    if old.len() != new.len()
+        || old
+            .iter()
+            .zip(new)
+            .any(|(a, b)| a.label != b.label || a.filter != b.filter)
+    {
         return None;
     }
     let mut cmds = Vec::new();
@@ -117,7 +147,12 @@ pub fn live_commands(old: &[Stage], new: &[Stage]) -> Option<Vec<[String; 4]>> {
             if before != Some(v) {
                 // La cible est nommée : envoyée à « all », la commande échoue sur les filtres
                 // internes du graphe qui ne la connaissent pas.
-                cmds.push([b.label.to_string(), k.to_string(), v.clone(), b.filter.to_string()]);
+                cmds.push([
+                    b.label.to_string(),
+                    k.to_string(),
+                    v.clone(),
+                    b.filter.to_string(),
+                ]);
             }
         }
     }
@@ -135,7 +170,10 @@ mod tests {
 
     #[test]
     fn bands_become_labelled_ffmpeg_filters() {
-        let mut s = SoundSettings { volume_db: -6.0, ..Default::default() };
+        let mut s = SoundSettings {
+            volume_db: -6.0,
+            ..Default::default()
+        };
         s.eq.enabled = true;
         s.eq.low_cut.on = true;
         s.eq.low_cut.freq = 80.0;
@@ -156,7 +194,10 @@ mod tests {
 
     #[test]
     fn disabled_eq_keeps_only_the_volume() {
-        let mut s = SoundSettings { volume_db: 3.0, ..Default::default() };
+        let mut s = SoundSettings {
+            volume_db: 3.0,
+            ..Default::default()
+        };
         s.eq.enabled = false;
         s.eq.high_shelf.on = true;
         s.eq.high_shelf.gain_db = 6.0;
@@ -172,7 +213,15 @@ mod tests {
         s.eq.peak2.gain_db = 99.0;
         s.eq.peak2.q = 0.0;
         let st = stages(&s);
-        assert_eq!(st[0].params, vec![("f", "1000".to_string()), ("t", "q".into()), ("w", "0.1".into()), ("g", GAIN_RANGE.to_string())]);
+        assert_eq!(
+            st[0].params,
+            vec![
+                ("f", "1000".to_string()),
+                ("t", "q".into()),
+                ("w", "0.1".into()),
+                ("g", GAIN_RANGE.to_string())
+            ]
+        );
     }
 
     #[test]
@@ -201,7 +250,15 @@ mod tests {
         let a = stages(&s);
         s.eq.peak1.gain_db = 4.0;
         let b = stages(&s);
-        assert_eq!(live_commands(&a, &b), Some(vec![["cs_p1".to_string(), "g".to_string(), "4".to_string(), "equalizer".to_string()]]));
+        assert_eq!(
+            live_commands(&a, &b),
+            Some(vec![[
+                "cs_p1".to_string(),
+                "g".to_string(),
+                "4".to_string(),
+                "equalizer".to_string()
+            ]])
+        );
         s.eq.peak2.on = true;
         s.eq.peak2.gain_db = 1.0;
         assert_eq!(live_commands(&b, &stages(&s)), None);

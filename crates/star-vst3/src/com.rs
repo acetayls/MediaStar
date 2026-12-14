@@ -7,17 +7,19 @@ use std::ffi::{c_char, c_void, CStr, CString};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use vst3::Steinberg::Vst::{
-    IAttributeList, IAttributeListTrait, IComponentHandler, IComponentHandlerTrait, IHostApplication, IHostApplicationTrait, IMessage,
-    IMessageTrait, IParamValueQueue, IParamValueQueueTrait, IParameterChanges, IParameterChangesTrait, ParamID, ParamValue, String128, TChar,
-};
-use vst3::Steinberg::{
-    int32, int64, kInvalidArgument, kNoInterface, kResultFalse, kResultOk, tresult, uint32, FIDString, IBStream, IBStreamTrait, IPlugFrame,
-    IPlugFrameTrait, IPlugView, ViewRect, TUID,
-};
-use vst3::{Class, ComPtr, ComWrapper, Interface};
 #[cfg(all(unix, not(target_os = "macos")))]
 use vst3::ComRef;
+use vst3::Steinberg::Vst::{
+    IAttributeList, IAttributeListTrait, IComponentHandler, IComponentHandlerTrait,
+    IHostApplication, IHostApplicationTrait, IMessage, IMessageTrait, IParamValueQueue,
+    IParamValueQueueTrait, IParameterChanges, IParameterChangesTrait, ParamID, ParamValue,
+    String128, TChar,
+};
+use vst3::Steinberg::{
+    int32, int64, kInvalidArgument, kNoInterface, kResultFalse, kResultOk, tresult, uint32,
+    FIDString, IBStream, IBStreamTrait, IPlugFrame, IPlugFrameTrait, IPlugView, ViewRect, TUID,
+};
+use vst3::{Class, ComPtr, ComWrapper, Interface};
 
 fn same_iid(a: *const TUID, iid: &[u8; 16]) -> bool {
     if a.is_null() {
@@ -57,7 +59,12 @@ impl IHostApplicationTrait for HostApplication {
         kResultOk
     }
 
-    unsafe fn createInstance(&self, cid: *mut TUID, iid: *mut TUID, obj: *mut *mut c_void) -> tresult {
+    unsafe fn createInstance(
+        &self,
+        cid: *mut TUID,
+        iid: *mut TUID,
+        obj: *mut *mut c_void,
+    ) -> tresult {
         if obj.is_null() {
             return kInvalidArgument;
         }
@@ -69,7 +76,9 @@ impl IHostApplicationTrait for HostApplication {
                 return kResultOk;
             }
         } else if wants(&IAttributeList::IID) {
-            if let Some(p) = ComWrapper::new(AttributeList::default()).to_com_ptr::<IAttributeList>() {
+            if let Some(p) =
+                ComWrapper::new(AttributeList::default()).to_com_ptr::<IAttributeList>()
+            {
                 *obj = p.into_raw() as *mut c_void;
                 return kResultOk;
             }
@@ -89,7 +98,9 @@ impl Default for Message {
     fn default() -> Self {
         Self {
             id: Mutex::new(CString::default()),
-            attrs: ComWrapper::new(AttributeList::default()).to_com_ptr::<IAttributeList>().expect("interface déclarée"),
+            attrs: ComWrapper::new(AttributeList::default())
+                .to_com_ptr::<IAttributeList>()
+                .expect("interface déclarée"),
         }
     }
 }
@@ -101,12 +112,19 @@ impl Class for Message {
 impl IMessageTrait for Message {
     unsafe fn getMessageID(&self) -> FIDString {
         // Le pointeur reste valable tant que l'identifiant ne change pas.
-        self.id.lock().map(|g| g.as_ptr()).unwrap_or(std::ptr::null())
+        self.id
+            .lock()
+            .map(|g| g.as_ptr())
+            .unwrap_or(std::ptr::null())
     }
 
     unsafe fn setMessageID(&self, id: FIDString) {
         if let Ok(mut g) = self.id.lock() {
-            *g = if id.is_null() { CString::default() } else { CStr::from_ptr(id).to_owned() };
+            *g = if id.is_null() {
+                CString::default()
+            } else {
+                CStr::from_ptr(id).to_owned()
+            };
         }
     }
 
@@ -138,13 +156,17 @@ unsafe fn key(id: *const c_char) -> Option<Vec<u8>> {
 
 impl IAttributeListTrait for AttributeList {
     unsafe fn setInt(&self, id: *const c_char, value: int64) -> tresult {
-        let Some(k) = key(id) else { return kInvalidArgument };
+        let Some(k) = key(id) else {
+            return kInvalidArgument;
+        };
         self.values.lock().unwrap().insert(k, Attr::Int(value));
         kResultOk
     }
 
     unsafe fn getInt(&self, id: *const c_char, value: *mut int64) -> tresult {
-        let Some(k) = key(id) else { return kInvalidArgument };
+        let Some(k) = key(id) else {
+            return kInvalidArgument;
+        };
         match self.values.lock().unwrap().get(&k) {
             Some(Attr::Int(v)) if !value.is_null() => {
                 *value = *v;
@@ -155,13 +177,17 @@ impl IAttributeListTrait for AttributeList {
     }
 
     unsafe fn setFloat(&self, id: *const c_char, value: f64) -> tresult {
-        let Some(k) = key(id) else { return kInvalidArgument };
+        let Some(k) = key(id) else {
+            return kInvalidArgument;
+        };
         self.values.lock().unwrap().insert(k, Attr::Float(value));
         kResultOk
     }
 
     unsafe fn getFloat(&self, id: *const c_char, value: *mut f64) -> tresult {
-        let Some(k) = key(id) else { return kInvalidArgument };
+        let Some(k) = key(id) else {
+            return kInvalidArgument;
+        };
         match self.values.lock().unwrap().get(&k) {
             Some(Attr::Float(v)) if !value.is_null() => {
                 *value = *v;
@@ -172,7 +198,9 @@ impl IAttributeListTrait for AttributeList {
     }
 
     unsafe fn setString(&self, id: *const c_char, string: *const TChar) -> tresult {
-        let Some(k) = key(id) else { return kInvalidArgument };
+        let Some(k) = key(id) else {
+            return kInvalidArgument;
+        };
         let mut v = Vec::new();
         if !string.is_null() {
             let mut p = string;
@@ -185,8 +213,15 @@ impl IAttributeListTrait for AttributeList {
         kResultOk
     }
 
-    unsafe fn getString(&self, id: *const c_char, string: *mut TChar, size_in_bytes: uint32) -> tresult {
-        let Some(k) = key(id) else { return kInvalidArgument };
+    unsafe fn getString(
+        &self,
+        id: *const c_char,
+        string: *mut TChar,
+        size_in_bytes: uint32,
+    ) -> tresult {
+        let Some(k) = key(id) else {
+            return kInvalidArgument;
+        };
         match self.values.lock().unwrap().get(&k) {
             Some(Attr::Str(v)) if !string.is_null() && size_in_bytes >= 2 => {
                 let max = (size_in_bytes as usize / 2) - 1;
@@ -199,15 +234,33 @@ impl IAttributeListTrait for AttributeList {
         }
     }
 
-    unsafe fn setBinary(&self, id: *const c_char, data: *const c_void, size_in_bytes: uint32) -> tresult {
-        let Some(k) = key(id) else { return kInvalidArgument };
-        let v = if data.is_null() { Vec::new() } else { std::slice::from_raw_parts(data as *const u8, size_in_bytes as usize).to_vec() };
+    unsafe fn setBinary(
+        &self,
+        id: *const c_char,
+        data: *const c_void,
+        size_in_bytes: uint32,
+    ) -> tresult {
+        let Some(k) = key(id) else {
+            return kInvalidArgument;
+        };
+        let v = if data.is_null() {
+            Vec::new()
+        } else {
+            std::slice::from_raw_parts(data as *const u8, size_in_bytes as usize).to_vec()
+        };
         self.values.lock().unwrap().insert(k, Attr::Bin(v));
         kResultOk
     }
 
-    unsafe fn getBinary(&self, id: *const c_char, data: *mut *const c_void, size_in_bytes: *mut uint32) -> tresult {
-        let Some(k) = key(id) else { return kInvalidArgument };
+    unsafe fn getBinary(
+        &self,
+        id: *const c_char,
+        data: *mut *const c_void,
+        size_in_bytes: *mut uint32,
+    ) -> tresult {
+        let Some(k) = key(id) else {
+            return kInvalidArgument;
+        };
         match self.values.lock().unwrap().get(&k) {
             Some(Attr::Bin(v)) if !data.is_null() && !size_in_bytes.is_null() => {
                 // Les données restent dans la liste tant qu'elle vit (comme dans le SDK).
@@ -229,7 +282,9 @@ pub struct MemoryStream {
 
 impl MemoryStream {
     pub fn from_bytes(data: Vec<u8>) -> Self {
-        Self { inner: Mutex::new((data, 0)) }
+        Self {
+            inner: Mutex::new((data, 0)),
+        }
     }
 
     pub fn bytes(&self) -> Vec<u8> {
@@ -246,7 +301,12 @@ impl Class for MemoryStream {
 }
 
 impl IBStreamTrait for MemoryStream {
-    unsafe fn read(&self, buffer: *mut c_void, num_bytes: int32, num_bytes_read: *mut int32) -> tresult {
+    unsafe fn read(
+        &self,
+        buffer: *mut c_void,
+        num_bytes: int32,
+        num_bytes_read: *mut int32,
+    ) -> tresult {
         let mut g = self.inner.lock().unwrap();
         let (data, pos) = &mut *g;
         let n = (num_bytes.max(0) as usize).min(data.len().saturating_sub(*pos));
@@ -260,7 +320,12 @@ impl IBStreamTrait for MemoryStream {
         kResultOk
     }
 
-    unsafe fn write(&self, buffer: *mut c_void, num_bytes: int32, num_bytes_written: *mut int32) -> tresult {
+    unsafe fn write(
+        &self,
+        buffer: *mut c_void,
+        num_bytes: int32,
+        num_bytes_written: *mut int32,
+    ) -> tresult {
         if buffer.is_null() || num_bytes < 0 {
             return kInvalidArgument;
         }
@@ -376,9 +441,16 @@ impl IParamValueQueueTrait for ParamQueue {
         (*self.inner.get()).1.len() as int32
     }
 
-    unsafe fn getPoint(&self, index: int32, sample_offset: *mut int32, value: *mut ParamValue) -> tresult {
+    unsafe fn getPoint(
+        &self,
+        index: int32,
+        sample_offset: *mut int32,
+        value: *mut ParamValue,
+    ) -> tresult {
         let pts = &(*self.inner.get()).1;
-        let Some((o, v)) = pts.get(index.max(0) as usize).filter(|_| index >= 0) else { return kResultFalse };
+        let Some((o, v)) = pts.get(index.max(0) as usize).filter(|_| index >= 0) else {
+            return kResultFalse;
+        };
         if !sample_offset.is_null() {
             *sample_offset = *o;
         }
@@ -388,7 +460,12 @@ impl IParamValueQueueTrait for ParamQueue {
         kResultOk
     }
 
-    unsafe fn addPoint(&self, sample_offset: int32, value: ParamValue, index: *mut int32) -> tresult {
+    unsafe fn addPoint(
+        &self,
+        sample_offset: int32,
+        value: ParamValue,
+        index: *mut int32,
+    ) -> tresult {
         let pts = &mut (*self.inner.get()).1;
         if pts.len() >= pts.capacity() {
             return kResultFalse;
@@ -416,7 +493,11 @@ impl ParamChanges {
     pub fn new() -> Self {
         Self {
             queues: (0..MAX_PARAMS)
-                .map(|_| ComWrapper::new(ParamQueue { inner: UnsafeCell::new((0, Vec::with_capacity(MAX_POINTS))) }))
+                .map(|_| {
+                    ComWrapper::new(ParamQueue {
+                        inner: UnsafeCell::new((0, Vec::with_capacity(MAX_POINTS))),
+                    })
+                })
                 .collect(),
             used: UnsafeCell::new(0),
         }
@@ -472,15 +553,23 @@ impl IParameterChangesTrait for ParamChanges {
         if index < 0 || index as usize >= *self.used.get() {
             return std::ptr::null_mut();
         }
-        self.queues[index as usize].as_com_ref::<IParamValueQueue>().map_or(std::ptr::null_mut(), |r| r.as_ptr())
+        self.queues[index as usize]
+            .as_com_ref::<IParamValueQueue>()
+            .map_or(std::ptr::null_mut(), |r| r.as_ptr())
     }
 
-    unsafe fn addParameterData(&self, id: *const ParamID, index: *mut int32) -> *mut IParamValueQueue {
+    unsafe fn addParameterData(
+        &self,
+        id: *const ParamID,
+        index: *mut int32,
+    ) -> *mut IParamValueQueue {
         if id.is_null() {
             return std::ptr::null_mut();
         }
         let used = &mut *self.used.get();
-        let found = self.queues[..*used].iter().position(|q| (*q.inner.get()).0 == *id);
+        let found = self.queues[..*used]
+            .iter()
+            .position(|q| (*q.inner.get()).0 == *id);
         let i = match found {
             Some(i) => i,
             None if *used < self.queues.len() => {
@@ -495,7 +584,9 @@ impl IParameterChangesTrait for ParamChanges {
         if !index.is_null() {
             *index = i as int32;
         }
-        self.queues[i].as_com_ref::<IParamValueQueue>().map_or(std::ptr::null_mut(), |r| r.as_ptr())
+        self.queues[i]
+            .as_com_ref::<IParamValueQueue>()
+            .map_or(std::ptr::null_mut(), |r| r.as_ptr())
     }
 }
 
@@ -541,7 +632,8 @@ pub mod linux {
     use super::*;
     use std::time::{Duration, Instant};
     use vst3::Steinberg::Linux::{
-        FileDescriptor, IEventHandler, IEventHandlerTrait, IRunLoopTrait, ITimerHandler, ITimerHandlerTrait, TimerInterval,
+        FileDescriptor, IEventHandler, IEventHandlerTrait, IRunLoopTrait, ITimerHandler,
+        ITimerHandlerTrait, TimerInterval,
     };
 
     #[derive(Default)]
@@ -556,9 +648,19 @@ pub mod linux {
     impl RunLoopShared {
         /// Appelle les gestionnaires prêts (à appeler souvent depuis le thread des fenêtres).
         pub fn pump(&self) {
-            let handlers: Vec<_> = self.handlers.lock().unwrap().iter().map(|(h, fd)| (h.clone(), *fd)).collect();
+            let handlers: Vec<_> = self
+                .handlers
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|(h, fd)| (h.clone(), *fd))
+                .collect();
             for (h, fd) in handlers {
-                let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+                let mut p = libc::pollfd {
+                    fd,
+                    events: libc::POLLIN,
+                    revents: 0,
+                };
                 if unsafe { libc::poll(&mut p, 1, 0) } > 0 && p.revents != 0 {
                     unsafe { h.onFDIsSet(fd) };
                 }
@@ -581,7 +683,11 @@ pub mod linux {
     }
 
     impl IRunLoopTrait for PlugFrame {
-        unsafe fn registerEventHandler(&self, handler: *mut IEventHandler, fd: FileDescriptor) -> tresult {
+        unsafe fn registerEventHandler(
+            &self,
+            handler: *mut IEventHandler,
+            fd: FileDescriptor,
+        ) -> tresult {
             // Pointeur prêté : on prend notre propre référence.
             let Some(h) = ComRef::from_raw(handler).map(|r| r.to_com_ptr()) else {
                 return kInvalidArgument;
@@ -591,7 +697,11 @@ pub mod linux {
         }
 
         unsafe fn unregisterEventHandler(&self, handler: *mut IEventHandler) -> tresult {
-            self.run_loop.handlers.lock().unwrap().retain(|(h, _)| h.as_ptr() != handler);
+            self.run_loop
+                .handlers
+                .lock()
+                .unwrap()
+                .retain(|(h, _)| h.as_ptr() != handler);
             kResultOk
         }
 
@@ -600,12 +710,20 @@ pub mod linux {
                 return kInvalidArgument;
             };
             let every = Duration::from_millis(ms.max(1));
-            self.run_loop.timers.lock().unwrap().push((h, every, Instant::now() + every));
+            self.run_loop
+                .timers
+                .lock()
+                .unwrap()
+                .push((h, every, Instant::now() + every));
             kResultOk
         }
 
         unsafe fn unregisterTimer(&self, handler: *mut ITimerHandler) -> tresult {
-            self.run_loop.timers.lock().unwrap().retain(|(h, _, _)| h.as_ptr() != handler);
+            self.run_loop
+                .timers
+                .lock()
+                .unwrap()
+                .retain(|(h, _, _)| h.as_ptr() != handler);
             kResultOk
         }
     }

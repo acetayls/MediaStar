@@ -11,24 +11,56 @@ pub const CONSOLE_MIN: i32 = -32768;
 #[derive(Debug, Clone, PartialEq)]
 pub enum InputEvent {
     /// Vélocité 0 : touche relâchée.
-    Note { channel: u8, note: u8, velocity: u8 },
-    Cc { channel: u8, cc: u8, value: u8 },
-    Program { channel: u8, program: u8 },
+    Note {
+        channel: u8,
+        note: u8,
+        velocity: u8,
+    },
+    Cc {
+        channel: u8,
+        cc: u8,
+        value: u8,
+    },
+    Program {
+        channel: u8,
+        program: u8,
+    },
     /// Paramètre de la console (ex. « MIXER:Current/InCh/Fader/On », canal x, y),
     /// avec la valeur précédente quand elle est connue.
-    Console { address: String, x: u32, y: u32, value: i32, previous: Option<i32> },
+    Console {
+        address: String,
+        x: u32,
+        y: u32,
+        value: i32,
+        previous: Option<i32>,
+    },
     /// Rappel de scène sur la console.
-    Scene { number: u32 },
+    Scene {
+        number: u32,
+    },
 }
 
 impl InputEvent {
     /// Déclencheur correspondant, pour le mode « apprendre ».
     pub fn trigger(&self) -> Trigger {
         match self {
-            InputEvent::Note { channel, note, .. } => Trigger::Note { channel: *channel, note: *note },
-            InputEvent::Cc { channel, cc, .. } => Trigger::Cc { channel: *channel, cc: *cc },
-            InputEvent::Program { channel, program } => Trigger::Program { channel: *channel, program: *program },
-            InputEvent::Console { address, x, y, .. } => Trigger::Console { address: address.clone(), x: *x, y: *y },
+            InputEvent::Note { channel, note, .. } => Trigger::Note {
+                channel: *channel,
+                note: *note,
+            },
+            InputEvent::Cc { channel, cc, .. } => Trigger::Cc {
+                channel: *channel,
+                cc: *cc,
+            },
+            InputEvent::Program { channel, program } => Trigger::Program {
+                channel: *channel,
+                program: *program,
+            },
+            InputEvent::Console { address, x, y, .. } => Trigger::Console {
+                address: address.clone(),
+                x: *x,
+                y: *y,
+            },
             InputEvent::Scene { number } => Trigger::Scene { number: *number },
         }
     }
@@ -45,7 +77,12 @@ impl InputEvent {
             InputEvent::Note { velocity, .. } => *velocity > 0,
             InputEvent::Cc { value, .. } => *value >= 64,
             InputEvent::Program { .. } | InputEvent::Scene { .. } => true,
-            InputEvent::Console { address, value, previous, .. } => {
+            InputEvent::Console {
+                address,
+                value,
+                previous,
+                ..
+            } => {
                 if is_on_param(address) {
                     // Une touche (ON, USER DEFINED affectée à un ON) bascule l'état à chaque appui.
                     previous.map_or(true, |p| p != *value)
@@ -63,7 +100,9 @@ impl InputEvent {
             InputEvent::Cc { value, .. } => Some(scale(*value)),
             InputEvent::Note { velocity, .. } if *velocity > 0 => Some(scale(*velocity)),
             InputEvent::Console { value, .. } if *value <= CONSOLE_MIN => Some(range.0),
-            InputEvent::Console { value, .. } => Some((*value as f32 / 100.0).clamp(range.0, range.1)),
+            InputEvent::Console { value, .. } => {
+                Some((*value as f32 / 100.0).clamp(range.0, range.1))
+            }
             _ => None,
         }
     }
@@ -90,9 +129,15 @@ impl InputEvent {
 
     pub fn label(&self) -> String {
         match self {
-            InputEvent::Note { velocity, .. } => format!("{} ({} {velocity})", self.trigger().label(), tr("vélocité", "velocity")),
+            InputEvent::Note { velocity, .. } => format!(
+                "{} ({} {velocity})",
+                self.trigger().label(),
+                tr("vélocité", "velocity")
+            ),
             InputEvent::Cc { value, .. } => format!("{} = {value}", self.trigger().label()),
-            InputEvent::Console { value, .. } => format!("{} = {}", self.trigger().label(), console_value(*value)),
+            InputEvent::Console { value, .. } => {
+                format!("{} = {}", self.trigger().label(), console_value(*value))
+            }
             _ => self.trigger().label(),
         }
     }
@@ -119,26 +164,65 @@ pub enum Trigger {
     /// Pas encore appris.
     #[default]
     Unset,
-    Note { channel: u8, note: u8 },
-    Cc { channel: u8, cc: u8 },
-    Program { channel: u8, program: u8 },
-    Console { address: String, x: u32, y: u32 },
-    Scene { number: u32 },
+    Note {
+        channel: u8,
+        note: u8,
+    },
+    Cc {
+        channel: u8,
+        cc: u8,
+    },
+    Program {
+        channel: u8,
+        program: u8,
+    },
+    Console {
+        address: String,
+        x: u32,
+        y: u32,
+    },
+    Scene {
+        number: u32,
+    },
 }
 
 impl Trigger {
     /// `any_number` : tout program change (du canal) ou toute scène, dont le numéro devient la valeur.
     pub fn matches(&self, ev: &InputEvent, any_number: bool) -> bool {
         match (self, ev) {
-            (Trigger::Note { channel, note }, InputEvent::Note { channel: c, note: n, .. }) => channel == c && note == n,
-            (Trigger::Cc { channel, cc }, InputEvent::Cc { channel: c, cc: n, .. }) => channel == c && cc == n,
-            (Trigger::Program { channel, program }, InputEvent::Program { channel: c, program: p }) => {
-                channel == c && (any_number || program == p)
+            (
+                Trigger::Note { channel, note },
+                InputEvent::Note {
+                    channel: c,
+                    note: n,
+                    ..
+                },
+            ) => channel == c && note == n,
+            (
+                Trigger::Cc { channel, cc },
+                InputEvent::Cc {
+                    channel: c, cc: n, ..
+                },
+            ) => channel == c && cc == n,
+            (
+                Trigger::Program { channel, program },
+                InputEvent::Program {
+                    channel: c,
+                    program: p,
+                },
+            ) => channel == c && (any_number || program == p),
+            (
+                Trigger::Console { address, x, y },
+                InputEvent::Console {
+                    address: a,
+                    x: ex,
+                    y: ey,
+                    ..
+                },
+            ) => address == a && x == ex && y == ey,
+            (Trigger::Scene { number }, InputEvent::Scene { number: n }) => {
+                any_number || number == n
             }
-            (Trigger::Console { address, x, y }, InputEvent::Console { address: a, x: ex, y: ey, .. }) => {
-                address == a && x == ex && y == ey
-            }
-            (Trigger::Scene { number }, InputEvent::Scene { number: n }) => any_number || number == n,
             _ => false,
         }
     }
@@ -149,9 +233,13 @@ impl Trigger {
             Trigger::Unset => tr("(non appris)", "(not learned)").into(),
             Trigger::Note { channel, note } => format!("Note {note} · {}", ch(channel)),
             Trigger::Cc { channel, cc } => format!("CC {cc} · {}", ch(channel)),
-            Trigger::Program { channel, program } => format!("Program {} · {}", program + 1, ch(channel)),
+            Trigger::Program { channel, program } => {
+                format!("Program {} · {}", program + 1, ch(channel))
+            }
             // Adresses OSC des Midas M32 / Behringer X32.
-            Trigger::Console { address, .. } if address.starts_with('/') => format!("M32 · {}", address.trim_start_matches('/')),
+            Trigger::Console { address, .. } if address.starts_with('/') => {
+                format!("M32 · {}", address.trim_start_matches('/'))
+            }
             Trigger::Console { address, x, y } => {
                 let short = address.strip_prefix("MIXER:Current/").unwrap_or(address);
                 if *y == 0 {
@@ -160,7 +248,9 @@ impl Trigger {
                     format!("QL · {short} {}/{}", x + 1, y + 1)
                 }
             }
-            Trigger::Scene { number } => format!("{} {number}", tr("Console · Scène", "Console · Scene")),
+            Trigger::Scene { number } => {
+                format!("{} {number}", tr("Console · Scène", "Console · Scene"))
+            }
         }
     }
 }
@@ -184,7 +274,9 @@ impl Pickup {
     pub fn take(&mut self, current: f32, target: f32) -> bool {
         let engaged = self.applied.is_some_and(|a| (a - current).abs() < 0.01)
             || (target - current).abs() <= 1.0
-            || self.last.is_some_and(|l| (l - current).signum() != (target - current).signum());
+            || self
+                .last
+                .is_some_and(|l| (l - current).signum() != (target - current).signum());
         self.last = Some(target);
         if engaged {
             self.applied = Some(target);

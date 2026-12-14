@@ -16,8 +16,8 @@
 use egui::text::{LayoutJob, TextFormat};
 use egui::{vec2, Align, Button, Color32, FontId, Margin, Response, RichText, Stroke, Ui};
 
-use crate::theme::*;
 use crate::icons::{self, Icon};
+use crate::theme::*;
 use crate::widgets;
 
 /// Cadre des commandes de la barre, plus visible que la bordure des panneaux.
@@ -61,7 +61,12 @@ pub enum Logo {
 pub fn show<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     egui::Panel::top("toolbar")
         .exact_size(HEIGHT)
-        .frame(egui::Frame::new().fill(PANEL).inner_margin(Margin::symmetric(14, 8)).stroke(Stroke::new(1.0, BORDER)))
+        .frame(
+            egui::Frame::new()
+                .fill(PANEL)
+                .inner_margin(Margin::symmetric(14, 8))
+                .stroke(Stroke::new(1.0, BORDER)),
+        )
         .show(ui, add)
         .inner
 }
@@ -91,9 +96,31 @@ pub fn identity(ui: &mut Ui, which: Logo, name: &str, compact: bool) -> Response
     };
     let font = FontId::new(NAME_SIZE, logo_family());
     let mut job = LayoutJob::default();
-    job.append(head, 0.0, TextFormat { font_id: font.clone(), color: TEXT, valign: Align::Center, ..Default::default() });
-    job.append(tail, 0.0, TextFormat { font_id: font, color: ACCENT, valign: Align::Center, ..Default::default() });
-    ui.add(egui::Label::new(job).wrap_mode(egui::TextWrapMode::Extend).selectable(false));
+    job.append(
+        head,
+        0.0,
+        TextFormat {
+            font_id: font.clone(),
+            color: TEXT,
+            valign: Align::Center,
+            ..Default::default()
+        },
+    );
+    job.append(
+        tail,
+        0.0,
+        TextFormat {
+            font_id: font,
+            color: ACCENT,
+            valign: Align::Center,
+            ..Default::default()
+        },
+    );
+    ui.add(
+        egui::Label::new(job)
+            .wrap_mode(egui::TextWrapMode::Extend)
+            .selectable(false),
+    );
     resp
 }
 
@@ -104,7 +131,12 @@ pub fn tabs_width(n: usize, width: f32) -> f32 {
 
 /// Les onglets : un bloc sombre cadré, l'onglet choisi en jaune plein, texte noir ; `width` par
 /// onglet. Vrai si l'onglet choisi a changé.
-pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, current: &mut T, items: &[(T, &str)], width: f32) -> bool {
+pub fn tabs<T: PartialEq + Copy>(
+    ui: &mut Ui,
+    current: &mut T,
+    items: &[(T, &str)],
+    width: f32,
+) -> bool {
     let mut changed = false;
     egui::Frame::new()
         .fill(TABS_BG)
@@ -115,7 +147,10 @@ pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, current: &mut T, items: &[(T, &str
             ui.spacing_mut().item_spacing.x = 3.0;
             for (tab, label) in items {
                 let on = *current == *tab;
-                let text = RichText::new(*label).size(14.0).color(if on { PLAYING_INK } else { TAB_INK });
+                let text =
+                    RichText::new(*label)
+                        .size(14.0)
+                        .color(if on { PLAYING_INK } else { TAB_INK });
                 let button = Button::new(if on { text.strong() } else { text })
                     .fill(if on { ACCENT } else { Color32::TRANSPARENT })
                     .stroke(Stroke::NONE)
@@ -133,9 +168,17 @@ pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, current: &mut T, items: &[(T, &str
 /// Un module à bascule à côté des onglets (Texte de CueStar) : cadré de jaune quand il est
 /// affiché ; renvoie sa réponse pour l'infobulle.
 pub fn toggle_tab(ui: &mut Ui, on: &mut bool, label: &str, width: f32) -> Response {
-    let ink = if *on { Color32::from_rgb(0xf0, 0xc8, 0x60) } else { TEXT };
+    let ink = if *on {
+        Color32::from_rgb(0xf0, 0xc8, 0x60)
+    } else {
+        TEXT
+    };
     let button = Button::new(RichText::new(label).size(14.0).color(ink))
-        .fill(if *on { Color32::from_rgba_unmultiplied(0xf0, 0xb0, 0x30, 36) } else { PANEL_HI })
+        .fill(if *on {
+            Color32::from_rgba_unmultiplied(0xf0, 0xb0, 0x30, 36)
+        } else {
+            PANEL_HI
+        })
         .stroke(Stroke::new(1.0, if *on { ACCENT } else { BAR_BORDER }))
         .corner_radius(8.0)
         .min_size(vec2(width, BAR_H));
@@ -161,18 +204,26 @@ pub fn icon_button(ui: &mut Ui, icon: Icon, open: bool, tip: &str) -> Response {
 /// Bouton texte de la barre (Monitoring, Playlist, Quitter…), 40 px cadré, en jaune quand il est
 /// allumé.
 pub fn text_button<'a>(text: &str, on: bool) -> Button<'a> {
-    Button::new(RichText::new(text).size(13.0).color(if on { PLAYING_INK } else { TEXT }))
-        .fill(if on { ACCENT } else { PANEL_HI })
-        .stroke(Stroke::new(1.0, BAR_BORDER))
-        .corner_radius(8.0)
-        .min_size(vec2(0.0, BAR_H))
+    Button::new(
+        RichText::new(text)
+            .size(13.0)
+            .color(if on { PLAYING_INK } else { TEXT }),
+    )
+    .fill(if on { ACCENT } else { PANEL_HI })
+    .stroke(Stroke::new(1.0, BAR_BORDER))
+    .corner_radius(8.0)
+    .min_size(vec2(0.0, BAR_H))
 }
 
 /// Bouton « Enregistrer » : icône et nom (l'icône seule si `compact`), en jaune quand il y a des
 /// modifications non enregistrées.
 pub fn save_button(ui: &mut Ui, label: &str, modified: bool, compact: bool, tip: &str) -> Response {
     let ink = if modified { PLAYING_INK } else { TEXT };
-    let text = if compact { RichText::new("💾").size(15.0) } else { RichText::new(format!("💾  {label}")).size(13.0) };
+    let text = if compact {
+        RichText::new("💾").size(15.0)
+    } else {
+        RichText::new(format!("💾  {label}")).size(13.0)
+    };
     let button = Button::new(text.color(ink))
         .fill(if modified { ACCENT } else { PANEL_HI })
         .stroke(Stroke::new(1.0, BAR_BORDER))
@@ -183,10 +234,16 @@ pub fn save_button(ui: &mut Ui, label: &str, modified: bool, compact: bool, tip:
 
 /// Gros bouton rouge à droite de la barre (TOUT ARRÊTER, ARRÊTER…), 40 px de haut.
 pub fn red_button<'a>(text: &str, width: f32) -> Button<'a> {
-    Button::new((icons::atom_colored(Icon::Stop, Color32::WHITE), RichText::new(text).strong().size(15.0).color(Color32::WHITE)))
-        .fill(STOP)
-        .corner_radius(8.0)
-        .min_size(vec2(width, BAR_H))
+    Button::new((
+        icons::atom_colored(Icon::Stop, Color32::WHITE),
+        RichText::new(text)
+            .strong()
+            .size(15.0)
+            .color(Color32::WHITE),
+    ))
+    .fill(STOP)
+    .corner_radius(8.0)
+    .min_size(vec2(width, BAR_H))
 }
 
 /// Espace à laisser pour que le bloc qui suit (`block_w` de large) soit centré sur `center_x`

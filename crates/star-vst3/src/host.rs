@@ -22,7 +22,9 @@ use vst3::{ComPtr, ComWrapper};
 use crate::com::HostApplication;
 use crate::module::Module;
 use crate::plugin::{Instance, Processor};
-use crate::protocol::{clip_of_slot, write_line, FromHost, PluginRef, SlotState, ToHost, CLIP_SLOTS};
+use crate::protocol::{
+    clip_of_slot, write_line, FromHost, PluginRef, SlotState, ToHost, CLIP_SLOTS,
+};
 use crate::shm::{Shm, CHANNELS};
 
 /// Durée du fondu quand un slot est contourné ou remis.
@@ -78,7 +80,16 @@ impl ClipChain {
 
 /// Fait passer `l`/`r` par un plugin, en fondu quand il est contourné ou remis.
 #[allow(clippy::too_many_arguments)]
-fn run_slot(p: &mut Processor, m: &mut f32, active: bool, step: f32, l: &mut [f32], r: &mut [f32], dl: &mut [f32], dr: &mut [f32]) {
+fn run_slot(
+    p: &mut Processor,
+    m: &mut f32,
+    active: bool,
+    step: f32,
+    l: &mut [f32],
+    r: &mut [f32],
+    dl: &mut [f32],
+    dr: &mut [f32],
+) {
     let n = l.len();
     let target = if active { 1.0 } else { 0.0 };
     if *m == 0.0 && target == 0.0 {
@@ -93,7 +104,11 @@ fn run_slot(p: &mut Processor, m: &mut f32, active: bool, step: f32, l: &mut [f3
     dr[..n].copy_from_slice(r);
     p.process(l, r);
     for f in 0..n {
-        *m = if target > *m { (*m + step).min(1.0) } else { (*m - step).max(0.0) };
+        *m = if target > *m {
+            (*m + step).min(1.0)
+        } else {
+            (*m - step).max(0.0)
+        };
         l[f] = dl[f] + (l[f] - dl[f]) * *m;
         r[f] = dr[f] + (r[f] - dr[f]) * *m;
     }
@@ -126,7 +141,10 @@ pub struct HostState {
 }
 
 pub fn main(args: &[String]) -> i32 {
-    let (Some(path), Some(slots)) = (args.first(), args.get(1).and_then(|s| s.parse::<usize>().ok())) else {
+    let (Some(path), Some(slots)) = (
+        args.first(),
+        args.get(1).and_then(|s| s.parse::<usize>().ok()),
+    ) else {
         eprintln!("usage : --vst3-host <mémoire partagée> <slots>");
         return 2;
     };
@@ -147,20 +165,29 @@ pub fn main(args: &[String]) -> i32 {
         windows_sys::Win32::System::Ole::OleInitialize(std::ptr::null());
     }
     let slots = slots.clamp(1, 32);
-    let chain = Arc::new(Mutex::new(Chain { slots: (0..slots).map(|_| None).collect(), mix: vec![0.0; slots], clips: HashMap::new() }));
+    let chain = Arc::new(Mutex::new(Chain {
+        slots: (0..slots).map(|_| None).collect(),
+        mix: vec![0.0; slots],
+        clips: HashMap::new(),
+    }));
     let out = Out(Arc::new(Mutex::new(std::io::stdout())));
     let quit = Arc::new(AtomicBool::new(false));
 
     let audio = {
         let (shm, chain, quit) = (shm.clone(), chain.clone(), quit.clone());
-        std::thread::Builder::new().name("vst3-audio".into()).spawn(move || audio_loop(&shm, &chain, &quit)).expect("thread audio")
+        std::thread::Builder::new()
+            .name("vst3-audio".into())
+            .spawn(move || audio_loop(&shm, &chain, &quit))
+            .expect("thread audio")
     };
     shm.set_ready(true);
     out.send(&FromHost::Ready);
 
-    let host_ctx = ComWrapper::new(HostApplication { name: "MediaStar".into() })
-        .to_com_ptr::<IHostApplication>()
-        .expect("interface déclarée");
+    let host_ctx = ComWrapper::new(HostApplication {
+        name: "MediaStar".into(),
+    })
+    .to_com_ptr::<IHostApplication>()
+    .expect("interface déclarée");
     let state = HostState {
         shm: shm.clone(),
         chain,
@@ -179,7 +206,10 @@ pub fn main(args: &[String]) -> i32 {
                 let Ok(line) = line else { break };
                 match serde_json::from_str::<ToHost>(&line) {
                     Ok(cmd) => {
-                        if proxy.send_event(crate::editor::UserEvent::Cmd(cmd)).is_err() {
+                        if proxy
+                            .send_event(crate::editor::UserEvent::Cmd(cmd))
+                            .is_err()
+                        {
                             return;
                         }
                     }
@@ -234,10 +264,15 @@ impl HostState {
 
     /// Contourne (ou remet) un slot de clip.
     pub fn set_bypass(&mut self, slot: usize, bypass: bool) {
-        let Some((chain, j)) = clip_of_slot(self.module_slots, slot) else { return };
+        let Some((chain, j)) = clip_of_slot(self.module_slots, slot) else {
+            return;
+        };
         let max = (self.shm.max_block() as usize).clamp(32, 8192);
         let mut c = self.chain.lock().unwrap();
-        c.clips.entry(chain).or_insert_with(|| ClipChain::new(max)).bypass[j] = bypass;
+        c.clips
+            .entry(chain)
+            .or_insert_with(|| ClipChain::new(max))
+            .bypass[j] = bypass;
         if c.clips.get(&chain).is_some_and(ClipChain::is_empty) {
             c.clips.remove(&chain);
         }
@@ -250,14 +285,29 @@ impl HostState {
         }
         self.unload(slot);
         let Some(plugin) = plugin else {
-            self.out.send(&FromHost::Loaded { slot, name: String::new(), latency: 0, error: None });
+            self.out.send(&FromHost::Loaded {
+                slot,
+                name: String::new(),
+                latency: 0,
+                error: None,
+            });
             return;
         };
-        crate::crash::step(&format!("chargement de « {} » ({})", plugin.name, plugin.path));
+        crate::crash::step(&format!(
+            "chargement de « {} » ({})",
+            plugin.name, plugin.path
+        ));
         let result = self.module(Path::new(&plugin.path)).and_then(|m| {
             let sr = self.shm.sample_rate().max(8000) as f64;
             let block = (self.shm.max_block() as usize).clamp(32, 8192);
-            Instance::create(m, &plugin.cid, &plugin.name, &self.host_unknown(), sr, block)
+            Instance::create(
+                m,
+                &plugin.cid,
+                &plugin.name,
+                &self.host_unknown(),
+                sr,
+                block,
+            )
         });
         match result {
             Ok((inst, proc, latency)) => {
@@ -283,17 +333,32 @@ impl HostState {
                     }
                 }
                 self.update_latency();
-                self.out.send(&FromHost::Loaded { slot, name, latency, error: None });
+                self.out.send(&FromHost::Loaded {
+                    slot,
+                    name,
+                    latency,
+                    error: None,
+                });
             }
             Err(e) => {
-                self.out.send(&FromHost::Loaded { slot, name: plugin.name.clone(), latency: 0, error: Some(e) });
+                self.out.send(&FromHost::Loaded {
+                    slot,
+                    name: plugin.name.clone(),
+                    latency: 0,
+                    error: Some(e),
+                });
             }
         }
     }
 
     /// Latence des plugins du module (celle des clips n'est pas annoncée).
     fn update_latency(&self) {
-        let total: u32 = self.instances.iter().filter(|(s, _)| **s < self.module_slots).map(|(_, i)| i.latency()).sum();
+        let total: u32 = self
+            .instances
+            .iter()
+            .filter(|(s, _)| **s < self.module_slots)
+            .map(|(_, i)| i.latency())
+            .sum();
         self.shm.set_latency(total);
     }
 
@@ -306,7 +371,10 @@ impl HostState {
             let restart = inst.edit.restart.swap(0, Ordering::AcqRel);
             // Latence changée.
             latency_changed |= restart & 8 != 0;
-            let recent = self.last_state.get(&slot).is_some_and(|t| now.duration_since(*t) < Duration::from_millis(300));
+            let recent = self
+                .last_state
+                .get(&slot)
+                .is_some_and(|t| now.duration_since(*t) < Duration::from_millis(300));
             if !recent && inst.edit.dirty.swap(false, Ordering::AcqRel) {
                 let state = inst.state();
                 self.last_state.insert(slot, now);
@@ -322,7 +390,10 @@ impl HostState {
     pub fn flush_state(&mut self, slot: usize) {
         if let Some(inst) = self.instances.get(&slot) {
             inst.edit.dirty.store(false, Ordering::Release);
-            self.out.send(&FromHost::State { slot, state: inst.state() });
+            self.out.send(&FromHost::State {
+                slot,
+                state: inst.state(),
+            });
         }
     }
 
@@ -355,7 +426,11 @@ fn audio_loop(shm: &Shm, chain: &Mutex<Chain>, quit: &AtomicBool) {
         if n == 0 {
             // Attente courte au début, plus longue quand rien n'arrive depuis un moment.
             let idle = idle_since.elapsed();
-            std::thread::sleep(if idle < Duration::from_millis(50) { Duration::from_micros(250) } else { Duration::from_millis(1) });
+            std::thread::sleep(if idle < Duration::from_millis(50) {
+                Duration::from_micros(250)
+            } else {
+                Duration::from_millis(1)
+            });
             continue;
         }
         idle_since = Instant::now();
@@ -392,9 +467,13 @@ fn audio_loop(shm: &Shm, chain: &Mutex<Chain>, quit: &AtomicBool) {
                     let known = match last {
                         Some((t, k)) if t == tag => k,
                         _ => {
-                            let k = clips.get(&tag).is_some_and(|cc| cc.procs.iter().any(Option::is_some));
+                            let k = clips
+                                .get(&tag)
+                                .is_some_and(|cc| cc.procs.iter().any(Option::is_some));
                             last = Some((tag, k));
-                            if k && (fed as usize) < fed_chains.len() && !fed_chains[..fed as usize].contains(&tag) {
+                            if k && (fed as usize) < fed_chains.len()
+                                && !fed_chains[..fed as usize].contains(&tag)
+                            {
                                 fed_chains[fed as usize] = tag;
                                 fed += 1;
                             }
@@ -422,10 +501,28 @@ fn audio_loop(shm: &Shm, chain: &Mutex<Chain>, quit: &AtomicBool) {
                 } else if !cc.ringing {
                     continue;
                 }
-                let ClipChain { procs, mix: cmix, bypass: cbyp, l: cl, r: cr, ringing, quiet, idle } = cc;
+                let ClipChain {
+                    procs,
+                    mix: cmix,
+                    bypass: cbyp,
+                    l: cl,
+                    r: cr,
+                    ringing,
+                    quiet,
+                    idle,
+                } = cc;
                 for j in 0..CLIP_SLOTS {
                     if let Some(p) = procs[j].as_mut() {
-                        run_slot(p, &mut cmix[j], !cbyp[j], step, &mut cl[..n], &mut cr[..n], &mut dl, &mut dr);
+                        run_slot(
+                            p,
+                            &mut cmix[j],
+                            !cbyp[j],
+                            step,
+                            &mut cl[..n],
+                            &mut cr[..n],
+                            &mut dl,
+                            &mut dr,
+                        );
                     }
                 }
                 let mut peak = 0f32;
@@ -446,7 +543,16 @@ fn audio_loop(shm: &Shm, chain: &Mutex<Chain>, quit: &AtomicBool) {
             // Puis les plugins du module.
             for (i, p) in slots.iter_mut().enumerate() {
                 let Some(p) = p else { continue };
-                run_slot(p, &mut mix[i], bypass & (1 << i) == 0, step, &mut l[..n], &mut r[..n], &mut dl, &mut dr);
+                run_slot(
+                    p,
+                    &mut mix[i],
+                    bypass & (1 << i) == 0,
+                    step,
+                    &mut l[..n],
+                    &mut r[..n],
+                    &mut dl,
+                    &mut dr,
+                );
             }
         }
         let out = &mut inter[..n * CHANNELS];

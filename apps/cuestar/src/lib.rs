@@ -30,6 +30,12 @@ mod ui;
 /// Version de CueStar (indépendante de celle de MediaStar).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+fn parse_output_config(json: Option<&str>) -> Result<prefs::MachinePrefs, String> {
+    let json = json.ok_or_else(|| "Configuration de sortie CueStar manquante".to_owned())?;
+    serde_json::from_str(json)
+        .map_err(|e| format!("Configuration de sortie CueStar invalide : {e}"))
+}
+
 /// Lance CueStar selon ses arguments (`args[0]` est le chemin de l'exe, comme `std::env::args`).
 /// Les rôles `--output`, `--preview`, `--info` et `--thumb` sont ceux des processus que la régie
 /// relance avec `std::env::current_exe()` ; sans l'un d'eux, c'est la régie.
@@ -39,12 +45,24 @@ pub fn run(args: &[String]) {
     // macOS : les processus sans fenêtre (aperçu, infos, vignettes) n'apparaissent pas dans le
     // Dock (libmpv peut y faire apparaître chacun d'eux comme une appli de plus).
     #[cfg(target_os = "macos")]
-    if matches!(args.get(1).map(String::as_str), Some("--preview" | "--info" | "--thumb")) {
+    if matches!(
+        args.get(1).map(String::as_str),
+        Some("--preview" | "--info" | "--thumb")
+    ) {
         hide_from_dock();
     }
     if args.get(1).map(String::as_str) == Some("--output") {
-        star_core::log::install_panic_hook(&format!("Démarrage de la sortie de CueStar {}", env!("CARGO_PKG_VERSION")));
-        let cfg = args.get(2).and_then(|s| serde_json::from_str(s).ok()).unwrap_or_default();
+        star_core::log::install_panic_hook(&format!(
+            "Démarrage de la sortie de CueStar {}",
+            env!("CARGO_PKG_VERSION")
+        ));
+        let cfg = match parse_output_config(args.get(2).map(String::as_str)) {
+            Ok(cfg) => cfg,
+            Err(e) => {
+                star_core::log::critical(&e);
+                return;
+            }
+        };
         let monitor_port = args.get(3).and_then(|s| s.parse().ok());
         priority::apply(priority::Role::Output);
         output::run(cfg, monitor_port);
@@ -77,7 +95,10 @@ pub fn run(args: &[String]) {
     };
     // Régie : journal neuf à chaque lancement (la session précédente reste en cuestar.old.log).
     star_core::log::start_fresh();
-    star_core::log::install_panic_hook(&format!("Démarrage de CueStar {}", env!("CARGO_PKG_VERSION")));
+    star_core::log::install_panic_hook(&format!(
+        "Démarrage de CueStar {}",
+        env!("CARGO_PKG_VERSION")
+    ));
     // Fenêtre de projet retenue à côté des autres réglages de la machine. eframe recentre une
     // fenêtre restaurée si on lui demande : le centrage est donc réservé au premier lancement.
     let window_state = project::APP.config_file("fenetre.ron");
@@ -87,7 +108,12 @@ pub fn run(args: &[String]) {
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([900.0, 560.0])
             .with_drag_and_drop(true)
-            .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icons/cuestar-fenetre-256.png")).expect("icône PNG valide")),
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!(
+                    "../assets/icons/cuestar-fenetre-256.png"
+                ))
+                .expect("icône PNG valide"),
+            ),
         // Premier lancement : fenêtre de projet centrée sur l'écran principal (la sortie prend
         // le premier écran secondaire). Ensuite, sa position et sa taille sont retenues
         // (ramenées sur un écran présent si celui d'avant est débranché).
@@ -96,8 +122,26 @@ pub fn run(args: &[String]) {
         persistence_path: window_state,
         ..Default::default()
     };
-    if let Err(e) = eframe::run_native("CueStar", options, Box::new(|cc| Ok(Box::new(ui::CueStarApp::new(cc))))) {
+    if let Err(e) = eframe::run_native(
+        "CueStar",
+        options,
+        Box::new(|cc| Ok(Box::new(ui::CueStarApp::new(cc)))),
+    ) {
         star_core::log::critical(&format!("Arrêt sur erreur : {e}"));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_output_config;
+
+    #[test]
+    fn output_config_is_required_and_must_be_valid_json() {
+        assert!(parse_output_config(None).unwrap_err().contains("manquante"));
+        assert!(parse_output_config(Some("{"))
+            .unwrap_err()
+            .contains("invalide"));
+        assert!(parse_output_config(Some("{}")).is_ok());
     }
 }
 
@@ -118,12 +162,14 @@ fn hide_from_dock() {
         if class.is_null() {
             return;
         }
-        let get: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let get: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void =
+            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
         let app = get(class, sel_registerName(c"sharedApplication".as_ptr()));
         if app.is_null() {
             return;
         }
-        let set: unsafe extern "C" fn(*const c_void, *const c_void, isize) -> i8 = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let set: unsafe extern "C" fn(*const c_void, *const c_void, isize) -> i8 =
+            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
         set(app, sel_registerName(c"setActivationPolicy:".as_ptr()), 2);
     }
 }

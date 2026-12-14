@@ -19,8 +19,15 @@ fn main() {
         match doc.render_page(i, w, h) {
             Ok(img) => {
                 let out = std::path::Path::new(&dir).join(format!("page-{:03}.png", i + 1));
-                img.save(&out).unwrap_or_else(|e| eprintln!("{}: {e}", out.display()));
-                println!("{} ({}×{}, {} ms)", out.display(), img.width(), img.height(), t.elapsed().as_millis());
+                img.save(&out)
+                    .unwrap_or_else(|e| eprintln!("{}: {e}", out.display()));
+                println!(
+                    "{} ({}×{}, {} ms)",
+                    out.display(),
+                    img.width(),
+                    img.height(),
+                    t.elapsed().as_millis()
+                );
             }
             Err(e) => eprintln!("page {} : {e}", i + 1),
         }

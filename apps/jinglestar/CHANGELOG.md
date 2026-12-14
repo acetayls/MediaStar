@@ -35,9 +35,8 @@
   session, en mode Show, chaque Cuelist sur son cue en attente, sans rien relancer.
 - **Sons incomplets signalés dans les listes** : un jingle, un cue de la Cuelist ou un morceau
   de playlist dont le fichier est introuvable (déplacé, supprimé, disque débranché) ou illisible,
-  ou dont la sortie son manque (aucune carte son ouverte, carte choisie absente, paire de sorties
-  du module au-delà des voies de la carte), s'affiche en rouge avec un triangle d'alerte ; le
-  survol dit ce qui manque. Le signalement s'efface tout seul quand le fichier ou la carte revient.
+  s'affiche en rouge avec un triangle d'alerte ; le survol dit ce qui manque. Un problème de sortie
+  audio ne colore pas les médias en rouge. Le signalement s'efface tout seul quand le fichier revient.
 - **GO BACK** dans les Cuelist : un GO parti trop tôt s'annule. Le bouton **GO BACK**, à droite
   du GO (ou la touche **Retour arrière** pour la première Cuelist), arrête avec un fondu court
   (0,5 s) ce que le dernier GO a lancé, y compris ce qui a enchaîné depuis, et remet ce cue en

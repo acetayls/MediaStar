@@ -3,11 +3,10 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-
 use crate::audio::loudness::Loudness;
 use crate::audio::mixer::Command;
-use star_core::i18n::tr;
 use crate::project::loudness_cache_path;
+use star_core::i18n::tr;
 
 use super::{Analysis, Controller, TrackGain};
 
@@ -64,7 +63,13 @@ impl Controller {
         self.last_cache_save = Instant::now();
         if let Some(p) = loudness_cache_path() {
             if let Err(e) = self.loudness_cache.save(&p) {
-                self.status = Some(format!("{} : {e}", tr("Cache des niveaux non enregistré", "Loudness cache not saved")));
+                self.status = Some(format!(
+                    "{} : {e}",
+                    tr(
+                        "Cache des niveaux non enregistré",
+                        "Loudness cache not saved"
+                    )
+                ));
             }
         }
     }
@@ -72,7 +77,9 @@ impl Controller {
     /// Gain d'équilibrage du morceau `index` de la playlist du module `m`.
     pub fn track_gain(&self, m: usize, index: usize) -> TrackGain {
         let pl = &self.project.modules[m].playlist;
-        let Some(path) = pl.tracks.get(index) else { return TrackGain::Off };
+        let Some(path) = pl.tracks.get(index) else {
+            return TrackGain::Off;
+        };
         if let Some(db) = pl.manual_gains.get(path) {
             return TrackGain::Manual(*db);
         }
@@ -83,7 +90,11 @@ impl Controller {
             None | Some(Analysis::Pending) => TrackGain::Pending,
             Some(Analysis::Failed(e)) => TrackGain::Failed(e.clone()),
             Some(Analysis::Done(l)) => match pl.normalize.gain_db(l) {
-                Some((db, limited)) => TrackGain::Ready { db, limited, loudness: *l },
+                Some((db, limited)) => TrackGain::Ready {
+                    db,
+                    limited,
+                    loudness: *l,
+                },
                 None => TrackGain::Unmeasurable(*l),
             },
         }
@@ -92,7 +103,9 @@ impl Controller {
     /// Règle à la main le gain d'un morceau (`None` : retour au gain automatique).
     /// Le morceau en cours le prend tout de suite, lissé par le mixeur.
     pub fn set_track_gain(&mut self, m: usize, index: usize, db: Option<f32>) {
-        let Some(path) = self.project.modules[m].playlist.tracks.get(index).cloned() else { return };
+        let Some(path) = self.project.modules[m].playlist.tracks.get(index).cloned() else {
+            return;
+        };
         self.update_playlist(m, |pl| match db {
             Some(db) => {
                 pl.manual_gains.insert(path, db);
@@ -105,7 +118,11 @@ impl Controller {
         if let (Some(cur), Some(_)) = (rt.current, rt.voice) {
             if cur == index {
                 let gain = self.track_gain(m, cur).linear();
-                self.engine.send(Command::SetSlotGain { module: m, slot: rt.slot, gain });
+                self.engine.send(Command::SetSlotGain {
+                    module: m,
+                    slot: rt.slot,
+                    gain,
+                });
             }
         }
     }
@@ -116,6 +133,14 @@ impl Controller {
         if !pl.normalize.enabled {
             return 0;
         }
-        pl.tracks.iter().filter(|p| !matches!(self.analysis.get(*p), Some(Analysis::Done(_) | Analysis::Failed(_)))).count()
+        pl.tracks
+            .iter()
+            .filter(|p| {
+                !matches!(
+                    self.analysis.get(*p),
+                    Some(Analysis::Done(_) | Analysis::Failed(_))
+                )
+            })
+            .count()
     }
 }

@@ -2,14 +2,14 @@
 
 use egui::{Align, Color32, FontId, Key, Layout, RichText};
 
-use crate::audio::mixer::MAX_MODULES;
-use star_core::i18n::tr;
 use super::dialogs::{Kind, Pick};
 use super::theme::*;
 use super::widgets::*;
+use crate::audio::mixer::MAX_MODULES;
+use star_core::i18n::tr;
 use star_ui::icons::{self, Icon};
 
-use super::{JingleStarApp, fmt_bytes};
+use super::{fmt_bytes, JingleStarApp};
 
 impl JingleStarApp {
     // ------------------------------------------------------------ barre haute
@@ -163,9 +163,18 @@ impl JingleStarApp {
             return;
         }
         // Les mesures sont refaites deux fois par seconde.
-        ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(500));
         let pct = |x: f32| format!("{:.0} %", x * 100.0);
-        let level = |peak: f32| if peak >= 1.0 { STOP } else if peak >= 0.7 { ACCENT } else { TEXT_DIM };
+        let level = |peak: f32| {
+            if peak >= 1.0 {
+                STOP
+            } else if peak >= 0.7 {
+                ACCENT
+            } else {
+                TEXT_DIM
+            }
+        };
         let rate = self.ctrl.sample_rate().max(1) as f32;
         let p = &self.ctrl.plugins;
         let mut tip = vec![format!(
@@ -175,7 +184,10 @@ impl JingleStarApp {
             tr("pic", "peak"),
             pct(p.audio.peak),
             tr("sur 5 s", "over 5 s"),
-            tr("Au-delà de 100 %, le son craque.", "Above 100 %, sound crackles."),
+            tr(
+                "Au-delà de 100 %, le son craque.",
+                "Above 100 %, sound crackles."
+            ),
         )];
         let (mut fx, mut fx_load, mut fx_peak, mut hosts) = (0usize, 0f32, 0f32, false);
         for m in 0..self.ctrl.project.module_count {
@@ -198,15 +210,25 @@ impl JingleStarApp {
         }
         let tip = tip.join("\n");
         if hosts {
-            ui.label(RichText::new(format!("FX {fx} · CPU {}", pct(fx_load))).monospace().color(level(fx_peak)))
-                .on_hover_text(&tip);
+            ui.label(
+                RichText::new(format!("FX {fx} · CPU {}", pct(fx_load)))
+                    .monospace()
+                    .color(level(fx_peak)),
+            )
+            .on_hover_text(&tip);
             ui.label(RichText::new("·").color(TEXT_DIM));
         }
         let audio = p.audio.clone();
         ui.label(
-            RichText::new(format!("{} {} · {} {}", tr("Audio", "Audio"), pct(audio.load), tr("pic", "peak"), pct(audio.peak)))
-                .monospace()
-                .color(level(audio.peak)),
+            RichText::new(format!(
+                "{} {} · {} {}",
+                tr("Audio", "Audio"),
+                pct(audio.load),
+                tr("pic", "peak"),
+                pct(audio.peak)
+            ))
+            .monospace()
+            .color(level(audio.peak)),
         )
         .on_hover_text(&tip);
         ui.add_space(8.0);

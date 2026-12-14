@@ -31,7 +31,11 @@ fn default_value(addr: &str) -> Option<OscType> {
         ["bus", _, "mix", "fader"] => OscType::Float(0.75),
         ["ch", _, "mix", "on"] | ["bus", _, "mix", "on"] | ["ch", _, "eq", "on"] => OscType::Int(1),
         ["ch", _, "eq", _, "g"] => OscType::Float(0.5),
-        ["ch", _, "eq", b, "f"] => OscType::Float(log([125.0, 1000.0, 4000.0, 10000.0][(num(b).clamp(1, 4) - 1) as usize], 20.0, 20000.0)),
+        ["ch", _, "eq", b, "f"] => OscType::Float(log(
+            [125.0, 1000.0, 4000.0, 10000.0][(num(b).clamp(1, 4) - 1) as usize],
+            20.0,
+            20000.0,
+        )),
         ["ch", _, "eq", _, "q"] => OscType::Float(log(0.7, 10.0, 0.3)),
         ["ch", _, "eq", _, "type"] => OscType::Int(2),
         ["ch", _, "preamp", "hpon"] => OscType::Int(0),
@@ -43,14 +47,20 @@ fn default_value(addr: &str) -> Option<OscType> {
 }
 
 fn encode(addr: &str, args: Vec<OscType>) -> Vec<u8> {
-    rosc::encoder::encode(&OscPacket::Message(OscMessage { addr: addr.into(), args })).unwrap_or_default()
+    rosc::encoder::encode(&OscPacket::Message(OscMessage {
+        addr: addr.into(),
+        args,
+    }))
+    .unwrap_or_default()
 }
 
 pub fn run(port: u16) {
     let sock = match UdpSocket::bind(("0.0.0.0", port)) {
         Ok(s) => s,
         Err(e) => {
-            crate::journal::error(&format!("Simulateur M32 : port UDP {port} indisponible ({e})"));
+            crate::journal::error(&format!(
+                "Simulateur M32 : port UDP {port} indisponible ({e})"
+            ));
             return;
         }
     };
@@ -65,12 +75,18 @@ pub fn run(port: u16) {
     let mut n = 0u32;
     loop {
         while let Ok((len, from)) = sock.recv_from(&mut buf) {
-            let Ok((_, OscPacket::Message(m))) = rosc::decoder::decode_udp(&buf[..len]) else { continue };
+            let Ok((_, OscPacket::Message(m))) = rosc::decoder::decode_udp(&buf[..len]) else {
+                continue;
+            };
             let client = match clients.iter_mut().position(|c| c.addr == from) {
                 Some(i) => &mut clients[i],
                 None => {
                     crate::journal::info(&format!("Simulateur M32 : client {from}"));
-                    clients.push(Client { addr: from, xremote: Instant::now() - Duration::from_secs(20), meters: Instant::now() - Duration::from_secs(20) });
+                    clients.push(Client {
+                        addr: from,
+                        xremote: Instant::now() - Duration::from_secs(20),
+                        meters: Instant::now() - Duration::from_secs(20),
+                    });
                     clients.last_mut().expect("client ajouté")
                 }
             };
@@ -82,7 +98,10 @@ pub fn run(port: u16) {
                     }
                 }
                 "/info" => {
-                    let args = ["V2.07", "osc-server", "M32", "4.06"].iter().map(|s| OscType::String(s.to_string())).collect();
+                    let args = ["V2.07", "osc-server", "M32", "4.06"]
+                        .iter()
+                        .map(|s| OscType::String(s.to_string()))
+                        .collect();
                     let _ = sock.send_to(&encode("/info", args), from);
                 }
                 addr => {
@@ -93,7 +112,9 @@ pub fn run(port: u16) {
                     } else if default_value(addr).is_some() {
                         state.insert(addr.to_string(), m.args[0].clone());
                         let msg = encode(addr, vec![m.args[0].clone()]);
-                        for c in clients.iter().filter(|c| c.addr != from && c.xremote.elapsed() < Duration::from_secs(10)) {
+                        for c in clients.iter().filter(|c| {
+                            c.addr != from && c.xremote.elapsed() < Duration::from_secs(10)
+                        }) {
                             let _ = sock.send_to(&msg, c.addr);
                         }
                     }
@@ -109,7 +130,10 @@ pub fn run(port: u16) {
             let v = OscType::Float(if n % 2 == 0 { 0.5 } else { 0.625 });
             state.insert(addr.clone(), v.clone());
             let msg = encode(&addr, vec![v]);
-            for c in clients.iter().filter(|c| c.xremote.elapsed() < Duration::from_secs(10)) {
+            for c in clients
+                .iter()
+                .filter(|c| c.xremote.elapsed() < Duration::from_secs(10))
+            {
                 let _ = sock.send_to(&msg, c.addr);
             }
         }
@@ -122,7 +146,10 @@ pub fn run(port: u16) {
                     Some(OscType::Float(f)) => f,
                     _ => 0.0,
                 };
-                let on = !matches!(state.get(on_key).cloned().or_else(|| default_value(on_key)), Some(OscType::Int(0)));
+                let on = !matches!(
+                    state.get(on_key).cloned().or_else(|| default_value(on_key)),
+                    Some(OscType::Int(0))
+                );
                 if !on || fader <= 0.0 {
                     return 0.0;
                 }
@@ -130,17 +157,28 @@ pub fn run(port: u16) {
                 (wave * fader as f64 * 1.2).clamp(0.0, 1.0) as f32
             };
             for c in 0..CHANNELS {
-                vals[c as usize] = level(&format!("/ch/{:02}/mix/fader", c + 1), &format!("/ch/{:02}/mix/on", c + 1), c as f64);
+                vals[c as usize] = level(
+                    &format!("/ch/{:02}/mix/fader", c + 1),
+                    &format!("/ch/{:02}/mix/on", c + 1),
+                    c as f64,
+                );
             }
             for b in 0..BUSES {
-                vals[48 + b as usize] = level(&format!("/bus/{:02}/mix/fader", b + 1), &format!("/bus/{:02}/mix/on", b + 1), b as f64 + 0.5);
+                vals[48 + b as usize] = level(
+                    &format!("/bus/{:02}/mix/fader", b + 1),
+                    &format!("/bus/{:02}/mix/on", b + 1),
+                    b as f64 + 0.5,
+                );
             }
             let mut blob = (vals.len() as u32).to_le_bytes().to_vec();
             for v in &vals {
                 blob.extend_from_slice(&v.to_le_bytes());
             }
             let msg = encode("/meters/1", vec![OscType::Blob(blob)]);
-            for c in clients.iter().filter(|c| c.meters.elapsed() < Duration::from_secs(10)) {
+            for c in clients
+                .iter()
+                .filter(|c| c.meters.elapsed() < Duration::from_secs(10))
+            {
                 let _ = sock.send_to(&msg, c.addr);
             }
         }

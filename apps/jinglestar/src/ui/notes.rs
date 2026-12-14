@@ -19,7 +19,8 @@ impl JingleStarApp {
             self.ctrl.set_notes_zoom(m, zoom);
         }
         if out.import {
-            self.dialogs.show(ui.ctx(), Pick::NotesImport(m), Kind::Text);
+            self.dialogs
+                .show(ui.ctx(), Pick::NotesImport(m), Kind::Text);
         }
         self.notes_focused |= out.focused;
     }

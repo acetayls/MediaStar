@@ -4,7 +4,10 @@
 use std::fmt::Debug;
 use std::hash::Hash;
 
-use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke, Ui};
+use egui::{
+    pos2, vec2, Align2, Color32, CornerRadius, FontId, Pos2, Rect, RichText, Sense, Shape, Stroke,
+    Ui,
+};
 
 use crate::theme::*;
 use star_core::eq::{BandKind, CutSlope, EqSettings, ShelfMode, GAIN_RANGE, MAX_FREQ, MIN_FREQ};
@@ -60,9 +63,24 @@ fn paint_glyph(p: &egui::Painter, r: Rect, g: Glyph, stroke: Stroke) {
     let x = |f: f32| l + f * w;
     let pts: Vec<Pos2> = match g {
         // Coupe-bas : plat à droite, chute vers le bas à gauche.
-        Glyph::LowCut => vec![pos2(x(0.12), b), pos2(x(0.3), t + r.height() * 0.45), pos2(x(0.45), t + r.height() * 0.25), pos2(rt, t + r.height() * 0.25)],
-        Glyph::LowShelf => vec![pos2(l, t), pos2(x(0.3), t), pos2(x(0.6), mid), pos2(rt, mid)],
-        Glyph::HighShelf => vec![pos2(l, mid), pos2(x(0.4), mid), pos2(x(0.7), t), pos2(rt, t)],
+        Glyph::LowCut => vec![
+            pos2(x(0.12), b),
+            pos2(x(0.3), t + r.height() * 0.45),
+            pos2(x(0.45), t + r.height() * 0.25),
+            pos2(rt, t + r.height() * 0.25),
+        ],
+        Glyph::LowShelf => vec![
+            pos2(l, t),
+            pos2(x(0.3), t),
+            pos2(x(0.6), mid),
+            pos2(rt, mid),
+        ],
+        Glyph::HighShelf => vec![
+            pos2(l, mid),
+            pos2(x(0.4), mid),
+            pos2(x(0.7), t),
+            pos2(rt, t),
+        ],
         Glyph::Bell => {
             // Gaussienne échantillonnée.
             (0..=16)
@@ -78,17 +96,44 @@ fn paint_glyph(p: &egui::Painter, r: Rect, g: Glyph, stroke: Stroke) {
 }
 
 /// Bouton portant un symbole (et un petit texte éventuel), plein de `fill` quand il est actif.
-fn glyph_button(ui: &mut Ui, g: Glyph, text: Option<&str>, on: bool, fill: Color32, size: egui::Vec2) -> egui::Response {
+fn glyph_button(
+    ui: &mut Ui,
+    g: Glyph,
+    text: Option<&str>,
+    on: bool,
+    fill: Color32,
+    size: egui::Vec2,
+) -> egui::Response {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     if ui.is_rect_visible(rect) {
         let v = ui.style().interact_selectable(&resp, on);
-        let (bg, fg) = if on { (fill, Color32::BLACK) } else { (v.weak_bg_fill, TEXT_DIM) };
-        let fg = if resp.hovered() && !on { v.fg_stroke.color } else { fg };
-        ui.painter().rect(rect, v.corner_radius, bg, v.bg_stroke, egui::StrokeKind::Inside);
+        let (bg, fg) = if on {
+            (fill, Color32::BLACK)
+        } else {
+            (v.weak_bg_fill, TEXT_DIM)
+        };
+        let fg = if resp.hovered() && !on {
+            v.fg_stroke.color
+        } else {
+            fg
+        };
+        ui.painter().rect(
+            rect,
+            v.corner_radius,
+            bg,
+            v.bg_stroke,
+            egui::StrokeKind::Inside,
+        );
         let mut icon = rect.shrink2(vec2(6.0, 4.0));
         if let Some(t) = text {
             icon.set_right(icon.right() - 9.0);
-            ui.painter().text(pos2(rect.right() - 6.0, rect.center().y), Align2::RIGHT_CENTER, t, FontId::proportional(11.0), fg);
+            ui.painter().text(
+                pos2(rect.right() - 6.0, rect.center().y),
+                Align2::RIGHT_CENTER,
+                t,
+                FontId::proportional(11.0),
+                fg,
+            );
         }
         paint_glyph(ui.painter(), icon, g, Stroke::new(1.6, fg));
     }
@@ -114,7 +159,12 @@ fn fmt_freq(f: f32) -> String {
 }
 
 /// Affiche l'éditeur et modifie `eq` ; renvoie `true` si un réglage a changé.
-pub fn eq_editor(ui: &mut Ui, id_salt: impl Hash + Debug, eq: &mut EqSettings, sample_rate: u32) -> bool {
+pub fn eq_editor(
+    ui: &mut Ui,
+    id_salt: impl Hash + Debug,
+    eq: &mut EqSettings,
+    sample_rate: u32,
+) -> bool {
     let before = *eq;
     let id = ui.make_persistent_id(("eq-editor", id_salt));
     let sel_id = id.with("selected");
@@ -136,35 +186,73 @@ pub fn eq_editor(ui: &mut Ui, id_salt: impl Hash + Debug, eq: &mut EqSettings, s
     *eq != before
 }
 
-fn curve(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, sample_rate: u32, selected: &mut BandKind) {
+fn curve(
+    ui: &mut Ui,
+    id: egui::Id,
+    eq: &mut EqSettings,
+    sample_rate: u32,
+    selected: &mut BandKind,
+) {
     let size = vec2(ui.available_width().max(300.0), 170.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let p = ui.painter_at(rect);
-    p.rect_filled(rect, CornerRadius::same(4), Color32::from_rgb(0x12, 0x12, 0x14));
+    p.rect_filled(
+        rect,
+        CornerRadius::same(4),
+        Color32::from_rgb(0x12, 0x12, 0x14),
+    );
     let plot = Rect::from_min_max(rect.min + vec2(30.0, 8.0), rect.max - vec2(10.0, 16.0));
     let sr = sample_rate.max(8000) as f64;
     let span = (MAX_FREQ / MIN_FREQ).ln();
-    let x_of = |f: f32| plot.left() + (f.clamp(MIN_FREQ, MAX_FREQ) / MIN_FREQ).ln() / span * plot.width();
-    let f_of = |x: f32| MIN_FREQ * (((x - plot.left()) / plot.width()).clamp(0.0, 1.0) * span).exp();
-    let y_of = |db: f32| plot.center().y - db.clamp(-GAIN_RANGE - 2.0, GAIN_RANGE + 2.0) / GAIN_RANGE * plot.height() / 2.0;
+    let x_of =
+        |f: f32| plot.left() + (f.clamp(MIN_FREQ, MAX_FREQ) / MIN_FREQ).ln() / span * plot.width();
+    let f_of =
+        |x: f32| MIN_FREQ * (((x - plot.left()) / plot.width()).clamp(0.0, 1.0) * span).exp();
+    let y_of = |db: f32| {
+        plot.center().y
+            - db.clamp(-GAIN_RANGE - 2.0, GAIN_RANGE + 2.0) / GAIN_RANGE * plot.height() / 2.0
+    };
     // Courbes : un coupe-bas plonge sous le bas du graphe (dessin rogné au cadre) au lieu de
     // s'aplatir sur la butée de l'échelle.
-    let y_curve = |db: f64| plot.center().y - (db.clamp(-6.0 * GAIN_RANGE as f64, 6.0 * GAIN_RANGE as f64) as f32) / GAIN_RANGE * plot.height() / 2.0;
+    let y_curve = |db: f64| {
+        plot.center().y
+            - (db.clamp(-6.0 * GAIN_RANGE as f64, 6.0 * GAIN_RANGE as f64) as f32) / GAIN_RANGE
+                * plot.height()
+                / 2.0
+    };
     let pc = p.with_clip_rect(plot);
-    let db_of = |y: f32| ((plot.center().y - y) / (plot.height() / 2.0) * GAIN_RANGE).clamp(-GAIN_RANGE, GAIN_RANGE);
+    let db_of = |y: f32| {
+        ((plot.center().y - y) / (plot.height() / 2.0) * GAIN_RANGE).clamp(-GAIN_RANGE, GAIN_RANGE)
+    };
 
     // Grille.
     let grid = Stroke::new(1.0, Color32::from_white_alpha(14));
     for f in [50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0] {
         let x = x_of(f);
         p.line_segment([pos2(x, plot.top()), pos2(x, plot.bottom())], grid);
-        p.text(pos2(x, plot.bottom() + 2.0), Align2::CENTER_TOP, fmt_freq(f), FontId::proportional(9.0), TEXT_DIM);
+        p.text(
+            pos2(x, plot.bottom() + 2.0),
+            Align2::CENTER_TOP,
+            fmt_freq(f),
+            FontId::proportional(9.0),
+            TEXT_DIM,
+        );
     }
     for db in [-12.0, -6.0, 0.0, 6.0, 12.0] {
         let y = y_of(db);
-        let s = if db == 0.0 { Stroke::new(1.0, Color32::from_white_alpha(40)) } else { grid };
+        let s = if db == 0.0 {
+            Stroke::new(1.0, Color32::from_white_alpha(40))
+        } else {
+            grid
+        };
         p.line_segment([pos2(plot.left(), y), pos2(plot.right(), y)], s);
-        p.text(pos2(plot.left() - 4.0, y), Align2::RIGHT_CENTER, format!("{db:+.0}"), FontId::proportional(9.0), TEXT_DIM);
+        p.text(
+            pos2(plot.left() - 4.0, y),
+            Align2::RIGHT_CENTER,
+            format!("{db:+.0}"),
+            FontId::proportional(9.0),
+            TEXT_DIM,
+        );
     }
 
     // La courbe reste visible (estompée) quand l'égaliseur est contourné.
@@ -192,14 +280,25 @@ fn curve(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, sample_rate: u32, selec
     let pts: Vec<Pos2> = freqs
         .iter()
         .enumerate()
-        .map(|(c, &f)| pos2(plot.left() + c as f32, y_curve(coeffs.response_db(f as f64, sr))))
+        .map(|(c, &f)| {
+            pos2(
+                plot.left() + c as f32,
+                y_curve(coeffs.response_db(f as f64, sr)),
+            )
+        })
         .collect();
-    pc.add(Shape::line(pts, Stroke::new(2.0, ACCENT.gamma_multiply(alpha))));
+    pc.add(Shape::line(
+        pts,
+        Stroke::new(2.0, ACCENT.gamma_multiply(alpha)),
+    ));
 
     // Points des bandes.
     let node = |k: BandKind| {
         let b = shown.band(k);
-        pos2(x_of(b.freq), y_of(if k.has_gain() { b.gain_db } else { 0.0 }))
+        pos2(
+            x_of(b.freq),
+            y_of(if k.has_gain() { b.gain_db } else { 0.0 }),
+        )
     };
     for k in BandKind::ALL {
         let b = eq.band(k);
@@ -207,11 +306,40 @@ fn curve(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, sample_rate: u32, selec
         let col = band_color(k);
         let r = if k == *selected { 9.0 } else { 7.5 };
         if b.on && eq.enabled {
-            p.circle(c, r, col, Stroke::new(1.5, if k == *selected { Color32::WHITE } else { Color32::BLACK }));
-            p.text(c, Align2::CENTER_CENTER, band_tag(k), FontId::proportional(9.0), Color32::BLACK);
+            p.circle(
+                c,
+                r,
+                col,
+                Stroke::new(
+                    1.5,
+                    if k == *selected {
+                        Color32::WHITE
+                    } else {
+                        Color32::BLACK
+                    },
+                ),
+            );
+            p.text(
+                c,
+                Align2::CENTER_CENTER,
+                band_tag(k),
+                FontId::proportional(9.0),
+                Color32::BLACK,
+            );
         } else {
-            p.circle(c, r, Color32::from_rgb(0x12, 0x12, 0x14), Stroke::new(1.5, col.gamma_multiply(0.6)));
-            p.text(c, Align2::CENTER_CENTER, band_tag(k), FontId::proportional(9.0), col.gamma_multiply(0.7));
+            p.circle(
+                c,
+                r,
+                Color32::from_rgb(0x12, 0x12, 0x14),
+                Stroke::new(1.5, col.gamma_multiply(0.6)),
+            );
+            p.text(
+                c,
+                Align2::CENTER_CENTER,
+                band_tag(k),
+                FontId::proportional(9.0),
+                col.gamma_multiply(0.7),
+            );
         }
     }
 
@@ -250,7 +378,11 @@ fn curve(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, sample_rate: u32, selec
             if k.has_gain() {
                 let g = db_of(pos.y);
                 // Petit cran à 0 dB.
-                b.gain_db = if g.abs() < 0.4 { 0.0 } else { (g * 10.0).round() / 10.0 };
+                b.gain_db = if g.abs() < 0.4 {
+                    0.0
+                } else {
+                    (g * 10.0).round() / 10.0
+                };
             }
             eq.enabled = true;
         }
@@ -277,95 +409,140 @@ fn curve(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, sample_rate: u32, selec
 }
 
 fn controls(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, selected: &mut BandKind) {
-    egui::Grid::new(id.with("grid")).num_columns(6).spacing([8.0, 4.0]).show(ui, |ui| {
-        ui.label("");
-        for k in BandKind::ALL {
-            let col = band_color(k);
-            let name = band_name(eq, k);
-            let glyph = band_glyph(eq, k);
-            let num = match k {
-                BandKind::Peak1 => Some("1"),
-                BandKind::Peak2 => Some("2"),
-                _ => None,
-            };
-            let b = eq.band_mut(k);
-            let hint = format!("{name} — {}", tr("activer / désactiver la bande", "enable / disable band"));
-            let r = glyph_button(ui, glyph, num, b.on, col, vec2(54.0, 22.0)).on_hover_text(hint);
-            if r.clicked() {
-                b.on = !b.on;
-                *selected = k;
+    egui::Grid::new(id.with("grid"))
+        .num_columns(6)
+        .spacing([8.0, 4.0])
+        .show(ui, |ui| {
+            ui.label("");
+            for k in BandKind::ALL {
+                let col = band_color(k);
+                let name = band_name(eq, k);
+                let glyph = band_glyph(eq, k);
+                let num = match k {
+                    BandKind::Peak1 => Some("1"),
+                    BandKind::Peak2 => Some("2"),
+                    _ => None,
+                };
+                let b = eq.band_mut(k);
+                let hint = format!(
+                    "{name} — {}",
+                    tr("activer / désactiver la bande", "enable / disable band")
+                );
+                let r =
+                    glyph_button(ui, glyph, num, b.on, col, vec2(54.0, 22.0)).on_hover_text(hint);
+                if r.clicked() {
+                    b.on = !b.on;
+                    *selected = k;
+                }
             }
-        }
-        ui.end_row();
+            ui.end_row();
 
-        ui.label(RichText::new(tr("Fréq.", "Freq.")).color(TEXT_DIM));
-        for k in BandKind::ALL {
-            let b = eq.band_mut(k);
-            let speed = (b.freq * 0.005).max(0.5);
-            let r = ui.add(egui::DragValue::new(&mut b.freq).range(MIN_FREQ..=MAX_FREQ).speed(speed).max_decimals(0).suffix(" Hz"));
-            if r.changed() {
-                b.on = true;
-                *selected = k;
+            ui.label(RichText::new(tr("Fréq.", "Freq.")).color(TEXT_DIM));
+            for k in BandKind::ALL {
+                let b = eq.band_mut(k);
+                let speed = (b.freq * 0.005).max(0.5);
+                let r = ui.add(
+                    egui::DragValue::new(&mut b.freq)
+                        .range(MIN_FREQ..=MAX_FREQ)
+                        .speed(speed)
+                        .max_decimals(0)
+                        .suffix(" Hz"),
+                );
+                if r.changed() {
+                    b.on = true;
+                    *selected = k;
+                }
             }
-        }
-        ui.end_row();
+            ui.end_row();
 
-        ui.label(RichText::new("Gain").color(TEXT_DIM));
-        for k in BandKind::ALL {
-            if !k.has_gain() {
-                ui.label("");
-                continue;
+            ui.label(RichText::new("Gain").color(TEXT_DIM));
+            for k in BandKind::ALL {
+                if !k.has_gain() {
+                    ui.label("");
+                    continue;
+                }
+                let b = eq.band_mut(k);
+                let r = ui.add(
+                    egui::DragValue::new(&mut b.gain_db)
+                        .range(-GAIN_RANGE..=GAIN_RANGE)
+                        .speed(0.1)
+                        .max_decimals(1)
+                        .suffix(" dB"),
+                );
+                if r.changed() {
+                    b.on = true;
+                    *selected = k;
+                }
             }
-            let b = eq.band_mut(k);
-            let r = ui.add(egui::DragValue::new(&mut b.gain_db).range(-GAIN_RANGE..=GAIN_RANGE).speed(0.1).max_decimals(1).suffix(" dB"));
-            if r.changed() {
-                b.on = true;
-                *selected = k;
-            }
-        }
-        ui.end_row();
+            ui.end_row();
 
-        ui.label(RichText::new(tr("Q / pente", "Q / slope")).color(TEXT_DIM));
-        for k in BandKind::ALL {
-            if k == BandKind::LowCut {
-                ui.horizontal(|ui| {
-                    ui.selectable_value(&mut eq.low_cut_slope, CutSlope::Db12, "12");
-                    ui.selectable_value(&mut eq.low_cut_slope, CutSlope::Db24, "24");
-                    ui.label(RichText::new("dB/oct").small().color(TEXT_DIM));
-                });
-                continue;
+            ui.label(RichText::new(tr("Q / pente", "Q / slope")).color(TEXT_DIM));
+            for k in BandKind::ALL {
+                if k == BandKind::LowCut {
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut eq.low_cut_slope, CutSlope::Db12, "12");
+                        ui.selectable_value(&mut eq.low_cut_slope, CutSlope::Db24, "24");
+                        ui.label(RichText::new("dB/oct").small().color(TEXT_DIM));
+                    });
+                    continue;
+                }
+                let b = eq.band_mut(k);
+                if ui
+                    .add(
+                        egui::DragValue::new(&mut b.q)
+                            .range(0.1..=18.0)
+                            .speed(0.01)
+                            .max_decimals(2),
+                    )
+                    .changed()
+                {
+                    *selected = k;
+                }
             }
-            let b = eq.band_mut(k);
-            if ui.add(egui::DragValue::new(&mut b.q).range(0.1..=18.0).speed(0.01).max_decimals(2)).changed() {
-                *selected = k;
-            }
-        }
-        ui.end_row();
+            ui.end_row();
 
-        // Bandes extrêmes : plateau (shelf) ou cloche.
-        ui.label(RichText::new(tr("Type", "Type")).color(TEXT_DIM));
-        for k in BandKind::ALL {
-            let Some(mode) = eq.shelf_mode_mut(k) else {
-                ui.label("");
-                continue;
-            };
-            let r = ui
-                .horizontal(|ui| {
-                    let shelf = if k == BandKind::LowShelf { Glyph::LowShelf } else { Glyph::HighShelf };
-                    let mut changed = false;
-                    for (m, g, hint) in [(ShelfMode::Shelf, shelf, tr("Plateau (shelf)", "Shelf")), (ShelfMode::Bell, Glyph::Bell, tr("Cloche", "Bell"))] {
-                        if glyph_button(ui, g, None, *mode == m, band_color(k), vec2(30.0, 18.0)).on_hover_text(hint).clicked() && *mode != m {
-                            *mode = m;
-                            changed = true;
+            // Bandes extrêmes : plateau (shelf) ou cloche.
+            ui.label(RichText::new(tr("Type", "Type")).color(TEXT_DIM));
+            for k in BandKind::ALL {
+                let Some(mode) = eq.shelf_mode_mut(k) else {
+                    ui.label("");
+                    continue;
+                };
+                let r = ui
+                    .horizontal(|ui| {
+                        let shelf = if k == BandKind::LowShelf {
+                            Glyph::LowShelf
+                        } else {
+                            Glyph::HighShelf
+                        };
+                        let mut changed = false;
+                        for (m, g, hint) in [
+                            (ShelfMode::Shelf, shelf, tr("Plateau (shelf)", "Shelf")),
+                            (ShelfMode::Bell, Glyph::Bell, tr("Cloche", "Bell")),
+                        ] {
+                            if glyph_button(
+                                ui,
+                                g,
+                                None,
+                                *mode == m,
+                                band_color(k),
+                                vec2(30.0, 18.0),
+                            )
+                            .on_hover_text(hint)
+                            .clicked()
+                                && *mode != m
+                            {
+                                *mode = m;
+                                changed = true;
+                            }
                         }
-                    }
-                    changed
-                })
-                .inner;
-            if r {
-                *selected = k;
+                        changed
+                    })
+                    .inner;
+                if r {
+                    *selected = k;
+                }
             }
-        }
-        ui.end_row();
-    });
+            ui.end_row();
+        });
 }

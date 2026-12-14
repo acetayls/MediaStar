@@ -30,9 +30,25 @@ const LOOP_PREVIEW_SECS: f64 = 4.0;
 pub fn listen_button(ui: &mut Ui, id: impl std::hash::Hash + Debug, playing: bool) -> bool {
     let (rect, _) = ui.allocate_exact_size(vec2(150.0, 32.0), egui::Sense::hover());
     let resp = if playing {
-        transport_button(ui, rect, id, TransportIcon::Stop, Some(tr("Stop", "Stop")), STOP.gamma_multiply(0.85), Color32::WHITE)
+        transport_button(
+            ui,
+            rect,
+            id,
+            TransportIcon::Stop,
+            Some(tr("Stop", "Stop")),
+            STOP.gamma_multiply(0.85),
+            Color32::WHITE,
+        )
     } else {
-        transport_button(ui, rect, id, TransportIcon::Play, Some(tr("Écouter", "Play")), GO, Color32::from_rgb(0x0c, 0x1a, 0x0e))
+        transport_button(
+            ui,
+            rect,
+            id,
+            TransportIcon::Play,
+            Some(tr("Écouter", "Play")),
+            GO,
+            Color32::from_rgb(0x0c, 0x1a, 0x0e),
+        )
     };
     resp.clicked()
 }
@@ -44,9 +60,18 @@ pub fn sound_rows(ui: &mut Ui, s: &mut SoundSettings, allow_loop: bool) {
 }
 
 /// Comme [`sound_rows`], avec une infobulle sur la rangée Fondus.
-pub fn sound_rows_tip(ui: &mut Ui, s: &mut SoundSettings, allow_loop: bool, fade_tip: Option<&str>) {
+pub fn sound_rows_tip(
+    ui: &mut Ui,
+    s: &mut SoundSettings,
+    allow_loop: bool,
+    fade_tip: Option<&str>,
+) {
     ui.label("Volume");
-    ui.add(egui::Slider::new(&mut s.volume_db, -40.0..=10.0).suffix(" dB").step_by(0.5));
+    ui.add(
+        egui::Slider::new(&mut s.volume_db, -40.0..=10.0)
+            .suffix(" dB")
+            .step_by(0.5),
+    );
     ui.end_row();
 
     if allow_loop {
@@ -65,9 +90,21 @@ pub fn sound_rows_tip(ui: &mut Ui, s: &mut SoundSettings, allow_loop: bool, fade
     tip(ui.label(tr("Fondus", "Fades")));
     ui.horizontal(|ui| {
         tip(ui.label(tr("entrée", "in")));
-        tip(ui.add(egui::DragValue::new(&mut s.fade_in).range(0.0..=30.0).speed(0.05).suffix(" s").max_decimals(2)));
+        tip(ui.add(
+            egui::DragValue::new(&mut s.fade_in)
+                .range(0.0..=30.0)
+                .speed(0.05)
+                .suffix(" s")
+                .max_decimals(2),
+        ));
         tip(ui.label(tr("sortie", "out")));
-        tip(ui.add(egui::DragValue::new(&mut s.fade_out).range(0.0..=30.0).speed(0.05).suffix(" s").max_decimals(2)));
+        tip(ui.add(
+            egui::DragValue::new(&mut s.fade_out)
+                .range(0.0..=30.0)
+                .speed(0.05)
+                .suffix(" s")
+                .max_decimals(2),
+        ));
     });
     ui.end_row();
 }
@@ -89,17 +126,42 @@ pub fn sound_waveform_and_eq(
     if let Some(wave) = wave {
         let dur = wave.duration;
         let (st, ls, le, end) = s.markers(dur);
-        let mut mk = Markers { start: st, loop_start: ls, loop_end: le, end };
+        let mut mk = Markers {
+            start: st,
+            loop_start: ls,
+            loop_end: le,
+            end,
+        };
         if s.looping {
             // Pour régler le raccord : réécouter les dernières secondes avant le retour au début de la boucle.
             ui.horizontal(|ui| {
-                let tip = tr("Lecture 4 s avant la fin de la boucle, pour entendre le raccord", "Play from 4 s before the loop end, to hear the join");
-                if ui.button((icons::atom(Icon::RefreshBack), tr("−4 s avant la fin de la boucle", "−4 s before loop end"))).on_hover_text(tip).clicked() {
+                let tip = tr(
+                    "Lecture 4 s avant la fin de la boucle, pour entendre le raccord",
+                    "Play from 4 s before the loop end, to hear the join",
+                );
+                if ui
+                    .button((
+                        icons::atom(Icon::RefreshBack),
+                        tr("−4 s avant la fin de la boucle", "−4 s before loop end"),
+                    ))
+                    .on_hover_text(tip)
+                    .clicked()
+                {
                     seek_to = Some((le - LOOP_PREVIEW_SECS).max(st));
                 }
             });
         }
-        let edited = waveform_editor(ui, wave.background, dur, &mut mk, s.looping, &mut s.fade_in, &mut s.fade_out, wave.playhead, &mut seek_to);
+        let edited = waveform_editor(
+            ui,
+            wave.background,
+            dur,
+            &mut mk,
+            s.looping,
+            &mut s.fade_in,
+            &mut s.fade_out,
+            wave.playhead,
+            &mut seek_to,
+        );
         if edited {
             set_markers(s, &mk);
         }
@@ -108,7 +170,13 @@ pub fn sound_waveform_and_eq(
         ui.horizontal(|ui| {
             let field = |ui: &mut Ui, label: &str, v: &mut f64| {
                 ui.label(RichText::new(label).color(TEXT_DIM));
-                ui.add(egui::DragValue::new(v).range(0.0..=dur).speed(0.01).max_decimals(2).suffix(" s"));
+                ui.add(
+                    egui::DragValue::new(v)
+                        .range(0.0..=dur)
+                        .speed(0.01)
+                        .max_decimals(2)
+                        .suffix(" s"),
+                );
             };
             field(ui, tr("Début", "Start"), &mut mk.start);
             if s.looping {
@@ -124,19 +192,35 @@ pub fn sound_waveform_and_eq(
             set_markers(s, &mk);
         }
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!(
-                "{} {}  ·  {} {}  ·  {} {}",
-                tr("Début", "Start"),
-                fmt_secs(mk.start),
-                tr("Fin", "End"),
-                fmt_secs(mk.end),
-                tr("Durée", "Duration"),
-                fmt_secs(mk.end - mk.start)
-            )).monospace().color(TEXT_DIM));
+            ui.label(
+                RichText::new(format!(
+                    "{} {}  ·  {} {}  ·  {} {}",
+                    tr("Début", "Start"),
+                    fmt_secs(mk.start),
+                    tr("Fin", "End"),
+                    fmt_secs(mk.end),
+                    tr("Durée", "Duration"),
+                    fmt_secs(mk.end - mk.start)
+                ))
+                .monospace()
+                .color(TEXT_DIM),
+            );
             if s.looping {
-                ui.label(RichText::new(format!("{} {} → {}", tr("Boucle", "Loop"), fmt_secs(mk.loop_start), fmt_secs(mk.loop_end))).monospace().color(ACCENT));
+                ui.label(
+                    RichText::new(format!(
+                        "{} {} → {}",
+                        tr("Boucle", "Loop"),
+                        fmt_secs(mk.loop_start),
+                        fmt_secs(mk.loop_end)
+                    ))
+                    .monospace()
+                    .color(ACCENT),
+                );
             }
-            if ui.small_button(tr("Réinitialiser les points", "Reset points")).clicked() {
+            if ui
+                .small_button(tr("Réinitialiser les points", "Reset points"))
+                .clicked()
+            {
                 s.start = 0.0;
                 s.end = None;
                 s.loop_start = None;
@@ -154,9 +238,12 @@ pub fn sound_waveform_and_eq(
         RichText::new(tr("Égaliseur (actif)", "Equalizer (on)")).color(ACCENT)
     };
     let open_by_default = !s.eq.is_flat();
-    egui::CollapsingHeader::new(eq_title).id_salt(("sound-eq", id_salt)).default_open(open_by_default).show(ui, |ui| {
-        eq_view::eq_editor(ui, ("sound", id_salt), &mut s.eq, eq_rate);
-    });
+    egui::CollapsingHeader::new(eq_title)
+        .id_salt(("sound-eq", id_salt))
+        .default_open(open_by_default)
+        .show(ui, |ui| {
+            eq_view::eq_editor(ui, ("sound", id_salt), &mut s.eq, eq_rate);
+        });
     seek_to
 }
 

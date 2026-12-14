@@ -89,9 +89,15 @@ impl Limiter {
                 }
             }
             for g in self.groups.iter_mut() {
-                let peak = frame[g.first..g.first + g.count].iter().fold(0f32, |a, s| a.max(s.abs()));
+                let peak = frame[g.first..g.first + g.count]
+                    .iter()
+                    .fold(0f32, |a, s| a.max(s.abs()));
                 // Légère marge pour que l'arrondi du produit ne dépasse pas le plafond.
-                let required = if peak > CEILING { CEILING / peak * 0.999_999 } else { 1.0 };
+                let required = if peak > CEILING {
+                    CEILING / peak * 0.999_999
+                } else {
+                    1.0
+                };
 
                 // Minimum des gains requis sur les `la` dernières images (file monotone :
                 // on retire d'abord ce qui sort de la fenêtre, pour ne jamais dépasser `la`).
@@ -129,13 +135,18 @@ impl Limiter {
 
                 // Relâchement progressif, jamais au-dessus de l'enveloppe.
                 // Le petit terme linéaire finit le retour à 1 exactement, en un temps borné.
-                let released = (g.gain + (1.0 - g.gain) * self.release + self.release * 0.01).min(1.0);
+                let released =
+                    (g.gain + (1.0 - g.gain) * self.release + self.release * 0.01).min(1.0);
                 g.gain = released.min(env);
 
                 for c in g.first..g.first + g.count {
                     self.delay[slot * ch + c] = frame[c];
                     let delayed = self.delay[out_slot * ch + c];
-                    frame[c] = if g.gain == 1.0 { delayed } else { delayed * g.gain };
+                    frame[c] = if g.gain == 1.0 {
+                        delayed
+                    } else {
+                        delayed * g.gain
+                    };
                 }
             }
             self.pos += 1;
@@ -150,14 +161,20 @@ mod tests {
     #[test]
     fn transparent_below_ceiling() {
         let mut lim = Limiter::new(2, 48_000);
-        let input: Vec<f32> = (0..9600).map(|i| (i as f32 * 0.0131).sin() * 0.999).collect();
+        let input: Vec<f32> = (0..9600)
+            .map(|i| (i as f32 * 0.0131).sin() * 0.999)
+            .collect();
         let mut buf = input.clone();
         for chunk in buf.chunks_mut(256) {
             lim.process(chunk);
         }
         let d = lim.latency() * 2;
         assert!(buf[..d].iter().all(|&s| s == 0.0));
-        assert_eq!(&buf[d..], &input[..input.len() - d], "identique au bit près, simplement retardé");
+        assert_eq!(
+            &buf[d..],
+            &input[..input.len() - d],
+            "identique au bit près, simplement retardé"
+        );
     }
 
     #[test]
@@ -166,7 +183,11 @@ mod tests {
         // Sinus à 100 Hz qui monte brusquement de 0,5 à 4 (+18 dB).
         let input: Vec<f32> = (0..72_000)
             .flat_map(|i| {
-                let a = if (12_000..36_000).contains(&i) { 4.0 } else { 0.5 };
+                let a = if (12_000..36_000).contains(&i) {
+                    4.0
+                } else {
+                    0.5
+                };
                 let v = (i as f32 * 100.0 * std::f32::consts::TAU / 48_000.0).sin() * a;
                 [v, v]
             })
@@ -178,7 +199,11 @@ mod tests {
         let peak = buf.iter().fold(0f32, |a, s| a.max(s.abs()));
         assert!(peak <= CEILING + 1e-6, "crête {peak}");
         // Pas de marche : variation entre deux images bornée (sinus 100 Hz à 1,0 ≈ 0,013, une coupure franche ≈ 0,5).
-        let step = buf.chunks_exact(2).collect::<Vec<_>>().windows(2).fold(0f32, |a, w| a.max((w[1][0] - w[0][0]).abs()));
+        let step = buf
+            .chunks_exact(2)
+            .collect::<Vec<_>>()
+            .windows(2)
+            .fold(0f32, |a, w| a.max((w[1][0] - w[0][0]).abs()));
         assert!(step < 0.05, "saut {step}");
         // Après le relâchement, retour exact au signal d'origine.
         let d = lim.latency();
@@ -190,9 +215,13 @@ mod tests {
     #[test]
     fn pairs_are_independent_and_nan_is_silenced() {
         let mut lim = Limiter::new(4, 48_000);
-        let mut buf: Vec<f32> = (0..4800).flat_map(|_| [3.0, -3.0, 0.25, f32::NAN]).collect();
+        let mut buf: Vec<f32> = (0..4800)
+            .flat_map(|_| [3.0, -3.0, 0.25, f32::NAN])
+            .collect();
         lim.process(&mut buf);
         let tail = &buf[4000 * 4..];
-        assert!(tail.chunks_exact(4).all(|f| f[0].abs() <= CEILING && f[2] == 0.25 && f[3] == 0.0));
+        assert!(tail
+            .chunks_exact(4)
+            .all(|f| f[0].abs() <= CEILING && f[2] == 0.25 && f[3] == 0.0));
     }
 }

@@ -4,8 +4,8 @@ use crate::prefs::Cadence;
 use crate::protocol::Event;
 use std::time::{Duration, Instant};
 
-use super::{monitor, ndi, refresh};
 use super::{emit, Out, OutputApp};
+use super::{monitor, ndi, refresh};
 
 impl OutputApp {
     pub(super) fn apply_warp(&mut self) {
@@ -29,7 +29,9 @@ impl OutputApp {
         use crate::protocol::NdiState;
         if attach {
             let keep = match (&self.ndi, &self.ndi_req, &self.out) {
-                (Some(n), Some((name, _)), Some(Out::Composite(_))) => n.name == ndi::source_name(name),
+                (Some(n), Some((name, _)), Some(Out::Composite(_))) => {
+                    n.name == ndi::source_name(name)
+                }
                 _ => false,
             };
             match (keep, &self.out, &self.ndi, &self.ndi_req) {
@@ -56,21 +58,37 @@ impl OutputApp {
                         Ok(n) => {
                             n.set_fixed(fmt.fps, self.refresh_hz);
                             s.ndi(Some((n.clone(), *fmt)));
-                            star_core::log::write(&format!("Sortie NDI : source « {} » ({})", n.source, n.version));
+                            star_core::log::write(&format!(
+                                "Sortie NDI : source « {} » ({})",
+                                n.source, n.version
+                            ));
                             self.ndi = Some(n);
                         }
                         Err(e) => {
                             star_core::log::warn(&format!("Sortie NDI : {e}"));
                             self.ndi_sent = NdiState::Missing { detail: e.clone() };
-                            emit(&Event::Ndi { state: NdiState::Missing { detail: e } });
+                            emit(&Event::Ndi {
+                                state: NdiState::Missing { detail: e },
+                            });
                             return;
                         }
                     }
                 }
                 let n = self.ndi.as_ref().expect("source NDI");
-                let (w, h) = self.window.as_ref().map(|w| (w.inner_size().width, w.inner_size().height)).unwrap_or((1920, 1080));
+                let (w, h) = self
+                    .window
+                    .as_ref()
+                    .map(|w| (w.inner_size().width, w.inner_size().height))
+                    .unwrap_or((1920, 1080));
                 let (width, height) = ndi::grab_size((w, h), fmt.size);
-                NdiState::On { source: n.source.clone(), version: n.version.clone(), width, height, connections: n.connections(), fps: n.fps() }
+                NdiState::On {
+                    source: n.source.clone(),
+                    version: n.version.clone(),
+                    width,
+                    height,
+                    connections: n.connections(),
+                    fps: n.fps(),
+                }
             }
         };
         if state != self.ndi_sent {
@@ -105,14 +123,22 @@ impl OutputApp {
     /// FPS choisi dans les Préférences : l'écran de sortie passe sur cette fréquence (ou un
     /// multiple qu'il propose), avant l'ouverture des lecteurs.
     pub(super) fn force_refresh(&mut self) {
-        let (Some(fps), Some(dev)) = (self.prefs.fps, self.device.clone()) else { return };
+        let (Some(fps), Some(dev)) = (self.prefs.fps, self.device.clone()) else {
+            return;
+        };
         if (fps - self.refresh_hz).abs() < 0.5 {
             return;
         }
         // Fréquence exacte si l'écran la propose, sinon un multiple (50 Hz pour 25 i/s…).
         let exact = self.modes.is_empty() || self.modes.iter().any(|m| (m - fps).abs() < 0.5);
-        let Some(hz) = (if exact { Some(fps) } else { refresh::best(fps, &self.modes) }) else {
-            emit(&Event::Error { message: format!("l'écran de sortie ne propose pas {fps:.0} Hz") });
+        let Some(hz) = (if exact {
+            Some(fps)
+        } else {
+            refresh::best(fps, &self.modes)
+        }) else {
+            emit(&Event::Error {
+                message: format!("l'écran de sortie ne propose pas {fps:.0} Hz"),
+            });
             return;
         };
         if (hz - self.refresh_hz).abs() < 0.5 {
@@ -126,7 +152,9 @@ impl OutputApp {
                     n.set_rate(self.refresh_hz);
                 }
             }
-            Err(e) => emit(&Event::Error { message: format!("FPS {fps:.0} : {e}") }),
+            Err(e) => emit(&Event::Error {
+                message: format!("FPS {fps:.0} : {e}"),
+            }),
         }
     }
 
@@ -134,13 +162,21 @@ impl OutputApp {
     pub(super) fn apply_cadence(&mut self, deck: usize) {
         let Some(out) = &self.out else { return };
         let m = out.deck(deck);
-        let fps = m.get_property("container-fps").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.0);
+        let fps = m
+            .get_property("container-fps")
+            .and_then(|s| s.parse::<f64>().ok())
+            .unwrap_or(0.0);
         let Some(out) = &self.out else { return };
         let m = out.deck(deck);
-        let height = m.get_property("height").and_then(|s| s.parse::<u32>().ok()).unwrap_or(0);
+        let height = m
+            .get_property("height")
+            .and_then(|s| s.parse::<u32>().ok())
+            .unwrap_or(0);
         // Mélange d'images : seulement quand la cadence ne tombe pas juste, jamais sur une mire
         // (elle doit montrer les images telles quelles pour mesurer la synchro).
-        let blend = self.prefs.cadence == Cadence::Blend && fps > 1.0 && !refresh::fits(fps, self.refresh_hz);
+        let blend = self.prefs.cadence == Cadence::Blend
+            && fps > 1.0
+            && !refresh::fits(fps, self.refresh_hz);
         let interp = (self.prefs.interpolation || blend) && !self.pattern_on;
         let resample = match self.prefs.cadence {
             Cadence::Audio => false,
@@ -150,11 +186,17 @@ impl OutputApp {
             // cadences presque justes (29,97 sur 60 Hz). Au-delà de la 1440p, il perdait jusqu'à
             // 4 images par seconde en HEVC et en ProRes : synchro audio là aussi.
             Cadence::Auto | Cadence::Blend => {
-                refresh::fits(fps, self.refresh_hz) && !refresh::exact(fps, self.refresh_hz) && height <= 1440
+                refresh::fits(fps, self.refresh_hz)
+                    && !refresh::exact(fps, self.refresh_hz)
+                    && height <= 1440
             }
         };
         // L'interpolation demande le calage sur l'écran.
-        let sync = if resample || interp { "display-resample" } else { "audio" };
+        let sync = if resample || interp {
+            "display-resample"
+        } else {
+            "audio"
+        };
         let _ = m.set_property("video-sync", sync);
         let _ = m.set_property("interpolation", if interp { "yes" } else { "no" });
         if interp {
@@ -171,14 +213,26 @@ impl OutputApp {
             .and_then(|s| serde_json::from_str::<Vec<serde_json::Value>>(&s).ok())
             .unwrap_or_default()
             .into_iter()
-            .filter_map(|d| Some((d.get("name")?.as_str()?.to_string(), d.get("description").and_then(|x| x.as_str()).unwrap_or("").to_string())))
+            .filter_map(|d| {
+                Some((
+                    d.get("name")?.as_str()?.to_string(),
+                    d.get("description")
+                        .and_then(|x| x.as_str())
+                        .unwrap_or("")
+                        .to_string(),
+                ))
+            })
             .collect();
         emit(&Event::AudioDevices { list });
     }
 
     pub(super) fn end_show(&mut self) {
         if self.show.take().is_some() {
-            emit(&Event::Slide { index: 0, count: 0, path: String::new() });
+            emit(&Event::Slide {
+                index: 0,
+                count: 0,
+                path: String::new(),
+            });
         }
     }
 }

@@ -2,14 +2,11 @@
 
 use std::time::{Duration, Instant};
 
-
+use crate::osc::{self, OscCommand};
+use crate::project::{ConsoleSettings, M32Settings, MidiSettings, ModuleMode, OscSettings};
+use crate::remote::{Flag, InputEvent, Mapping};
 use star_core::i18n::tr;
 use star_remote::Learn;
-use crate::remote::{Flag, InputEvent, Mapping};
-use crate::osc::{self, OscCommand};
-use crate::project::{
-    ConsoleSettings, M32Settings, MidiSettings, ModuleMode, OscSettings,
-};
 
 use super::Controller;
 
@@ -41,7 +38,9 @@ impl Controller {
     }
 
     pub(super) fn poll_osc(&mut self) {
-        let Some(server) = self.osc.as_ref() else { return };
+        let Some(server) = self.osc.as_ref() else {
+            return;
+        };
         let commands: Vec<OscCommand> = server.commands.try_iter().collect();
         if let Some(e) = server.errors.try_iter().last() {
             self.status = Some(format!("OSC : {e}"));
@@ -87,47 +86,96 @@ impl Controller {
             OscCommand::Show(on) => {
                 let on = on.unwrap_or(!star_core::show::is_on());
                 star_core::show::set(on);
-                star_core::log::write(&format!("Mode Show {} ({source})", if on { "activé" } else { "quitté" }));
+                star_core::log::write(&format!(
+                    "Mode Show {} ({source})",
+                    if on { "activé" } else { "quitté" }
+                ));
                 (self.repaint)();
             }
             // Mode Show : le type d'un module ne change pas.
             OscCommand::ModuleMode(..) if star_core::show::is_on() => {
-                self.status = Some(format!("{source} : {}", tr("type de module verrouillé en mode Show", "module type locked in Show mode")));
+                self.status = Some(format!(
+                    "{source} : {}",
+                    tr(
+                        "type de module verrouillé en mode Show",
+                        "module type locked in Show mode"
+                    )
+                ));
             }
             OscCommand::ModuleMode(m, md) if m < n => self.set_module_mode(m, md),
-            OscCommand::JinglePlay(m, s) if m < n && mode(self, m) == ModuleMode::Jingle => self.start_jingle(m, s),
-            OscCommand::JingleStop(m, s) if m < n && mode(self, m) == ModuleMode::Jingle => self.stop_jingle(m, s),
-            OscCommand::JingleToggle(m, s) if m < n && mode(self, m) == ModuleMode::Jingle => self.trigger_jingle(m, s),
-            OscCommand::JingleVolume(m, s, db) if m < n && mode(self, m) == ModuleMode::Jingle => self.update_jingle(m, s, |j| j.sound.volume_db = db),
-            OscCommand::PlaylistPlay(m, track) if m < n && mode(self, m) == ModuleMode::Playlist => match track {
-                Some(i) => self.playlist_play(m, i),
-                None => self.playlist_go(m),
-            },
-            OscCommand::PlaylistStop(m) if m < n && mode(self, m) == ModuleMode::Playlist => self.playlist_stop(m),
-            OscCommand::PlaylistPause(m, state) if m < n && mode(self, m) == ModuleMode::Playlist => match state {
-                Some(p) => self.playlist_set_paused(m, p),
-                None => self.playlist_toggle_pause(m),
-            },
-            OscCommand::PlaylistStep(m, d) if m < n && mode(self, m) == ModuleMode::Playlist => self.playlist_step(m, d),
-            OscCommand::CueGo(Some(m)) if m < n && mode(self, m) == ModuleMode::Go => self.cue_go(m),
-            OscCommand::CueGoBack(m) if m < n && mode(self, m) == ModuleMode::Go => self.cue_go_back(m),
-            OscCommand::CueStep(m, d) if m < n && mode(self, m) == ModuleMode::Go => self.cue_step(m, d),
-            OscCommand::CueStandby(m, i) if m < n && mode(self, m) == ModuleMode::Go => self.set_standby(m, i),
-            OscCommand::CuePause(m, state) if m < n && mode(self, m) == ModuleMode::Go => match state {
-                Some(p) => self.cue_set_paused(m, p),
-                None => self.cue_toggle_pause(m),
-            },
-            OscCommand::PlaylistShuffle(m, on) if m < n && mode(self, m) == ModuleMode::Playlist => {
+            OscCommand::JinglePlay(m, s) if m < n && mode(self, m) == ModuleMode::Jingle => {
+                self.start_jingle(m, s)
+            }
+            OscCommand::JingleStop(m, s) if m < n && mode(self, m) == ModuleMode::Jingle => {
+                self.stop_jingle(m, s)
+            }
+            OscCommand::JingleToggle(m, s) if m < n && mode(self, m) == ModuleMode::Jingle => {
+                self.trigger_jingle(m, s)
+            }
+            OscCommand::JingleVolume(m, s, db) if m < n && mode(self, m) == ModuleMode::Jingle => {
+                self.update_jingle(m, s, |j| j.sound.volume_db = db)
+            }
+            OscCommand::PlaylistPlay(m, track)
+                if m < n && mode(self, m) == ModuleMode::Playlist =>
+            {
+                match track {
+                    Some(i) => self.playlist_play(m, i),
+                    None => self.playlist_go(m),
+                }
+            }
+            OscCommand::PlaylistStop(m) if m < n && mode(self, m) == ModuleMode::Playlist => {
+                self.playlist_stop(m)
+            }
+            OscCommand::PlaylistPause(m, state)
+                if m < n && mode(self, m) == ModuleMode::Playlist =>
+            {
+                match state {
+                    Some(p) => self.playlist_set_paused(m, p),
+                    None => self.playlist_toggle_pause(m),
+                }
+            }
+            OscCommand::PlaylistStep(m, d) if m < n && mode(self, m) == ModuleMode::Playlist => {
+                self.playlist_step(m, d)
+            }
+            OscCommand::CueGo(Some(m)) if m < n && mode(self, m) == ModuleMode::Go => {
+                self.cue_go(m)
+            }
+            OscCommand::CueGoBack(m) if m < n && mode(self, m) == ModuleMode::Go => {
+                self.cue_go_back(m)
+            }
+            OscCommand::CueStep(m, d) if m < n && mode(self, m) == ModuleMode::Go => {
+                self.cue_step(m, d)
+            }
+            OscCommand::CueStandby(m, i) if m < n && mode(self, m) == ModuleMode::Go => {
+                self.set_standby(m, i)
+            }
+            OscCommand::CuePause(m, state) if m < n && mode(self, m) == ModuleMode::Go => {
+                match state {
+                    Some(p) => self.cue_set_paused(m, p),
+                    None => self.cue_toggle_pause(m),
+                }
+            }
+            OscCommand::PlaylistShuffle(m, on)
+                if m < n && mode(self, m) == ModuleMode::Playlist =>
+            {
                 self.update_playlist(m, |p| p.shuffle = on)
             }
-            OscCommand::PlaylistLoop(m, on) if m < n && mode(self, m) == ModuleMode::Playlist => self.update_playlist(m, |p| p.looping = on),
-            other => self.status = Some(format!("{source} : {} ({other:?})", tr("commande ignorée", "command ignored"))),
+            OscCommand::PlaylistLoop(m, on) if m < n && mode(self, m) == ModuleMode::Playlist => {
+                self.update_playlist(m, |p| p.looping = on)
+            }
+            other => {
+                self.status = Some(format!(
+                    "{source} : {} ({other:?})",
+                    tr("commande ignorée", "command ignored")
+                ))
+            }
         }
     }
 
     /// Premier module en mode Playlist (cible de `/playlist/…` sans numéro de module).
     fn first_playlist_module(&self) -> Option<usize> {
-        (0..self.project.module_count).find(|&m| self.project.modules[m].mode == ModuleMode::Playlist)
+        (0..self.project.module_count)
+            .find(|&m| self.project.modules[m].mode == ModuleMode::Playlist)
     }
 
     /// Remplace « premier module qui convient » (`/go`, `/cue/…`, `/playlist/…`) par son numéro ;
@@ -135,8 +183,20 @@ impl Controller {
     fn resolve_first(&self, cmd: OscCommand) -> Result<OscCommand, String> {
         use OscCommand::*;
         let f = osc::FIRST;
-        let go = || self.first_go_module().ok_or_else(|| tr("aucun module en mode Cuelist", "no module in Cuelist mode").to_string());
-        let pl = || self.first_playlist_module().ok_or_else(|| tr("aucun module en mode Playlist", "no module in Playlist mode").to_string());
+        let go = || {
+            self.first_go_module().ok_or_else(|| {
+                tr("aucun module en mode Cuelist", "no module in Cuelist mode").to_string()
+            })
+        };
+        let pl = || {
+            self.first_playlist_module().ok_or_else(|| {
+                tr(
+                    "aucun module en mode Playlist",
+                    "no module in Playlist mode",
+                )
+                .to_string()
+            })
+        };
         Ok(match cmd {
             CueGo(None) => CueGo(Some(go()?)),
             CueGoBack(m) if m == f => CueGoBack(go()?),
@@ -178,7 +238,8 @@ impl Controller {
 
     /// (Re)lance l'écoute de la console selon les préférences.
     pub fn restart_console(&mut self) {
-        self.inputs.restart_console(&self.project.preferences.console);
+        self.inputs
+            .restart_console(&self.project.preferences.console);
     }
 
     pub fn set_m32_settings(&mut self, settings: M32Settings) {
@@ -231,7 +292,10 @@ impl Controller {
             Learn::Ignored => return,
             Learn::Learned(i, trigger) => {
                 if let Some(m) = self.project.preferences.mappings.get(i) {
-                    let learned = Mapping { trigger, ..m.clone() };
+                    let learned = Mapping {
+                        trigger,
+                        ..m.clone()
+                    };
                     self.update_mapping(i, learned);
                 }
                 return;
@@ -258,7 +322,9 @@ impl Controller {
         for (i, cmd) in commands {
             let current = match cmd {
                 OscCommand::ModuleVolume(m, _) => Some(self.project.modules[m].volume_db),
-                OscCommand::JingleVolume(m, s, _) => self.project.modules[m].jingles[s].as_ref().map(|j| j.sound.volume_db),
+                OscCommand::JingleVolume(m, s, _) => self.project.modules[m].jingles[s]
+                    .as_ref()
+                    .map(|j| j.sound.volume_db),
                 _ => None,
             };
             let target = match cmd {
@@ -335,8 +401,13 @@ impl Controller {
                     cues: osc::CueListState {
                         names: cfg.cues.iter().map(|c| c.name.clone()).collect(),
                         standby: self.gos[m].standby,
-                        playing: (0..cfg.cues.len()).filter(|&i| self.cue_position(m, i).is_some()).count(),
-                        playing_name: running.and_then(|(i, ..)| cfg.cues.get(i)).map(|c| c.name.clone()).unwrap_or_default(),
+                        playing: (0..cfg.cues.len())
+                            .filter(|&i| self.cue_position(m, i).is_some())
+                            .count(),
+                        playing_name: running
+                            .and_then(|(i, ..)| cfg.cues.get(i))
+                            .map(|c| c.name.clone())
+                            .unwrap_or_default(),
                         remaining: running.map(|(_, pos, len)| left((pos, len))),
                         progress: running.map(|(_, pos, len)| fraction((pos, len))),
                         paused: self.gos[m].paused,
@@ -344,6 +415,9 @@ impl Controller {
                 }
             })
             .collect();
-        osc::Snapshot { modules, show: star_core::show::is_on() }
+        osc::Snapshot {
+            modules,
+            show: star_core::show::is_on(),
+        }
     }
 }

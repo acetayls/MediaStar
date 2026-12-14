@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Dépendances système
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libxkbcommon-dev libgtk-3-dev
+      - name: Formatage
+        run: cargo fmt --all -- --check
+      - name: Tests du workspace
+        run: cargo test --workspace --locked
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D clippy::correctness
+      - name: Vérifier les versions de release
+        run: |
+          VERSION="$(sed -n 's/^version = "\([^"]*\)"/\1/p' apps/mediastar/Cargo.toml | head -n1)"
+          python tools/release.py check --tag "mediastar-v$VERSION"

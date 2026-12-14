@@ -15,9 +15,9 @@ use std::time::{Duration, Instant};
 
 use crossbeam_channel::{unbounded, Receiver, Sender};
 
-use star_core::i18n::tr;
-use crate::settings::ConsoleSettings;
 use crate::input::InputEvent;
+use crate::settings::ConsoleSettings;
+use star_core::i18n::tr;
 
 mod link {
     use std::io::Read;
@@ -74,7 +74,12 @@ impl ConsoleClient {
             .name("console".into())
             .spawn(move || run(settings, tx, st, sp, repaint))
             .expect("thread console");
-        Self { events, status, stop, thread: Some(thread) }
+        Self {
+            events,
+            status,
+            stop,
+            thread: Some(thread),
+        }
     }
 
     pub fn status(&self) -> ConsoleStatus {
@@ -115,12 +120,22 @@ fn run(
         let stream = (settings.host.trim(), settings.port)
             .to_socket_addrs()
             .map_err(|e| e.to_string())
-            .and_then(|mut a| a.next().ok_or_else(|| tr("adresse introuvable", "address not found").to_string()))
-            .and_then(|addr| TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|e| e.to_string()));
+            .and_then(|mut a| {
+                a.next()
+                    .ok_or_else(|| tr("adresse introuvable", "address not found").to_string())
+            })
+            .and_then(|addr| {
+                TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|e| e.to_string())
+            });
         let stream = match stream {
             Ok(s) => s,
             Err(e) => {
-                let msg = format!("{} {}:{} ({e})", tr("Connexion impossible à", "Cannot connect to"), settings.host.trim(), settings.port);
+                let msg = format!(
+                    "{} {}:{} ({e})",
+                    tr("Connexion impossible à", "Cannot connect to"),
+                    settings.host.trim(),
+                    settings.port
+                );
                 update(&|s| {
                     s.connected = false;
                     s.error = Some(msg.clone());
@@ -152,15 +167,29 @@ fn session(
     repaint: &(dyn Fn() + Send + Sync),
 ) -> Result<(), String> {
     let lost = |e: std::io::Error| format!("{} ({e})", tr("connexion perdue", "connection lost"));
-    link.set_read_timeout(Duration::from_millis(200)).map_err(lost)?;
+    link.set_read_timeout(Duration::from_millis(200))
+        .map_err(lost)?;
     let mut values: HashMap<(String, u32, u32), i32> = HashMap::new();
     let mut pending: Vec<u8> = Vec::new();
     let mut buf = [0u8; 4096];
     while !stop.load(Ordering::Relaxed) {
         let n = match link.read(&mut buf) {
-            Ok(0) => return Err(tr("la console a fermé la connexion", "the console closed the connection").into()),
+            Ok(0) => {
+                return Err(tr(
+                    "la console a fermé la connexion",
+                    "the console closed the connection",
+                )
+                .into())
+            }
             Ok(n) => n,
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => continue,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                continue
+            }
             Err(e) => return Err(lost(e)),
         };
         pending.extend_from_slice(&buf[..n]);
@@ -176,9 +205,20 @@ fn session(
                 s.last_line = Some(line.clone());
             }
             match parsed {
-                Some(Line::Param { address, x, y, value }) => {
+                Some(Line::Param {
+                    address,
+                    x,
+                    y,
+                    value,
+                }) => {
                     let previous = values.insert((address.clone(), x, y), value);
-                    let _ = events.send(InputEvent::Console { address, x, y, value, previous });
+                    let _ = events.send(InputEvent::Console {
+                        address,
+                        x,
+                        y,
+                        value,
+                        previous,
+                    });
                 }
                 Some(Line::Scene(number)) => {
                     let _ = events.send(InputEvent::Scene { number });
@@ -193,7 +233,12 @@ fn session(
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Line {
-    Param { address: String, x: u32, y: u32, value: i32 },
+    Param {
+        address: String,
+        x: u32,
+        y: u32,
+        value: i32,
+    },
     Scene(u32),
 }
 
@@ -238,7 +283,9 @@ pub fn parse_line(line: &str) -> Option<Line> {
             y: y.parse().ok()?,
             value: value.parse().ok()?,
         }),
-        ["NOTIFY", cmd, .., n] if cmd.starts_with("sscurrent") || cmd.starts_with("ssrecall") => n.parse().ok().map(Line::Scene),
+        ["NOTIFY", cmd, .., n] if cmd.starts_with("sscurrent") || cmd.starts_with("ssrecall") => {
+            n.parse().ok().map(Line::Scene)
+        }
         _ => None,
     }
 }
@@ -253,14 +300,30 @@ mod tests {
     fn parses_lines() {
         assert_eq!(
             parse_line(r#"NOTIFY set MIXER:Current/InCh/Fader/On 31 0 1 "ON""#),
-            Some(Line::Param { address: "MIXER:Current/InCh/Fader/On".into(), x: 31, y: 0, value: 1 })
+            Some(Line::Param {
+                address: "MIXER:Current/InCh/Fader/On".into(),
+                x: 31,
+                y: 0,
+                value: 1
+            })
         );
         assert_eq!(
             parse_line(r#"NOTIFY set MIXER:Current/InCh/Fader/Level 4 0 -32768 "-Inf""#),
-            Some(Line::Param { address: "MIXER:Current/InCh/Fader/Level".into(), x: 4, y: 0, value: -32768 })
+            Some(Line::Param {
+                address: "MIXER:Current/InCh/Fader/Level".into(),
+                x: 4,
+                y: 0,
+                value: -32768
+            })
         );
-        assert_eq!(parse_line("NOTIFY sscurrent_ex MIXER:Lib/Scene 12"), Some(Line::Scene(12)));
-        assert_eq!(parse_line("NOTIFY sscurrent_ex scene_a 3"), Some(Line::Scene(3)));
+        assert_eq!(
+            parse_line("NOTIFY sscurrent_ex MIXER:Lib/Scene 12"),
+            Some(Line::Scene(12))
+        );
+        assert_eq!(
+            parse_line("NOTIFY sscurrent_ex scene_a 3"),
+            Some(Line::Scene(3))
+        );
         assert_eq!(parse_line("ERROR unknown command"), None);
         assert_eq!(tokens(r#"a "b c" d"#), vec!["a", "b c", "d"]);
     }
@@ -269,12 +332,19 @@ mod tests {
     fn fake_console(listener: TcpListener) -> std::thread::JoinHandle<Vec<u8>> {
         std::thread::spawn(move || {
             let (mut sock, _) = listener.accept().unwrap();
-            sock.write_all(b"NOTIFY set MIXER:Current/InCh/Fader/On 2 0 0 \"OFF\"\nNOTIFY set MIXER:Cur").unwrap();
+            sock.write_all(
+                b"NOTIFY set MIXER:Current/InCh/Fader/On 2 0 0 \"OFF\"\nNOTIFY set MIXER:Cur",
+            )
+            .unwrap();
             sock.flush().unwrap();
             std::thread::sleep(Duration::from_millis(50));
-            sock.write_all(b"rent/InCh/Fader/On 2 0 1 \"ON\"\r\nNOTIFY sscurrent_ex MIXER:Lib/Scene 7\n").unwrap();
+            sock.write_all(
+                b"rent/InCh/Fader/On 2 0 1 \"ON\"\r\nNOTIFY sscurrent_ex MIXER:Lib/Scene 7\n",
+            )
+            .unwrap();
             // Recueille ce que le client envoie pendant 1,5 s.
-            sock.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
+            sock.set_read_timeout(Some(Duration::from_millis(100)))
+                .unwrap();
             let mut received = Vec::new();
             let until = Instant::now() + Duration::from_millis(1500);
             let mut buf = [0u8; 256];
@@ -290,7 +360,11 @@ mod tests {
     }
 
     fn client(port: u16) -> ConsoleClient {
-        let settings = ConsoleSettings { enabled: true, host: "127.0.0.1".into(), port };
+        let settings = ConsoleSettings {
+            enabled: true,
+            host: "127.0.0.1".into(),
+            port,
+        };
         ConsoleClient::start(settings, Arc::new(|| {}))
     }
 
@@ -301,7 +375,13 @@ mod tests {
         let fake = fake_console(listener);
         let client = client(port);
         let next = || client.events.recv_timeout(Duration::from_secs(3)).unwrap();
-        let on = |value, previous| InputEvent::Console { address: "MIXER:Current/InCh/Fader/On".into(), x: 2, y: 0, value, previous };
+        let on = |value, previous| InputEvent::Console {
+            address: "MIXER:Current/InCh/Fader/On".into(),
+            x: 2,
+            y: 0,
+            value,
+            previous,
+        };
         assert_eq!(next(), on(0, None));
         assert_eq!(next(), on(1, Some(0)));
         assert_eq!(next(), InputEvent::Scene { number: 7 });

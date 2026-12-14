@@ -1,26 +1,26 @@
 //! Régie : barre d'outils, onglets de modules, barre d'état, préférences.
 
 mod cuelist;
-mod diaporama;
 mod dialogs;
+mod diaporama;
 mod file_info;
 mod framing;
-mod timefmt;
-mod preview;
+mod log_view;
 mod media_editor;
 pub(crate) mod missing;
 mod monitor_view;
 mod notes;
 mod osc_window;
-mod remote_view;
-mod log_view;
 mod output_view;
+mod presentation;
+mod preview;
 mod project_file;
+mod remote_view;
 mod six25;
 mod status_bar;
 mod supervision;
 mod text_cue;
-mod presentation;
+mod timefmt;
 mod toolbar;
 mod transition;
 
@@ -37,17 +37,17 @@ struct Resume {
     since: Instant,
 }
 use crate::prefs::MachinePrefs;
-use star_core::i18n::tr;
 use crate::project::{self, Project};
 use crate::protocol::{Command, PatternKind};
 use dialogs::{Dialogs, Kind, Pick};
-use star_ui::project_flow::{CloseAction, CloseGuard};
-use std::path::PathBuf;
-use std::time::Instant;
 use egui::{Align, Key, Layout, RichText};
-use star_ui::theme::{self, *};
+use star_core::i18n::tr;
 use star_ui::app_bar;
+use star_ui::project_flow::{CloseAction, CloseGuard};
+use star_ui::theme::{self, *};
+use std::path::PathBuf;
 use std::time::Duration;
+use std::time::Instant;
 
 /// Fenêtre du système des Télécommandes.
 fn osc_viewport() -> egui::ViewportId {
@@ -218,11 +218,16 @@ impl CueStarApp {
             window_title: String::new(),
             osc: {
                 let ctx = cc.egui_ctx.clone();
-                crate::osc::OscServer::start(&crate::osc::OscSettings::load(), std::sync::Arc::new(move || ctx.request_repaint()))
+                crate::osc::OscServer::start(
+                    &crate::osc::OscSettings::load(),
+                    std::sync::Arc::new(move || ctx.request_repaint()),
+                )
             },
             osc_draft: crate::osc::OscSettings::load(),
             osc_open: false,
-            help: star_ui::help::HelpWindow::new(AIDE_FR, HELP_EN).app("CueStar").version(crate::VERSION),
+            help: star_ui::help::HelpWindow::new(AIDE_FR, HELP_EN)
+                .app("CueStar")
+                .version(crate::VERSION),
             remotes: {
                 let ctx = cc.egui_ctx.clone();
                 remote_view::Remotes::new(std::sync::Arc::new(move || ctx.request_repaint()))
@@ -246,7 +251,10 @@ impl CueStarApp {
             app.apply_project(&s.project);
             app.session_saved = s.project.clone();
             // Modifié tant que la session diffère du projet enregistré.
-            let file = app.project_path.as_deref().and_then(|p| Project::load(p).ok());
+            let file = app
+                .project_path
+                .as_deref()
+                .and_then(|p| Project::load(p).ok());
             // Accueil : reprendre la session si elle a des modifications non enregistrées.
             let resume = match (&app.project_path, &file) {
                 (Some(_), Some(f)) => app.snapshot() != *f,
@@ -254,7 +262,12 @@ impl CueStarApp {
                 (None, _) => s.project != Project::default(),
             };
             app.saved = file.unwrap_or_else(|| s.project.clone());
-            let name = app.recent.as_deref().and_then(|p| Project::load(p).ok()).map(|p| p.name.trim().to_string()).filter(|n| !n.is_empty());
+            let name = app
+                .recent
+                .as_deref()
+                .and_then(|p| Project::load(p).ok())
+                .map(|p| p.name.trim().to_string())
+                .filter(|n| !n.is_empty());
             app.start = Some((name, resume));
         } else {
             app.start = Some((None, false));
@@ -272,11 +285,6 @@ impl CueStarApp {
         // La sortie s'ouvre une fois le projet choisi (voir `ensure_output`).
         app
     }
-
-
-
-
-
 }
 
 impl CueStarApp {
@@ -322,7 +330,13 @@ impl CueStarApp {
         let busy = self.out.state.current.is_some() || self.out.state.slide.is_some();
         // Média en lecture : environ 60 images par seconde (barres de lecture fluides) ; sinon
         // 20 fois par seconde pendant une lecture, 4 fois au repos.
-        let every = if self.out.state.playing() { 16 } else if busy { 50 } else { 250 };
+        let every = if self.out.state.playing() {
+            16
+        } else if busy {
+            50
+        } else {
+            250
+        };
         ctx.request_repaint_after(Duration::from_millis(every));
         if self.start.is_some() {
             return;
@@ -379,14 +393,23 @@ impl CueStarApp {
             self.save(&ctx);
         }
         let typing = ctx.egui_wants_keyboard_input();
-        self.presentation.keys(&ctx, &mut self.out, typing, self.tab == Tab::Presentation);
+        self.presentation
+            .keys(&ctx, &mut self.out, typing, self.tab == Tab::Presentation);
         if ctx.input(|i| i.key_pressed(Key::F1)) {
             self.help.toggle();
         }
-        DOUBLE_GO_MS.store(self.prefs.double_go_ms, std::sync::atomic::Ordering::Relaxed);
+        DOUBLE_GO_MS.store(
+            self.prefs.double_go_ms,
+            std::sync::atomic::Ordering::Relaxed,
+        );
         // Échap ferme la confirmation « Quitter le plein écran ? » sans mettre la sortie au noir.
         // Un menu ou une liste ouverts : Échap les ferme, sans couper la sortie.
-        if !typing && !self.confirm_windowed && !egui::Popup::is_any_open(&ctx) && self.prefs.escape_black && ctx.input(|i| i.key_pressed(Key::Escape)) {
+        if !typing
+            && !self.confirm_windowed
+            && !egui::Popup::is_any_open(&ctx)
+            && self.prefs.escape_black
+            && ctx.input(|i| i.key_pressed(Key::Escape))
+        {
             self.out.send(Command::Stop);
         }
         // F : sortie en plein écran ou dans une fenêtre, sans toucher à la lecture (pas pendant une
@@ -406,12 +429,14 @@ impl CueStarApp {
         });
         // Mode Show : ni Ouvrir, ni Nouveau, ni Enregistrer sous.
         if save_as && !locked {
-            self.dialogs.show(&ctx, Pick::SaveProject, Kind::SaveProject);
+            self.dialogs
+                .show(&ctx, Pick::SaveProject, Kind::SaveProject);
         } else if save {
             self.save(&ctx);
         }
         if open && !locked {
-            self.dialogs.show(&ctx, Pick::OpenProject, Kind::OpenProject);
+            self.dialogs
+                .show(&ctx, Pick::OpenProject, Kind::OpenProject);
         }
         if new && !locked {
             self.confirm_new = true;
@@ -420,14 +445,24 @@ impl CueStarApp {
         app_bar::show(ui, |ui| self.toolbar(ui));
         egui::Panel::bottom("status")
             .exact_size(28.0)
-            .frame(egui::Frame::new().fill(PANEL).inner_margin(egui::Margin::symmetric(12, 4)))
+            .frame(
+                egui::Frame::new()
+                    .fill(PANEL)
+                    .inner_margin(egui::Margin::symmetric(12, 4)),
+            )
             .show(ui, |ui| {
                 // Une seule ligne, jamais repliée : un texte trop long est coupé (« … »).
                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
                 ui.horizontal_centered(|ui| {
                     // Version à droite d'abord : le reste de la barre s'arrête avant elle.
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        ui.add(egui::Label::new(RichText::new(format!("CueStar {}", env!("CARGO_PKG_VERSION"))).color(TEXT_DIM)).wrap_mode(egui::TextWrapMode::Extend));
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("CueStar {}", env!("CARGO_PKG_VERSION")))
+                                    .color(TEXT_DIM),
+                            )
+                            .wrap_mode(egui::TextWrapMode::Extend),
+                        );
                         ui.separator();
                         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                             ui.set_clip_rect(ui.max_rect().intersect(ui.clip_rect()));
@@ -439,24 +474,58 @@ impl CueStarApp {
                 });
             });
         if self.alert.is_some() || self.missing > 0 {
-            egui::Panel::top("alerts").frame(egui::Frame::new()).show_separator_line(false).show(ui, |ui| self.alerts(ui));
+            egui::Panel::top("alerts")
+                .frame(egui::Frame::new())
+                .show_separator_line(false)
+                .show(ui, |ui| self.alerts(ui));
         }
         // Barre latérale à droite : Aperçu (CURRENT, NEXT) puis Texte tout à droite. Un panneau
         // fermé laisse une languette dans une bande au bord droit, qui le rouvre.
         if self.cuelist.hide_preview || !self.show_notes {
-            egui::Panel::right("languettes").resizable(false).exact_size(30.0).frame(egui::Frame::new().fill(BG).inner_margin(2)).show(ui, |ui| {
-                let tab = |ui: &mut egui::Ui, text: &str, tip: &str| -> bool {
-                    let label: String = text.chars().filter(|c| *c != ' ').flat_map(|c| [c, '\n']).collect();
-                    let b = egui::Button::new(RichText::new(label.trim_end()).small().color(TEXT_DIM)).fill(PANEL).corner_radius(6).min_size(egui::vec2(26.0, 100.0));
-                    ui.add(b).on_hover_text(tip).clicked()
-                };
-                if self.cuelist.hide_preview && tab(ui, tr("◀ APERÇU", "◀ PREVIEW"), tr("Afficher l'aperçu (CURRENT, NEXT)", "Show the preview (CURRENT, NEXT)")) {
-                    self.cuelist.hide_preview = false;
-                }
-                if !self.show_notes && tab(ui, tr("◀ TEXTE", "◀ TEXT"), tr("Afficher le Texte : la conduite écrite", "Show the Text: the written running order")) {
-                    self.show_notes = true;
-                }
-            });
+            egui::Panel::right("languettes")
+                .resizable(false)
+                .exact_size(30.0)
+                .frame(egui::Frame::new().fill(BG).inner_margin(2))
+                .show(ui, |ui| {
+                    let tab = |ui: &mut egui::Ui, text: &str, tip: &str| -> bool {
+                        let label: String = text
+                            .chars()
+                            .filter(|c| *c != ' ')
+                            .flat_map(|c| [c, '\n'])
+                            .collect();
+                        let b = egui::Button::new(
+                            RichText::new(label.trim_end()).small().color(TEXT_DIM),
+                        )
+                        .fill(PANEL)
+                        .corner_radius(6)
+                        .min_size(egui::vec2(26.0, 100.0));
+                        ui.add(b).on_hover_text(tip).clicked()
+                    };
+                    if self.cuelist.hide_preview
+                        && tab(
+                            ui,
+                            tr("◀ APERÇU", "◀ PREVIEW"),
+                            tr(
+                                "Afficher l'aperçu (CURRENT, NEXT)",
+                                "Show the preview (CURRENT, NEXT)",
+                            ),
+                        )
+                    {
+                        self.cuelist.hide_preview = false;
+                    }
+                    if !self.show_notes
+                        && tab(
+                            ui,
+                            tr("◀ TEXTE", "◀ TEXT"),
+                            tr(
+                                "Afficher le Texte : la conduite écrite",
+                                "Show the Text: the written running order",
+                            ),
+                        )
+                    {
+                        self.show_notes = true;
+                    }
+                });
         }
         if self.show_notes {
             egui::Panel::right("texte")
@@ -493,14 +562,21 @@ impl CueStarApp {
                 .default_size(380.0)
                 .min_size(160.0)
                 .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
-                .show(ui, |ui| egui::ScrollArea::vertical().id_salt("apercu-defile").auto_shrink([false, false]).show(ui, |ui| self.side_column(ui)));
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical()
+                        .id_salt("apercu-defile")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.side_column(ui))
+                });
         }
         missing::set_gaps(&self.prefs, &self.out.state);
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(10)).show(ui, |ui| match self.tab {
-            Tab::Diaporama => self.diaporama.ui(ui, &mut self.out, typing),
-            Tab::Presentation => self.presentation.ui(ui, &mut self.out, typing),
-            Tab::Cuelist => self.cuelist.ui(ui, &mut self.out, typing),
-        });
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(BG).inner_margin(10))
+            .show(ui, |ui| match self.tab {
+                Tab::Diaporama => self.diaporama.ui(ui, &mut self.out, typing),
+                Tab::Presentation => self.presentation.ui(ui, &mut self.out, typing),
+                Tab::Cuelist => self.cuelist.ui(ui, &mut self.out, typing),
+            });
 
         self.confirm_windowed_dialog(&ctx);
         self.monitor.end_frame(&mut self.out);
@@ -508,7 +584,13 @@ impl CueStarApp {
         self.monitor.show(&ctx, &mut self.out, warp);
         self.help.show(&ctx);
         self.osc_window(&ctx);
-        if let output_view::Action::Restart = self.output_view.show(&ctx, &mut self.prefs, &mut self.show_file, &mut self.out, &mut self.pattern) {
+        if let output_view::Action::Restart = self.output_view.show(
+            &ctx,
+            &mut self.prefs,
+            &mut self.show_file,
+            &mut self.out,
+            &mut self.pattern,
+        ) {
             self.restart_output();
         }
         if self.show_exit && star_ui::show_mode::exit_dialog(&ctx, "cuestar-show-exit").is_some() {
@@ -522,7 +604,6 @@ impl CueStarApp {
 
         self.update_title(&ctx);
     }
-
 }
 
 impl eframe::App for CueStarApp {
@@ -534,7 +615,8 @@ impl eframe::App for CueStarApp {
     /// Une panique ici ou dans l'affichage ne ferme pas la régie : la sortie est un autre
     /// processus et continue ; un bandeau prévient, le journal a les détails.
     fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.logic_inner(ctx))).is_err() {
+        if std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| self.logic_inner(ctx))).is_err()
+        {
             self.internal_error();
         }
     }
@@ -579,4 +661,3 @@ fn remember_recent(p: &std::path::Path) {
         let _ = std::fs::write(f, p.to_string_lossy().as_bytes());
     }
 }
-

@@ -18,7 +18,12 @@ pub struct PluginInfo {
 
 impl PluginInfo {
     pub fn to_ref(&self) -> PluginRef {
-        PluginRef { name: self.name.clone(), vendor: self.vendor.clone(), cid: self.cid.clone(), path: self.path.clone() }
+        PluginRef {
+            name: self.name.clone(),
+            vendor: self.vendor.clone(),
+            cid: self.cid.clone(),
+            path: self.path.clone(),
+        }
     }
 }
 
@@ -66,12 +71,24 @@ pub fn clip_of_slot(module_slots: usize, slot: usize) -> Option<(u32, usize)> {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ToHost {
     /// Met un plugin (ou rien) dans un slot, avec son état enregistré.
-    Load { slot: usize, plugin: Option<PluginRef>, state: SlotState },
+    Load {
+        slot: usize,
+        plugin: Option<PluginRef>,
+        state: SlotState,
+    },
     /// Ouvre (ou ramène devant) la fenêtre d'édition du plugin d'un slot.
-    OpenEditor { slot: usize, title: String },
-    CloseEditor { slot: usize },
+    OpenEditor {
+        slot: usize,
+        title: String,
+    },
+    CloseEditor {
+        slot: usize,
+    },
     /// Contourne (ou remet) un slot de clip. Ceux du module passent par la mémoire partagée.
-    Bypass { slot: usize, bypass: bool },
+    Bypass {
+        slot: usize,
+        bypass: bool,
+    },
     /// Ferme les fenêtres d'édition et quitte proprement.
     Quit,
 }
@@ -82,7 +99,12 @@ pub enum FromHost {
     /// L'hôte a ouvert la mémoire partagée et traite le son.
     Ready,
     /// Résultat d'un `Load` : `error` dit pourquoi le plugin n'a pas pu être chargé.
-    Loaded { slot: usize, name: String, latency: u32, error: Option<String> },
+    Loaded {
+        slot: usize,
+        name: String,
+        latency: u32,
+        error: Option<String>,
+    },
     /// Nouvel état d'un plugin (réglage changé dans sa fenêtre), à enregistrer dans le projet.
     State { slot: usize, state: SlotState },
     /// La fenêtre d'édition d'un slot s'est fermée (ou n'a pas pu s'ouvrir : `error`).

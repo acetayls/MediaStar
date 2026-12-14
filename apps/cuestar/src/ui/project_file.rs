@@ -1,24 +1,33 @@
 //! Interface CueStar : projet (ouvrir, nouveau, enregistrer, session), accueil, titre et anti-veille.
 
-use star_core::i18n::tr;
+use super::dialogs::{Kind, Pick};
 use crate::project::{self, Project};
 use crate::protocol::Command;
-use super::dialogs::{Kind, Pick};
-use star_ui::project_flow::{start_screen, StartChoice, StartInfo};
-use std::path::PathBuf;
-use std::time::Instant;
 use egui::{Color32, Key, RichText};
-use star_ui::theme::*;
+use star_core::i18n::tr;
 use star_ui::app_bar;
+use star_ui::project_flow::{start_screen, StartChoice, StartInfo};
+use star_ui::theme::*;
+use std::path::PathBuf;
 use std::time::Duration;
+use std::time::Instant;
 
-use super::{CueStarApp, remember_recent};
+use super::{remember_recent, CueStarApp};
 
 impl CueStarApp {
     // ------------------------------------------------------------ projet
 
     pub(super) fn snapshot(&self) -> Project {
-        Project { name: self.project_name.clone(), lecteur: Default::default(), diaporama: self.diaporama.to_data(), cuelist: self.cuelist.to_data(), presentation: self.presentation.to_data(), notes: self.notes.texts[0].clone(), notes_diaporama: self.notes.texts[1].clone(), notes_presentation: self.notes.texts[2].clone() }
+        Project {
+            name: self.project_name.clone(),
+            lecteur: Default::default(),
+            diaporama: self.diaporama.to_data(),
+            cuelist: self.cuelist.to_data(),
+            presentation: self.presentation.to_data(),
+            notes: self.notes.texts[0].clone(),
+            notes_diaporama: self.notes.texts[1].clone(),
+            notes_presentation: self.notes.texts[2].clone(),
+        }
     }
 
     pub(super) fn apply_project(&mut self, p: &Project) {
@@ -28,7 +37,11 @@ impl CueStarApp {
         self.presentation.load_data(&p.presentation);
         // Ancien projet : la playlist du Lecteur passe dans la Cuelist.
         self.cuelist.import_lecteur(&p.lecteur);
-        self.notes.texts = [p.notes.clone(), p.notes_diaporama.clone(), p.notes_presentation.clone()];
+        self.notes.texts = [
+            p.notes.clone(),
+            p.notes_diaporama.clone(),
+            p.notes_presentation.clone(),
+        ];
         self.missing = p.clone().missing_files().len();
     }
 
@@ -37,7 +50,10 @@ impl CueStarApp {
         if !n.is_empty() {
             return Some(n.to_string());
         }
-        self.project_path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().into_owned())
+        self.project_path
+            .as_ref()
+            .and_then(|p| p.file_stem())
+            .map(|n| n.to_string_lossy().into_owned())
     }
 
     fn open_project(&mut self, path: PathBuf) {
@@ -55,7 +71,10 @@ impl CueStarApp {
                 project::remember_project_path(self.project_path.as_deref());
                 let mut msg = tr("Projet ouvert", "Project opened").to_string();
                 if moved > 0 {
-                    msg += &trf!(" ({moved} média(s) retrouvé(s) près du projet)", " ({moved} media found next to the project)");
+                    msg += &trf!(
+                        " ({moved} média(s) retrouvé(s) près du projet)",
+                        " ({moved} media found next to the project)"
+                    );
                 }
                 if repaired {
                     self.alert = Some(tr("Le projet contenait des valeurs invalides : elles ont repris leur réglage par défaut.", "The project had invalid values: they were reset to their defaults.").into());
@@ -88,7 +107,11 @@ impl CueStarApp {
         let p = self.snapshot();
         match p.save(&path) {
             Ok(()) => {
-                self.status = Some(trf!("Projet enregistré : {}", "Project saved: {}", path.display()));
+                self.status = Some(trf!(
+                    "Projet enregistré : {}",
+                    "Project saved: {}",
+                    path.display()
+                ));
                 self.saved = p;
                 self.modified = false;
                 remember_recent(&path);
@@ -128,7 +151,11 @@ impl CueStarApp {
                 let mut p = self.snapshot();
                 let fixed = p.relocate(&first);
                 self.apply_project(&p);
-                self.status = Some(trf!("{fixed} média(s) retrouvé(s), {} encore introuvable(s)", "{fixed} media found, {} still missing", self.missing));
+                self.status = Some(trf!(
+                    "{fixed} média(s) retrouvé(s), {} encore introuvable(s)",
+                    "{fixed} media found, {} still missing",
+                    self.missing
+                ));
             }
         }
     }
@@ -166,7 +193,9 @@ impl CueStarApp {
 
     /// Écran d'accueil : dernier projet, nouveau, ouvrir (ou reprendre la session non enregistrée).
     pub(super) fn start_screen(&mut self, ui: &mut egui::Ui) {
-        let Some((last_name, resume)) = self.start.clone() else { return };
+        let Some((last_name, resume)) = self.start.clone() else {
+            return;
+        };
         let last = self.recent.clone();
         let info = StartInfo {
             logo: app_bar::Logo::Cue,
@@ -190,7 +219,10 @@ impl CueStarApp {
                 self.new_project();
                 self.start = None;
             }
-            Some(StartChoice::Open) => self.dialogs.show(ui.ctx(), Pick::OpenProject, Kind::OpenProject),
+            Some(StartChoice::Open) => {
+                self.dialogs
+                    .show(ui.ctx(), Pick::OpenProject, Kind::OpenProject)
+            }
             Some(StartChoice::Resume) => {
                 self.start = None;
                 self.ensure_output();
@@ -210,14 +242,28 @@ impl CueStarApp {
     /// Empêche la mise en veille tant que CueStar est ouvert, si l'option est cochée.
     pub(super) fn update_keep_awake(&mut self) {
         let want = self.prefs.prevent_sleep;
-        if let Some(e) = self.keep_awake.update(want, tr("Spectacle en cours", "Show in progress"), "CueStar", "com.acetayls.CueStar") {
-            self.status = Some(trf!("Anti-veille indisponible : {e}", "Sleep prevention unavailable: {e}"));
+        if let Some(e) = self.keep_awake.update(
+            want,
+            tr("Spectacle en cours", "Show in progress"),
+            "CueStar",
+            "com.acetayls.CueStar",
+        ) {
+            self.status = Some(trf!(
+                "Anti-veille indisponible : {e}",
+                "Sleep prevention unavailable: {e}"
+            ));
         }
     }
 
     pub(super) fn update_title(&mut self, ctx: &egui::Context) {
         let name = self.display_name();
-        star_ui::project_flow::update_window_title(ctx, &mut self.window_title, "CueStar", name.as_deref(), self.modified);
+        star_ui::project_flow::update_window_title(
+            ctx,
+            &mut self.window_title,
+            "CueStar",
+            name.as_deref(),
+            self.modified,
+        );
     }
 
     pub(super) fn project_title(&mut self, ui: &mut egui::Ui) {

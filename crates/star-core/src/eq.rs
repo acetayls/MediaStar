@@ -26,7 +26,13 @@ pub enum BandKind {
 }
 
 impl BandKind {
-    pub const ALL: [BandKind; 5] = [BandKind::LowCut, BandKind::LowShelf, BandKind::Peak1, BandKind::Peak2, BandKind::HighShelf];
+    pub const ALL: [BandKind; 5] = [
+        BandKind::LowCut,
+        BandKind::LowShelf,
+        BandKind::Peak1,
+        BandKind::Peak2,
+        BandKind::HighShelf,
+    ];
 
     /// Le coupe-bas n'a pas de gain : seule sa fréquence se règle.
     pub fn has_gain(self) -> bool {
@@ -45,13 +51,23 @@ pub struct Band {
 
 impl Default for Band {
     fn default() -> Self {
-        Self { on: false, freq: 1000.0, gain_db: 0.0, q: 1.0 }
+        Self {
+            on: false,
+            freq: 1000.0,
+            gain_db: 0.0,
+            q: 1.0,
+        }
     }
 }
 
 impl Band {
     const fn new(freq: f32, q: f32) -> Self {
-        Self { on: false, freq, gain_db: 0.0, q }
+        Self {
+            on: false,
+            freq,
+            gain_db: 0.0,
+            q,
+        }
     }
 }
 
@@ -120,7 +136,13 @@ impl EqSettings {
     /// Remet les bandes dans leurs bornes (fréquence, gain, Q), valeurs aberrantes comprises.
     pub fn sanitize(&mut self) {
         use crate::num::clamp_f32 as num;
-        for b in [&mut self.low_cut, &mut self.low_shelf, &mut self.peak1, &mut self.peak2, &mut self.high_shelf] {
+        for b in [
+            &mut self.low_cut,
+            &mut self.low_shelf,
+            &mut self.peak1,
+            &mut self.peak2,
+            &mut self.high_shelf,
+        ] {
             num(&mut b.freq, 1000.0, MIN_FREQ, MAX_FREQ);
             num(&mut b.gain_db, 0.0, -GAIN_RANGE, GAIN_RANGE);
             num(&mut b.q, 1.0, 0.1, 18.0);
@@ -166,7 +188,8 @@ impl EqSettings {
 
     /// Vrai si la bande filtre en cloche (bandes paramétriques, ou bande extrême passée en cloche).
     pub fn is_bell(&self, k: BandKind) -> bool {
-        matches!(k, BandKind::Peak1 | BandKind::Peak2) || self.shelf_mode(k) == Some(ShelfMode::Bell)
+        matches!(k, BandKind::Peak1 | BandKind::Peak2)
+            || self.shelf_mode(k) == Some(ShelfMode::Bell)
     }
 
     /// Une bande modifie le son : coupe-bas allumé, ou gain non nul.
@@ -196,7 +219,10 @@ impl EqSettings {
             BandKind::LowCut => match self.low_cut_slope {
                 CutSlope::Db12 => vec![Biquad::high_pass(f, std::f64::consts::FRAC_1_SQRT_2, sr)],
                 // Butterworth d'ordre 4 : deux cellules aux Q de 0,54 et 1,31.
-                CutSlope::Db24 => vec![Biquad::high_pass(f, 0.541_196, sr), Biquad::high_pass(f, 1.306_563, sr)],
+                CutSlope::Db24 => vec![
+                    Biquad::high_pass(f, 0.541_196, sr),
+                    Biquad::high_pass(f, 1.306_563, sr),
+                ],
             },
             _ if self.is_bell(k) => vec![Biquad::peak(f, g, q, sr)],
             BandKind::LowShelf => vec![Biquad::low_shelf(f, g, q, sr)],
@@ -231,17 +257,36 @@ pub struct Biquad {
 }
 
 impl Biquad {
-    const IDENTITY: Biquad = Biquad { b0: 1.0, b1: 0.0, b2: 0.0, a1: 0.0, a2: 0.0 };
+    const IDENTITY: Biquad = Biquad {
+        b0: 1.0,
+        b1: 0.0,
+        b2: 0.0,
+        a1: 0.0,
+        a2: 0.0,
+    };
 
     fn normalized(b0: f64, b1: f64, b2: f64, a0: f64, a1: f64, a2: f64) -> Self {
-        Self { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 }
+        Self {
+            b0: b0 / a0,
+            b1: b1 / a0,
+            b2: b2 / a0,
+            a1: a1 / a0,
+            a2: a2 / a0,
+        }
     }
 
     pub fn high_pass(f: f64, q: f64, sr: f64) -> Self {
         let w = 2.0 * PI * f / sr;
         let (s, c) = w.sin_cos();
         let alpha = s / (2.0 * q);
-        Self::normalized((1.0 + c) / 2.0, -(1.0 + c), (1.0 + c) / 2.0, 1.0 + alpha, -2.0 * c, 1.0 - alpha)
+        Self::normalized(
+            (1.0 + c) / 2.0,
+            -(1.0 + c),
+            (1.0 + c) / 2.0,
+            1.0 + alpha,
+            -2.0 * c,
+            1.0 - alpha,
+        )
     }
 
     pub fn peak(f: f64, gain_db: f64, q: f64, sr: f64) -> Self {
@@ -249,7 +294,14 @@ impl Biquad {
         let w = 2.0 * PI * f / sr;
         let (s, c) = w.sin_cos();
         let alpha = s / (2.0 * q);
-        Self::normalized(1.0 + alpha * a, -2.0 * c, 1.0 - alpha * a, 1.0 + alpha / a, -2.0 * c, 1.0 - alpha / a)
+        Self::normalized(
+            1.0 + alpha * a,
+            -2.0 * c,
+            1.0 - alpha * a,
+            1.0 + alpha / a,
+            -2.0 * c,
+            1.0 - alpha / a,
+        )
     }
 
     pub fn low_shelf(f: f64, gain_db: f64, q: f64, sr: f64) -> Self {
@@ -287,8 +339,14 @@ impl Biquad {
         let w = 2.0 * PI * f / sr;
         let (s1, c1) = w.sin_cos();
         let (s2, c2) = (2.0 * w).sin_cos();
-        let (nr, ni) = (self.b0 + self.b1 * c1 + self.b2 * c2, -(self.b1 * s1 + self.b2 * s2));
-        let (dr, di) = (1.0 + self.a1 * c1 + self.a2 * c2, -(self.a1 * s1 + self.a2 * s2));
+        let (nr, ni) = (
+            self.b0 + self.b1 * c1 + self.b2 * c2,
+            -(self.b1 * s1 + self.b2 * s2),
+        );
+        let (dr, di) = (
+            1.0 + self.a1 * c1 + self.a2 * c2,
+            -(self.a1 * s1 + self.a2 * s2),
+        );
         ((nr * nr + ni * ni) / (dr * dr + di * di).max(1e-30)).sqrt()
     }
 }
@@ -302,7 +360,10 @@ pub struct EqCoeffs {
 
 impl EqCoeffs {
     pub const fn flat() -> Self {
-        Self { stages: [Biquad::IDENTITY; MAX_STAGES], len: 0 }
+        Self {
+            stages: [Biquad::IDENTITY; MAX_STAGES],
+            len: 0,
+        }
     }
 
     pub fn is_flat(&self) -> bool {
@@ -328,7 +389,10 @@ impl EqCoeffs {
 
     /// Réponse totale en dB à la fréquence `f`.
     pub fn response_db(&self, f: f64, sr: f64) -> f64 {
-        let g: f64 = self.stages[..self.len].iter().map(|s| s.magnitude(f, sr)).product();
+        let g: f64 = self.stages[..self.len]
+            .iter()
+            .map(|s| s.magnitude(f, sr))
+            .product();
         20.0 * g.max(1e-9).log10()
     }
 }
@@ -505,7 +569,12 @@ mod tests {
     #[test]
     fn peak_boosts_its_frequency() {
         let mut eq = EqSettings::default();
-        eq.peak1 = Band { on: true, freq: 1000.0, gain_db: 6.0, q: 1.0 };
+        eq.peak1 = Band {
+            on: true,
+            freq: 1000.0,
+            gain_db: 6.0,
+            q: 1.0,
+        };
         assert!((sine_gain_db(&eq, 1000.0) - 6.0).abs() < 0.2);
         assert!(sine_gain_db(&eq, 50.0).abs() < 0.3);
         assert!((eq.coeffs(SR).response_db(1000.0, SR as f64) - 6.0).abs() < 0.01);
@@ -529,8 +598,18 @@ mod tests {
     #[test]
     fn shelves_reach_their_gain() {
         let mut eq = EqSettings::default();
-        eq.low_shelf = Band { on: true, freq: 200.0, gain_db: -6.0, q: 0.707 };
-        eq.high_shelf = Band { on: true, freq: 5000.0, gain_db: 4.0, q: 0.707 };
+        eq.low_shelf = Band {
+            on: true,
+            freq: 200.0,
+            gain_db: -6.0,
+            q: 0.707,
+        };
+        eq.high_shelf = Band {
+            on: true,
+            freq: 5000.0,
+            gain_db: 4.0,
+            q: 0.707,
+        };
         let c = eq.coeffs(SR);
         assert!((c.response_db(25.0, SR as f64) + 6.0).abs() < 0.3);
         assert!((c.response_db(18_000.0, SR as f64) - 4.0).abs() < 0.3);
@@ -540,8 +619,18 @@ mod tests {
     #[test]
     fn shelves_can_become_bells() {
         let mut eq = EqSettings::default();
-        eq.low_shelf = Band { on: true, freq: 200.0, gain_db: -6.0, q: 1.0 };
-        eq.high_shelf = Band { on: true, freq: 5000.0, gain_db: 4.0, q: 1.0 };
+        eq.low_shelf = Band {
+            on: true,
+            freq: 200.0,
+            gain_db: -6.0,
+            q: 1.0,
+        };
+        eq.high_shelf = Band {
+            on: true,
+            freq: 5000.0,
+            gain_db: 4.0,
+            q: 1.0,
+        };
         eq.low_shelf_mode = ShelfMode::Bell;
         eq.high_shelf_mode = ShelfMode::Bell;
         let c = eq.coeffs(SR);
@@ -561,7 +650,11 @@ mod tests {
         let eq: EqSettings = serde_json::from_str(json).unwrap();
         assert_eq!(eq.low_shelf_mode, ShelfMode::Shelf);
         assert_eq!(eq.high_shelf_mode, ShelfMode::Shelf);
-        let back = serde_json::to_string(&EqSettings { low_shelf_mode: ShelfMode::Bell, ..eq }).unwrap();
+        let back = serde_json::to_string(&EqSettings {
+            low_shelf_mode: ShelfMode::Bell,
+            ..eq
+        })
+        .unwrap();
         assert!(back.contains(r#""low_shelf_mode":"bell""#), "{back}");
         assert!(!back.contains("high_shelf_mode"), "{back}");
     }
@@ -569,7 +662,12 @@ mod tests {
     #[test]
     fn bypass_disables_everything() {
         let mut eq = EqSettings::default();
-        eq.peak2 = Band { on: true, freq: 3000.0, gain_db: 9.0, q: 2.0 };
+        eq.peak2 = Band {
+            on: true,
+            freq: 3000.0,
+            gain_db: 9.0,
+            q: 2.0,
+        };
         assert!(!eq.is_flat());
         eq.enabled = false;
         assert!(eq.is_flat());

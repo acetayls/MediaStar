@@ -6,8 +6,10 @@
 use crate::link::{OutputLink, Owner};
 use crate::project::{CueData, CueFollow, CuelistData};
 use crate::protocol::{Command, TransitionKind};
+use egui::{
+    pos2, vec2, Align2, Color32, CornerRadius, FontId, Id, Key, Rect, Sense, Stroke, StrokeKind,
+};
 use star_core::i18n::tr;
-use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Id, Key, Rect, Sense, Stroke, StrokeKind};
 use star_ui::theme::*;
 use std::path::{Path, PathBuf};
 
@@ -21,8 +23,8 @@ mod windows;
 const ROW_H: f32 = 26.0;
 
 const EXTENSIONS: &[&str] = &[
-    "mp4", "mov", "mkv", "avi", "webm", "m4v", "mxf", "mpg", "mpeg", "ts", "wmv", "jpg", "jpeg", "png", "bmp", "gif", "tif",
-    "tiff", "webp", "mp3", "wav", "flac", "aac", "m4a", "ogg",
+    "mp4", "mov", "mkv", "avi", "webm", "m4v", "mxf", "mpg", "mpeg", "ts", "wmv", "jpg", "jpeg",
+    "png", "bmp", "gif", "tif", "tiff", "webp", "mp3", "wav", "flac", "aac", "m4a", "ogg",
 ];
 
 /// Cue en cours de glisser pour changer l'ordre de la conduite.
@@ -104,12 +106,22 @@ fn media_filter() -> star_ui::dialogs::Filter {
 }
 
 fn stem(p: &Path) -> String {
-    p.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default()
+    p.file_stem()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 /// Bouton GO, à droite du cue en attente ; éteint quand la conduite est terminée.
 fn go_button(ui: &mut egui::Ui, rect: Rect, id: Id, enabled: bool) -> egui::Response {
-    let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
+    let resp = ui.interact(
+        rect,
+        id,
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     let p = ui.painter_at(rect.expand(1.0));
     let r = CornerRadius::same(6);
     let fill = if !enabled {
@@ -122,20 +134,53 @@ fn go_button(ui: &mut egui::Ui, rect: Rect, id: Id, enabled: bool) -> egui::Resp
         GO
     };
     p.rect_filled(rect, r, fill);
-    p.rect_stroke(rect, r, Stroke::new(1.0, Color32::from_black_alpha(110)), StrokeKind::Inside);
-    let fg = if enabled { Color32::from_rgb(0x0c, 0x1a, 0x0e) } else { TEXT_DIM };
+    p.rect_stroke(
+        rect,
+        r,
+        Stroke::new(1.0, Color32::from_black_alpha(110)),
+        StrokeKind::Inside,
+    );
+    let fg = if enabled {
+        Color32::from_rgb(0x0c, 0x1a, 0x0e)
+    } else {
+        TEXT_DIM
+    };
     let size = (rect.height() * 0.36).clamp(16.0, 32.0);
-    p.text(rect.center() - vec2(0.0, 7.0), Align2::CENTER_CENTER, "GO", FontId::proportional(size), fg);
-    p.text(rect.center() + vec2(0.0, size * 0.5 + 4.0), Align2::CENTER_CENTER, tr("Espace", "Space"), FontId::proportional(11.0), fg.gamma_multiply(0.7));
+    p.text(
+        rect.center() - vec2(0.0, 7.0),
+        Align2::CENTER_CENTER,
+        "GO",
+        FontId::proportional(size),
+        fg,
+    );
+    p.text(
+        rect.center() + vec2(0.0, size * 0.5 + 4.0),
+        Align2::CENTER_CENTER,
+        tr("Espace", "Space"),
+        FontId::proportional(11.0),
+        fg.gamma_multiply(0.7),
+    );
     resp
 }
 
 /// Bouton GO BACK, sous le GO : annule le dernier GO ; éteint quand il n'y a rien à annuler.
 fn go_back_button(ui: &mut egui::Ui, rect: Rect, id: Id, enabled: bool) -> egui::Response {
-    let resp = ui.interact(rect, id, if enabled { Sense::click() } else { Sense::hover() });
+    let resp = ui.interact(
+        rect,
+        id,
+        if enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        },
+    );
     let p = ui.painter_at(rect.expand(1.0));
     let r = CornerRadius::same(4);
-    let base = if enabled { ACCENT.gamma_multiply(0.85) } else { PANEL_HI };
+    let base = if enabled {
+        ACCENT.gamma_multiply(0.85)
+    } else {
+        PANEL_HI
+    };
     let fill = if !enabled {
         base
     } else if resp.is_pointer_button_down_on() {
@@ -146,9 +191,20 @@ fn go_back_button(ui: &mut egui::Ui, rect: Rect, id: Id, enabled: bool) -> egui:
         base
     };
     p.rect_filled(rect, r, fill);
-    p.rect_stroke(rect, r, Stroke::new(1.0, Color32::from_black_alpha(110)), StrokeKind::Inside);
+    p.rect_stroke(
+        rect,
+        r,
+        Stroke::new(1.0, Color32::from_black_alpha(110)),
+        StrokeKind::Inside,
+    );
     let fg = if enabled { Color32::BLACK } else { TEXT_DIM };
-    p.text(rect.center(), Align2::CENTER_CENTER, "GO BACK", FontId::proportional(14.0), fg);
+    p.text(
+        rect.center(),
+        Align2::CENTER_CENTER,
+        "GO BACK",
+        FontId::proportional(14.0),
+        fg,
+    );
     resp
 }
 
@@ -158,12 +214,31 @@ fn follow_icon(p: &egui::Painter, r: Rect, chained: bool, hovered: bool) {
     if chained {
         p.rect_filled(r, CornerRadius::same(3), ACCENT);
         let ink = Color32::BLACK;
-        p.line_segment([pos2(c.x, r.top() + 3.5), pos2(c.x, r.bottom() - 7.0)], Stroke::new(2.5, ink));
-        p.add(egui::Shape::convex_polygon(vec![pos2(c.x - 5.0, r.bottom() - 8.0), pos2(c.x + 5.0, r.bottom() - 8.0), pos2(c.x, r.bottom() - 3.0)], ink, Stroke::NONE));
+        p.line_segment(
+            [pos2(c.x, r.top() + 3.5), pos2(c.x, r.bottom() - 7.0)],
+            Stroke::new(2.5, ink),
+        );
+        p.add(egui::Shape::convex_polygon(
+            vec![
+                pos2(c.x - 5.0, r.bottom() - 8.0),
+                pos2(c.x + 5.0, r.bottom() - 8.0),
+                pos2(c.x, r.bottom() - 3.0),
+            ],
+            ink,
+            Stroke::NONE,
+        ));
     } else {
         let col = if hovered { TEXT } else { TEXT_DIM };
-        p.rect_stroke(r, CornerRadius::same(3), Stroke::new(1.0, col.gamma_multiply(0.6)), StrokeKind::Inside);
-        p.line_segment([pos2(r.left() + 4.5, c.y), pos2(r.right() - 4.5, c.y)], Stroke::new(2.5, col));
+        p.rect_stroke(
+            r,
+            CornerRadius::same(3),
+            Stroke::new(1.0, col.gamma_multiply(0.6)),
+            StrokeKind::Inside,
+        );
+        p.line_segment(
+            [pos2(r.left() + 4.5, c.y), pos2(r.right() - 4.5, c.y)],
+            Stroke::new(2.5, col),
+        );
     }
 }
 
@@ -181,7 +256,10 @@ enum CueAction {
 
 impl Cuelist {
     pub fn to_data(&self) -> CuelistData {
-        CuelistData { cues: self.cues.clone(), loop_all: self.loop_all }
+        CuelistData {
+            cues: self.cues.clone(),
+            loop_all: self.loop_all,
+        }
     }
 
     pub fn load_data(&mut self, d: &CuelistData) {
@@ -248,10 +326,20 @@ impl Cuelist {
         let mut new: Vec<CueData> = Vec::new();
         for f in files {
             if f.is_dir() {
-                let Ok(rd) = std::fs::read_dir(&f) else { continue };
-                let mut v: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_file()).collect();
+                let Ok(rd) = std::fs::read_dir(&f) else {
+                    continue;
+                };
+                let mut v: Vec<PathBuf> = rd
+                    .flatten()
+                    .map(|e| e.path())
+                    .filter(|p| p.is_file())
+                    .collect();
                 v.sort_by_key(|p| p.to_string_lossy().to_lowercase());
-                new.extend(v.into_iter().filter(|p| is_media(p) && super::media_editor::is_readable(p)).map(CueData::new));
+                new.extend(
+                    v.into_iter()
+                        .filter(|p| is_media(p) && super::media_editor::is_readable(p))
+                        .map(CueData::new),
+                );
             } else if is_media(&f) && super::media_editor::is_readable(&f) {
                 new.push(CueData::new(f));
             }
@@ -265,7 +353,14 @@ impl Cuelist {
         if star_core::show::is_on() {
             return;
         }
-        let dropped: Vec<PathBuf> = ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_path_buf()).filter(|p| !p.as_os_str().is_empty()).collect());
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            i.raw
+                .dropped_files
+                .iter()
+                .map(|f| f.path().to_path_buf())
+                .filter(|p| !p.as_os_str().is_empty())
+                .collect()
+        });
         if !dropped.is_empty() {
             self.add(dropped, None);
         }
@@ -286,7 +381,10 @@ impl Cuelist {
             self.send_cue(i, out);
         }
         out.claim(Owner::Cuelist);
-        self.before_go = self.running.filter(|_| out.state.current.is_some()).map(|r| (r, self.at_end));
+        self.before_go = self
+            .running
+            .filter(|_| out.state.current.is_some())
+            .map(|r| (r, self.at_end));
         self.running = Some(i);
         self.at_end = false;
         self.seen_end = out.state.ended;
@@ -359,7 +457,8 @@ impl Cuelist {
 
     /// GO sans la protection contre le double appui (enchaînement automatique).
     fn advance(&mut self, out: &mut OutputLink) -> Option<usize> {
-        if out.state.paused && out.state.current.is_some() && !self.at_end && self.running.is_some() {
+        if out.state.paused && out.state.current.is_some() && !self.at_end && self.running.is_some()
+        {
             out.send(Command::Play);
             return None;
         }
@@ -393,11 +492,15 @@ impl Cuelist {
     /// noir, et le cue lancé par le dernier GO revient en attente. Le GO suivant le relance
     /// comme si de rien n'était.
     pub(crate) fn go_back(&mut self, out: &mut OutputLink) {
-        let Some(i) = self.go_back_target() else { return };
+        let Some(i) = self.go_back_target() else {
+            return;
+        };
         self.go_mark = None;
         if self.running.is_some() && out.state.owner == Some(Owner::Cuelist) {
             out.send(Command::FadeStop { secs: GO_BACK_FADE });
-            self.back_until = Some(std::time::Instant::now() + std::time::Duration::from_secs_f64(GO_BACK_FADE + 0.2));
+            self.back_until = Some(
+                std::time::Instant::now() + std::time::Duration::from_secs_f64(GO_BACK_FADE + 0.2),
+            );
         }
         self.running = None;
         self.before_go = None;
@@ -413,19 +516,33 @@ impl Cuelist {
         if !out.state.ready || out.state.slide.is_some() {
             return;
         }
-        if self.back_until.is_some_and(|t| t > std::time::Instant::now()) {
+        if self
+            .back_until
+            .is_some_and(|t| t > std::time::Instant::now())
+        {
             return;
         }
         self.back_until = None;
-        let Some(c) = self.cues.get(self.standby) else { return };
+        let Some(c) = self.cues.get(self.standby) else {
+            return;
+        };
         let Some(p) = &c.path else { return };
         let quick = c.transition.kind != TransitionKind::Black;
         if !quick || c.clip.sound.fade_in > 0.0 {
             return;
         }
-        let key = (p.to_string_lossy().into_owned(), c.clip.sound.looping, c.clip.clone(), out.generation);
+        let key = (
+            p.to_string_lossy().into_owned(),
+            c.clip.sound.looping,
+            c.clip.clone(),
+            out.generation,
+        );
         if self.prepared.as_ref() != Some(&key) {
-            out.send(Command::Prepare { path: key.0.clone(), looping: key.1, clip: key.2.clone() });
+            out.send(Command::Prepare {
+                path: key.0.clone(),
+                looping: key.1,
+                clip: key.2.clone(),
+            });
             self.prepared = Some(key);
         }
     }
@@ -448,7 +565,11 @@ impl Cuelist {
 
     fn toggle_pause(&mut self, out: &mut OutputLink) {
         if out.state.current.is_some() {
-            out.send(if out.state.paused { Command::Play } else { Command::Pause });
+            out.send(if out.state.paused {
+                Command::Play
+            } else {
+                Command::Pause
+            });
         }
     }
 
@@ -458,9 +579,17 @@ impl Cuelist {
         let name = |i: usize| self.cues.get(i).map(|c| c.name.clone()).unwrap_or_default();
         crate::osc::CuelistState {
             cues: self.cues.len(),
-            standby: if self.standby < self.cues.len() { self.standby + 1 } else { 0 },
+            standby: if self.standby < self.cues.len() {
+                self.standby + 1
+            } else {
+                0
+            },
             standby_name: name(self.standby),
-            standby_comment: self.cues.get(self.standby).map(|c| c.comment.clone()).unwrap_or_default(),
+            standby_comment: self
+                .cues
+                .get(self.standby)
+                .map(|c| c.comment.clone())
+                .unwrap_or_default(),
             running: self.running.map(|i| i + 1).unwrap_or(0),
             looping: self.loop_all,
             running_name: self.running.map(name).unwrap_or_default(),
@@ -484,7 +613,12 @@ impl Cuelist {
             }
             // Lance tout de suite le cue n° i (ancien « lecteur/goto »).
             "goto" => {
-                if let Some(i) = m.f64().filter(|v| *v >= 1.0).map(|v| v as usize - 1).filter(|i| *i < self.cues.len()) {
+                if let Some(i) = m
+                    .f64()
+                    .filter(|v| *v >= 1.0)
+                    .map(|v| v as usize - 1)
+                    .filter(|i| *i < self.cues.len())
+                {
                     self.standby = i;
                     self.go(out);
                 }
@@ -503,7 +637,10 @@ impl Cuelist {
                     return;
                 };
                 let Some(t) = c.text.as_mut() else {
-                    star_core::log::warn(&format!("OSC cuelist/text : le cue n° {} n'est pas un cue Texte, ignoré", i + 1));
+                    star_core::log::warn(&format!(
+                        "OSC cuelist/text : le cue n° {} n'est pas un cue Texte, ignoré",
+                        i + 1
+                    ));
                     return;
                 };
                 if t.text != new {
@@ -516,12 +653,18 @@ impl Cuelist {
                     }
                     // Rendu à la prochaine image de la régie, sans le délai de la saisie.
                     let now = std::time::Instant::now();
-                    self.text_dirty = Some((i, now.checked_sub(std::time::Duration::from_millis(300)).unwrap_or(now)));
+                    self.text_dirty = Some((
+                        i,
+                        now.checked_sub(std::time::Duration::from_millis(300))
+                            .unwrap_or(now),
+                    ));
                 }
             }
             // Transition du cue en attente.
             "transition" => {
-                let Some(c) = self.cues.get_mut(self.standby) else { return };
+                let Some(c) = self.cues.get_mut(self.standby) else {
+                    return;
+                };
                 if let Some(k) = m.text().and_then(|t| TransitionKind::from_name(&t)) {
                     c.transition.kind = k;
                 }
@@ -575,12 +718,19 @@ impl Cuelist {
         }
         // Média du cue lancé illisible (fichier abîmé) : rien de lui n'est à l'antenne. Le cue
         // d'avant, gardé par la sortie, redevient le cue en cours ; sinon plus rien ne passe.
-        if let Some(p) = self.running.and_then(|i| self.cues.get(i)).and_then(|c| c.path.as_deref()) {
+        if let Some(p) = self
+            .running
+            .and_then(|i| self.cues.get(i))
+            .and_then(|c| c.path.as_deref())
+        {
             let on_air = out.state.current.as_deref() == Some(&*p.to_string_lossy());
             if on_air {
                 self.before_go = None;
             } else if super::missing::unreadable(p) {
-                let back = self.before_go.take().filter(|_| out.state.current.is_some());
+                let back = self
+                    .before_go
+                    .take()
+                    .filter(|_| out.state.current.is_some());
                 self.running = back.map(|b| b.0);
                 self.at_end = back.is_some_and(|b| b.1);
             }
@@ -590,7 +740,10 @@ impl Cuelist {
         if out.state.ended != self.seen_end {
             self.seen_end = out.state.ended;
             if let Some(i) = self.running.filter(|_| out.state.slide.is_none()) {
-                let chained = self.cues.get(i).is_some_and(|c| c.follow == CueFollow::Continue);
+                let chained = self
+                    .cues
+                    .get(i)
+                    .is_some_and(|c| c.follow == CueFollow::Continue);
                 let black = self.cues.get(i).is_some_and(|c| c.end_black);
                 self.at_end = true;
                 if !chained && black {
@@ -608,7 +761,11 @@ impl Cuelist {
                 self.running = None;
             }
         }
-        if out.state.current.is_none() && out.state.ended == self.seen_end && self.running.is_some() && !out.state.paused {
+        if out.state.current.is_none()
+            && out.state.ended == self.seen_end
+            && self.running.is_some()
+            && !out.state.paused
+        {
             // Sortie coupée ailleurs (NOIR, autre module) : plus de cue en cours.
             if out.state.slide.is_some() {
                 self.running = None;
@@ -619,7 +776,9 @@ impl Cuelist {
         if let Some(i) = self.clip_changed.take() {
             if self.running == Some(i) && out.state.current.is_some() {
                 if let Some(c) = self.cues.get(i) {
-                    out.send(Command::SetClip { clip: c.clip.clone() });
+                    out.send(Command::SetClip {
+                        clip: c.clip.clone(),
+                    });
                 }
             }
         }
@@ -627,7 +786,11 @@ impl Cuelist {
         // modification (le cue à l'antenne passe tout de suite au nouveau texte, sans transition).
         // Les rendus se font dans un fil à part : la Cuelist reprend les images quand elles
         // arrivent.
-        let resized = out.state.monitor.as_ref().is_some_and(|m| super::text_cue::set_output_size(m.width, m.height));
+        let resized = out
+            .state
+            .monitor
+            .as_ref()
+            .is_some_and(|m| super::text_cue::set_output_size(m.width, m.height));
         let gen = super::text_cue::generation();
         if resized || gen != self.text_gen {
             self.text_gen = gen;
@@ -653,13 +816,18 @@ impl Cuelist {
                 }
             }
         }
-        let text_due = self.text_dirty.filter(|d| d.1.elapsed() >= std::time::Duration::from_millis(300)).map(|d| d.0);
+        let text_due = self
+            .text_dirty
+            .filter(|d| d.1.elapsed() >= std::time::Duration::from_millis(300))
+            .map(|d| d.0);
         if let Some(i) = text_due {
             let changed = self.cues.get_mut(i).is_some_and(super::text_cue::ensure);
             // Image encore en cours de rendu : reprise à une prochaine image de la régie.
             if changed || !self.cues.get(i).is_some_and(super::text_cue::waiting) {
                 self.text_dirty = None;
-                let on_air = self.running == Some(i) && out.state.current.is_some() && out.state.owner == Some(Owner::Cuelist);
+                let on_air = self.running == Some(i)
+                    && out.state.current.is_some()
+                    && out.state.owner == Some(Owner::Cuelist);
                 if let (true, true, Some(c)) = (changed, on_air, self.cues.get(i)) {
                     if let Some(p) = &c.path {
                         let mut clip = c.clip.clone();
@@ -679,13 +847,16 @@ impl Cuelist {
         }
         self.sync_prepare(out);
     }
-
 }
 
 /// Partie lue d'un cue dans son média (point d'entrée, point de sortie), en secondes.
 /// « 25 », « 29,97 ».
 fn fmt_fps(f: f64) -> String {
-    if (f - f.round()).abs() < 0.01 { format!("{:.0}", f) } else { format!("{:.2}", f).replace('.', ",") }
+    if (f - f.round()).abs() < 0.01 {
+        format!("{:.0}", f)
+    } else {
+        format!("{:.2}", f).replace('.', ",")
+    }
 }
 
 fn cue_span(c: &CueData, duration: f64) -> (f64, f64) {
@@ -695,15 +866,26 @@ fn cue_span(c: &CueData, duration: f64) -> (f64, f64) {
 
 /// Média qu'on sait lire, d'après l'extension ; les fichiers cachés (`._…` de macOS) sont écartés.
 fn is_media(p: &Path) -> bool {
-    !super::media_editor::is_hidden(p) && p.extension().map(|e| EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str())).unwrap_or(false)
+    !super::media_editor::is_hidden(p)
+        && p.extension()
+            .map(|e| EXTENSIONS.contains(&e.to_string_lossy().to_lowercase().as_str()))
+            .unwrap_or(false)
 }
 
 impl CueData {
     pub fn new(path: PathBuf) -> Self {
-        Self { name: stem(&path), path: Some(path), ..Default::default() }
+        Self {
+            name: stem(&path),
+            path: Some(path),
+            ..Default::default()
+        }
     }
     pub fn black() -> Self {
-        Self { name: tr("Noir", "Black").into(), path: None, ..Default::default() }
+        Self {
+            name: tr("Noir", "Black").into(),
+            path: None,
+            ..Default::default()
+        }
     }
 }
 
@@ -729,7 +911,13 @@ mod tests {
     /// Dernier média chargé (nom de fichier sans extension).
     fn loaded(out: &OutputLink) -> Option<String> {
         out.sent.iter().rev().find_map(|c| match c {
-            Command::Load { path, .. } => Some(Path::new(path).file_stem().unwrap().to_string_lossy().into_owned()),
+            Command::Load { path, .. } => Some(
+                Path::new(path)
+                    .file_stem()
+                    .unwrap()
+                    .to_string_lossy()
+                    .into_owned(),
+            ),
             _ => None,
         })
     }
@@ -747,18 +935,33 @@ mod tests {
     }
 
     fn no_load_or_stop(cmds: &[Command]) -> bool {
-        cmds.iter().all(|c| !matches!(c, Command::Load { .. } | Command::Stop))
+        cmds.iter()
+            .all(|c| !matches!(c, Command::Load { .. } | Command::Stop))
     }
 
     #[test]
     fn chained_cue_starts_the_next_one_and_a_stop_cue_waits() {
         let mut out = OutputLink::new();
-        let mut l = list(vec![cue("a", CueFollow::Continue, false), cue("b", CueFollow::Stop, false), cue("c", CueFollow::Stop, false)], false);
+        let mut l = list(
+            vec![
+                cue("a", CueFollow::Continue, false),
+                cue("b", CueFollow::Stop, false),
+                cue("c", CueFollow::Stop, false),
+            ],
+            false,
+        );
         l.advance(&mut out);
         playing(&mut out);
         assert_eq!(loaded(&out).as_deref(), Some("a"));
         // Chaque chargement signale sa fin (pour enchaîner même si le réglage change en route).
-        assert!(out.sent.iter().any(|c| matches!(c, Command::Load { signal_end: true, hold: true, .. })));
+        assert!(out.sent.iter().any(|c| matches!(
+            c,
+            Command::Load {
+                signal_end: true,
+                hold: true,
+                ..
+            }
+        )));
         end(&mut out);
         l.tick(&mut out);
         assert_eq!(loaded(&out).as_deref(), Some("b"));
@@ -778,7 +981,13 @@ mod tests {
     fn unreadable_media_is_not_shown_as_playing() {
         // Chemins propres à ce test : la liste des médias illisibles est commune à tous les tests.
         let mut out = OutputLink::new();
-        let mut l = list(vec![cue("illisible-avant", CueFollow::Stop, false), cue("illisible-abime", CueFollow::Stop, false)], false);
+        let mut l = list(
+            vec![
+                cue("illisible-avant", CueFollow::Stop, false),
+                cue("illisible-abime", CueFollow::Stop, false),
+            ],
+            false,
+        );
         l.advance(&mut out);
         out.state.current = Some("/v/illisible-avant.mp4".into());
         l.tick(&mut out);
@@ -791,7 +1000,9 @@ mod tests {
         // Nouvel essai : la marque tombe à l'envoi, le cue est de nouveau lancé.
         l.standby = 1;
         l.advance(&mut out);
-        assert!(!super::super::missing::unreadable(Path::new("/v/illisible-abime.mp4")));
+        assert!(!super::super::missing::unreadable(Path::new(
+            "/v/illisible-abime.mp4"
+        )));
         assert_eq!(l.running, Some(1));
         // Illisible, et plus rien avant : la sortie est au noir, aucun cue en cours.
         super::super::missing::set_unreadable(Path::new("/v/illisible-abime.mp4"), true);
@@ -803,15 +1014,27 @@ mod tests {
     #[test]
     fn unchecking_the_loop_while_playing_lets_the_cue_finish_then_chain() {
         let mut out = OutputLink::new();
-        let mut l = list(vec![cue("a", CueFollow::Continue, true), cue("b", CueFollow::Stop, false)], false);
+        let mut l = list(
+            vec![
+                cue("a", CueFollow::Continue, true),
+                cue("b", CueFollow::Stop, false),
+            ],
+            false,
+        );
         l.advance(&mut out);
         playing(&mut out);
-        assert!(out.sent.iter().any(|c| matches!(c, Command::Load { looping: true, .. })));
+        assert!(out
+            .sent
+            .iter()
+            .any(|c| matches!(c, Command::Load { looping: true, .. })));
         // Boucle décochée dans la liste : la sortie la reçoit tout de suite.
         l.cues[0].clip.sound.looping = false;
         l.clip_changed = Some(0);
         l.tick(&mut out);
-        assert!(out.sent.iter().any(|c| matches!(c, Command::SetClip { clip } if !clip.sound.looping)));
+        assert!(out
+            .sent
+            .iter()
+            .any(|c| matches!(c, Command::SetClip { clip } if !clip.sound.looping)));
         // Fin du passage en cours : on enchaîne sur b.
         end(&mut out);
         l.tick(&mut out);
@@ -855,7 +1078,13 @@ mod tests {
     #[test]
     fn unchecking_the_loop_of_a_stop_cue_ends_on_its_last_image() {
         let mut out = OutputLink::new();
-        let mut l = list(vec![cue("a", CueFollow::Stop, true), cue("b", CueFollow::Stop, false)], false);
+        let mut l = list(
+            vec![
+                cue("a", CueFollow::Stop, true),
+                cue("b", CueFollow::Stop, false),
+            ],
+            false,
+        );
         l.advance(&mut out);
         playing(&mut out);
         l.cues[0].clip.sound.looping = false;
@@ -872,7 +1101,13 @@ mod tests {
     fn chained_last_cue_goes_to_black_or_loops_the_list() {
         // Sans boucle : le dernier cue enchaîné sans suite passe au noir.
         let mut out = OutputLink::new();
-        let mut l = list(vec![cue("a", CueFollow::Continue, false), cue("b", CueFollow::Continue, false)], false);
+        let mut l = list(
+            vec![
+                cue("a", CueFollow::Continue, false),
+                cue("b", CueFollow::Continue, false),
+            ],
+            false,
+        );
         l.advance(&mut out);
         playing(&mut out);
         end(&mut out);
@@ -880,12 +1115,23 @@ mod tests {
         playing(&mut out);
         end(&mut out);
         l.tick(&mut out);
-        assert!(out.sent.iter().rev().find(|c| matches!(c, Command::Load { .. } | Command::Stop)).is_some_and(|c| matches!(c, Command::Stop)));
+        assert!(out
+            .sent
+            .iter()
+            .rev()
+            .find(|c| matches!(c, Command::Load { .. } | Command::Stop))
+            .is_some_and(|c| matches!(c, Command::Stop)));
         assert_eq!(l.running, None);
 
         // Conduite en boucle : après b, a repart tout seul.
         let mut out = OutputLink::new();
-        let mut l = list(vec![cue("a", CueFollow::Continue, false), cue("b", CueFollow::Continue, false)], true);
+        let mut l = list(
+            vec![
+                cue("a", CueFollow::Continue, false),
+                cue("b", CueFollow::Continue, false),
+            ],
+            true,
+        );
         l.advance(&mut out);
         playing(&mut out);
         end(&mut out);
@@ -901,7 +1147,13 @@ mod tests {
     #[test]
     fn pause_resumes_and_old_lecteur_becomes_chained_cues() {
         let mut out = OutputLink::new();
-        let mut l = list(vec![cue("a", CueFollow::Stop, false), cue("b", CueFollow::Stop, false)], false);
+        let mut l = list(
+            vec![
+                cue("a", CueFollow::Stop, false),
+                cue("b", CueFollow::Stop, false),
+            ],
+            false,
+        );
         l.advance(&mut out);
         playing(&mut out);
         out.state.paused = true;
@@ -910,18 +1162,33 @@ mod tests {
 
         let mut l = Cuelist::default();
         let d = crate::project::LecteurData {
-            items: vec![crate::project::LecteurItem { path: "/v/x.mp4".into(), clip: Default::default() }],
+            items: vec![crate::project::LecteurItem {
+                path: "/v/x.mp4".into(),
+                clip: Default::default(),
+            }],
             loop_all: true,
             shuffle: false,
             transition: crate::protocol::Transition::new(TransitionKind::Crossfade, 2.0),
         };
         l.import_lecteur(&d);
-        assert!(l.loop_all && l.cues.len() == 1 && l.cues[0].follow == CueFollow::Continue && l.cues[0].transition.kind == TransitionKind::Crossfade);
+        assert!(
+            l.loop_all
+                && l.cues.len() == 1
+                && l.cues[0].follow == CueFollow::Continue
+                && l.cues[0].transition.kind == TransitionKind::Crossfade
+        );
     }
     #[test]
     fn go_back_fades_out_what_the_last_go_started_and_puts_it_back_on_standby() {
         let mut out = OutputLink::new();
-        let mut l = list(vec![cue("a", CueFollow::Stop, false), cue("b", CueFollow::Stop, false), cue("c", CueFollow::Stop, false)], false);
+        let mut l = list(
+            vec![
+                cue("a", CueFollow::Stop, false),
+                cue("b", CueFollow::Stop, false),
+                cue("c", CueFollow::Stop, false),
+            ],
+            false,
+        );
         assert!(!l.go_back_ready(), "rien à annuler avant le premier GO");
         l.go_now(&mut out);
         playing(&mut out);
@@ -931,7 +1198,9 @@ mod tests {
         assert_eq!(l.standby, 2);
         assert!(l.go_back_ready());
         l.go_back(&mut out);
-        assert!(matches!(out.sent.last(), Some(Command::FadeStop { secs }) if *secs == GO_BACK_FADE));
+        assert!(
+            matches!(out.sent.last(), Some(Command::FadeStop { secs }) if *secs == GO_BACK_FADE)
+        );
         assert_eq!(l.standby, 1, "b revient en attente");
         assert_eq!(l.running, None);
         assert_eq!(out.state.owner, None);
@@ -950,7 +1219,14 @@ mod tests {
     #[test]
     fn go_back_follows_its_cue_when_the_list_changes_and_targets_the_go_not_the_chain() {
         let mut out = OutputLink::new();
-        let mut l = list(vec![cue("a", CueFollow::Continue, false), cue("b", CueFollow::Stop, false), cue("c", CueFollow::Stop, false)], false);
+        let mut l = list(
+            vec![
+                cue("a", CueFollow::Continue, false),
+                cue("b", CueFollow::Stop, false),
+                cue("c", CueFollow::Stop, false),
+            ],
+            false,
+        );
         l.go_now(&mut out);
         playing(&mut out);
         // a enchaîne sur b tout seul : le GO BACK revient quand même sur a, le cue du GO.
@@ -970,14 +1246,25 @@ mod tests {
     #[test]
     fn go_back_does_not_cut_another_module_and_waits_before_preparing() {
         let mut out = OutputLink::new();
-        let mut l = list(vec![cue("a", CueFollow::Stop, false), cue("b", CueFollow::Stop, false)], false);
+        let mut l = list(
+            vec![
+                cue("a", CueFollow::Stop, false),
+                cue("b", CueFollow::Stop, false),
+            ],
+            false,
+        );
         l.go_now(&mut out);
         playing(&mut out);
         // La sortie est passée à un autre module (diaporama) : le GO BACK ne la coupe pas.
         out.claim(Owner::Diaporama);
         let n = out.sent.len();
         l.go_back(&mut out);
-        assert!(no_load_or_stop(&out.sent[n..]) && !out.sent[n..].iter().any(|c| matches!(c, Command::FadeStop { .. })));
+        assert!(
+            no_load_or_stop(&out.sent[n..])
+                && !out.sent[n..]
+                    .iter()
+                    .any(|c| matches!(c, Command::FadeStop { .. }))
+        );
         assert_eq!(l.standby, 0);
     }
 }

@@ -1,19 +1,32 @@
 //! Fenêtre Préférences, en onglets : écran et moteur de la sortie, audio, mires de test, mapping 4 coins, journal.
 
-use star_core::i18n::tr;
 use crate::link::OutputLink;
 use crate::output::warp;
-use crate::prefs::{fps_label, Cadence, Decode, DelayUnit, MachinePrefs, RenderApi, Warp, FPS_CHOICES};
+use crate::prefs::{
+    fps_label, Cadence, Decode, DelayUnit, MachinePrefs, RenderApi, Warp, FPS_CHOICES,
+};
 use crate::protocol::{Command, PatternKind, WarpGuides};
 use egui::{pos2, vec2, Color32, Key, Pos2, Rect, RichText, Sense, Stroke};
+use star_core::i18n::tr;
 use star_ui::theme::*;
 use std::time::{Duration, Instant};
 
 fn corner_names() -> [&'static str; 4] {
-    [tr("Haut gauche", "Top left"), tr("Haut droit", "Top right"), tr("Bas droit", "Bottom right"), tr("Bas gauche", "Bottom left")]
+    [
+        tr("Haut gauche", "Top left"),
+        tr("Haut droit", "Top right"),
+        tr("Bas droit", "Bottom right"),
+        tr("Bas gauche", "Bottom left"),
+    ]
 }
 fn mid_names() -> [&'static str; 5] {
-    [tr("Milieu haut", "Top middle"), tr("Milieu droit", "Right middle"), tr("Milieu bas", "Bottom middle"), tr("Milieu gauche", "Left middle"), tr("Centre", "Centre")]
+    [
+        tr("Milieu haut", "Top middle"),
+        tr("Milieu droit", "Right middle"),
+        tr("Milieu bas", "Bottom middle"),
+        tr("Milieu gauche", "Left middle"),
+        tr("Centre", "Centre"),
+    ]
 }
 
 /// Onglets de la fenêtre Préférences.
@@ -66,17 +79,35 @@ pub struct OutputView {
 
 impl Default for OutputView {
     fn default() -> Self {
-        Self { open: false, draft: None, tab: Tab::Engine, selected: 0, last_warp_send: Instant::now(), warp_dirty: false, guide_grid: false, guides_sent: None, refused: None, confirm_reset: false, px_draft: None, log: Default::default(), six25: Default::default() }
+        Self {
+            open: false,
+            draft: None,
+            tab: Tab::Engine,
+            selected: 0,
+            last_warp_send: Instant::now(),
+            warp_dirty: false,
+            guide_grid: false,
+            guides_sent: None,
+            refused: None,
+            confirm_reset: false,
+            px_draft: None,
+            log: Default::default(),
+            six25: Default::default(),
+        }
     }
 }
 
 fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(PANEL).corner_radius(4).inner_margin(12).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.label(RichText::new(title).size(16.0).strong());
-        ui.add_space(6.0);
-        add(ui);
-    });
+    egui::Frame::new()
+        .fill(PANEL)
+        .corner_radius(4)
+        .inner_margin(12)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(title).size(16.0).strong());
+            ui.add_space(6.0);
+            add(ui);
+        });
     ui.add_space(10.0);
 }
 
@@ -87,8 +118,14 @@ fn open_display_settings() -> Result<(), String> {
     let tries: &[(&str, &[&str])] = &[("explorer.exe", &["ms-settings:display"])];
     #[cfg(target_os = "macos")]
     let tries: &[(&str, &[&str])] = &[
-        ("open", &["x-apple.systempreferences:com.apple.Displays-Settings.extension"]),
-        ("open", &["/System/Library/PreferencePanes/Displays.prefPane"]),
+        (
+            "open",
+            &["x-apple.systempreferences:com.apple.Displays-Settings.extension"],
+        ),
+        (
+            "open",
+            &["/System/Library/PreferencePanes/Displays.prefPane"],
+        ),
     ];
     #[cfg(all(unix, not(target_os = "macos")))]
     let tries: &[(&str, &[&str])] = &[
@@ -103,7 +140,11 @@ fn open_display_settings() -> Result<(), String> {
             return Ok(());
         }
     }
-    Err(tr("réglages d'affichage introuvables", "display settings not found").into())
+    Err(tr(
+        "réglages d'affichage introuvables",
+        "display settings not found",
+    )
+    .into())
 }
 
 /// Onglet Système, comme celui de JingleStar : appliqué tout de suite, sans relancer la sortie.
@@ -159,8 +200,14 @@ fn system(ui: &mut egui::Ui, prefs: &mut MachinePrefs, show_file: &mut star_core
         // Version de build, pour savoir quelle mise à jour est installée.
         let v = super::build_version();
         if ui
-            .add(egui::Label::new(RichText::new(&v).monospace().size(10.0).color(TEXT_DIM)).sense(Sense::click()))
-            .on_hover_text(tr("Version de build (clic pour copier)", "Build version (click to copy)"))
+            .add(
+                egui::Label::new(RichText::new(&v).monospace().size(10.0).color(TEXT_DIM))
+                    .sense(Sense::click()),
+            )
+            .on_hover_text(tr(
+                "Version de build (clic pour copier)",
+                "Build version (click to copy)",
+            ))
             .clicked()
         {
             ui.ctx().copy_text(v);
@@ -190,12 +237,22 @@ impl OutputView {
     }
 
     /// Fenêtre flottante du système (peut sortir de la régie).
-    pub fn show(&mut self, ctx: &egui::Context, prefs: &mut MachinePrefs, show_file: &mut star_core::show::ShowFile, out: &mut OutputLink, pattern: &mut Option<PatternKind>) -> Action {
+    pub fn show(
+        &mut self,
+        ctx: &egui::Context,
+        prefs: &mut MachinePrefs,
+        show_file: &mut star_core::show::ShowFile,
+        out: &mut OutputLink,
+        pattern: &mut Option<PatternKind>,
+    ) -> Action {
         if !self.open {
             self.sync_guides(prefs, out, false);
             return Action::None;
         }
-        let vp = egui::ViewportBuilder::default().with_title(tr("CueStar — Préférences", "CueStar — Preferences")).with_inner_size([1040.0, 660.0]).with_min_inner_size([600.0, 400.0]);
+        let vp = egui::ViewportBuilder::default()
+            .with_title(tr("CueStar — Préférences", "CueStar — Preferences"))
+            .with_inner_size([1040.0, 660.0])
+            .with_min_inner_size([600.0, 400.0]);
         let vp = star_ui::floating::placed(ctx, "preferences", vp);
         let mut close = false;
         let action = ctx.show_viewport_immediate(viewport_id(), vp, |ui, _| {
@@ -216,7 +273,15 @@ impl OutputView {
         action
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, prefs: &mut MachinePrefs, show_file: &mut star_core::show::ShowFile, out: &mut OutputLink, pattern: &mut Option<PatternKind>, typing: bool) -> Action {
+    fn ui(
+        &mut self,
+        ui: &mut egui::Ui,
+        prefs: &mut MachinePrefs,
+        show_file: &mut star_core::show::ShowFile,
+        out: &mut OutputLink,
+        pattern: &mut Option<PatternKind>,
+        typing: bool,
+    ) -> Action {
         let mut action = Action::None;
         ui.horizontal_wrapped(|ui| {
             for (tab, label) in tabs() {
@@ -230,19 +295,21 @@ impl OutputView {
                 prefs.save();
             }
         } else {
-            egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match self.tab {
-                Tab::Engine => {
-                    if self.engine(ui, prefs, out) {
-                        action = Action::Restart;
+            egui::ScrollArea::vertical()
+                .auto_shrink(false)
+                .show(ui, |ui| match self.tab {
+                    Tab::Engine => {
+                        if self.engine(ui, prefs, out) {
+                            action = Action::Restart;
+                        }
                     }
-                }
-                Tab::Audio => self.audio(ui, prefs, out),
-                Tab::Patterns => self.patterns(ui, out, pattern),
-                Tab::Mapping => self.mapping(ui, prefs, out, pattern, typing),
-                Tab::Ndi => ndi(ui, prefs, out),
-                Tab::System => system(ui, prefs, show_file),
-                Tab::Log => {}
-            });
+                    Tab::Audio => self.audio(ui, prefs, out),
+                    Tab::Patterns => self.patterns(ui, out, pattern),
+                    Tab::Mapping => self.mapping(ui, prefs, out, pattern, typing),
+                    Tab::Ndi => ndi(ui, prefs, out),
+                    Tab::System => system(ui, prefs, show_file),
+                    Tab::Log => {}
+                });
         }
         action
     }
@@ -254,8 +321,22 @@ impl OutputView {
         section(ui, tr("Vidéo", "Video"), |ui| {
             let s = &out.state;
             if let Some(m) = &s.monitor {
-                let mode = if s.fullscreen { tr("plein écran", "full screen") } else { tr("dans une fenêtre", "in a window") };
-                ui.label(RichText::new(trf!("Actuellement : {} — {}×{} @ {:.2} Hz, {mode}", "Currently: {} — {}×{} @ {:.2} Hz, {mode}", crate::display_names::label(&m.name), m.width, m.height, m.refresh_hz)).color(TEXT_DIM));
+                let mode = if s.fullscreen {
+                    tr("plein écran", "full screen")
+                } else {
+                    tr("dans une fenêtre", "in a window")
+                };
+                ui.label(
+                    RichText::new(trf!(
+                        "Actuellement : {} — {}×{} @ {:.2} Hz, {mode}",
+                        "Currently: {} — {}×{} @ {:.2} Hz, {mode}",
+                        crate::display_names::label(&m.name),
+                        m.width,
+                        m.height,
+                        m.refresh_hz
+                    ))
+                    .color(TEXT_DIM),
+                );
             }
             egui::Grid::new("engine").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
                 ui.label(tr("Écran de sortie", "Output screen"));
@@ -398,7 +479,13 @@ ui.horizontal(|ui| {
             let changed = !d.same_engine(prefs);
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                let b = egui::Button::new(RichText::new(tr("Appliquer", "Apply")).color(if changed { PLAYING_INK } else { TEXT_DIM })).fill(if changed { ACCENT } else { PANEL_HI });
+                let b =
+                    egui::Button::new(RichText::new(tr("Appliquer", "Apply")).color(if changed {
+                        PLAYING_INK
+                    } else {
+                        TEXT_DIM
+                    }))
+                    .fill(if changed { ACCENT } else { PANEL_HI });
                 if ui.add_enabled(changed, b).clicked() {
                     // La langue, le mapping, l'audio, l'onglet Système et le plein écran (bouton
                     // de la barre du haut) se règlent à chaud : le brouillon ne les remplace pas.
@@ -424,7 +511,13 @@ ui.horizontal(|ui| {
                     if ui.button(tr("Annuler", "Cancel")).clicked() {
                         *d = prefs.clone();
                     }
-                    ui.label(RichText::new(tr("Relance la sortie : noir un instant", "Restarts the output: black for a moment")).color(METER_MID));
+                    ui.label(
+                        RichText::new(tr(
+                            "Relance la sortie : noir un instant",
+                            "Restarts the output: black for a moment",
+                        ))
+                        .color(METER_MID),
+                    );
                 }
             });
         });
@@ -485,36 +578,59 @@ ui.horizontal(|ui| {
                 ui.end_row();
             });
             if out.state.audio_devices.is_empty() {
-                ui.label(RichText::new(tr("La liste des sorties apparaît quand la sortie vidéo est prête.", "The list of outputs appears once the video output is ready.")).color(TEXT_DIM));
+                ui.label(
+                    RichText::new(tr(
+                        "La liste des sorties apparaît quand la sortie vidéo est prête.",
+                        "The list of outputs appears once the video output is ready.",
+                    ))
+                    .color(TEXT_DIM),
+                );
             }
             ui.label(RichText::new(tr("Carte son, HDMI de l'écran de sortie, interface Dante… S'applique tout de suite.", "Sound card, output screen HDMI, Dante interface… Applies at once.")).color(TEXT_DIM));
             if (prefs.audio_device.clone(), prefs.volume) != before {
                 if prefs.audio_device != before.0 {
-                    out.send(Command::AudioDevice { name: prefs.audio_device.clone() });
+                    out.send(Command::AudioDevice {
+                        name: prefs.audio_device.clone(),
+                    });
                 }
                 if prefs.volume != before.1 {
-                    out.send(Command::Volume { value: prefs.volume });
+                    out.send(Command::Volume {
+                        value: prefs.volume,
+                    });
                 }
                 prefs.save();
             }
             if (prefs.audio_delay_ms, prefs.audio_delay_unit) != before_delay {
                 if prefs.audio_delay_ms != before_delay.0 {
-                    out.send(Command::AudioDelay { ms: prefs.audio_delay_ms });
+                    out.send(Command::AudioDelay {
+                        ms: prefs.audio_delay_ms,
+                    });
                 }
                 prefs.save();
             }
         });
     }
 
-    fn patterns(&mut self, ui: &mut egui::Ui, out: &mut OutputLink, pattern: &mut Option<PatternKind>) {
-        section(ui, tr("Mires six25", "six25 patterns"), |ui| self.six25.ui(ui, out, pattern));
+    fn patterns(
+        &mut self,
+        ui: &mut egui::Ui,
+        out: &mut OutputLink,
+        pattern: &mut Option<PatternKind>,
+    ) {
+        section(ui, tr("Mires six25", "six25 patterns"), |ui| {
+            self.six25.ui(ui, out, pattern)
+        });
         section(ui, tr("Mires générées", "Generated patterns"), |ui| {
             ui.horizontal_wrapped(|ui| {
                 for k in PatternKind::ALL {
                     let sel = *pattern == Some(k);
-                    let b = egui::Button::new(RichText::new(k.label()).color(if sel { PLAYING_INK } else { TEXT }))
-                        .fill(if sel { ACCENT } else { PANEL_HI })
-                        .min_size(vec2(110.0, 30.0));
+                    let b = egui::Button::new(RichText::new(k.label()).color(if sel {
+                        PLAYING_INK
+                    } else {
+                        TEXT
+                    }))
+                    .fill(if sel { ACCENT } else { PANEL_HI })
+                    .min_size(vec2(110.0, 30.0));
                     if ui.add(b).clicked() {
                         *pattern = if sel { None } else { Some(k) };
                         out.send(Command::Pattern { kind: *pattern });
@@ -522,7 +638,13 @@ ui.horizontal(|ui| {
                 }
             });
             ui.add_space(4.0);
-            if ui.add_enabled(pattern.is_some() || self.six25.playing.is_some(), egui::Button::new(tr("Retirer la mire", "Remove the pattern"))).clicked() {
+            if ui
+                .add_enabled(
+                    pattern.is_some() || self.six25.playing.is_some(),
+                    egui::Button::new(tr("Retirer la mire", "Remove the pattern")),
+                )
+                .clicked()
+            {
                 if pattern.is_some() {
                     *pattern = None;
                     out.send(Command::Pattern { kind: None });
@@ -558,7 +680,14 @@ ui.horizontal(|ui| {
         }
     }
 
-    fn mapping(&mut self, ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink, pattern: &mut Option<PatternKind>, typing: bool) {
+    fn mapping(
+        &mut self,
+        ui: &mut egui::Ui,
+        prefs: &mut MachinePrefs,
+        out: &mut OutputLink,
+        pattern: &mut Option<PatternKind>,
+        typing: bool,
+    ) {
         let before = prefs.warp;
         let handles = if prefs.warp.mesh { 9 } else { 4 };
         if self.selected >= handles {
@@ -602,21 +731,43 @@ ui.horizontal(|ui| {
                 RichText::new(tr("Les poignées numérotées s'affichent sur la sortie tant que cet onglet est ouvert. Glisse-les ; flèches = 1 pixel, Maj + flèches = 10 pixels sur la poignée choisie. L'image ne peut pas se retourner ni se croiser.", "The numbered handles show on the output while this tab is open. Drag them; arrows = 1 pixel, Shift + arrows = 10 pixels on the selected handle. The picture cannot flip or cross over."))
                     .color(TEXT_DIM),
             );
-            if self.refused.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) {
-                ui.label(RichText::new(tr("Position refusée : l'image se retournerait ou se croiserait.", "Position refused: the picture would flip or cross over.")).color(METER_MID));
+            if self
+                .refused
+                .is_some_and(|t| t.elapsed() < Duration::from_secs(2))
+            {
+                ui.label(
+                    RichText::new(tr(
+                        "Position refusée : l'image se retournerait ou se croiserait.",
+                        "Position refused: the picture would flip or cross over.",
+                    ))
+                    .color(METER_MID),
+                );
             }
             ui.add_space(6.0);
 
-            let (mw, mh) = out.state.monitor.as_ref().map(|m| (m.width.max(1) as f32, m.height.max(1) as f32)).unwrap_or((1920.0, 1080.0));
+            let (mw, mh) = out
+                .state
+                .monitor
+                .as_ref()
+                .map(|m| (m.width.max(1) as f32, m.height.max(1) as f32))
+                .unwrap_or((1920.0, 1080.0));
             // Quadrillage à gauche, positions en pixels à droite (en dessous si la fenêtre est étroite).
             const TABLE_W: f32 = 270.0;
             let side = ui.available_width() >= 420.0 + TABLE_W;
-            let width = if side { ui.available_width() - TABLE_W - 12.0 } else { ui.available_width() }.min(720.0);
+            let width = if side {
+                ui.available_width() - TABLE_W - 12.0
+            } else {
+                ui.available_width()
+            }
+            .min(720.0);
             let mut drag_moved = false;
-            let table = |ui: &mut egui::Ui, this: &mut Self, warp: &mut Warp| this.pixel_table(ui, warp, handles, mw, mh);
+            let table = |ui: &mut egui::Ui, this: &mut Self, warp: &mut Warp| {
+                this.pixel_table(ui, warp, handles, mw, mh)
+            };
             if side {
                 ui.horizontal_top(|ui| {
-                    let (rect, _) = ui.allocate_exact_size(vec2(width, width * mh / mw), Sense::hover());
+                    let (rect, _) =
+                        ui.allocate_exact_size(vec2(width, width * mh / mw), Sense::hover());
                     let w0 = prefs.warp;
                     self.editor(ui, rect, &mut prefs.warp);
                     drag_moved = prefs.warp != w0;
@@ -627,7 +778,8 @@ ui.horizontal(|ui| {
                     });
                 });
             } else {
-                let (rect, _) = ui.allocate_exact_size(vec2(width, width * mh / mw), Sense::hover());
+                let (rect, _) =
+                    ui.allocate_exact_size(vec2(width, width * mh / mw), Sense::hover());
                 let w0 = prefs.warp;
                 self.editor(ui, rect, &mut prefs.warp);
                 drag_moved = prefs.warp != w0;
@@ -663,7 +815,6 @@ ui.horizontal(|ui| {
             if drag_moved {
                 self.px_draft = None;
             }
-
         });
         if prefs.warp != before {
             // Jamais d'image retournée ou croisée : la modification est refusée.
@@ -673,7 +824,9 @@ ui.horizontal(|ui| {
                 return;
             }
             // Déplacer une poignée active le mapping.
-            if prefs.warp.corners != before.corners || prefs.warp.mesh_offsets != before.mesh_offsets {
+            if prefs.warp.corners != before.corners
+                || prefs.warp.mesh_offsets != before.mesh_offsets
+            {
                 prefs.warp.enabled = true;
             }
             prefs.save();
@@ -683,48 +836,116 @@ ui.horizontal(|ui| {
 
     /// Positions des poignées en pixels de l'écran de sortie. La saisie attend « Appliquer »
     /// (ou Entrée) : une valeur tapée chiffre par chiffre ne déforme pas l'image en route.
-    fn pixel_table(&mut self, ui: &mut egui::Ui, warp: &mut Warp, handles: usize, mw: f32, mh: f32) {
-        let current: Vec<[f32; 2]> = (0..handles).map(|i| Self::handle_pos(warp, i)).map(|p| [(p[0] * mw).round(), (p[1] * mh).round()]).collect();
+    fn pixel_table(
+        &mut self,
+        ui: &mut egui::Ui,
+        warp: &mut Warp,
+        handles: usize,
+        mw: f32,
+        mh: f32,
+    ) {
+        let current: Vec<[f32; 2]> = (0..handles)
+            .map(|i| Self::handle_pos(warp, i))
+            .map(|p| [(p[0] * mw).round(), (p[1] * mh).round()])
+            .collect();
         if self.px_draft.as_ref().is_some_and(|d| d.len() != handles) {
             self.px_draft = None;
         }
         let mut draft = self.px_draft.clone().unwrap_or_else(|| current.clone());
         let mut edited = false;
         let mut enter = false;
-        ui.label(RichText::new(trf!("Positions en pixels ({} × {})", "Positions in pixels ({} × {})", mw as u32, mh as u32)).strong());
-        egui::Grid::new("corners").num_columns(3).spacing([10.0, 6.0]).show(ui, |ui| {
-            for i in 0..handles {
-                let name = if i < 4 { corner_names()[i] } else { mid_names()[i - 4] };
-                if ui.selectable_label(self.selected == i, format!("{}  {name}", i + 1)).clicked() {
-                    self.selected = i;
-                }
-                let changed = draft[i] != current[i];
-                let col = if changed { ACCENT } else { TEXT };
-                for (k, (pre, max)) in [("x ", mw), ("y ", mh)].into_iter().enumerate() {
-                    let r = ui.add(egui::DragValue::new(&mut draft[i][k]).range(0.0..=max).speed(1.0).max_decimals(0).prefix(pre).suffix(" px").custom_formatter(|v, _| format!("{v:.0}")))
-                        .on_hover_text(tr("Tape la valeur puis « Appliquer » (ou Entrée)", "Type the value then “Apply” (or Enter)"));
-                    if changed {
-                        ui.painter().rect_stroke(r.rect, 2, Stroke::new(1.0, col), egui::StrokeKind::Outside);
+        ui.label(
+            RichText::new(trf!(
+                "Positions en pixels ({} × {})",
+                "Positions in pixels ({} × {})",
+                mw as u32,
+                mh as u32
+            ))
+            .strong(),
+        );
+        egui::Grid::new("corners")
+            .num_columns(3)
+            .spacing([10.0, 6.0])
+            .show(ui, |ui| {
+                for i in 0..handles {
+                    let name = if i < 4 {
+                        corner_names()[i]
+                    } else {
+                        mid_names()[i - 4]
+                    };
+                    if ui
+                        .selectable_label(self.selected == i, format!("{}  {name}", i + 1))
+                        .clicked()
+                    {
+                        self.selected = i;
                     }
-                    edited |= r.changed();
-                    enter |= r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                    let changed = draft[i] != current[i];
+                    let col = if changed { ACCENT } else { TEXT };
+                    for (k, (pre, max)) in [("x ", mw), ("y ", mh)].into_iter().enumerate() {
+                        let r = ui
+                            .add(
+                                egui::DragValue::new(&mut draft[i][k])
+                                    .range(0.0..=max)
+                                    .speed(1.0)
+                                    .max_decimals(0)
+                                    .prefix(pre)
+                                    .suffix(" px")
+                                    .custom_formatter(|v, _| format!("{v:.0}")),
+                            )
+                            .on_hover_text(tr(
+                                "Tape la valeur puis « Appliquer » (ou Entrée)",
+                                "Type the value then “Apply” (or Enter)",
+                            ));
+                        if changed {
+                            ui.painter().rect_stroke(
+                                r.rect,
+                                2,
+                                Stroke::new(1.0, col),
+                                egui::StrokeKind::Outside,
+                            );
+                        }
+                        edited |= r.changed();
+                        enter |= r.lost_focus() && ui.input(|i| i.key_pressed(Key::Enter));
+                    }
+                    ui.end_row();
                 }
-                ui.end_row();
-            }
-        });
+            });
         let pending = draft != current;
         ui.add_space(4.0);
         let mut apply = enter && pending;
         ui.horizontal(|ui| {
-            apply |= ui.add_enabled(pending, egui::Button::new(RichText::new(tr("Appliquer", "Apply")).strong())).on_hover_text(tr("Place les poignées aux positions saisies", "Moves the handles to the positions entered")).clicked();
-            if ui.add_enabled(pending, egui::Button::new(tr("Annuler", "Cancel"))).on_hover_text(tr("Revenir aux positions actuelles", "Go back to the current positions")).clicked() {
+            apply |= ui
+                .add_enabled(
+                    pending,
+                    egui::Button::new(RichText::new(tr("Appliquer", "Apply")).strong()),
+                )
+                .on_hover_text(tr(
+                    "Place les poignées aux positions saisies",
+                    "Moves the handles to the positions entered",
+                ))
+                .clicked();
+            if ui
+                .add_enabled(pending, egui::Button::new(tr("Annuler", "Cancel")))
+                .on_hover_text(tr(
+                    "Revenir aux positions actuelles",
+                    "Go back to the current positions",
+                ))
+                .clicked()
+            {
                 self.px_draft = None;
                 draft = current.clone();
                 edited = false;
             }
         });
         if pending && !apply {
-            ui.label(RichText::new(tr("Valeurs modifiées : pas encore appliquées", "Values changed: not applied yet")).small().color(ACCENT));
+            ui.label(
+                RichText::new(tr(
+                    "Valeurs modifiées : pas encore appliquées",
+                    "Values changed: not applied yet",
+                ))
+                .small()
+                .color(ACCENT),
+            );
         }
         if apply {
             for (i, d) in draft.iter().enumerate() {
@@ -742,7 +963,12 @@ ui.horizontal(|ui| {
         let p = ui.painter_at(rect.expand(8.0));
         p.rect_filled(rect, 2, Color32::from_rgb(0x10, 0x10, 0x12));
         p.rect_stroke(rect, 2, Stroke::new(1.0, BORDER), egui::StrokeKind::Inside);
-        let to_screen = |q: [f32; 2]| pos2(rect.left() + q[0] * rect.width(), rect.top() + q[1] * rect.height());
+        let to_screen = |q: [f32; 2]| {
+            pos2(
+                rect.left() + q[0] * rect.width(),
+                rect.top() + q[1] * rect.height(),
+            )
+        };
         let col = if warp.enabled { ACCENT } else { TEXT_DIM };
         let g = warp.geom();
 
@@ -751,17 +977,27 @@ ui.horizontal(|ui| {
             (0..=32)
                 .map(|t| {
                     let t = t as f32 / 32.0;
-                    to_screen(warp::forward(&g, a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t))
+                    to_screen(warp::forward(
+                        &g,
+                        a.0 + (b.0 - a.0) * t,
+                        a.1 + (b.1 - a.1) * t,
+                    ))
                 })
                 .collect()
         };
         for i in 1..16 {
             let u = i as f32 / 16.0;
-            p.add(egui::Shape::line(line((u, 0.0), (u, 1.0)), Stroke::new(1.0, col.gamma_multiply(0.3))));
+            p.add(egui::Shape::line(
+                line((u, 0.0), (u, 1.0)),
+                Stroke::new(1.0, col.gamma_multiply(0.3)),
+            ));
         }
         for i in 1..9 {
             let v = i as f32 / 9.0;
-            p.add(egui::Shape::line(line((0.0, v), (1.0, v)), Stroke::new(1.0, col.gamma_multiply(0.3))));
+            p.add(egui::Shape::line(
+                line((0.0, v), (1.0, v)),
+                Stroke::new(1.0, col.gamma_multiply(0.3)),
+            ));
         }
         let mut outline = line((0.0, 0.0), (1.0, 0.0));
         outline.extend(line((1.0, 0.0), (1.0, 1.0)));
@@ -773,7 +1009,11 @@ ui.horizontal(|ui| {
         for i in 0..n {
             let pos = to_screen(Self::handle_pos(warp, i));
             let id = ui.scope_id().with(("corner", i));
-            let resp = ui.interact(Rect::from_center_size(pos, vec2(22.0, 22.0)), id, Sense::click_and_drag());
+            let resp = ui.interact(
+                Rect::from_center_size(pos, vec2(22.0, 22.0)),
+                id,
+                Sense::click_and_drag(),
+            );
             if resp.clicked() || resp.drag_started() {
                 self.selected = i;
             }
@@ -783,17 +1023,33 @@ ui.horizontal(|ui| {
             }
             let hot = resp.hovered() || resp.dragged() || self.selected == i;
             let r = if i < 4 { 6.0 } else { 5.0 };
-            p.circle_filled(pos, if hot { r + 2.0 } else { r }, if self.selected == i { ACCENT } else { TEXT });
+            p.circle_filled(
+                pos,
+                if hot { r + 2.0 } else { r },
+                if self.selected == i { ACCENT } else { TEXT },
+            );
             p.circle_stroke(pos, r + 3.0, Stroke::new(1.0, PLAYING_INK));
             // Numéro vers l'intérieur de l'écran, comme sur la sortie.
-            let off = vec2(if pos.x < rect.center().x { 12.0 } else { -12.0 }, if pos.y < rect.center().y { 12.0 } else { -12.0 });
-            p.text(pos + off, egui::Align2::CENTER_CENTER, format!("{}", i + 1), egui::FontId::proportional(11.0), if self.selected == i { ACCENT } else { TEXT_DIM });
+            let off = vec2(
+                if pos.x < rect.center().x { 12.0 } else { -12.0 },
+                if pos.y < rect.center().y { 12.0 } else { -12.0 },
+            );
+            p.text(
+                pos + off,
+                egui::Align2::CENTER_CENTER,
+                format!("{}", i + 1),
+                egui::FontId::proportional(11.0),
+                if self.selected == i { ACCENT } else { TEXT_DIM },
+            );
         }
     }
 
     /// Repères sur la sortie : affichés tant que l'onglet Mapping est ouvert, retirés sinon.
     fn sync_guides(&mut self, prefs: &MachinePrefs, out: &mut OutputLink, visible: bool) {
-        let want = visible.then_some(WarpGuides { selected: self.selected, grid: self.guide_grid });
+        let want = visible.then_some(WarpGuides {
+            selected: self.selected,
+            grid: self.guide_grid,
+        });
         if want != self.guides_sent {
             self.guides_sent = want;
             self.warp_dirty = true;
@@ -801,7 +1057,10 @@ ui.horizontal(|ui| {
         }
         // Envoi limité pendant un glisser : mpv recompile le shader à chaque envoi (affichage de secours).
         if self.warp_dirty && self.last_warp_send.elapsed() >= Duration::from_millis(40) {
-            out.send(Command::Warp { geom: prefs.warp.active(), guides: self.guides_sent });
+            out.send(Command::Warp {
+                geom: prefs.warp.active(),
+                guides: self.guides_sent,
+            });
             self.last_warp_send = Instant::now();
             self.warp_dirty = false;
         }
@@ -811,7 +1070,8 @@ ui.horizontal(|ui| {
 /// Session Wayland (Linux) : la fréquence de l'écran ne peut pas être changée par l'appli.
 fn wayland_session() -> bool {
     cfg!(all(unix, not(target_os = "macos")))
-        && (std::env::var_os("WAYLAND_DISPLAY").is_some() || std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t.eq_ignore_ascii_case("wayland")))
+        && (std::env::var_os("WAYLAND_DISPLAY").is_some()
+            || std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t.eq_ignore_ascii_case("wayland")))
 }
 
 /// Onglet NDI : l'image de la sortie envoyée aussi sur le réseau, réglée à chaud.
@@ -922,6 +1182,10 @@ fn ndi(ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink) {
         )).small().color(TEXT_DIM));
         ui.hyperlink_to("ndi.video", NDI_URL);
         ui.add_space(4.0);
-        ui.label(RichText::new("NDI® is a registered trademark of Vizrt NDI AB.").small().color(TEXT_DIM));
+        ui.label(
+            RichText::new("NDI® is a registered trademark of Vizrt NDI AB.")
+                .small()
+                .color(TEXT_DIM),
+        );
     });
 }

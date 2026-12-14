@@ -61,7 +61,11 @@ pub fn push(level: Level, text: &str) {
         }
     }
     if let Ok(mut l) = LINES.lock() {
-        l.push_back(Line { time: clock(), level, text: text.to_string() });
+        l.push_back(Line {
+            time: clock(),
+            level,
+            text: text.to_string(),
+        });
         while l.len() > KEEP {
             l.pop_front();
         }
@@ -85,7 +89,10 @@ pub fn detail(text: &str) {
 }
 
 pub fn lines() -> Vec<Line> {
-    LINES.lock().map(|l| l.iter().cloned().collect()).unwrap_or_default()
+    LINES
+        .lock()
+        .map(|l| l.iter().cloned().collect())
+        .unwrap_or_default()
 }
 
 pub fn clear() {
@@ -96,5 +103,9 @@ pub fn clear() {
 
 /// Tout le journal en texte, pour le presse-papiers.
 pub fn text() -> String {
-    lines().iter().map(|l| format!("{} {}", l.time, l.text)).collect::<Vec<_>>().join("\n")
+    lines()
+        .iter()
+        .map(|l| format!("{} {}", l.time, l.text))
+        .collect::<Vec<_>>()
+        .join("\n")
 }

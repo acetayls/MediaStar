@@ -6,7 +6,9 @@
 //! Le résultat est une image ordinaire que la sortie affiche comme une photo : transitions,
 //! fondus et GO marchent comme pour les autres cues.
 
-use cosmic_text::{fontdb, Attrs, Buffer, CacheKeyFlags, Family, FontSystem, Metrics, Shaping, Style, Weight, Wrap};
+use cosmic_text::{
+    fontdb, Attrs, Buffer, CacheKeyFlags, Family, FontSystem, Metrics, Shaping, Style, Weight, Wrap,
+};
 use image::RgbaImage;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -95,7 +97,12 @@ struct Fonts {
 
 fn fonts() -> &'static Mutex<Fonts> {
     static FONTS: OnceLock<Mutex<Fonts>> = OnceLock::new();
-    FONTS.get_or_init(|| Mutex::new(Fonts { system: FontSystem::new(), scale: ScaleContext::new() }))
+    FONTS.get_or_init(|| {
+        Mutex::new(Fonts {
+            system: FontSystem::new(),
+            scale: ScaleContext::new(),
+        })
+    })
 }
 
 /// Charge la base des polices du système en avance (le premier rendu prend sinon un moment).
@@ -106,7 +113,12 @@ pub fn preload() {
 /// Familles de polices installées, triées, pour un menu de choix.
 pub fn families() -> Vec<String> {
     let f = fonts().lock().unwrap_or_else(|e| e.into_inner());
-    let set: BTreeSet<String> = f.system.db().faces().flat_map(|face| face.families.iter().map(|(n, _)| n.clone())).collect();
+    let set: BTreeSet<String> = f
+        .system
+        .db()
+        .faces()
+        .flat_map(|face| face.families.iter().map(|(n, _)| n.clone()))
+        .collect();
     let mut v: Vec<String> = set.into_iter().collect();
     v.sort_by_key(|s| s.to_lowercase());
     v
@@ -115,7 +127,13 @@ pub fn families() -> Vec<String> {
 /// Dessine `text` sur une image `width` × `height`. `background` : image de fond facultative,
 /// agrandie pour couvrir toute l'image (recadrée au besoin), posée sur la couleur de fond.
 /// Un texte trop grand pour la place disponible est réduit jusqu'à tenir.
-pub fn render(text: &str, style: &TextStyle, background: Option<&RgbaImage>, width: u32, height: u32) -> RgbaImage {
+pub fn render(
+    text: &str,
+    style: &TextStyle,
+    background: Option<&RgbaImage>,
+    width: u32,
+    height: u32,
+) -> RgbaImage {
     let (w, h) = (width.max(1), height.max(1));
     let mut base = RgbaImage::from_pixel(w, h, image::Rgba(style.background));
     if let Some(bg) = background.filter(|b| b.width() > 0 && b.height() > 0) {
@@ -137,7 +155,14 @@ pub fn render(text: &str, style: &TextStyle, background: Option<&RgbaImage>, wid
 }
 
 /// Comme [`render`], puis écrit un PNG.
-pub fn render_png(text: &str, style: &TextStyle, background: Option<&RgbaImage>, width: u32, height: u32, out: &Path) -> image::ImageResult<()> {
+pub fn render_png(
+    text: &str,
+    style: &TextStyle,
+    background: Option<&RgbaImage>,
+    width: u32,
+    height: u32,
+    out: &Path,
+) -> image::ImageResult<()> {
     render(text, style, background, width, height).save_with_format(out, image::ImageFormat::Png)
 }
 
@@ -151,11 +176,23 @@ fn layout(f: &mut Fonts, text: &str, style: &TextStyle, size: f32, avail_w: f32)
     let mut buf = Buffer::new_empty(Metrics::new(size, line));
     buf.set_wrap(Wrap::WordOrGlyph);
     buf.set_size(Some(avail_w), None);
-    let family = if style.family.trim().is_empty() { Family::SansSerif } else { Family::Name(style.family.trim()) };
+    let family = if style.family.trim().is_empty() {
+        Family::SansSerif
+    } else {
+        Family::Name(style.family.trim())
+    };
     let attrs = Attrs::new()
         .family(family)
-        .weight(if style.bold { Weight::BOLD } else { Weight::NORMAL })
-        .style(if style.italic { Style::Italic } else { Style::Normal });
+        .weight(if style.bold {
+            Weight::BOLD
+        } else {
+            Weight::NORMAL
+        })
+        .style(if style.italic {
+            Style::Italic
+        } else {
+            Style::Normal
+        });
     buf.set_text(text, &attrs, Shaping::Advanced, None);
     buf.shape_until_scroll(&mut f.system, false);
     Layout { buf, size }
@@ -216,7 +253,16 @@ fn draw_text(pixmap: &mut Pixmap, text: &str, style: &TextStyle, w: f32, h: f32)
             let italic = g.cache_key_flags.contains(CacheKeyFlags::FAKE_ITALIC);
             let x = dx + g.x + g.font_size * g.x_offset;
             let y = baseline + g.y - g.font_size * g.y_offset;
-            if let Some(p) = glyph_path(system, scale, g.font_id, g.font_weight, g.glyph_id, g.font_size, italic, style.bold) {
+            if let Some(p) = glyph_path(
+                system,
+                scale,
+                g.font_id,
+                g.font_weight,
+                g.glyph_id,
+                g.font_size,
+                italic,
+                style.bold,
+            ) {
                 if let Some(p) = p.transform(Transform::from_translate(x, y)) {
                     pb.push_path(&p);
                 }
@@ -232,38 +278,83 @@ fn draw_text(pixmap: &mut Pixmap, text: &str, style: &TextStyle, w: f32, h: f32)
         p
     };
     let outline = style.outline.clamp(0.0, 30.0) / 100.0 * l.size;
-    let stroke = Stroke { width: outline * 2.0, line_join: LineJoin::Round, line_cap: LineCap::Round, ..Stroke::default() };
+    let stroke = Stroke {
+        width: outline * 2.0,
+        line_join: LineJoin::Round,
+        line_cap: LineCap::Round,
+        ..Stroke::default()
+    };
     if style.shadow {
         let off = (l.size * 0.06).max(1.0);
         let t = Transform::from_translate(off, off);
-        pixmap.fill_path(&path, &paint(style.shadow_color), FillRule::Winding, t, None);
+        pixmap.fill_path(
+            &path,
+            &paint(style.shadow_color),
+            FillRule::Winding,
+            t,
+            None,
+        );
         if outline > 0.0 {
             pixmap.stroke_path(&path, &paint(style.shadow_color), &stroke, t, None);
         }
     }
     if outline > 0.0 {
-        pixmap.stroke_path(&path, &paint(style.outline_color), &stroke, Transform::identity(), None);
+        pixmap.stroke_path(
+            &path,
+            &paint(style.outline_color),
+            &stroke,
+            Transform::identity(),
+            None,
+        );
     }
-    pixmap.fill_path(&path, &paint(style.color), FillRule::Winding, Transform::identity(), None);
+    pixmap.fill_path(
+        &path,
+        &paint(style.color),
+        FillRule::Winding,
+        Transform::identity(),
+        None,
+    );
 }
 
 /// Contour d'un glyphe à la taille `size`, origine sur la ligne de base, y vers le bas.
 #[allow(clippy::too_many_arguments)]
-fn glyph_path(system: &mut FontSystem, scale: &mut ScaleContext, id: fontdb::ID, weight: fontdb::Weight, glyph: u16, size: f32, italic: bool, bold: bool) -> Option<tiny_skia::Path> {
+fn glyph_path(
+    system: &mut FontSystem,
+    scale: &mut ScaleContext,
+    id: fontdb::ID,
+    weight: fontdb::Weight,
+    glyph: u16,
+    size: f32,
+    italic: bool,
+    bold: bool,
+) -> Option<tiny_skia::Path> {
     let font = system.get_font(id, weight)?;
     let face_weight = system.db().face(id).map(|f| f.weight.0).unwrap_or(400);
     let sw = font.as_swash();
-    let wght = sw.variations().find_by_tag(swash::Tag::from_be_bytes(*b"wght"));
+    let wght = sw
+        .variations()
+        .find_by_tag(swash::Tag::from_be_bytes(*b"wght"));
     let mut builder = scale.builder(sw).size(size).hint(false);
     let coords;
     if let Some(v) = wght {
-        coords = sw.variations().normalized_coords([(swash::Tag::from_be_bytes(*b"wght"), (weight.0 as f32).clamp(v.min_value(), v.max_value()))]).collect::<Vec<_>>();
+        coords = sw
+            .variations()
+            .normalized_coords([(
+                swash::Tag::from_be_bytes(*b"wght"),
+                (weight.0 as f32).clamp(v.min_value(), v.max_value()),
+            )])
+            .collect::<Vec<_>>();
         builder = builder.normalized_coords(coords.iter());
     }
     let mut scaler = builder.build();
-    let mut outline = scaler.scale_outline(glyph).or_else(|| scaler.scale_color_outline(glyph))?;
+    let mut outline = scaler
+        .scale_outline(glyph)
+        .or_else(|| scaler.scale_color_outline(glyph))?;
     if italic {
-        outline.transform(&ZTransform::skew(Angle::from_degrees(12.0), Angle::from_degrees(0.0)));
+        outline.transform(&ZTransform::skew(
+            Angle::from_degrees(12.0),
+            Angle::from_degrees(0.0),
+        ));
     }
     // Gras simulé quand la police n'a pas de graisse grasse.
     if bold && wght.is_none() && face_weight < 600 {
@@ -294,7 +385,11 @@ fn to_pixmap(img: &RgbaImage) -> Pixmap {
             }
         }
     }
-    Pixmap::from_vec(data, tiny_skia::IntSize::from_wh(img.width(), img.height()).expect("taille non nulle")).expect("tampon de la bonne taille")
+    Pixmap::from_vec(
+        data,
+        tiny_skia::IntSize::from_wh(img.width(), img.height()).expect("taille non nulle"),
+    )
+    .expect("tampon de la bonne taille")
 }
 
 fn from_pixmap(p: &Pixmap) -> RgbaImage {
@@ -320,7 +415,10 @@ mod tests {
 
     #[test]
     fn fond_seul() {
-        let s = TextStyle { background: [10, 20, 30, 255], ..TextStyle::default() };
+        let s = TextStyle {
+            background: [10, 20, 30, 255],
+            ..TextStyle::default()
+        };
         let img = render("", &s, None, 64, 36);
         assert!(img.pixels().all(|p| p.0 == [10, 20, 30, 255]));
     }
@@ -333,7 +431,10 @@ mod tests {
         let img = render("Bonjour", &TextStyle::default(), None, 640, 360);
         assert!(lit(&img) > 200, "le texte doit être dessiné");
         // Centré : les pixels allumés sont des deux côtés du milieu.
-        let left = (0..320).flat_map(|x| (0..360).map(move |y| (x, y))).filter(|&(x, y)| img.get_pixel(x, y).0[0] > 128).count();
+        let left = (0..320)
+            .flat_map(|x| (0..360).map(move |y| (x, y)))
+            .filter(|&(x, y)| img.get_pixel(x, y).0[0] > 128)
+            .count();
         let right = lit(&img) - left;
         assert!(left > 50 && right > 50);
     }
@@ -343,8 +444,14 @@ mod tests {
         if families().is_empty() {
             return;
         }
-        let long = "Un très long texte qui ne tiendra jamais à cette taille sur une si petite image ".repeat(20);
-        let s = TextStyle { size: 30.0, margin: 0.0, ..TextStyle::default() };
+        let long =
+            "Un très long texte qui ne tiendra jamais à cette taille sur une si petite image "
+                .repeat(20);
+        let s = TextStyle {
+            size: 30.0,
+            margin: 0.0,
+            ..TextStyle::default()
+        };
         let img = render(&long, &s, None, 320, 180);
         // Rien ne déborde sur la dernière ligne de pixels après réduction (marge nulle : tolérance).
         assert!(lit(&img) > 100);
@@ -355,9 +462,17 @@ mod tests {
         if families().is_empty() {
             return;
         }
-        let s = TextStyle { outline: 10.0, outline_color: [255, 0, 0, 255], shadow: true, ..TextStyle::default() };
+        let s = TextStyle {
+            outline: 10.0,
+            outline_color: [255, 0, 0, 255],
+            shadow: true,
+            ..TextStyle::default()
+        };
         let img = render("A", &s, None, 320, 180);
-        assert!(img.pixels().any(|p| p.0[0] > 200 && p.0[1] < 50), "contour rouge visible");
+        assert!(
+            img.pixels().any(|p| p.0[0] > 200 && p.0[1] < 50),
+            "contour rouge visible"
+        );
     }
 
     /// Réglages extrêmes ou absurdes (venus d'un projet modifié à la main, d'un curseur poussé au
@@ -366,12 +481,51 @@ mod tests {
     fn reglages_extremes_sans_panique() {
         let nan = f32::NAN;
         let styles = [
-            TextStyle { size: 0.0, margin: 0.0, line_spacing: 0.0, outline: 0.0, ..TextStyle::default() },
-            TextStyle { size: 1000.0, margin: 100.0, line_spacing: 100.0, outline: 1000.0, shadow: true, ..TextStyle::default() },
-            TextStyle { size: -5.0, margin: -5.0, line_spacing: -1.0, outline: -3.0, ..TextStyle::default() },
-            TextStyle { size: nan, margin: nan, line_spacing: nan, outline: nan, shadow: true, ..TextStyle::default() },
-            TextStyle { size: f32::INFINITY, margin: f32::INFINITY, line_spacing: f32::INFINITY, outline: f32::INFINITY, ..TextStyle::default() },
-            TextStyle { family: "Police qui n'existe pas".into(), bold: true, italic: true, align: HAlign::Right, valign: VAlign::Bottom, ..TextStyle::default() },
+            TextStyle {
+                size: 0.0,
+                margin: 0.0,
+                line_spacing: 0.0,
+                outline: 0.0,
+                ..TextStyle::default()
+            },
+            TextStyle {
+                size: 1000.0,
+                margin: 100.0,
+                line_spacing: 100.0,
+                outline: 1000.0,
+                shadow: true,
+                ..TextStyle::default()
+            },
+            TextStyle {
+                size: -5.0,
+                margin: -5.0,
+                line_spacing: -1.0,
+                outline: -3.0,
+                ..TextStyle::default()
+            },
+            TextStyle {
+                size: nan,
+                margin: nan,
+                line_spacing: nan,
+                outline: nan,
+                shadow: true,
+                ..TextStyle::default()
+            },
+            TextStyle {
+                size: f32::INFINITY,
+                margin: f32::INFINITY,
+                line_spacing: f32::INFINITY,
+                outline: f32::INFINITY,
+                ..TextStyle::default()
+            },
+            TextStyle {
+                family: "Police qui n'existe pas".into(),
+                bold: true,
+                italic: true,
+                align: HAlign::Right,
+                valign: VAlign::Bottom,
+                ..TextStyle::default()
+            },
         ];
         let texts = ["Bonjour", "", "   \n\n  ", "Ligne 1\nLigne 2\n\nLigne 4", "Motimmenseeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "Émoji 🎬 العربية 日本語 עברית", "\t\u{200b}\u{feff}"];
         for s in &styles {

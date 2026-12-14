@@ -47,7 +47,11 @@ impl Frames {
         if !capture::AVAILABLE {
             return Err("capture des fenêtres non disponible sur ce système".into());
         }
-        let m = capture::Match { title: &w.title, exe: &w.exe, path: &w.path };
+        let m = capture::Match {
+            title: &w.title,
+            exe: &w.exe,
+            path: &w.path,
+        };
         let h = capture::find(&m).ok_or_else(|| format!("fenêtre « {} » introuvable", w.name))?;
         map.insert(idx, (key, h, Instant::now()));
         Ok(h)
@@ -70,27 +74,54 @@ impl Frames {
                     return Err("capture des fenêtres non disponible sur ce système".into());
                 }
                 // Seulement une fenêtre que la liste montre (visible, titrée, pas OldStar).
-                let info = capture::list().into_iter().find(|w| w.id == h).ok_or("fenêtre fermée")?;
-                Ok((WindowConfig { name: info.title, ..Default::default() }, h))
+                let info = capture::list()
+                    .into_iter()
+                    .find(|w| w.id == h)
+                    .ok_or("fenêtre fermée")?;
+                Ok((
+                    WindowConfig {
+                        name: info.title,
+                        ..Default::default()
+                    },
+                    h,
+                ))
             }
         }
     }
 
-    pub fn jpeg(&self, hub: &Hub, target: Target, zone: Option<usize>) -> Result<Arc<Vec<u8>>, String> {
+    pub fn jpeg(
+        &self,
+        hub: &Hub,
+        target: Target,
+        zone: Option<usize>,
+    ) -> Result<Arc<Vec<u8>>, String> {
         let (w, h) = self.resolve(hub, target)?;
         let zone_cfg = match zone {
             Some(z) => Some(w.zones.get(z).ok_or("zone inconnue")?.clone()),
             None => None,
         };
         let period = Duration::from_millis(1000 / w.fps.clamp(1, 30) as u64);
-        if let Some((at, img)) = self.jpegs.lock().map_err(|_| "verrou")?.get(&(target, zone)) {
+        if let Some((at, img)) = self
+            .jpegs
+            .lock()
+            .map_err(|_| "verrou")?
+            .get(&(target, zone))
+        {
             if at.elapsed() < period {
                 return Ok(img.clone());
             }
         }
         let frame = capture::capture(h)?;
-        let img = Arc::new(encode(&frame, zone_cfg.as_ref(), w.max_width, w.jpeg_quality)?);
-        self.jpegs.lock().map_err(|_| "verrou")?.insert((target, zone), (Instant::now(), img.clone()));
+        let img = Arc::new(encode(
+            &frame,
+            zone_cfg.as_ref(),
+            w.max_width,
+            w.jpeg_quality,
+        )?);
+        self.jpegs
+            .lock()
+            .map_err(|_| "verrou")?
+            .insert((target, zone), (Instant::now(), img.clone()));
         Ok(img)
     }
 
@@ -98,10 +129,23 @@ impl Frames {
     /// `mode` : « postmessage » (arrière-plan, la fenêtre ne passe pas devant) ou
     /// « sendinput » (premier plan, vrais clics) ; sinon celui des réglages de la fenêtre.
     #[allow(clippy::too_many_arguments)]
-    pub fn input(&self, hub: &Hub, target: Target, zone: Option<usize>, mode: Option<&str>, kind: &str, nx: f64, ny: f64, wheel: i32) -> Result<(), String> {
+    pub fn input(
+        &self,
+        hub: &Hub,
+        target: Target,
+        zone: Option<usize>,
+        mode: Option<&str>,
+        kind: &str,
+        nx: f64,
+        ny: f64,
+        wheel: i32,
+    ) -> Result<(), String> {
         let (w, h) = self.resolve(hub, target)?;
         let (cw, ch) = capture::client_size(h).ok_or("taille de la fenêtre introuvable")?;
-        let rect = zone.and_then(|z| w.zones.get(z)).map(|z| clamp_zone(z, cw as u32, ch as u32)).unwrap_or((0, 0, cw as u32, ch as u32));
+        let rect = zone
+            .and_then(|z| w.zones.get(z))
+            .map(|z| clamp_zone(z, cw as u32, ch as u32))
+            .unwrap_or((0, 0, cw as u32, ch as u32));
         let (x, y) = map_point(rect, nx, ny);
         let cfg = hub.cfg();
         let mode = match mode {
@@ -109,7 +153,11 @@ impl Frames {
             _ => w.input.as_str(),
         };
         // Un glisser ne marche qu'avec de vrais mouvements de souris.
-        let mode = if cfg.drag.always_real && matches!(kind, "down" | "move" | "up") { "sendinput" } else { mode };
+        let mode = if cfg.drag.always_real && matches!(kind, "down" | "move" | "up") {
+            "sendinput"
+        } else {
+            mode
+        };
         capture::set_drag_timing(cfg.drag.timing());
         capture::input(h, mode, kind, x, y, wheel)
     }
@@ -130,8 +178,15 @@ pub fn map_point(rect: (u32, u32, u32, u32), nx: f64, ny: f64) -> (i32, i32) {
     (px.round() as i32, py.round() as i32)
 }
 
-fn encode(f: &capture::Frame, zone: Option<&Zone>, max_width: u32, quality: u8) -> Result<Vec<u8>, String> {
-    let (x0, y0, w, h) = zone.map(|z| clamp_zone(z, f.w, f.h)).unwrap_or((0, 0, f.w, f.h));
+fn encode(
+    f: &capture::Frame,
+    zone: Option<&Zone>,
+    max_width: u32,
+    quality: u8,
+) -> Result<Vec<u8>, String> {
+    let (x0, y0, w, h) = zone
+        .map(|z| clamp_zone(z, f.w, f.h))
+        .unwrap_or((0, 0, f.w, f.h));
     let mut rgb = Vec::with_capacity((w * h * 3) as usize);
     for y in y0..y0 + h {
         let row = &f.bgra[((y * f.w + x0) * 4) as usize..((y * f.w + x0 + w) * 4) as usize];
@@ -139,14 +194,17 @@ fn encode(f: &capture::Frame, zone: Option<&Zone>, max_width: u32, quality: u8) 
             rgb.extend_from_slice(&[px[2], px[1], px[0]]);
         }
     }
-    let mut img: ImageBuffer<Rgb<u8>, Vec<u8>> = ImageBuffer::from_raw(w, h, rgb).ok_or("image invalide")?;
+    let mut img: ImageBuffer<Rgb<u8>, Vec<u8>> =
+        ImageBuffer::from_raw(w, h, rgb).ok_or("image invalide")?;
     let max_width = max_width.max(64);
     if w > max_width {
         let nh = ((h as u64 * max_width as u64) / w as u64).max(1) as u32;
         img = image::imageops::thumbnail(&img, max_width, nh);
     }
     let mut out = Vec::new();
-    JpegEncoder::new_with_quality(&mut out, quality.clamp(20, 95)).encode_image(&img).map_err(|e| e.to_string())?;
+    JpegEncoder::new_with_quality(&mut out, quality.clamp(20, 95))
+        .encode_image(&img)
+        .map_err(|e| e.to_string())?;
     Ok(out)
 }
 
@@ -157,7 +215,13 @@ mod tests {
     #[test]
     fn mapping() {
         assert_eq!(map_point((0, 0, 101, 51), 0.5, 1.0), (50, 50));
-        let z = Zone { name: "z".into(), x: 100, y: 50, w: 200, h: 100 };
+        let z = Zone {
+            name: "z".into(),
+            x: 100,
+            y: 50,
+            w: 200,
+            h: 100,
+        };
         let r = clamp_zone(&z, 1000, 800);
         assert_eq!(r, (100, 50, 200, 100));
         assert_eq!(map_point(r, 0.0, 0.0), (100, 50));
@@ -167,8 +231,18 @@ mod tests {
 
     #[test]
     fn encodes_zone() {
-        let f = capture::Frame { w: 64, h: 32, bgra: vec![128; 64 * 32 * 4] };
-        let z = Zone { name: "z".into(), x: 10, y: 10, w: 20, h: 10 };
+        let f = capture::Frame {
+            w: 64,
+            h: 32,
+            bgra: vec![128; 64 * 32 * 4],
+        };
+        let z = Zone {
+            name: "z".into(),
+            x: 10,
+            y: 10,
+            w: 20,
+            h: 10,
+        };
         let jpg = encode(&f, Some(&z), 1024, 60).unwrap();
         assert_eq!(&jpg[..2], &[0xff, 0xd8]);
     }

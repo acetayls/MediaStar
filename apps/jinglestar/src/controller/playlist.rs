@@ -2,10 +2,9 @@
 
 use std::path::PathBuf;
 
-
 use crate::audio::mixer::Command;
 
-use super::{cues, Analysis, Controller, collect_audio};
+use super::{collect_audio, cues, Analysis, Controller};
 
 impl Controller {
     // ------------------------------------------------------------- playlist
@@ -54,7 +53,10 @@ impl Controller {
         rt.generation += 1;
         rt.queued = None;
         rt.loading = false;
-        self.engine.send(Command::QueueNext { module: m, next: None });
+        self.engine.send(Command::QueueNext {
+            module: m,
+            next: None,
+        });
         if self.playlists[m].voice.is_some() {
             self.preload_next(m);
         } else if let Some(c) = self.playlists[m].current {
@@ -131,7 +133,9 @@ impl Controller {
                 self.analysis.remove(p);
             }
         }
-        let current = self.playlists[m].current.and_then(|c| self.project.modules[m].playlist.tracks.get(c).cloned());
+        let current = self.playlists[m]
+            .current
+            .and_then(|c| self.project.modules[m].playlist.tracks.get(c).cloned());
         self.project.modules[m].playlist.rescan();
         self.relocate_current(m, current);
         self.mark_dirty();
@@ -140,7 +144,11 @@ impl Controller {
     }
 
     /// Modifie les options de lecture de la playlist (enchaînement, boucle, aléatoire, transition).
-    pub fn update_playlist(&mut self, m: usize, f: impl FnOnce(&mut crate::project::PlaylistConfig)) {
+    pub fn update_playlist(
+        &mut self,
+        m: usize,
+        f: impl FnOnce(&mut crate::project::PlaylistConfig),
+    ) {
         let pl = &mut self.project.modules[m].playlist;
         let old_norm = pl.normalize.clone();
         f(pl);
@@ -152,7 +160,11 @@ impl Controller {
             let rt = &self.playlists[m];
             if let (Some(cur), Some(_)) = (rt.current, rt.voice) {
                 let gain = self.track_gain(m, cur).linear();
-                self.engine.send(Command::SetSlotGain { module: m, slot: rt.slot, gain });
+                self.engine.send(Command::SetSlotGain {
+                    module: m,
+                    slot: rt.slot,
+                    gain,
+                });
             }
         }
         // Recalcule le morceau en file selon les nouvelles options.
@@ -161,7 +173,10 @@ impl Controller {
             rt.generation += 1;
             rt.queued = None;
             rt.loading = false;
-            self.engine.send(Command::QueueNext { module: m, next: None });
+            self.engine.send(Command::QueueNext {
+                module: m,
+                next: None,
+            });
             self.preload_next(m);
         }
     }

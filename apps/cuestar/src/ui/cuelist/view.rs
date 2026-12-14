@@ -3,18 +3,20 @@
 use crate::link::OutputLink;
 use crate::project::{CueData, CueFollow};
 use crate::protocol::Command;
-use star_core::i18n::tr;
 use egui::{pos2, vec2, Align2, Color32, CornerRadius, FontId, Rect, RichText, Sense, Stroke};
+use star_core::i18n::tr;
 use star_ui::theme::*;
 use star_ui::widgets::{add_button, loop_icon, mode_chip, transport_button, TransportIcon};
 
-use super::{go_back_button, go_button, media_filter, cue_span, Cuelist, FilePick};
+use super::{cue_span, go_back_button, go_button, media_filter, Cuelist, FilePick};
 
 impl Cuelist {
     pub(super) fn layout(&mut self, ui: &mut egui::Ui, out: &mut OutputLink) {
         // L'aperçu (CURRENT, NEXT) est dans la colonne de droite de la fenêtre, commune aux onglets.
         let full = ui.available_rect_before_wrap();
-        ui.scope_builder(egui::UiBuilder::new().max_rect(full), |ui| self.main(ui, out, full));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(full), |ui| {
+            self.main(ui, out, full)
+        });
         ui.allocate_rect(full, Sense::hover());
         self.editor_window(ui.ctx(), out);
     }
@@ -300,11 +302,18 @@ impl Cuelist {
 
     /// L'aperçu NEXT lit le cue en attente (petit lecteur à part).
     pub fn previewing(&self) -> bool {
-        self.preview.state.missing.is_none() && self.cues.get(self.standby).is_some_and(|c| c.path.is_some())
+        self.preview.state.missing.is_none()
+            && self
+                .cues
+                .get(self.standby)
+                .is_some_and(|c| c.path.is_some())
     }
 
     pub fn next_preview(&mut self, ui: &mut egui::Ui, img: egui::Vec2) {
-        let next = self.cues.get(self.standby).map(|c| (c.path.clone(), c.name.clone(), c.clip.clone()));
+        let next = self
+            .cues
+            .get(self.standby)
+            .map(|c| (c.path.clone(), c.name.clone(), c.clip.clone()));
         {
             ui.label(RichText::new("NEXT").strong().color(GO));
             let rect = super::preview::next_frame(ui, img);
@@ -317,42 +326,96 @@ impl Cuelist {
                     }
                     let thumb = self.thumbs.get(&ctx, p).cloned();
                     if self.preview.state.missing.is_none() || thumb.is_some() {
-                        super::media_editor::preview_image(ui, &mut self.preview, p, rect, thumb.as_ref(), clip.rotation(), clip.framing.as_ref());
+                        super::media_editor::preview_image(
+                            ui,
+                            &mut self.preview,
+                            p,
+                            rect,
+                            thumb.as_ref(),
+                            clip.rotation(),
+                            clip.framing.as_ref(),
+                        );
                     } else {
-                        let txt = if self.thumbs.failed(p) { tr("pas d'aperçu", "no preview") } else { "…" };
+                        let txt = if self.thumbs.failed(p) {
+                            tr("pas d'aperçu", "no preview")
+                        } else {
+                            "…"
+                        };
                         super::preview::note(ui, rect, txt);
                     }
-                    if self.preview.state.missing.is_none() && !super::media_editor::is_image(p) && self.editor.is_none() {
+                    if self.preview.state.missing.is_none()
+                        && !super::media_editor::is_image(p)
+                        && self.editor.is_none()
+                    {
                         // Barre de la partie jouée du cue (de son entrée à sa sortie).
-                        super::media_editor::scrub_bar(ui, "cl-next-scrub", &mut self.preview, p, clip, true);
+                        super::media_editor::scrub_bar(
+                            ui,
+                            "cl-next-scrub",
+                            &mut self.preview,
+                            p,
+                            clip,
+                            true,
+                        );
                     }
                     ui.horizontal(|ui| {
                         if clip.sound.looping {
                             let (r, _) = ui.allocate_exact_size(vec2(18.0, 10.0), Sense::hover());
                             loop_icon(ui.painter(), r, ACCENT);
                         }
-                        ui.add(egui::Label::new(RichText::new(format!("{}  {}", self.standby + 1, name)).strong().size(15.0)).truncate());
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(format!("{}  {}", self.standby + 1, name))
+                                    .strong()
+                                    .size(15.0),
+                            )
+                            .truncate(),
+                        );
                     });
                     if clip.rotation() != 0 {
-                        ui.label(RichText::new(trf!("Rotation {}°", "Rotation {}°", clip.rotation())).small().color(TEXT_DIM));
+                        ui.label(
+                            RichText::new(trf!("Rotation {}°", "Rotation {}°", clip.rotation()))
+                                .small()
+                                .color(TEXT_DIM),
+                        );
                     }
                 }
                 Some((None, name, _)) => {
-                    ui.painter().text(rect.center(), Align2::CENTER_CENTER, tr("■ Noir", "■ Black"), FontId::proportional(16.0), TEXT_DIM);
-                    ui.label(RichText::new(format!("{}  {}", self.standby + 1, name)).strong().size(15.0));
+                    ui.painter().text(
+                        rect.center(),
+                        Align2::CENTER_CENTER,
+                        tr("■ Noir", "■ Black"),
+                        FontId::proportional(16.0),
+                        TEXT_DIM,
+                    );
+                    ui.label(
+                        RichText::new(format!("{}  {}", self.standby + 1, name))
+                            .strong()
+                            .size(15.0),
+                    );
                 }
                 None => {
-                    ui.label(RichText::new(tr("Fin de la conduite", "End of the cuelist")).color(TEXT_DIM));
+                    ui.label(
+                        RichText::new(tr("Fin de la conduite", "End of the cuelist"))
+                            .color(TEXT_DIM),
+                    );
                 }
             }
             // Volet des remarques du cue en attente : la régie les a sous les yeux avant le GO.
             if let Some(c) = self.cues.get_mut(self.standby) {
                 ui.add_space(4.0);
-                ui.label(RichText::new(tr("REMARQUES", "NOTES")).small().strong().color(TEXT_DIM));
+                ui.label(
+                    RichText::new(tr("REMARQUES", "NOTES"))
+                        .small()
+                        .strong()
+                        .color(TEXT_DIM),
+                );
                 ui.add(
                     egui::TextEdit::multiline(&mut c.comment)
                         .id_salt("cl-standby-comment")
-                        .hint_text(tr("Remarques sur ce cue (top, consigne, réglage…)", "Notes on this cue (cue point, instruction, setting…)"))
+                        .hint_text(tr(
+                            "Remarques sur ce cue (top, consigne, réglage…)",
+                            "Notes on this cue (cue point, instruction, setting…)",
+                        ))
                         .desired_rows(3)
                         .desired_width(f32::INFINITY),
                 );

@@ -102,11 +102,17 @@ fn open_options(create: bool) -> OpenOptions {
 fn clean_stale(dir: &Path) {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in rd.flatten() {
             let name = e.file_name().to_string_lossy().into_owned();
-            let Some(rest) = name.strip_prefix("star-vst3-") else { continue };
-            let Some(pid) = rest.split('-').next().and_then(|p| p.parse::<u32>().ok()) else { continue };
+            let Some(rest) = name.strip_prefix("star-vst3-") else {
+                continue;
+            };
+            let Some(pid) = rest.split('-').next().and_then(|p| p.parse::<u32>().ok()) else {
+                continue;
+            };
             if pid == std::process::id() {
                 continue;
             }
@@ -125,7 +131,13 @@ fn clean_stale(dir: &Path) {
 impl Shm {
     /// Crée une mémoire partagée neuve (côté appli). `capacity` : images par file.
     /// `lanes` : voies de clips (voir l'en-tête du module).
-    pub fn create(tag: &str, capacity: usize, lanes: usize, sample_rate: u32, max_block: u32) -> io::Result<Self> {
+    pub fn create(
+        tag: &str,
+        capacity: usize,
+        lanes: usize,
+        sample_rate: u32,
+        max_block: u32,
+    ) -> io::Result<Self> {
         let capacity = capacity.next_power_of_two();
         static COUNTER: AtomicU32 = AtomicU32::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
@@ -137,14 +149,24 @@ impl Shm {
         file.set_len(bytes as u64)?;
         let mut map = unsafe { memmap2::MmapMut::map_mut(&file)? };
         let base = map.as_mut_ptr();
-        let shm = Self { _map: map, _file: file, base, capacity, stride, path, owner: true };
+        let shm = Self {
+            _map: map,
+            _file: file,
+            base,
+            capacity,
+            stride,
+            path,
+            owner: true,
+        };
         unsafe {
             let h = base as *mut Header;
             std::ptr::addr_of_mut!((*h).capacity).write(capacity as u64);
             std::ptr::addr_of_mut!((*h).lanes).write(lanes as u32);
             std::ptr::addr_of_mut!((*h).magic).write(MAGIC);
         }
-        shm.header().sample_rate.store(sample_rate, Ordering::Relaxed);
+        shm.header()
+            .sample_rate
+            .store(sample_rate, Ordering::Relaxed);
         shm.header().max_block.store(max_block, Ordering::Release);
         Ok(shm)
     }
@@ -166,10 +188,21 @@ impl Shm {
             )
         };
         let stride = input_stride(lanes.min(64));
-        if magic != MAGIC || !capacity.is_power_of_two() || map.len() < HEADER_BYTES + capacity * (stride + CHANNELS) * 4 {
+        if magic != MAGIC
+            || !capacity.is_power_of_two()
+            || map.len() < HEADER_BYTES + capacity * (stride + CHANNELS) * 4
+        {
             return Err(io::Error::other("mémoire partagée invalide"));
         }
-        Ok(Self { _map: map, _file: file, base, capacity, stride, path: path.to_path_buf(), owner: false })
+        Ok(Self {
+            _map: map,
+            _file: file,
+            base,
+            capacity,
+            stride,
+            path: path.to_path_buf(),
+            owner: false,
+        })
     }
 
     pub fn path(&self) -> &Path {
@@ -181,7 +214,12 @@ impl Shm {
     }
 
     fn ring(&self, output: bool) -> *mut f32 {
-        let off = HEADER_BYTES + if output { self.capacity * self.stride * 4 } else { 0 };
+        let off = HEADER_BYTES
+            + if output {
+                self.capacity * self.stride * 4
+            } else {
+                0
+            };
         unsafe { self.base.add(off) as *mut f32 }
     }
 
@@ -248,13 +286,18 @@ impl Shm {
 
     /// Côté hôte : charge mesurée sur une courte fenêtre (1 = tout le temps réel), pour le pic.
     pub fn note_load(&self, load: f32) {
-        self.header().peak_load.fetch_max((load * 1000.0).clamp(0.0, 1e6) as u32, Ordering::Relaxed);
+        self.header()
+            .peak_load
+            .fetch_max((load * 1000.0).clamp(0.0, 1e6) as u32, Ordering::Relaxed);
     }
 
     /// (temps de traitement en ns, images traitées) depuis l'ouverture.
     pub fn work(&self) -> (u64, u64) {
         let h = self.header();
-        (h.busy_ns.load(Ordering::Relaxed), h.done_frames.load(Ordering::Relaxed))
+        (
+            h.busy_ns.load(Ordering::Relaxed),
+            h.done_frames.load(Ordering::Relaxed),
+        )
     }
 
     /// Pic de charge depuis le dernier appel (1 = tout le temps réel).

@@ -167,7 +167,11 @@ pub fn parse(text: &str) -> Vec<Span> {
         parse_line(line, off, &mut out);
         off += line.len();
         if lines.peek().is_some() {
-            out.push(Span { range: off..off + 1, style: Style::default(), marker: false });
+            out.push(Span {
+                range: off..off + 1,
+                style: Style::default(),
+                marker: false,
+            });
             off += 1;
         }
     }
@@ -181,11 +185,22 @@ fn parse_line(line: &str, base: usize, out: &mut Vec<Span>) {
     while i < line.len() {
         if let Some((len, next)) = marker_at(line, i, style) {
             if start < i {
-                out.push(Span { range: base + start..base + i, style, marker: false });
+                out.push(Span {
+                    range: base + start..base + i,
+                    style,
+                    marker: false,
+                });
             }
             // La balise garde le fond du surlignage s'il continue de part et d'autre.
             let hl = if style.hl == next.hl { style.hl } else { None };
-            out.push(Span { range: base + i..base + i + len, style: Style { hl, ..Style::default() }, marker: true });
+            out.push(Span {
+                range: base + i..base + i + len,
+                style: Style {
+                    hl,
+                    ..Style::default()
+                },
+                marker: true,
+            });
             style = next;
             i += len;
             start = i;
@@ -194,7 +209,11 @@ fn parse_line(line: &str, base: usize, out: &mut Vec<Span>) {
         }
     }
     if start < line.len() {
-        out.push(Span { range: base + start..base + line.len(), style, marker: false });
+        out.push(Span {
+            range: base + start..base + line.len(),
+            style,
+            marker: false,
+        });
     }
 }
 
@@ -239,7 +258,12 @@ pub fn active_style(text: &str, sel: Range<usize>) -> Style {
     let (a, b) = (byte(sel.start), byte(sel.end));
     let spans: Vec<Span> = parse(text).into_iter().filter(|sp| !sp.marker).collect();
     if a == b {
-        return spans.iter().filter(|sp| sp.range.start < a).last().map(|sp| sp.style).unwrap_or_default();
+        return spans
+            .iter()
+            .filter(|sp| sp.range.start < a)
+            .last()
+            .map(|sp| sp.style)
+            .unwrap_or_default();
     }
     let mut common: Option<Style> = None;
     for sp in &spans {
@@ -284,7 +308,11 @@ fn layout_job(text: &str, text_color: Color32, bold_font: bool, size: f32) -> La
                 regular.clone()
             };
             // Sans police grasse disponible, le gras ressort en blanc pur.
-            let color = if st.hl.is_some() || (st.bold && !bold_font) { Color32::WHITE } else { text_color };
+            let color = if st.hl.is_some() || (st.bold && !bold_font) {
+                Color32::WHITE
+            } else {
+                text_color
+            };
             let line = Stroke::new(1.0, color);
             TextFormat {
                 font_id,
@@ -447,8 +475,14 @@ pub fn apply_format(text: &str, sel: Range<usize>, action: Action) -> (String, R
     if sel.is_empty() {
         // Sans sélection : le mot sous le curseur (des balises vides resteraient visibles).
         let chars: Vec<char> = text.chars().collect();
-        let start = chars[..sel.start].iter().rposition(|c| c.is_whitespace()).map_or(0, |p| p + 1);
-        let end = chars[sel.start..].iter().position(|c| c.is_whitespace()).map_or(total, |p| sel.start + p);
+        let start = chars[..sel.start]
+            .iter()
+            .rposition(|c| c.is_whitespace())
+            .map_or(0, |p| p + 1);
+        let end = chars[sel.start..]
+            .iter()
+            .position(|c| c.is_whitespace())
+            .map_or(total, |p| sel.start + p);
         if start == end {
             return (text.to_owned(), sel);
         }
@@ -460,7 +494,8 @@ pub fn apply_format(text: &str, sel: Range<usize>, action: Action) -> (String, R
 
     // Lignes touchées par la sélection : contenu sans balises et plage sélectionnée dans ce contenu.
     let lines: Vec<&str> = text.split('\n').collect();
-    let mut touched: Vec<Option<(Vec<(char, Style)>, Range<usize>)>> = Vec::with_capacity(lines.len());
+    let mut touched: Vec<Option<(Vec<(char, Style)>, Range<usize>)>> =
+        Vec::with_capacity(lines.len());
     let mut ls = 0;
     for line in &lines {
         let le = ls + line.chars().count();
@@ -476,7 +511,11 @@ pub fn apply_format(text: &str, sel: Range<usize>, action: Action) -> (String, R
     }
 
     // Bascule : si tout le texte sélectionné a déjà ce style, on l'enlève.
-    let mut selected = touched.iter().flatten().flat_map(|(c, r)| c[r.clone()].iter()).filter(|(c, _)| !c.is_whitespace());
+    let mut selected = touched
+        .iter()
+        .flatten()
+        .flat_map(|(c, r)| c[r.clone()].iter())
+        .filter(|(c, _)| !c.is_whitespace());
     let all = match action {
         Action::Toggle(f) => selected.all(|(_, st)| st.get(f)),
         Action::Color(h) => selected.all(|(_, st)| st.hl == Some(h)),
@@ -484,7 +523,10 @@ pub fn apply_format(text: &str, sel: Range<usize>, action: Action) -> (String, R
     let new_style = |st: Style| -> Style {
         match action {
             Action::Toggle(f) => st.with(f, !all),
-            Action::Color(h) => Style { hl: if all { None } else { Some(h) }, ..st },
+            Action::Color(h) => Style {
+                hl: if all { None } else { Some(h) },
+                ..st
+            },
         }
     };
 
@@ -547,7 +589,8 @@ pub fn decode_text(bytes: &[u8]) -> String {
 
 fn windows_1252(b: u8) -> char {
     const HIGH: [char; 32] = [
-        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', //
+        '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž',
+        '\u{8f}', //
         '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
     ];
     match b {
@@ -582,16 +625,23 @@ fn ensure_bold_font(ctx: &egui::Context) -> bool {
     }
     if let Some(bytes) = bold_font_bytes() {
         let mut defs = ctx.fonts(|f| f.definitions().clone());
-        defs.font_data.insert(BOLD_FAMILY.into(), Arc::new(egui::FontData::from_static(bytes)));
+        defs.font_data.insert(
+            BOLD_FAMILY.into(),
+            Arc::new(egui::FontData::from_static(bytes)),
+        );
         // Repli sur la police habituelle pour les caractères absents (émojis…).
         let mut chain = vec![BOLD_FAMILY.to_owned()];
-        chain.extend(defs.families.get(&FontFamily::Proportional).cloned().unwrap_or_default());
+        chain.extend(
+            defs.families
+                .get(&FontFamily::Proportional)
+                .cloned()
+                .unwrap_or_default(),
+        );
         defs.families.insert(family, chain);
         ctx.set_fonts(defs);
     }
     false
 }
-
 
 /// Ce qui a changé dans le panneau pendant l'image.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -609,7 +659,13 @@ pub struct NotesOutput {
 /// Panneau Texte : une barre de mise en forme et un grand champ libre pour la conduite.
 /// `salt` distingue plusieurs panneaux ; `zoom` est celui enregistré (une valeur illisible,
 /// fichier modifié à la main, revient à 100 %).
-pub fn notes_editor(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::Debug, text: &str, zoom: f32, area: Rect) -> NotesOutput {
+pub fn notes_editor(
+    ui: &mut egui::Ui,
+    salt: impl std::hash::Hash + std::fmt::Debug,
+    text: &str,
+    zoom: f32,
+    area: Rect,
+) -> NotesOutput {
     let mut out = NotesOutput::default();
     let bold_font = ensure_bold_font(ui.ctx());
     let edit_id = Id::unique(("notes_edit", &salt));
@@ -632,16 +688,26 @@ pub fn notes_editor(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::De
     }
 
     // Styles de la sélection (ou du curseur) : leurs boutons s'allument dans la barre.
-    let cur_sel = if had_focus { egui::TextEdit::load_state(ui.ctx(), edit_id).and_then(|s| s.cursor.char_range()) } else { None }
-        .map(|r| {
-            let r = r.as_sorted_char_range();
-            (r.start.0, r.end.0)
-        })
-        .or_else(|| ui.data(|d| d.get_temp::<(usize, usize)>(sel_id)));
-    let on = cur_sel.map(|(a, b)| active_style(text, a..b)).unwrap_or_default();
+    let cur_sel = if had_focus {
+        egui::TextEdit::load_state(ui.ctx(), edit_id).and_then(|s| s.cursor.char_range())
+    } else {
+        None
+    }
+    .map(|r| {
+        let r = r.as_sorted_char_range();
+        (r.start.0, r.end.0)
+    })
+    .or_else(|| ui.data(|d| d.get_temp::<(usize, usize)>(sel_id)));
+    let on = cur_sel
+        .map(|(a, b)| active_style(text, a..b))
+        .unwrap_or_default();
 
     let saved = zoom;
-    let mut zoom = if saved.is_finite() { saved.clamp(ZOOM_MIN, ZOOM_MAX) } else { 1.0 };
+    let mut zoom = if saved.is_finite() {
+        saved.clamp(ZOOM_MIN, ZOOM_MAX)
+    } else {
+        1.0
+    };
 
     let top = ui.cursor().top();
     ui.horizontal(|ui| {
@@ -656,27 +722,72 @@ pub fn notes_editor(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::De
                 action = Some(a);
             }
         };
-        tool(ui, RichText::new("G").strong(), tr("Gras (Ctrl+B)", "Bold (Ctrl+B)"), Action::Toggle(Flag::Bold), on.bold);
-        tool(ui, RichText::new("I").italics(), tr("Italique (Ctrl+I)", "Italic (Ctrl+I)"), Action::Toggle(Flag::Italic), on.italic);
-        tool(ui, RichText::new("S").underline(), tr("Souligné (Ctrl+U)", "Underline (Ctrl+U)"), Action::Toggle(Flag::Underline), on.underline);
-        tool(ui, RichText::new("B").strikethrough(), tr("Barré", "Strikethrough"), Action::Toggle(Flag::Strike), on.strike);
+        tool(
+            ui,
+            RichText::new("G").strong(),
+            tr("Gras (Ctrl+B)", "Bold (Ctrl+B)"),
+            Action::Toggle(Flag::Bold),
+            on.bold,
+        );
+        tool(
+            ui,
+            RichText::new("I").italics(),
+            tr("Italique (Ctrl+I)", "Italic (Ctrl+I)"),
+            Action::Toggle(Flag::Italic),
+            on.italic,
+        );
+        tool(
+            ui,
+            RichText::new("S").underline(),
+            tr("Souligné (Ctrl+U)", "Underline (Ctrl+U)"),
+            Action::Toggle(Flag::Underline),
+            on.underline,
+        );
+        tool(
+            ui,
+            RichText::new("B").strikethrough(),
+            tr("Barré", "Strikethrough"),
+            Action::Toggle(Flag::Strike),
+            on.strike,
+        );
         ui.add_space(6.0);
         for h in Hl::ALL {
-            tool(ui, RichText::new("  ").background_color(h.color()), h.label(), Action::Color(h), on.hl == Some(h));
+            tool(
+                ui,
+                RichText::new("  ").background_color(h.color()),
+                h.label(),
+                Action::Color(h),
+                on.hl == Some(h),
+            );
         }
         ui.add_space(10.0);
         // Zoom du texte : pour lire la conduite de loin.
-        if ui.add(egui::Button::new("−").min_size(size)).on_hover_text(tr("Texte plus petit", "Smaller text")).clicked() {
+        if ui
+            .add(egui::Button::new("−").min_size(size))
+            .on_hover_text(tr("Texte plus petit", "Smaller text"))
+            .clicked()
+        {
             zoom = (zoom - ZOOM_STEP).max(ZOOM_MIN);
         }
-        ui.label(RichText::new(format!("{:.0} %", zoom * 100.0)).small().color(theme::TEXT_DIM));
-        if ui.add(egui::Button::new("+").min_size(size)).on_hover_text(tr("Texte plus grand", "Larger text")).clicked() {
+        ui.label(
+            RichText::new(format!("{:.0} %", zoom * 100.0))
+                .small()
+                .color(theme::TEXT_DIM),
+        );
+        if ui
+            .add(egui::Button::new("+").min_size(size))
+            .on_hover_text(tr("Texte plus grand", "Larger text"))
+            .clicked()
+        {
             zoom = (zoom + ZOOM_STEP).min(ZOOM_MAX);
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
                 .button(tr("Importer…", "Import…"))
-                .on_hover_text(tr("Ajouter un fichier texte (.txt, .md) à la suite", "Append a text file (.txt, .md)"))
+                .on_hover_text(tr(
+                    "Ajouter un fichier texte (.txt, .md) à la suite",
+                    "Append a text file (.txt, .md)",
+                ))
                 .clicked()
             {
                 out.import = true;
@@ -687,18 +798,28 @@ pub fn notes_editor(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::De
     let mut current = text.to_owned();
     if let Some(action) = action {
         let total = current.chars().count();
-        let live = if had_focus { egui::TextEdit::load_state(ui.ctx(), edit_id).and_then(|s| s.cursor.char_range()) } else { None };
+        let live = if had_focus {
+            egui::TextEdit::load_state(ui.ctx(), edit_id).and_then(|s| s.cursor.char_range())
+        } else {
+            None
+        };
         let sel = live
             .map(|r| {
                 let r = r.as_sorted_char_range();
                 r.start.0..r.end.0
             })
-            .or_else(|| ui.data(|d| d.get_temp::<(usize, usize)>(sel_id)).map(|(a, b)| a..b))
+            .or_else(|| {
+                ui.data(|d| d.get_temp::<(usize, usize)>(sel_id))
+                    .map(|(a, b)| a..b)
+            })
             .unwrap_or(total..total);
         let (new_text, new_sel) = apply_format(&current, sel, action);
         current = new_text;
         let mut state = egui::TextEdit::load_state(ui.ctx(), edit_id).unwrap_or_default();
-        state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(new_sel.start), CCursor::new(new_sel.end))));
+        state.cursor.set_char_range(Some(CCursorRange::two(
+            CCursor::new(new_sel.start),
+            CCursor::new(new_sel.end),
+        )));
         egui::TextEdit::store_state(ui.ctx(), edit_id, state);
         ui.data_mut(|d| d.insert_temp(sel_id, (new_sel.start, new_sel.end)));
         ui.memory_mut(|mem| mem.request_focus(edit_id));
@@ -710,26 +831,40 @@ pub fn notes_editor(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::De
     let text_size = TEXT_SIZE * zoom;
     let height = (area.height() - (ui.cursor().top() - top)).max(40.0);
     let mut layouter = |ui: &egui::Ui, buf: &dyn egui::TextBuffer, wrap_width: f32| {
-        let mut job = layout_job(buf.as_str(), ui.visuals().text_color(), bold_font, text_size);
+        let mut job = layout_job(
+            buf.as_str(),
+            ui.visuals().text_color(),
+            bold_font,
+            text_size,
+        );
         job.wrap.max_width = wrap_width;
         ui.fonts_mut(|f| f.layout_job(job))
     };
     let width = ui.available_width().min(area.width());
-    egui::ScrollArea::vertical().id_salt(("notes", &salt)).auto_shrink([false, false]).max_height(height).show(ui, |ui| {
-        let resp = ui.add_sized(
-            vec2(width, height),
-            egui::TextEdit::multiline(&mut current)
-                .id(edit_id)
-                .font(FontId::proportional(text_size))
-                .hint_text(tr("Écrire la conduite ici…", "Write your running order here…"))
-                .desired_width(f32::INFINITY)
-                .lock_focus(true)
-                .layouter(&mut layouter),
-        );
-        out.focused = resp.has_focus();
-    });
+    egui::ScrollArea::vertical()
+        .id_salt(("notes", &salt))
+        .auto_shrink([false, false])
+        .max_height(height)
+        .show(ui, |ui| {
+            let resp = ui.add_sized(
+                vec2(width, height),
+                egui::TextEdit::multiline(&mut current)
+                    .id(edit_id)
+                    .font(FontId::proportional(text_size))
+                    .hint_text(tr(
+                        "Écrire la conduite ici…",
+                        "Write your running order here…",
+                    ))
+                    .desired_width(f32::INFINITY)
+                    .lock_focus(true)
+                    .layouter(&mut layouter),
+            );
+            out.focused = resp.has_focus();
+        });
     if out.focused {
-        if let Some(r) = egui::TextEdit::load_state(ui.ctx(), edit_id).and_then(|s| s.cursor.char_range()) {
+        if let Some(r) =
+            egui::TextEdit::load_state(ui.ctx(), edit_id).and_then(|s| s.cursor.char_range())
+        {
             let r = r.as_sorted_char_range();
             ui.data_mut(|d| d.insert_temp(sel_id, (r.start.0, r.end.0)));
         }
@@ -743,11 +878,20 @@ pub fn notes_editor(ui: &mut egui::Ui, salt: impl std::hash::Hash + std::fmt::De
 /// Ajoute un fichier texte (.txt, .md) à la suite de `existing`. Renvoie le nouveau texte et
 /// le message d'état, ou le message d'erreur (déjà écrit dans le journal).
 pub fn import(existing: &str, path: &std::path::Path) -> Result<(String, String), String> {
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     match std::fs::read(path) {
-        Ok(bytes) => Ok((append_imported(existing, &decode_text(&bytes)), format!("{} : {name}", tr("Texte importé", "Text imported")))),
+        Ok(bytes) => Ok((
+            append_imported(existing, &decode_text(&bytes)),
+            format!("{} : {name}", tr("Texte importé", "Text imported")),
+        )),
         Err(e) => {
-            let msg = format!("{} « {name} » : {e}", tr("Import du texte impossible", "Could not import text"));
+            let msg = format!(
+                "{} « {name} » : {e}",
+                tr("Import du texte impossible", "Could not import text")
+            );
             star_core::log::write(&msg);
             Err(msg)
         }
@@ -763,7 +907,12 @@ mod tests {
         parse(text)
             .into_iter()
             .filter(|s| !s.marker)
-            .flat_map(|s| text[s.range].chars().map(move |c| (c, s.style)).collect::<Vec<_>>())
+            .flat_map(|s| {
+                text[s.range]
+                    .chars()
+                    .map(move |c| (c, s.style))
+                    .collect::<Vec<_>>()
+            })
             .collect()
     }
 
@@ -793,7 +942,11 @@ mod tests {
                         for s2 in 0..=n1 {
                             for e2 in (s2..=n1).step_by(3) {
                                 let (t2, _) = apply_format(&t1, s2..e2, a2);
-                                assert_eq!(plain(&t2), base, "{t1:?} puis {a2:?} [{s2},{e2}] -> {t2:?}");
+                                assert_eq!(
+                                    plain(&t2),
+                                    base,
+                                    "{t1:?} puis {a2:?} [{s2},{e2}] -> {t2:?}"
+                                );
                             }
                         }
                     }

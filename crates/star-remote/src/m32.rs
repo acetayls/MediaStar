@@ -16,9 +16,9 @@ use crossbeam_channel::{unbounded, Receiver, Sender};
 use rosc::{OscMessage, OscPacket, OscType};
 
 use crate::console::ConsoleStatus;
-use star_core::i18n::tr;
-use crate::settings::M32Settings;
 use crate::input::{InputEvent, CONSOLE_MIN};
+use crate::settings::M32Settings;
+use star_core::i18n::tr;
 
 /// Seules requêtes que l'appli peut envoyer : aucune ne modifie la console.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,7 +41,10 @@ impl Query {
     }
 
     fn packet(self) -> Vec<u8> {
-        let msg = OscPacket::Message(OscMessage { addr: self.address().into(), args: Vec::new() });
+        let msg = OscPacket::Message(OscMessage {
+            addr: self.address().into(),
+            args: Vec::new(),
+        });
         rosc::encoder::encode(&msg).unwrap_or_default()
     }
 }
@@ -90,13 +93,20 @@ impl M32Client {
             .name("m32".into())
             .spawn(move || run(settings, tx, st, sp, repaint))
             .expect("thread M32");
-        Self { events, status, stop, thread: Some(thread) }
+        Self {
+            events,
+            status,
+            stop,
+            thread: Some(thread),
+        }
     }
 
     pub fn status(&self) -> ConsoleStatus {
         let mut s = self.status.lock().map(|s| s.clone()).unwrap_or_default();
         // UDP : la console est « connectée » tant qu'elle répond.
-        s.connected = s.last_rx.is_some_and(|t| t.elapsed() < Duration::from_secs(15));
+        s.connected = s
+            .last_rx
+            .is_some_and(|t| t.elapsed() < Duration::from_secs(15));
         s
     }
 }
@@ -111,17 +121,25 @@ impl Drop for M32Client {
 
 fn open(settings: &M32Settings) -> Result<link::Link, String> {
     // Adresse IPv4 d'abord (« localhost » donne souvent ::1 en premier) ; socket de la même famille.
-    let addrs: Vec<std::net::SocketAddr> = (settings.host.trim(), settings.port).to_socket_addrs().map_err(|e| e.to_string())?.collect();
+    let addrs: Vec<std::net::SocketAddr> = (settings.host.trim(), settings.port)
+        .to_socket_addrs()
+        .map_err(|e| e.to_string())?
+        .collect();
     let addr = addrs
         .iter()
         .find(|a| a.is_ipv4())
         .or_else(|| addrs.first())
         .copied()
         .ok_or_else(|| tr("adresse introuvable", "address not found").to_string())?;
-    let local: std::net::SocketAddr = if addr.is_ipv4() { ([0, 0, 0, 0], 0).into() } else { (std::net::Ipv6Addr::UNSPECIFIED, 0).into() };
+    let local: std::net::SocketAddr = if addr.is_ipv4() {
+        ([0, 0, 0, 0], 0).into()
+    } else {
+        (std::net::Ipv6Addr::UNSPECIFIED, 0).into()
+    };
     let sock = UdpSocket::bind(local).map_err(|e| e.to_string())?;
     sock.connect(addr).map_err(|e| e.to_string())?;
-    sock.set_read_timeout(Some(Duration::from_millis(200))).map_err(|e| e.to_string())?;
+    sock.set_read_timeout(Some(Duration::from_millis(200)))
+        .map_err(|e| e.to_string())?;
     Ok(link::Link::new(sock))
 }
 
@@ -145,7 +163,12 @@ fn run(
         match open(&settings) {
             Ok(l) => break l,
             Err(e) => {
-                set_error(Some(format!("{} {}:{} ({e})", tr("Adresse invalide", "Invalid address"), settings.host.trim(), settings.port)));
+                set_error(Some(format!(
+                    "{} {}:{} ({e})",
+                    tr("Adresse invalide", "Invalid address"),
+                    settings.host.trim(),
+                    settings.port
+                )));
                 // Attente interruptible avant une nouvelle tentative.
                 let until = Instant::now() + Duration::from_secs(3);
                 while Instant::now() < until && !stop.load(Ordering::Relaxed) {
@@ -160,8 +183,13 @@ fn run(
     while !stop.load(Ordering::Relaxed) {
         if last_sub.is_none_or(|t| t.elapsed() > Duration::from_secs(8)) {
             last_sub = Some(Instant::now());
-            let sent = link.query(Query::XRemote).and_then(|_| link.query(Query::Info));
-            set_error(sent.err().map(|e| format!("{} ({e})", tr("Envoi impossible", "Cannot send"))));
+            let sent = link
+                .query(Query::XRemote)
+                .and_then(|_| link.query(Query::Info));
+            set_error(
+                sent.err()
+                    .map(|e| format!("{} ({e})", tr("Envoi impossible", "Cannot send"))),
+            );
         }
         let n = match link.recv(&mut buf) {
             Ok(n) => n,
@@ -171,7 +199,9 @@ fn run(
         if !star_core::osc_bytes::nesting_ok(&buf[..n]) {
             continue;
         }
-        let Ok((_, packet)) = rosc::decoder::decode_udp(&buf[..n]) else { continue };
+        let Ok((_, packet)) = rosc::decoder::decode_udp(&buf[..n]) else {
+            continue;
+        };
         let mut messages = Vec::new();
         flatten(packet, &mut messages);
         for msg in messages {
@@ -255,7 +285,13 @@ fn to_event(msg: &OscMessage, values: &mut HashMap<String, i32>) -> Option<Input
         _ => return None,
     };
     let previous = values.insert(msg.addr.clone(), value);
-    Some(InputEvent::Console { address: msg.addr.clone(), x: 0, y: 0, value, previous })
+    Some(InputEvent::Console {
+        address: msg.addr.clone(),
+        x: 0,
+        y: 0,
+        value,
+        previous,
+    })
 }
 
 #[cfg(test)]
@@ -263,7 +299,10 @@ mod tests {
     use super::*;
 
     fn msg(addr: &str, arg: OscType) -> OscMessage {
-        OscMessage { addr: addr.into(), args: vec![arg] }
+        OscMessage {
+            addr: addr.into(),
+            args: vec![arg],
+        }
     }
 
     #[test]
@@ -280,42 +319,92 @@ mod tests {
     fn converts_messages() {
         let mut v = HashMap::new();
         let on = to_event(&msg("/ch/05/mix/on", OscType::Int(0)), &mut v).unwrap();
-        assert_eq!(on, InputEvent::Console { address: "/ch/05/mix/on".into(), x: 0, y: 0, value: 0, previous: None });
+        assert_eq!(
+            on,
+            InputEvent::Console {
+                address: "/ch/05/mix/on".into(),
+                x: 0,
+                y: 0,
+                value: 0,
+                previous: None
+            }
+        );
         let on = to_event(&msg("/ch/05/mix/on", OscType::Int(1)), &mut v).unwrap();
-        assert!(matches!(on, InputEvent::Console { value: 1, previous: Some(0), .. }));
+        assert!(matches!(
+            on,
+            InputEvent::Console {
+                value: 1,
+                previous: Some(0),
+                ..
+            }
+        ));
         let fader = to_event(&msg("/ch/05/mix/fader", OscType::Float(0.5)), &mut v).unwrap();
         assert!(matches!(fader, InputEvent::Console { value: -1000, .. }));
         let off = to_event(&msg("/dca/1/fader", OscType::Float(0.0)), &mut v).unwrap();
-        assert!(matches!(off, InputEvent::Console { value: CONSOLE_MIN, .. }));
-        assert_eq!(to_event(&msg("/-show/prepos/current", OscType::Int(12)), &mut v), Some(InputEvent::Scene { number: 12 }));
-        assert_eq!(to_event(&msg("/ch/05/config/name", OscType::String("Voix".into())), &mut v), None);
+        assert!(matches!(
+            off,
+            InputEvent::Console {
+                value: CONSOLE_MIN,
+                ..
+            }
+        ));
+        assert_eq!(
+            to_event(&msg("/-show/prepos/current", OscType::Int(12)), &mut v),
+            Some(InputEvent::Scene { number: 12 })
+        );
+        assert_eq!(
+            to_event(
+                &msg("/ch/05/config/name", OscType::String("Voix".into())),
+                &mut v
+            ),
+            None
+        );
     }
 
     #[test]
     fn subscribes_and_receives() {
         let console = UdpSocket::bind(("127.0.0.1", 0)).unwrap();
-        console.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        console
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
         let port = console.local_addr().unwrap().port();
-        let client = M32Client::start(M32Settings { enabled: true, host: "127.0.0.1".into(), port }, Arc::new(|| {}));
+        let client = M32Client::start(
+            M32Settings {
+                enabled: true,
+                host: "127.0.0.1".into(),
+                port,
+            },
+            Arc::new(|| {}),
+        );
         // La console attend l'abonnement, puis envoie un changement à son auteur.
         let mut buf = [0u8; 1024];
         let mut received = Vec::new();
         let (n, from) = console.recv_from(&mut buf).unwrap();
         received.push(buf[..n].to_vec());
         let change = OscPacket::Message(msg("/ch/01/mix/on", OscType::Int(1)));
-        console.send_to(&rosc::encoder::encode(&change).unwrap(), from).unwrap();
+        console
+            .send_to(&rosc::encoder::encode(&change).unwrap(), from)
+            .unwrap();
         let ev = client.events.recv_timeout(Duration::from_secs(3)).unwrap();
         assert!(matches!(ev, InputEvent::Console { value: 1, .. }));
         // Tout ce qui a été envoyé fait partie de la liste blanche, sans argument.
-        console.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
+        console
+            .set_read_timeout(Some(Duration::from_millis(300)))
+            .unwrap();
         while let Ok((n, _)) = console.recv_from(&mut buf) {
             received.push(buf[..n].to_vec());
         }
         let allowed: Vec<&str> = Query::ALL.iter().map(|q| q.address()).collect();
         for p in received {
             let (_, packet) = rosc::decoder::decode_udp(&p).unwrap();
-            let OscPacket::Message(m) = packet else { panic!("paquet inattendu") };
-            assert!(allowed.contains(&m.addr.as_str()), "requête non autorisée : {}", m.addr);
+            let OscPacket::Message(m) = packet else {
+                panic!("paquet inattendu")
+            };
+            assert!(
+                allowed.contains(&m.addr.as_str()),
+                "requête non autorisée : {}",
+                m.addr
+            );
             assert!(m.args.is_empty(), "argument envoyé : {:?}", m.args);
         }
     }

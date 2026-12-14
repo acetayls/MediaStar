@@ -175,13 +175,16 @@ impl PlugPort {
             // Avance de deux blocs : l'hôte a un bloc entier pour traiter le suivant.
             self.target = (2 * n).max(256).min(shm.capacity() / 2);
             self.scratch.clear();
-            self.scratch.resize((self.target * stride).max(bus.len()), 0.0);
+            self.scratch
+                .resize((self.target * stride).max(bus.len()), 0.0);
             if !shm.push_input(&self.scratch[..self.target * stride]) {
                 self.clear_lanes(n);
                 self.fall_back(bus);
                 return;
             }
-            self.link.latency.store(self.target as u32, Ordering::Relaxed);
+            self.link
+                .latency
+                .store(self.target as u32, Ordering::Relaxed);
             self.primed = true;
         }
         if self.scratch.len() < bus.len() {
@@ -303,36 +306,43 @@ impl PluginHost {
             cmd.creation_flags(CREATE_NO_WINDOW | HIGH_PRIORITY_CLASS);
         }
         let mut child = cmd.spawn()?;
-        let stdout = child.stdout.take().ok_or_else(|| io::Error::other("sortie de l'hôte"))?;
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or_else(|| io::Error::other("sortie de l'hôte"))?;
         let stdin = child.stdin.take();
         let stderr = child.stderr.take();
         let (tx, rx) = std::sync::mpsc::channel();
         // Sortie d'erreur de l'hôte (cause d'un plantage) : vers le journal de l'appli.
         if let Some(err) = stderr {
             let notify = notify.clone();
-            std::thread::Builder::new().name(format!("vst3-{tag}-err")).spawn(move || {
-                for line in BufReader::new(err).lines() {
-                    let Ok(line) = line else { break };
-                    if !line.trim().is_empty() {
-                        notify(Some(&line));
+            std::thread::Builder::new()
+                .name(format!("vst3-{tag}-err"))
+                .spawn(move || {
+                    for line in BufReader::new(err).lines() {
+                        let Ok(line) = line else { break };
+                        if !line.trim().is_empty() {
+                            notify(Some(&line));
+                        }
                     }
-                }
-            })?;
+                })?;
         }
-        std::thread::Builder::new().name(format!("vst3-{tag}")).spawn(move || {
-            for line in BufReader::new(stdout).lines() {
-                let Ok(line) = line else { break };
-                if let Ok(msg) = serde_json::from_str::<FromHost>(&line) {
-                    if tx.send(msg).is_err() {
-                        return;
+        std::thread::Builder::new()
+            .name(format!("vst3-{tag}"))
+            .spawn(move || {
+                for line in BufReader::new(stdout).lines() {
+                    let Ok(line) = line else { break };
+                    if let Ok(msg) = serde_json::from_str::<FromHost>(&line) {
+                        if tx.send(msg).is_err() {
+                            return;
+                        }
+                        notify(None);
                     }
-                    notify(None);
                 }
-            }
-            // Hôte arrêté (ou planté) : l'appli doit le voir sans attendre.
-            drop(tx);
-            notify(None);
-        })?;
+                // Hôte arrêté (ou planté) : l'appli doit le voir sans attendre.
+                drop(tx);
+                notify(None);
+            })?;
         let link = Arc::new(PlugLink {
             shm,
             dead: AtomicBool::new(false),
@@ -341,7 +351,16 @@ impl PluginHost {
             late_blocks: AtomicU64::new(0),
             latency: AtomicU32::new(0),
         });
-        Ok(Self { child, stdin, rx, link, started: Instant::now(), ready: false, beat: (0, Instant::now()), dead: None })
+        Ok(Self {
+            child,
+            stdin,
+            rx,
+            link,
+            started: Instant::now(),
+            ready: false,
+            beat: (0, Instant::now()),
+            dead: None,
+        })
     }
 
     pub fn link(&self) -> Arc<PlugLink> {

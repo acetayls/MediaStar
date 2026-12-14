@@ -20,12 +20,16 @@ pub fn run_sennheiser(port: u16) {
     let sock = match UdpSocket::bind(("0.0.0.0", port)) {
         Ok(s) => s,
         Err(e) => {
-            crate::journal::error(&format!("Simulateur Sennheiser : port UDP {port} indisponible ({e})"));
+            crate::journal::error(&format!(
+                "Simulateur Sennheiser : port UDP {port} indisponible ({e})"
+            ));
             return;
         }
     };
     let _ = sock.set_read_timeout(Some(Duration::from_millis(20)));
-    crate::journal::info(&format!("Simulateur de récepteur Sennheiser EM 2000 à l'écoute sur le port UDP {port}"));
+    crate::journal::info(&format!(
+        "Simulateur de récepteur Sennheiser EM 2000 à l'écoute sur le port UDP {port}"
+    ));
     let mut client: Option<(SocketAddr, Instant, Duration, Duration)> = None; // adresse, fin, cycle
     let mut last = Instant::now();
     let mut name = String::from("Chant");
@@ -44,10 +48,17 @@ pub fn run_sennheiser(port: u16) {
                         if v.len() != 3 {
                             format!("1040: Invalid numbers of parameter [ {line} ]\r")
                         } else {
-                            client = Some((from, Instant::now() + Duration::from_secs(v[0]), Duration::from_millis(v[1].max(100)), Duration::ZERO));
+                            client = Some((
+                                from,
+                                Instant::now() + Duration::from_secs(v[0]),
+                                Duration::from_millis(v[1].max(100)),
+                                Duration::ZERO,
+                            ));
                             let mut r = format!("{line}\r");
                             if v[2] > 0 {
-                                r.push_str(&format!("Name {name}\rFrequency 606500 0 0\rMute {mute}\r"));
+                                r.push_str(&format!(
+                                    "Name {name}\rFrequency 606500 0 0\rMute {mute}\r"
+                                ));
                             }
                             r
                         }
@@ -85,7 +96,11 @@ pub fn run_sennheiser(port: u16) {
                     2 => "30",
                     _ => "0",
                 };
-                let (a, b) = if tx { (60 + rnd.next(40), 40 + rnd.next(40)) } else { (rnd.next(5), rnd.next(5)) };
+                let (a, b) = if tx {
+                    (60 + rnd.next(40), 40 + rnd.next(40))
+                } else {
+                    (rnd.next(5), rnd.next(5))
+                };
                 let af = if tx { 20 + rnd.next(70) } else { 0 };
                 let mut warn = vec![];
                 if bat == "0" {
@@ -98,7 +113,11 @@ pub fn run_sennheiser(port: u16) {
                 if af > 85 {
                     warn.push("AF_Peak");
                 }
-                let msg = if warn.is_empty() { "OK".to_string() } else { warn.join(" ") };
+                let msg = if warn.is_empty() {
+                    "OK".to_string()
+                } else {
+                    warn.join(" ")
+                };
                 let mute_bits = if tx { 0 } else { 0b101 } | if mute == 1 { 0b1001 } else { 0 };
                 let text = format!(
                     "RF1 {} {} {}\rRF2 {} {} {}\rStates {} {}\rRF {} {} {}\rAF {af} {} {mute_bits}\rBat {}\rMsg {msg}\rConfig 1\r",
@@ -127,11 +146,15 @@ pub fn run_shure(port: u16) {
     let listener = match TcpListener::bind(("0.0.0.0", port)) {
         Ok(l) => l,
         Err(e) => {
-            crate::journal::error(&format!("Simulateur Shure : port TCP {port} indisponible ({e})"));
+            crate::journal::error(&format!(
+                "Simulateur Shure : port TCP {port} indisponible ({e})"
+            ));
             return;
         }
     };
-    crate::journal::info(&format!("Simulateur de récepteur Shure AD4D à l'écoute sur le port TCP {port}"));
+    crate::journal::info(&format!(
+        "Simulateur de récepteur Shure AD4D à l'écoute sur le port TCP {port}"
+    ));
     for stream in listener.incoming().flatten() {
         std::thread::spawn(move || shure_client(stream));
     }
@@ -152,12 +175,19 @@ fn shure_client(mut s: std::net::TcpStream) {
         match s.read(&mut buf) {
             Ok(0) => return,
             Ok(n) => pending.push_str(&String::from_utf8_lossy(&buf[..n])),
-            Err(e) if matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) => {}
             Err(_) => return,
         }
         let mut out = String::new();
         while let (Some(a), Some(b)) = (pending.find('<'), pending.find('>')) {
-            let msg: Vec<String> = pending[a + 1..b.max(a + 1)].split_whitespace().map(String::from).collect();
+            let msg: Vec<String> = pending[a + 1..b.max(a + 1)]
+                .split_whitespace()
+                .map(String::from)
+                .collect();
             pending.drain(..=b.max(a));
             let w: Vec<&str> = msg.iter().map(String::as_str).collect();
             match w.as_slice() {
@@ -166,13 +196,22 @@ fn shure_client(mut s: std::net::TcpStream) {
                     out.push_str(&format!("< REP MODEL {} >", pad("AD4D", 32)));
                     for ch in 1..=2usize {
                         let t = start.elapsed().as_secs();
-                        out.push_str(&format!("< REP {ch} CHAN_NAME {} >", pad(names[ch - 1], 31)));
+                        out.push_str(&format!(
+                            "< REP {ch} CHAN_NAME {} >",
+                            pad(names[ch - 1], 31)
+                        ));
                         out.push_str(&format!("< REP {ch} FREQUENCY {} >", freqs[ch - 1]));
                         out.push_str(&format!("< REP {ch} AUDIO_MUTE OFF >"));
                         out.push_str(&format!("< REP {ch} TX_MODEL AD2 >"));
-                        out.push_str(&format!("< REP {ch} TX_BATT_BARS {:03} >", 5 - (t / 60 % 5)));
+                        out.push_str(&format!(
+                            "< REP {ch} TX_BATT_BARS {:03} >",
+                            5 - (t / 60 % 5)
+                        ));
                         out.push_str(&format!("< REP {ch} TX_BATT_MINS {:05} >", 300 - t / 60));
-                        out.push_str(&format!("< REP {ch} TX_BATT_CHARGE_PERCENT {:03} >", 100 - (t / 30).min(100)));
+                        out.push_str(&format!(
+                            "< REP {ch} TX_BATT_CHARGE_PERCENT {:03} >",
+                            100 - (t / 30).min(100)
+                        ));
                         out.push_str(&format!("< REP {ch} INTERFERENCE_STATUS NONE >"));
                     }
                 }
@@ -197,8 +236,16 @@ fn shure_client(mut s: std::net::TcpStream) {
                 let tx = ch == 1 || t % 30 >= 5;
                 let peak = if tx { 70 + rnd.next(45) } else { 0 };
                 let rms = peak.saturating_sub(10);
-                let bitmap = if peak >= 114 { 0xff } else { (1u32 << (peak.saturating_sub(60) / 7).min(7)) - 1 };
-                let (ra, rb) = if tx { (50 + rnd.next(35), 45 + rnd.next(35)) } else { (rnd.next(15), rnd.next(15)) };
+                let bitmap = if peak >= 114 {
+                    0xff
+                } else {
+                    (1u32 << (peak.saturating_sub(60) / 7).min(7)) - 1
+                };
+                let (ra, rb) = if tx {
+                    (50 + rnd.next(35), 45 + rnd.next(35))
+                } else {
+                    (rnd.next(15), rnd.next(15))
+                };
                 let leds = |r: u32| (1u32 << (r / 17).min(5)) - 1;
                 out.push_str(&format!(
                     "< SAMPLE {ch} ALL 005 {bitmap:03} {peak:03} {rms:03} {}{} {:02} {ra:03} {:02} {rb:03} >",
@@ -208,7 +255,10 @@ fn shure_client(mut s: std::net::TcpStream) {
                     leds(rb)
                 ));
                 if t % 30 == 0 || t % 30 == 5 {
-                    out.push_str(&format!("< REP {ch} TX_MODEL {} >", if tx { "AD2" } else { "UNKNOWN" }));
+                    out.push_str(&format!(
+                        "< REP {ch} TX_MODEL {} >",
+                        if tx { "AD2" } else { "UNKNOWN" }
+                    ));
                 }
             }
         }

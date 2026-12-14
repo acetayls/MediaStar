@@ -14,9 +14,9 @@ use crossbeam_channel::{bounded, Receiver, Sender};
 
 use super::buffer::AudioBuffer;
 use super::decode::decode;
-use star_core::eq::EqCoeffs;
 use super::mixer::{Command, Event, Mixer, Region, Telemetry};
 use super::stream::{take_underrun_frames, BLOCK_FRAMES};
+use star_core::eq::EqCoeffs;
 
 const SR: u32 = 48_000;
 
@@ -47,7 +47,10 @@ fn reference(channels: usize, t: f64) -> (f64, f64) {
         _ => {
             let h = std::f64::consts::FRAC_1_SQRT_2;
             let norm = 1.0 + 2.0 * h;
-            ((sig(0, t) + h * sig(2, t) + h * sig(4, t)) / norm, (sig(1, t) + h * sig(2, t) + h * sig(5, t)) / norm)
+            (
+                (sig(0, t) + h * sig(2, t) + h * sig(4, t)) / norm,
+                (sig(1, t) + h * sig(2, t) + h * sig(5, t)) / norm,
+            )
         }
     }
 }
@@ -82,7 +85,10 @@ extern "system" {
 fn memory_mb() -> (f64, f64) {
     #[cfg(windows)]
     unsafe {
-        let mut p = Pmc { cb: std::mem::size_of::<Pmc>() as u32, ..Default::default() };
+        let mut p = Pmc {
+            cb: std::mem::size_of::<Pmc>() as u32,
+            ..Default::default()
+        };
         K32GetProcessMemoryInfo(GetCurrentProcess(), &mut p, p.cb);
         (p.pagefile as f64 / 1e6, p.peak_pagefile as f64 / 1e6)
     }
@@ -131,7 +137,10 @@ fn read_all(b: &AudioBuffer) -> (Vec<f32>, Vec<f32>) {
                 break;
             }
             slot = s.publish(slot, p, None, None);
-            assert!(t.elapsed() < Duration::from_secs(5), "bloc jamais chargé à l'image {p}");
+            assert!(
+                t.elapsed() < Duration::from_secs(5),
+                "bloc jamais chargé à l'image {p}"
+            );
             std::thread::sleep(Duration::from_millis(1));
         }
     }
@@ -151,7 +160,9 @@ struct Quality {
 /// Compare au signal attendu : retard (corrélation), gain ajusté, rapport signal/erreur.
 fn compare(l: &[f32], r: &[f32], rate: u32, channels: usize) -> Quality {
     let n = l.len();
-    let refs: Vec<(f64, f64)> = (0..n + 8000).map(|i| reference(channels, i as f64 / rate as f64)).collect();
+    let refs: Vec<(f64, f64)> = (0..n + 8000)
+        .map(|i| reference(channels, i as f64 / rate as f64))
+        .collect();
     // Retard : corrélation normalisée sur une demi-seconde au milieu, de -4000 à +4000 images.
     let w = (rate as usize / 2).min(n / 4);
     let mid = n / 2 - w / 2;
@@ -200,9 +211,17 @@ fn compare(l: &[f32], r: &[f32], rate: u32, channels: usize) -> Quality {
             continue;
         }
         let (a, b) = refs[j as usize];
-        edge_err = edge_err.max((l[i] as f64 - a).abs()).max((r[i] as f64 - b).abs());
+        edge_err = edge_err
+            .max((l[i] as f64 - a).abs())
+            .max((r[i] as f64 - b).abs());
     }
-    Quality { lag, gain_db: 20.0 * g.log10(), snr_db: 10.0 * (sx * g * g / err.max(1e-30)).log10(), max_err, edge_err }
+    Quality {
+        lag,
+        gain_db: 20.0 * g.log10(),
+        snr_db: 10.0 * (sx * g * g / err.max(1e-30)).log10(),
+        max_err,
+        edge_err,
+    }
 }
 
 fn manifest(dir: &Path) -> Vec<serde_json::Value> {
@@ -215,7 +234,20 @@ fn manifest(dir: &Path) -> Vec<serde_json::Value> {
 #[ignore]
 fn audit_decode_matrix() {
     let Some(dir) = dir() else { return };
-    println!("\n{:<34} {:>6} {:>7} {:>7} {:>8} {:>8} {:>9} {:>9} {:>8} {:>6} {}", "fichier", "cible", "images", "écart", "retard", "gain dB", "S/E dB", "err max", "bords", "flux", "avertissement");
+    println!(
+        "\n{:<34} {:>6} {:>7} {:>7} {:>8} {:>8} {:>9} {:>9} {:>8} {:>6} {}",
+        "fichier",
+        "cible",
+        "images",
+        "écart",
+        "retard",
+        "gain dB",
+        "S/E dB",
+        "err max",
+        "bords",
+        "flux",
+        "avertissement"
+    );
     for e in manifest(&dir) {
         if e["codec"] == "corrupt" {
             continue;
@@ -224,7 +256,11 @@ fn audit_decode_matrix() {
         let channels = e["channels"].as_u64().unwrap() as usize;
         let secs = e["secs"].as_f64().unwrap();
         let src_rate = e["rate"].as_u64().unwrap() as u32;
-        let targets: &[u32] = if src_rate == 44_100 && e["lossless"] == true { &[48_000, 44_100] } else { &[48_000] };
+        let targets: &[u32] = if src_rate == 44_100 && e["lossless"] == true {
+            &[48_000, 44_100]
+        } else {
+            &[48_000]
+        };
         for &target in targets {
             let t = Instant::now();
             let d = match decode(&dir.join(file), target, false) {
@@ -252,7 +288,11 @@ fn audit_decode_matrix() {
                 d.warning.clone().unwrap_or_default(),
                 took.as_secs_f64() * 1000.0
             );
-            assert_eq!(b.stream.is_some(), b.duration_secs() > 30.0, "{file} : flux attendu au-delà de 30 s");
+            assert_eq!(
+                b.stream.is_some(),
+                b.duration_secs() > 30.0,
+                "{file} : flux attendu au-delà de 30 s"
+            );
         }
     }
 }
@@ -279,7 +319,10 @@ fn audit_broken_files() {
         match rx.recv_timeout(Duration::from_secs(20)) {
             Err(_) => println!("{file:<26} BLOQUÉ (plus de 20 s)"),
             Ok((Err(_), t)) => println!("{file:<26} PANIQUE ({:.0} ms)", t.as_secs_f64() * 1000.0),
-            Ok((Ok(Err(err)), t)) => println!("{file:<26} refusé ({:.0} ms) : {err}", t.as_secs_f64() * 1000.0),
+            Ok((Ok(Err(err)), t)) => println!(
+                "{file:<26} refusé ({:.0} ms) : {err}",
+                t.as_secs_f64() * 1000.0
+            ),
             Ok((Ok(Ok(d)), t)) => println!(
                 "{file:<26} lu ({:.0} ms) : {:.2} s, avertissement : {}  [{}]",
                 t.as_secs_f64() * 1000.0,
@@ -306,16 +349,33 @@ impl Rig {
         let (tx, rx) = bounded(4096);
         let (etx, erx) = bounded(1024);
         let (gtx, grx) = bounded(1024);
-        Self { mixer: Mixer::new(2, SR, rx, etx, gtx, Arc::new(Telemetry::new())), tx, _events: erx, _garbage: grx }
+        Self {
+            mixer: Mixer::new(2, SR, rx, etx, gtx, Arc::new(Telemetry::new())),
+            tx,
+            _events: erx,
+            _garbage: grx,
+        }
     }
 }
 
 #[derive(Clone, Copy, Debug)]
 enum Act {
-    Play { slot: usize, start: usize, looping: Option<(usize, usize)> },
-    Seek { slot: usize, frame: usize },
-    Pause { slot: usize, paused: bool },
-    Stop { slot: usize },
+    Play {
+        slot: usize,
+        start: usize,
+        looping: Option<(usize, usize)>,
+    },
+    Seek {
+        slot: usize,
+        frame: usize,
+    },
+    Pause {
+        slot: usize,
+        paused: bool,
+    },
+    Stop {
+        slot: usize,
+    },
     /// Le callback audio ne tourne plus pendant ce nombre de millisecondes.
     Stall(u64),
 }
@@ -329,7 +389,13 @@ struct Outcome {
 
 /// Joue le même scénario sur un son lu en flux et sur sa copie en mémoire, en temps réel,
 /// et compare les sorties image par image.
-fn run(streams: &[Arc<AudioBuffer>], twin: &Arc<AudioBuffer>, script: &[(u64, Act)], total_ms: u64, pins: &[usize]) -> Outcome {
+fn run(
+    streams: &[Arc<AudioBuffer>],
+    twin: &Arc<AudioBuffer>,
+    script: &[(u64, Act)],
+    total_ms: u64,
+    pins: &[usize],
+) -> Outcome {
     for s in streams {
         s.set_pins(pins.to_vec());
     }
@@ -355,22 +421,43 @@ fn run(streams: &[Arc<AudioBuffer>], twin: &Arc<AudioBuffer>, script: &[(u64, Ac
             let act = script[next].1;
             next += 1;
             let cmd = |buf: &Arc<AudioBuffer>| match act {
-                Act::Play { slot, start, looping } => Some(Command::Play {
+                Act::Play {
+                    slot,
+                    start,
+                    looping,
+                } => Some(Command::Play {
                     module: 0,
                     slot,
                     id: slot as u64 + 1,
                     buffer: buf.clone(),
                     gain: 1.0,
-                    region: Region { start, end: buf.frames, looping, fade_in: 0, fade_out: 0 },
+                    region: Region {
+                        start,
+                        end: buf.frames,
+                        looping,
+                        fade_in: 0,
+                        fade_out: 0,
+                    },
                     eq: EqCoeffs::flat(),
                 }),
-                Act::Seek { slot, frame } => Some(Command::Seek { module: 0, slot, frame }),
-                Act::Pause { slot, paused } => Some(Command::SetPaused { module: 0, slot, paused }),
+                Act::Seek { slot, frame } => Some(Command::Seek {
+                    module: 0,
+                    slot,
+                    frame,
+                }),
+                Act::Pause { slot, paused } => Some(Command::SetPaused {
+                    module: 0,
+                    slot,
+                    paused,
+                }),
                 Act::Stop { slot } => Some(Command::Stop { module: 0, slot }),
                 Act::Stall(_) => None,
             };
             let slot = match act {
-                Act::Play { slot, .. } | Act::Seek { slot, .. } | Act::Pause { slot, .. } | Act::Stop { slot } => slot,
+                Act::Play { slot, .. }
+                | Act::Seek { slot, .. }
+                | Act::Pause { slot, .. }
+                | Act::Stop { slot } => slot,
                 Act::Stall(_) => 0,
             };
             if let Act::Stall(ms) = act {
@@ -445,34 +532,171 @@ fn audit_streaming_realtime() {
     let st = std::slice::from_ref(&s);
     let sec = |x: f64| (x * SR as f64) as usize;
     println!();
-    let none = Act::Play { slot: 0, start: 0, looping: None };
-    report("A. départ au début, 3 s", &run(st, &twin, &[(0, none)], 3000, &[]));
-    report("B. départ à 20 s sans point gardé (pins)", &run(st, &twin, &[(0, Act::Play { slot: 0, start: sec(20.0), looping: None })], 2000, &[]));
-    report("C. départ à 21 s avec point gardé", &run(st, &twin, &[(0, Act::Play { slot: 0, start: sec(21.0), looping: None })], 2000, &[sec(21.0)]));
+    let none = Act::Play {
+        slot: 0,
+        start: 0,
+        looping: None,
+    };
+    report(
+        "A. départ au début, 3 s",
+        &run(st, &twin, &[(0, none)], 3000, &[]),
+    );
+    report(
+        "B. départ à 20 s sans point gardé (pins)",
+        &run(
+            st,
+            &twin,
+            &[(
+                0,
+                Act::Play {
+                    slot: 0,
+                    start: sec(20.0),
+                    looping: None,
+                },
+            )],
+            2000,
+            &[],
+        ),
+    );
+    report(
+        "C. départ à 21 s avec point gardé",
+        &run(
+            st,
+            &twin,
+            &[(
+                0,
+                Act::Play {
+                    slot: 0,
+                    start: sec(21.0),
+                    looping: None,
+                },
+            )],
+            2000,
+            &[sec(21.0)],
+        ),
+    );
     report(
         "D. lecture puis déplacement à 60 s",
-        &run(st, &twin, &[(0, none), (1000, Act::Seek { slot: 0, frame: sec(60.0) })], 3000, &[]),
+        &run(
+            st,
+            &twin,
+            &[
+                (0, none),
+                (
+                    1000,
+                    Act::Seek {
+                        slot: 0,
+                        frame: sec(60.0),
+                    },
+                ),
+            ],
+            3000,
+            &[],
+        ),
     );
     let mut storm = vec![(0, none)];
     for i in 0..40u64 {
-        storm.push((100 + i * 75, Act::Seek { slot: 0, frame: sec(((i * 37) % 70) as f64 + 0.37) }));
+        storm.push((
+            100 + i * 75,
+            Act::Seek {
+                slot: 0,
+                frame: sec(((i * 37) % 70) as f64 + 0.37),
+            },
+        ));
     }
-    report("E. 40 déplacements rapprochés (toutes les 75 ms)", &run(st, &twin, &storm, 4000, &[]));
+    report(
+        "E. 40 déplacements rapprochés (toutes les 75 ms)",
+        &run(st, &twin, &storm, 4000, &[]),
+    );
     report(
         "F. boucle 40-44 s (début de boucle gardé), départ à 39 s, 10 s",
-        &run(st, &twin, &[(0, Act::Play { slot: 0, start: sec(39.0), looping: Some((sec(40.0), sec(44.0))) })], 10_000, &[sec(39.0), sec(40.0)]),
+        &run(
+            st,
+            &twin,
+            &[(
+                0,
+                Act::Play {
+                    slot: 0,
+                    start: sec(39.0),
+                    looping: Some((sec(40.0), sec(44.0))),
+                },
+            )],
+            10_000,
+            &[sec(39.0), sec(40.0)],
+        ),
     );
     report(
         "G. pause 4 s puis reprise",
-        &run(st, &twin, &[(0, none), (500, Act::Pause { slot: 0, paused: true }), (4500, Act::Pause { slot: 0, paused: false })], 6000, &[]),
+        &run(
+            st,
+            &twin,
+            &[
+                (0, none),
+                (
+                    500,
+                    Act::Pause {
+                        slot: 0,
+                        paused: true,
+                    },
+                ),
+                (
+                    4500,
+                    Act::Pause {
+                        slot: 0,
+                        paused: false,
+                    },
+                ),
+            ],
+            6000,
+            &[],
+        ),
     );
     report(
         "H. callback figé 3 s (au-delà de READER_TIMEOUT) puis reprise",
-        &run(st, &twin, &[(0, Act::Play { slot: 0, start: 0, looping: None }), (1000, Act::Seek { slot: 0, frame: sec(30.0) }), (1500, Act::Stall(3000))], 4000, &[]),
+        &run(
+            st,
+            &twin,
+            &[
+                (
+                    0,
+                    Act::Play {
+                        slot: 0,
+                        start: 0,
+                        looping: None,
+                    },
+                ),
+                (
+                    1000,
+                    Act::Seek {
+                        slot: 0,
+                        frame: sec(30.0),
+                    },
+                ),
+                (1500, Act::Stall(3000)),
+            ],
+            4000,
+            &[],
+        ),
     );
     report(
         "I. arrêt en fondu pendant la lecture à 50 s",
-        &run(st, &twin, &[(0, Act::Play { slot: 0, start: sec(50.0), looping: None }), (800, Act::Stop { slot: 0 })], 1500, &[sec(50.0)]),
+        &run(
+            st,
+            &twin,
+            &[
+                (
+                    0,
+                    Act::Play {
+                        slot: 0,
+                        start: sec(50.0),
+                        looping: None,
+                    },
+                ),
+                (800, Act::Stop { slot: 0 }),
+            ],
+            1500,
+            &[sec(50.0)],
+        ),
     );
 }
 
@@ -482,17 +706,46 @@ fn audit_streaming_many_voices() {
     let Some(dir) = dir() else { return };
     let (_, twin) = long_sound(&dir);
     // 8 sons distincts (8 fichiers temporaires), joués ensemble avec déplacements.
-    let streams: Vec<Arc<AudioBuffer>> =
-        (0..8).map(|_| Arc::new(decode(&dir.join("wavf32_48000_2ch_75s.wav"), SR, false).unwrap().buffer)).collect();
+    let streams: Vec<Arc<AudioBuffer>> = (0..8)
+        .map(|_| {
+            Arc::new(
+                decode(&dir.join("wavf32_48000_2ch_75s.wav"), SR, false)
+                    .unwrap()
+                    .buffer,
+            )
+        })
+        .collect();
     let sec = |x: f64| (x * SR as f64) as usize;
     let mut script = Vec::new();
     for v in 0..8 {
-        script.push((v as u64 * 10, Act::Play { slot: v, start: 0, looping: None }));
-        script.push((500 + v as u64 * 130, Act::Seek { slot: v, frame: sec(10.0 + v as f64 * 7.3) }));
-        script.push((2500 + v as u64 * 90, Act::Seek { slot: v, frame: sec(65.0 - v as f64 * 5.1) }));
+        script.push((
+            v as u64 * 10,
+            Act::Play {
+                slot: v,
+                start: 0,
+                looping: None,
+            },
+        ));
+        script.push((
+            500 + v as u64 * 130,
+            Act::Seek {
+                slot: v,
+                frame: sec(10.0 + v as f64 * 7.3),
+            },
+        ));
+        script.push((
+            2500 + v as u64 * 90,
+            Act::Seek {
+                slot: v,
+                frame: sec(65.0 - v as f64 * 5.1),
+            },
+        ));
     }
     println!();
-    report("J. 8 sons longs ensemble, 16 déplacements", &run(&streams, &twin, &script, 4000, &[]));
+    report(
+        "J. 8 sons longs ensemble, 16 déplacements",
+        &run(&streams, &twin, &script, 4000, &[]),
+    );
 }
 
 // ------------------------------------------------------------------ 4. mémoire, disque, CPU
@@ -516,13 +769,17 @@ fn write_long_wav(path: &Path, rate: u32, secs: f64) {
     f.write_all(&data.to_le_bytes()).unwrap();
     for i in 0..n {
         let t = i as f64 / rate as f64;
-        f.write_all(&((sig(0, t) * 32767.0) as i16).to_le_bytes()).unwrap();
-        f.write_all(&((sig(1, t) * 32767.0) as i16).to_le_bytes()).unwrap();
+        f.write_all(&((sig(0, t) * 32767.0) as i16).to_le_bytes())
+            .unwrap();
+        f.write_all(&((sig(1, t) * 32767.0) as i16).to_le_bytes())
+            .unwrap();
     }
 }
 
 fn flux_dir_bytes() -> (usize, u64) {
-    let dir = directories::ProjectDirs::from("com", "acetayls", "JingleStar").map(|d| d.cache_dir().join("flux")).unwrap();
+    let dir = directories::ProjectDirs::from("com", "acetayls", "JingleStar")
+        .map(|d| d.cache_dir().join("flux"))
+        .unwrap();
     let mut n = 0;
     let mut bytes = 0;
     if let Ok(rd) = std::fs::read_dir(&dir) {
@@ -539,7 +796,10 @@ fn flux_dir_bytes() -> (usize, u64) {
 #[ignore]
 fn audit_memory_peak_long_decode() {
     let Some(dir) = dir() else { return };
-    let mins: f64 = std::env::var("JS_AUDIT_MINUTES").ok().and_then(|s| s.parse().ok()).unwrap_or(20.0);
+    let mins: f64 = std::env::var("JS_AUDIT_MINUTES")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(20.0);
     let path = dir.join(format!("long_{mins}min_44100.wav"));
     if !path.exists() {
         write_long_wav(&path, 44_100, mins * 60.0);
@@ -582,7 +842,11 @@ fn audit_memory_release_and_streamer_cpu() {
     let idle_cpu = (cpu_secs() - c0) / 2.0 * 100.0;
     let mut bufs = Vec::new();
     for _ in 0..12 {
-        bufs.push(Arc::new(decode(&dir.join("wavf32_48000_2ch_75s.wav"), SR, false).unwrap().buffer));
+        bufs.push(Arc::new(
+            decode(&dir.join("wavf32_48000_2ch_75s.wav"), SR, false)
+                .unwrap()
+                .buffer,
+        ));
     }
     let (m1, _) = memory_mb();
     let resident: usize = bufs.iter().map(|b| b.memory_bytes()).sum();
@@ -622,21 +886,32 @@ fn audit_memory_release_and_streamer_cpu() {
 #[ignore]
 fn audit_temp_write_speed() {
     let Some(dir) = dir() else { return };
-    let samples: Vec<f32> = (0..48_000usize * 3600 * 2).map(|i| (i % 1000) as f32 * 1e-4).collect();
+    let samples: Vec<f32> = (0..48_000usize * 3600 * 2)
+        .map(|i| (i % 1000) as f32 * 1e-4)
+        .collect();
     let t = Instant::now();
     let s = super::stream::Stream::create(&samples, SR).unwrap();
-    println!("\nécriture du fichier temporaire d'1 h (1 382 Mo) : {:.1} s", t.elapsed().as_secs_f64());
+    println!(
+        "\nécriture du fichier temporaire d'1 h (1 382 Mo) : {:.1} s",
+        t.elapsed().as_secs_f64()
+    );
     drop(s);
     drop(samples);
     let path = dir.join("long_60min_44100.wav");
     if path.exists() {
         let t = Instant::now();
         let d = decode(&path, 44_100, false).unwrap();
-        println!("décodage 1 h sans rééchantillonnage (44,1 → 44,1) + écriture : {:.1} s", t.elapsed().as_secs_f64());
+        println!(
+            "décodage 1 h sans rééchantillonnage (44,1 → 44,1) + écriture : {:.1} s",
+            t.elapsed().as_secs_f64()
+        );
         drop(d);
         let t = Instant::now();
         let d = decode(&path, SR, false).unwrap();
-        println!("décodage 1 h avec rééchantillonnage (44,1 → 48) + écriture : {:.1} s", t.elapsed().as_secs_f64());
+        println!(
+            "décodage 1 h avec rééchantillonnage (44,1 → 48) + écriture : {:.1} s",
+            t.elapsed().as_secs_f64()
+        );
         drop(d);
     }
 }
@@ -653,20 +928,36 @@ fn audit_gapless_option() {
     println!();
     for e in manifest(&dir) {
         let codec = e["codec"].as_str().unwrap();
-        if !(codec.starts_with("mp3") || codec.starts_with("aac") || codec == "vorbis" || codec == "flac") || e["secs"].as_f64().unwrap() > 30.0 {
+        if !(codec.starts_with("mp3")
+            || codec.starts_with("aac")
+            || codec == "vorbis"
+            || codec == "flac")
+            || e["secs"].as_f64().unwrap() > 30.0
+        {
             continue;
         }
         let file = e["file"].as_str().unwrap();
         let rate = e["rate"].as_u64().unwrap() as u32;
         let channels = e["channels"].as_u64().unwrap() as usize;
         for gapless in [false, true] {
-            let mss = MediaSourceStream::new(Box::new(std::fs::File::open(dir.join(file)).unwrap()), Default::default());
+            let mss = MediaSourceStream::new(
+                Box::new(std::fs::File::open(dir.join(file)).unwrap()),
+                Default::default(),
+            );
             let mut hint = symphonia::core::probe::Hint::new();
             hint.with_extension(file.rsplit('.').next().unwrap());
-            let opts = FormatOptions { enable_gapless: gapless, ..Default::default() };
-            let mut fmt = symphonia::default::get_probe().format(&hint, mss, &opts, &Default::default()).unwrap().format;
+            let opts = FormatOptions {
+                enable_gapless: gapless,
+                ..Default::default()
+            };
+            let mut fmt = symphonia::default::get_probe()
+                .format(&hint, mss, &opts, &Default::default())
+                .unwrap()
+                .format;
             let track = fmt.default_track().unwrap().clone();
-            let mut dec = symphonia::default::get_codecs().make(&track.codec_params, &Default::default()).unwrap();
+            let mut dec = symphonia::default::get_codecs()
+                .make(&track.codec_params, &Default::default())
+                .unwrap();
             let (mut l, mut r) = (Vec::new(), Vec::new());
             while let Ok(p) = fmt.next_packet() {
                 let Ok(d) = dec.decode(&p) else { continue };

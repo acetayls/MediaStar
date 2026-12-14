@@ -20,7 +20,9 @@ pub const AUDIO_EXTENSIONS: &[&str] = &[
 /// Nom caché (commence par « . ») : fichiers `._son.wav` (AppleDouble) et `.DS_Store` que macOS
 /// laisse sur les clés et disques, dossiers `.Trashes`, `.Spotlight-V100`…
 pub fn is_hidden(path: &Path) -> bool {
-    path.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with('.'))
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|n| n.starts_with('.'))
 }
 
 /// Extension audio connue et nom non caché (aucun accès au disque).
@@ -39,15 +41,27 @@ pub fn is_playable_audio(path: &Path) -> bool {
     if !is_audio_file(path) || !path.metadata().is_ok_and(|m| m.is_file() && m.len() > 0) {
         return false;
     }
-    let Ok(file) = std::fs::File::open(path) else { return false };
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
         hint.with_extension(ext);
     }
     symphonia::default::get_probe()
-        .format(&hint, mss, &FormatOptions::default(), &MetadataOptions::default())
-        .is_ok_and(|p| p.format.tracks().iter().any(|t| t.codec_params.codec != CODEC_TYPE_NULL))
+        .format(
+            &hint,
+            mss,
+            &FormatOptions::default(),
+            &MetadataOptions::default(),
+        )
+        .is_ok_and(|p| {
+            p.format
+                .tracks()
+                .iter()
+                .any(|t| t.codec_params.codec != CODEC_TYPE_NULL)
+        })
 }
 
 /// Son décodé, avec sa mesure de niveau éventuelle et un avertissement si le fichier est abîmé.
@@ -67,7 +81,13 @@ pub fn decode_file(path: &Path, target_rate: u32) -> Result<AudioBuffer> {
 /// Décode un fichier ; `analyze` mesure aussi son niveau, au taux d'origine comme `analyze_file`
 /// (les deux chemins donnent la même mesure).
 pub fn decode(path: &Path, target_rate: u32, analyze: bool) -> Result<Decoded> {
-    let Planar { mut left, mut right, rate: src_rate, warning, .. } = decode_planar(path)?;
+    let Planar {
+        mut left,
+        mut right,
+        rate: src_rate,
+        warning,
+        ..
+    } = decode_planar(path)?;
     let loudness = analyze.then(|| measure(&left, &right, src_rate));
     if src_rate != target_rate {
         let (l, r) = resample(&left, &right, src_rate, target_rate)?;
@@ -77,7 +97,11 @@ pub fn decode(path: &Path, target_rate: u32, analyze: bool) -> Result<Decoded> {
     }
     let mut buffer = AudioBuffer::from_planar(left, right, target_rate);
     buffer.stream_if_long();
-    Ok(Decoded { buffer, loudness, warning })
+    Ok(Decoded {
+        buffer,
+        loudness,
+        warning,
+    })
 }
 
 /// Mesure le niveau d'un fichier à son taux d'origine (sonie, crêtes, RMS).
@@ -113,7 +137,12 @@ fn itunes_smpb(format: &mut dyn FormatReader) -> Option<(usize, usize)> {
     let meta = format.metadata();
     let rev = meta.current()?;
     let tag = rev.tags().iter().find(|t| t.key.ends_with("iTunSMPB"))?;
-    let fields: Vec<u64> = tag.value.to_string().split_whitespace().filter_map(|h| u64::from_str_radix(h, 16).ok()).collect();
+    let fields: Vec<u64> = tag
+        .value
+        .to_string()
+        .split_whitespace()
+        .filter_map(|h| u64::from_str_radix(h, 16).ok())
+        .collect();
     let (delay, total) = (*fields.get(1)?, *fields.get(3)?);
     (delay < GAPLESS_MAX_TRIM && total > 0).then_some((delay as usize, total as usize))
 }
@@ -123,33 +152,57 @@ fn itunes_smpb(format: &mut dyn FormatReader) -> Option<(usize, usize)> {
 /// LFE ignoré), ramené pour que la somme d'un côté ne dépasse pas 1.
 fn downmix_matrix(channels: Option<Channels>, count: usize) -> Vec<(f32, f32)> {
     if count <= 2 {
-        return if count == 1 { vec![(1.0, 1.0)] } else { vec![(1.0, 0.0), (0.0, 1.0)] };
+        return if count == 1 {
+            vec![(1.0, 1.0)]
+        } else {
+            vec![(1.0, 0.0), (0.0, 1.0)]
+        };
     }
     const H: f32 = std::f32::consts::FRAC_1_SQRT_2;
     let mut m: Vec<(f32, f32)> = match channels {
         Some(ch) if ch.count() == count => ch
             .iter()
             .map(|c| match c {
-                Channels::FRONT_LEFT | Channels::FRONT_LEFT_WIDE | Channels::FRONT_LEFT_HIGH => (1.0, 0.0),
-                Channels::FRONT_RIGHT | Channels::FRONT_RIGHT_WIDE | Channels::FRONT_RIGHT_HIGH => (0.0, 1.0),
-                Channels::FRONT_CENTRE | Channels::FRONT_CENTRE_HIGH | Channels::TOP_CENTRE => (H, H),
+                Channels::FRONT_LEFT | Channels::FRONT_LEFT_WIDE | Channels::FRONT_LEFT_HIGH => {
+                    (1.0, 0.0)
+                }
+                Channels::FRONT_RIGHT | Channels::FRONT_RIGHT_WIDE | Channels::FRONT_RIGHT_HIGH => {
+                    (0.0, 1.0)
+                }
+                Channels::FRONT_CENTRE | Channels::FRONT_CENTRE_HIGH | Channels::TOP_CENTRE => {
+                    (H, H)
+                }
                 Channels::FRONT_LEFT_CENTRE => (1.0, 0.0),
                 Channels::FRONT_RIGHT_CENTRE => (0.0, 1.0),
-                Channels::REAR_LEFT | Channels::SIDE_LEFT | Channels::REAR_LEFT_CENTRE | Channels::TOP_REAR_LEFT | Channels::TOP_FRONT_LEFT => (H, 0.0),
-                Channels::REAR_RIGHT | Channels::SIDE_RIGHT | Channels::REAR_RIGHT_CENTRE | Channels::TOP_REAR_RIGHT | Channels::TOP_FRONT_RIGHT => (0.0, H),
-                Channels::REAR_CENTRE | Channels::TOP_REAR_CENTRE | Channels::TOP_FRONT_CENTRE => (0.5, 0.5),
+                Channels::REAR_LEFT
+                | Channels::SIDE_LEFT
+                | Channels::REAR_LEFT_CENTRE
+                | Channels::TOP_REAR_LEFT
+                | Channels::TOP_FRONT_LEFT => (H, 0.0),
+                Channels::REAR_RIGHT
+                | Channels::SIDE_RIGHT
+                | Channels::REAR_RIGHT_CENTRE
+                | Channels::TOP_REAR_RIGHT
+                | Channels::TOP_FRONT_RIGHT => (0.0, H),
+                Channels::REAR_CENTRE | Channels::TOP_REAR_CENTRE | Channels::TOP_FRONT_CENTRE => {
+                    (0.5, 0.5)
+                }
                 Channels::LFE1 | Channels::LFE2 => (0.0, 0.0),
                 _ => (0.5, 0.5),
             })
             .collect(),
         // Disposition inconnue : les deux premiers canaux, comme avant.
-        _ => (0..count).map(|i| match i {
-            0 => (1.0, 0.0),
-            1 => (0.0, 1.0),
-            _ => (0.0, 0.0),
-        }).collect(),
+        _ => (0..count)
+            .map(|i| match i {
+                0 => (1.0, 0.0),
+                1 => (0.0, 1.0),
+                _ => (0.0, 0.0),
+            })
+            .collect(),
     };
-    let (sl, sr) = m.iter().fold((0f32, 0f32), |(a, b), &(l, r)| (a + l, b + r));
+    let (sl, sr) = m
+        .iter()
+        .fold((0f32, 0f32), |(a, b), &(l, r)| (a + l, b + r));
     let norm = sl.max(sr).max(1.0);
     for c in m.iter_mut() {
         *c = (c.0 / norm, c.1 / norm);
@@ -163,7 +216,11 @@ fn downmix_matrix(channels: Option<Channels>, count: usize) -> Vec<(f32, f32)> {
 fn decode_planar(path: &Path) -> Result<Planar> {
     let p = decode_planar_with(path, true)?;
     if p.trimmed > GAPLESS_MAX_TRIM {
-        star_core::log::debug(&format!("En-tête gapless ignoré ({} images à couper) : {}", p.trimmed, path.display()));
+        star_core::log::debug(&format!(
+            "En-tête gapless ignoré ({} images à couper) : {}",
+            p.trimmed,
+            path.display()
+        ));
         return decode_planar_with(path, false);
     }
     Ok(p)
@@ -179,13 +236,23 @@ fn decode_planar_with(path: &Path, gapless: bool) -> Result<Planar> {
     let probed = symphonia::default::get_probe().format(
         &hint,
         mss,
-        &FormatOptions { enable_gapless: gapless, ..Default::default() },
+        &FormatOptions {
+            enable_gapless: gapless,
+            ..Default::default()
+        },
         &MetadataOptions::default(),
     )?;
     let mut format = probed.format;
     // AAC : symphonia ne lit pas le délai d'encodeur des M4A ; l'étiquette iTunes le donne.
-    let aac = format.tracks().iter().any(|t| t.codec_params.codec == CODEC_TYPE_AAC);
-    let smpb = if gapless && aac { itunes_smpb(&mut *format) } else { None };
+    let aac = format
+        .tracks()
+        .iter()
+        .any(|t| t.codec_params.codec == CODEC_TYPE_AAC);
+    let smpb = if gapless && aac {
+        itunes_smpb(&mut *format)
+    } else {
+        None
+    };
     let track = format
         .tracks()
         .iter()
@@ -249,7 +316,12 @@ fn decode_planar_with(path: &Path, gapless: bool) -> Result<Planar> {
             }
         } else {
             for frame in buf.samples().chunks_exact(channels) {
-                let (l, r) = frame.iter().zip(&matrix).fold((0f32, 0f32), |(a, b), (&x, &(cl, cr))| (a + x * cl, b + x * cr));
+                let (l, r) = frame
+                    .iter()
+                    .zip(&matrix)
+                    .fold((0f32, 0f32), |(a, b), (&x, &(cl, cr))| {
+                        (a + x * cl, b + x * cr)
+                    });
                 left.push(l);
                 right.push(r);
             }
@@ -258,7 +330,10 @@ fn decode_planar_with(path: &Path, gapless: bool) -> Result<Planar> {
 
     if let Some((delay, total)) = smpb {
         // Retire le délai, puis le remplissage final, si l'étiquette est cohérente avec le son lu.
-        if delay < left.len() && total <= left.len() - delay && total >= (left.len() - delay) * 9 / 10 {
+        if delay < left.len()
+            && total <= left.len() - delay
+            && total >= (left.len() - delay) * 9 / 10
+        {
             left.drain(..delay);
             right.drain(..delay);
             left.truncate(total);
@@ -272,7 +347,14 @@ fn decode_planar_with(path: &Path, gapless: bool) -> Result<Planar> {
     right.shrink_to_fit();
     let mut warning = None;
     if skipped > 0 {
-        warning = Some(format!("{} : {skipped} {}", tr("fichier abîmé", "damaged file"), tr("paquet(s) illisible(s) ignoré(s), le son a des trous", "unreadable packet(s) skipped, the sound has gaps")));
+        warning = Some(format!(
+            "{} : {skipped} {}",
+            tr("fichier abîmé", "damaged file"),
+            tr(
+                "paquet(s) illisible(s) ignoré(s), le son a des trous",
+                "unreadable packet(s) skipped, the sound has gaps"
+            )
+        ));
     }
     // Fichier tronqué : nettement moins d'images que ce qu'annonce l'en-tête (au-delà d'une demi-seconde).
     if let Some(n) = expected {
@@ -288,7 +370,13 @@ fn decode_planar_with(path: &Path, gapless: bool) -> Result<Planar> {
             ));
         }
     }
-    Ok(Planar { left, right, rate: src_rate, warning, trimmed })
+    Ok(Planar {
+        left,
+        right,
+        rate: src_rate,
+        warning,
+        trimmed,
+    })
 }
 
 fn resample(left: &[f32], right: &[f32], from: u32, to: u32) -> Result<(Vec<f32>, Vec<f32>)> {
@@ -337,7 +425,9 @@ mod tests {
     #[test]
     fn resample_keeps_length_and_level() {
         let n = 44_100;
-        let l: Vec<f32> = (0..n).map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 44_100.0).sin() * 0.5).collect();
+        let l: Vec<f32> = (0..n)
+            .map(|i| (i as f32 * 440.0 * std::f32::consts::TAU / 44_100.0).sin() * 0.5)
+            .collect();
         let (out_l, out_r) = resample(&l, &l, 44_100, 48_000).unwrap();
         assert_eq!(out_l.len(), 48_000);
         assert_eq!(out_r.len(), 48_000);
@@ -354,7 +444,12 @@ mod gapless_check {
     #[ignore]
     fn gapless_report() {
         let dir = std::env::var("JS_GAPLESS_DIR").expect("JS_GAPLESS_DIR");
-        let first_sound = |p: &super::Planar| p.left.iter().zip(&p.right).position(|(l, r)| l.abs().max(r.abs()) > 1e-4);
+        let first_sound = |p: &super::Planar| {
+            p.left
+                .iter()
+                .zip(&p.right)
+                .position(|(l, r)| l.abs().max(r.abs()) > 1e-4)
+        };
         for e in std::fs::read_dir(dir).unwrap().flatten() {
             let path = e.path();
             if !super::is_audio_file(&path) {
@@ -387,7 +482,11 @@ mod bench {
         let path = std::env::var("JS_BENCH").expect("JS_BENCH");
         let t = std::time::Instant::now();
         let b = super::decode_file(std::path::Path::new(&path), 48_000).unwrap();
-        println!("décodage + rééchantillonnage : {:?} pour {:.0} s", t.elapsed(), b.duration_secs());
+        println!(
+            "décodage + rééchantillonnage : {:?} pour {:.0} s",
+            t.elapsed(),
+            b.duration_secs()
+        );
         let t = std::time::Instant::now();
         let _ = super::analyze_file(std::path::Path::new(&path)).unwrap();
         println!("analyse : {:?}", t.elapsed());

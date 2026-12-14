@@ -39,7 +39,8 @@ impl From<Kind> for star_ui::dialogs::Kind {
     fn from(k: Kind) -> Self {
         use star_ui::dialogs::Kind as K;
         let audio = || Filter::new("Audio", crate::audio::decode::AUDIO_EXTENSIONS);
-        let project = |exts: &[&str]| Filter::new(tr("Projet JingleStar", "JingleStar project"), exts);
+        let project =
+            |exts: &[&str]| Filter::new(tr("Projet JingleStar", "JingleStar project"), exts);
         match k {
             Kind::Audio => K::Open(audio()),
             Kind::AudioMany => K::OpenMany(audio()),

@@ -5,7 +5,10 @@
 //! différentes, ou ne s'affichaient pas du tout. Ici, chaque icône est un dessin vectoriel,
 //! centré dans un carré : même rendu partout, et toujours aligné sur le texte voisin.
 
-use egui::{pos2, vec2, Atom, Color32, CornerRadius, Painter, Pos2, Rect, Response, RichText, Sense, Shape, Stroke, TextStyle, Ui, WidgetText};
+use egui::{
+    pos2, vec2, Atom, Color32, CornerRadius, Painter, Pos2, Rect, Response, RichText, Sense, Shape,
+    Stroke, TextStyle, Ui, WidgetText,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Icon {
@@ -110,23 +113,38 @@ pub fn atom_colored<'a>(icon: Icon, color: Color32) -> Atom<'a> {
 pub fn atom_with<'a>(icon: Icon, size: f32, color: Option<Color32>) -> Atom<'a> {
     Atom::paint(vec2(size, size), move |ui, args| {
         let col = color.unwrap_or(args.fallback_text_color);
-        paint(ui.painter(), Rect::from_center_size(args.rect.center(), vec2(size, size)), icon, col);
+        paint(
+            ui.painter(),
+            Rect::from_center_size(args.rect.center(), vec2(size, size)),
+            icon,
+            col,
+        );
     })
 }
 
 /// Icône suivie d'un texte, comme un `ui.label` : l'icône est centrée sur la ligne du texte
 /// et prend la taille de sa police. Sans couleur dans `text`, le texte garde la couleur normale.
 pub fn label(ui: &mut Ui, icon: Icon, color: Color32, text: impl Into<WidgetText>) -> Response {
-    let galley = text.into().into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, TextStyle::Body);
+    let galley = text.into().into_galley(
+        ui,
+        Some(egui::TextWrapMode::Extend),
+        f32::INFINITY,
+        TextStyle::Body,
+    );
     let row = galley.size().y.max(8.0);
     let s = (row * 0.8).round();
     let gap = (s * 0.4).round().max(3.0);
     let (rect, resp) = ui.allocate_exact_size(vec2(s + gap + galley.size().x, row), Sense::hover());
     if ui.is_rect_visible(rect) {
-        let icon_rect = Rect::from_center_size(pos2(rect.left() + s / 2.0, rect.center().y), vec2(s, s));
+        let icon_rect =
+            Rect::from_center_size(pos2(rect.left() + s / 2.0, rect.center().y), vec2(s, s));
         paint(ui.painter(), icon_rect, icon, color);
-        let text_pos = pos2(rect.left() + s + gap, rect.center().y - galley.size().y / 2.0);
-        ui.painter().galley(text_pos, galley, ui.visuals().text_color());
+        let text_pos = pos2(
+            rect.left() + s + gap,
+            rect.center().y - galley.size().y / 2.0,
+        );
+        ui.painter()
+            .galley(text_pos, galley, ui.visuals().text_color());
     }
     resp
 }
@@ -137,7 +155,12 @@ pub fn icon_only(ui: &mut Ui, icon: Icon, color: Color32) -> Response {
     let s = (row * 0.8).round();
     let (rect, resp) = ui.allocate_exact_size(vec2(s + 2.0, row), Sense::hover());
     if ui.is_rect_visible(rect) {
-        paint(ui.painter(), Rect::from_center_size(rect.center(), vec2(s, s)), icon, color);
+        paint(
+            ui.painter(),
+            Rect::from_center_size(rect.center(), vec2(s, s)),
+            icon,
+            color,
+        );
     }
     resp
 }
@@ -145,7 +168,12 @@ pub fn icon_only(ui: &mut Ui, icon: Icon, color: Color32) -> Response {
 /// Texte dont certains caractères (⚠, ✏, 🗑, ⏸…) sont remplacés par l'icône dessinée.
 /// À appeler dans une rangée (`horizontal` ou `horizontal_wrapped`) ; `style` met en forme
 /// chaque morceau de texte, `icon_color` colore les icônes.
-pub fn text_with_icons(ui: &mut Ui, text: &str, style: impl Fn(&str) -> RichText, icon_color: Color32) {
+pub fn text_with_icons(
+    ui: &mut Ui,
+    text: &str,
+    style: impl Fn(&str) -> RichText,
+    icon_color: Color32,
+) {
     if !text.chars().any(|c| Icon::from_char(c).is_some()) {
         ui.label(style(text));
         return;
@@ -187,7 +215,11 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, col: Color32) {
 
     match icon {
         Icon::Stop => {
-            p.rect_filled(Rect::from_center_size(c, vec2(1.4 * h, 1.4 * h)), CornerRadius::same(1), col);
+            p.rect_filled(
+                Rect::from_center_size(c, vec2(1.4 * h, 1.4 * h)),
+                CornerRadius::same(1),
+                col,
+            );
         }
         Icon::Dot => {
             p.circle_filled(c, 0.5 * h, col);
@@ -201,18 +233,29 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, col: Color32) {
             p.rect_filled(bar(0.2), CornerRadius::same(1), col);
         }
         Icon::Prev => {
-            p.rect_filled(Rect::from_min_max(pt(-0.85, -0.75), pt(-0.55, 0.75)), CornerRadius::ZERO, col);
+            p.rect_filled(
+                Rect::from_min_max(pt(-0.85, -0.75), pt(-0.55, 0.75)),
+                CornerRadius::ZERO,
+                col,
+            );
             p.add(poly(vec![pt(0.8, -0.75), pt(0.8, 0.75), pt(-0.45, 0.0)]));
         }
         Icon::Next => {
-            p.rect_filled(Rect::from_min_max(pt(0.55, -0.75), pt(0.85, 0.75)), CornerRadius::ZERO, col);
+            p.rect_filled(
+                Rect::from_min_max(pt(0.55, -0.75), pt(0.85, 0.75)),
+                CornerRadius::ZERO,
+                col,
+            );
             p.add(poly(vec![pt(-0.8, -0.75), pt(0.45, 0.0), pt(-0.8, 0.75)]));
         }
         Icon::Gear => {
             for i in 0..8 {
                 let a = i as f32 * std::f32::consts::FRAC_PI_4;
                 let (sin, cos) = a.sin_cos();
-                p.line_segment([pt(cos * 0.6, sin * 0.6), pt(cos * 0.92, sin * 0.92)], Stroke::new(0.34 * h, col));
+                p.line_segment(
+                    [pt(cos * 0.6, sin * 0.6), pt(cos * 0.92, sin * 0.92)],
+                    Stroke::new(0.34 * h, col),
+                );
             }
             p.circle_stroke(c, 0.5 * h, Stroke::new(0.36 * h, col));
         }
@@ -230,13 +273,32 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, col: Color32) {
         }
         Icon::Trash => {
             p.line_segment([pt(-0.85, -0.55), pt(0.85, -0.55)], stroke(1.0));
-            p.add(line(vec![pt(-0.3, -0.55), pt(-0.3, -0.85), pt(0.3, -0.85), pt(0.3, -0.55)], 0.9));
-            p.add(line(vec![pt(-0.6, -0.3), pt(-0.48, 0.88), pt(0.48, 0.88), pt(0.6, -0.3)], 1.0));
+            p.add(line(
+                vec![
+                    pt(-0.3, -0.55),
+                    pt(-0.3, -0.85),
+                    pt(0.3, -0.85),
+                    pt(0.3, -0.55),
+                ],
+                0.9,
+            ));
+            p.add(line(
+                vec![
+                    pt(-0.6, -0.3),
+                    pt(-0.48, 0.88),
+                    pt(0.48, 0.88),
+                    pt(0.6, -0.3),
+                ],
+                1.0,
+            ));
             p.line_segment([pt(-0.18, -0.05), pt(-0.18, 0.6)], stroke(0.8));
             p.line_segment([pt(0.18, -0.05), pt(0.18, 0.6)], stroke(0.8));
         }
         Icon::Check => {
-            p.add(line(vec![pt(-0.8, 0.0), pt(-0.25, 0.55), pt(0.8, -0.6)], 1.5));
+            p.add(line(
+                vec![pt(-0.8, 0.0), pt(-0.25, 0.55), pt(0.8, -0.6)],
+                1.5,
+            ));
         }
         Icon::Close => {
             p.line_segment([pt(-0.65, -0.65), pt(0.65, 0.65)], stroke(1.4));
@@ -264,12 +326,21 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, col: Color32) {
             let (tx, ty) = (-sin, cos);
             p.add(poly(vec![
                 pt(m * (px + tx * 0.5), py + ty * 0.5),
-                pt(m * (px + cos * 0.38 - tx * 0.05), py + sin * 0.38 - ty * 0.05),
-                pt(m * (px - cos * 0.38 - tx * 0.05), py - sin * 0.38 - ty * 0.05),
+                pt(
+                    m * (px + cos * 0.38 - tx * 0.05),
+                    py + sin * 0.38 - ty * 0.05,
+                ),
+                pt(
+                    m * (px - cos * 0.38 - tx * 0.05),
+                    py - sin * 0.38 - ty * 0.05,
+                ),
             ]));
         }
         Icon::Warning => {
-            p.add(Shape::closed_line(vec![pt(0.0, -0.88), pt(0.95, 0.8), pt(-0.95, 0.8)], stroke(1.0)));
+            p.add(Shape::closed_line(
+                vec![pt(0.0, -0.88), pt(0.95, 0.8), pt(-0.95, 0.8)],
+                stroke(1.0),
+            ));
             p.line_segment([pt(0.0, -0.32), pt(0.0, 0.22)], stroke(1.1));
             p.circle_filled(pt(0.0, 0.52), w * 0.6, col);
         }
@@ -300,7 +371,12 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, col: Color32) {
         Icon::Remote => {
             // Boîtier arrondi, gros bouton rond en haut, quatre petites touches.
             let r = Rect::from_min_max(pt(-0.5, -0.95), pt(0.5, 0.95));
-            p.rect_stroke(r, CornerRadius::same((0.25 * h) as u8), stroke(0.9), egui::StrokeKind::Middle);
+            p.rect_stroke(
+                r,
+                CornerRadius::same((0.25 * h) as u8),
+                stroke(0.9),
+                egui::StrokeKind::Middle,
+            );
             p.circle_filled(pt(0.0, -0.5), 0.2 * h, col);
             for (x, y) in [(-0.2, 0.05), (0.2, 0.05), (-0.2, 0.45), (0.2, 0.45)] {
                 p.circle_filled(pt(x, y), 0.1 * h, col);
@@ -308,12 +384,26 @@ pub fn paint(p: &Painter, rect: Rect, icon: Icon, col: Color32) {
         }
         Icon::Book => {
             // Deux pages pleines, séparées par la reliure.
-            p.add(poly(vec![pt(-0.95, -0.65), pt(-0.08, -0.5), pt(-0.08, 0.8), pt(-0.95, 0.62)]));
-            p.add(poly(vec![pt(0.08, -0.5), pt(0.95, -0.65), pt(0.95, 0.62), pt(0.08, 0.8)]));
+            p.add(poly(vec![
+                pt(-0.95, -0.65),
+                pt(-0.08, -0.5),
+                pt(-0.08, 0.8),
+                pt(-0.95, 0.62),
+            ]));
+            p.add(poly(vec![
+                pt(0.08, -0.5),
+                pt(0.95, -0.65),
+                pt(0.95, 0.62),
+                pt(0.08, 0.8),
+            ]));
         }
         Icon::Lock => {
             // Corps plein, anse en arc au-dessus.
-            p.rect_filled(Rect::from_min_max(pt(-0.7, -0.1), pt(0.7, 0.9)), CornerRadius::same((0.15 * h) as u8), col);
+            p.rect_filled(
+                Rect::from_min_max(pt(-0.7, -0.1), pt(0.7, 0.9)),
+                CornerRadius::same((0.15 * h) as u8),
+                col,
+            );
             let arc: Vec<Pos2> = (0..=16)
                 .map(|k| {
                     let a = std::f32::consts::PI * (1.0 + k as f32 / 16.0);

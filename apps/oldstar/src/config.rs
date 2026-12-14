@@ -44,7 +44,11 @@ pub struct CompanionConfig {
 
 impl Default for CompanionConfig {
     fn default() -> Self {
-        Self { show: true, host: String::new(), port: 8000 }
+        Self {
+            show: true,
+            host: String::new(),
+            port: 8000,
+        }
     }
 }
 
@@ -52,10 +56,23 @@ impl CompanionConfig {
     /// Adresse nettoyée : sans « http:// », sans chemin, sans port collé (vide si rien de valable).
     pub fn clean_host(&self) -> String {
         let h = self.host.trim();
-        let h = h.strip_prefix("http://").or_else(|| h.strip_prefix("https://")).unwrap_or(h);
+        let h = h
+            .strip_prefix("http://")
+            .or_else(|| h.strip_prefix("https://"))
+            .unwrap_or(h);
         let h = h.split('/').next().unwrap_or("");
-        let h = if h.matches(':').count() == 1 { h.split(':').next().unwrap_or("") } else { h };
-        if h.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '[' | ']')) { h.to_string() } else { String::new() }
+        let h = if h.matches(':').count() == 1 {
+            h.split(':').next().unwrap_or("")
+        } else {
+            h
+        };
+        if h.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '[' | ']'))
+        {
+            h.to_string()
+        } else {
+            String::new()
+        }
     }
 }
 
@@ -80,8 +97,18 @@ pub struct HotspotConfig {
 impl Default for HotspotConfig {
     fn default() -> Self {
         // Mot de passe différent d'un PC à l'autre, tiré de l'heure de création des réglages.
-        let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_nanos() ^ d.as_secs() as u32).unwrap_or(0);
-        Self { ssid: "OldStar".into(), password: format!("oldstar{:04}", n % 10000), auto_start: false, stop_on_exit: true, band_24: true, interface: String::new() }
+        let n = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.subsec_nanos() ^ d.as_secs() as u32)
+            .unwrap_or(0);
+        Self {
+            ssid: "OldStar".into(),
+            password: format!("oldstar{:04}", n % 10000),
+            auto_start: false,
+            stop_on_exit: true,
+            band_24: true,
+            interface: String::new(),
+        }
     }
 }
 
@@ -127,7 +154,13 @@ pub struct WirelessRx {
 
 impl Default for WirelessRx {
     fn default() -> Self {
-        Self { kind: WirelessKind::Sennheiser, host: String::new(), port: 0, enabled: true, colors: vec![] }
+        Self {
+            kind: WirelessKind::Sennheiser,
+            host: String::new(),
+            port: 0,
+            enabled: true,
+            colors: vec![],
+        }
     }
 }
 
@@ -148,11 +181,19 @@ pub fn to_hex(c: [u8; 3]) -> String {
 impl WirelessRx {
     /// Couleur de fond de la voie `ch` (comptée à partir de 1), ou chaîne vide.
     pub fn bg(&self, ch: u32) -> String {
-        self.colors.get(ch.saturating_sub(1) as usize).filter(|c| parse_hex(c).is_some()).cloned().unwrap_or_default()
+        self.colors
+            .get(ch.saturating_sub(1) as usize)
+            .filter(|c| parse_hex(c).is_some())
+            .cloned()
+            .unwrap_or_default()
     }
 
     pub fn port(&self) -> u16 {
-        if self.port == 0 { self.kind.default_port() } else { self.port }
+        if self.port == 0 {
+            self.kind.default_port()
+        } else {
+            self.port
+        }
     }
 }
 
@@ -222,7 +263,10 @@ impl Config {
     /// Vu-mètres de la console choisie : (actifs, images par seconde vers la page).
     pub fn meters(&self) -> (bool, u32) {
         match self.console {
-            ConsoleKind::Yamaha => (self.yamaha.meters.mode != MeterMode::Off, self.yamaha.meters.fps.clamp(1, 30)),
+            ConsoleKind::Yamaha => (
+                self.yamaha.meters.mode != MeterMode::Off,
+                self.yamaha.meters.fps.clamp(1, 30),
+            ),
             ConsoleKind::M32 => (self.m32.meters, self.m32.meter_fps.clamp(1, 30)),
             ConsoleKind::None => (false, 1),
         }
@@ -256,7 +300,9 @@ impl std::str::FromStr for ConsoleKind {
             "yamaha" | "cl" | "ql" => Ok(Self::Yamaha),
             "m32" | "x32" | "midas" | "behringer" => Ok(Self::M32),
             "none" | "aucune" | "non" | "no" => Ok(Self::None),
-            other => Err(format!("console inconnue : {other} (yamaha, m32 ou aucune)")),
+            other => Err(format!(
+                "console inconnue : {other} (yamaha, m32 ou aucune)"
+            )),
         }
     }
 }
@@ -278,7 +324,14 @@ pub struct M32Config {
 
 impl Default for M32Config {
     fn default() -> Self {
-        Self { host: "127.0.0.1".into(), port: 10023, channels: 32, buses: 16, meters: true, meter_fps: 12 }
+        Self {
+            host: "127.0.0.1".into(),
+            port: 10023,
+            channels: 32,
+            buses: 16,
+            meters: true,
+            meter_fps: 12,
+        }
     }
 }
 
@@ -322,19 +375,30 @@ impl Default for YamahaConfig {
 /// Préréglages Yamaha : (nom, voies d'entrée, mix). CL/QL : voies stéréo comprises, comme
 /// avant. DM3 / DM3 Standard : 16 voies mono (ses 2 entrées stéréo ont leurs propres adresses,
 /// que la page n'affiche pas) et 6 mix.
-pub const YAMAHA_MODELS: &[(&str, u32, u32)] = &[("QL1", 40, 16), ("QL5", 72, 16), ("CL1", 56, 24), ("CL3", 72, 24), ("CL5", 80, 24), ("DM3", 16, 6)];
+pub const YAMAHA_MODELS: &[(&str, u32, u32)] = &[
+    ("QL1", 40, 16),
+    ("QL5", 72, 16),
+    ("CL1", 56, 24),
+    ("CL3", 72, 24),
+    ("CL5", 80, 24),
+    ("DM3", 16, 6),
+];
 
 /// La DM3 n'expose par le réseau ni vu-mètres, ni EQ, ni HPF : sa spécification OSC/RCP
 /// (docs/DM3_osc_specs_v100_en.pdf) ne contient que faders, ON, panoramiques, envois, noms,
 /// couleurs, liens, groupes de mute et scènes. `detected` : modèle annoncé par la console.
 pub fn is_dm3(configured: &str, detected: &str) -> bool {
-    configured.trim().eq_ignore_ascii_case("DM3") || detected.trim().to_uppercase().starts_with("DM3")
+    configured.trim().eq_ignore_ascii_case("DM3")
+        || detected.trim().to_uppercase().starts_with("DM3")
 }
 
 /// Voies et mix d'un modèle annoncé par la console (« DM3 Standard » → DM3).
 pub fn yamaha_model_size(name: &str) -> Option<(u32, u32)> {
     let up = name.trim().trim_matches('"').to_uppercase();
-    YAMAHA_MODELS.iter().find(|(n, _, _)| up.starts_with(n)).map(|&(_, c, m)| (c, m))
+    YAMAHA_MODELS
+        .iter()
+        .find(|(n, _, _)| up.starts_with(n))
+        .map(|&(_, c, m)| (c, m))
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -368,7 +432,10 @@ impl Default for MeterConfig {
     fn default() -> Self {
         Self {
             mode: MeterMode::Subscribe,
-            subscribe: vec!["mtrstart MIXER:Current/Meter/InCh 100".into(), "mtrstart MIXER:Current/Meter/Mix 100".into()],
+            subscribe: vec![
+                "mtrstart MIXER:Current/Meter/InCh 100".into(),
+                "mtrstart MIXER:Current/Meter/Mix 100".into(),
+            ],
             poll_inch: "MIXER:Current/Meter/InCh/PostOn".into(),
             poll_mix: "MIXER:Current/Meter/Mix/PostOn".into(),
             poll_ms: 100,
@@ -399,7 +466,16 @@ pub struct OscTarget {
 
 impl Default for OscTarget {
     fn default() -> Self {
-        Self { name: "Appli".into(), host: "127.0.0.1".into(), port: 9000, prefix: String::new(), query_port: 0, subscribe: false, feedback: vec![], buttons: vec![] }
+        Self {
+            name: "Appli".into(),
+            host: "127.0.0.1".into(),
+            port: 9000,
+            prefix: String::new(),
+            query_port: 0,
+            subscribe: false,
+            feedback: vec![],
+            buttons: vec![],
+        }
     }
 }
 
@@ -425,16 +501,31 @@ pub struct OscButton {
 
 impl Default for OscButton {
     fn default() -> Self {
-        Self { label: String::new(), address: String::new(), args: vec![], style: String::new(), wide: false }
+        Self {
+            label: String::new(),
+            address: String::new(),
+            args: vec![],
+            style: String::new(),
+            wide: false,
+        }
     }
 }
 
 fn b(label: &str, address: &str, style: &str, wide: bool) -> OscButton {
-    OscButton { label: label.into(), address: address.into(), args: vec![], style: style.into(), wide }
+    OscButton {
+        label: label.into(),
+        address: address.into(),
+        args: vec![],
+        style: style.into(),
+        wide,
+    }
 }
 
 fn f(address: &str, label: &str) -> Feedback {
-    Feedback { address: address.into(), label: label.into() }
+    Feedback {
+        address: address.into(),
+        label: label.into(),
+    }
 }
 
 /// Adresses de CueStar (apps/cuestar/src/osc.rs) et de JingleStar (apps/jinglestar/src/osc.rs),
@@ -448,7 +539,11 @@ fn default_targets() -> Vec<OscTarget> {
             query_port: 0,
             prefix: "/cuestar".into(),
             subscribe: true,
-            feedback: vec![f("cuelist/standby_name", "En attente"), f("media", "À l'écran"), f("remaining", "Reste (s)")],
+            feedback: vec![
+                f("cuelist/standby_name", "En attente"),
+                f("media", "À l'écran"),
+                f("remaining", "Reste (s)"),
+            ],
             buttons: vec![
                 b("GO", "cuelist/go", "go", true),
                 b("Stop", "cuelist/stop", "stop", false),
@@ -481,7 +576,11 @@ fn default_targets() -> Vec<OscTarget> {
 }
 
 fn jinglestar_feedback() -> Vec<Feedback> {
-    vec![f("cue/name", "En attente"), f("cue/remaining", "Reste (s)"), f("playlist/title", "Morceau")]
+    vec![
+        f("cue/name", "En attente"),
+        f("cue/remaining", "Reste (s)"),
+        f("playlist/title", "Morceau"),
+    ]
 }
 
 /// Réglages JingleStar écrits par OldStar 0.0.1 avant la correction : boutons visant les modules 1
@@ -539,7 +638,17 @@ pub struct WindowConfig {
 
 impl Default for WindowConfig {
     fn default() -> Self {
-        Self { name: "Fenêtre".into(), title: String::new(), exe: vec![], path: String::new(), fps: 4, max_width: 1024, jpeg_quality: 60, input: "sendinput".into(), zones: vec![] }
+        Self {
+            name: "Fenêtre".into(),
+            title: String::new(),
+            exe: vec![],
+            path: String::new(),
+            fps: 4,
+            max_width: 1024,
+            jpeg_quality: 60,
+            input: "sendinput".into(),
+            zones: vec![],
+        }
     }
 }
 
@@ -556,13 +665,27 @@ fn default_windows() -> Vec<WindowConfig> {
     vec![
         // Lake Controller : relevé en 8.1.7 (« Lake Controller.exe », titre « Lake Controller 8.1.7 »).
         // Le motif couvre les autres versions tant que l'exe commence par « Lake ».
-        WindowConfig { name: "Lake".into(), exe: vec!["lake*.exe".into()], ..Default::default() },
+        WindowConfig {
+            name: "Lake".into(),
+            exe: vec!["lake*.exe".into()],
+            ..Default::default()
+        },
         // Titres supposés des éditeurs Yamaha (à vérifier sur un PC où ils sont installés).
-        WindowConfig { name: "Yamaha Editor".into(), title: "CL Editor|QL Editor|CL/QL Editor".into(), ..Default::default() },
+        WindowConfig {
+            name: "Yamaha Editor".into(),
+            title: "CL Editor|QL Editor|CL/QL Editor".into(),
+            ..Default::default()
+        },
         WindowConfig {
             name: "Bloc-notes".into(),
             title: "Bloc-notes|Notepad".into(),
-            zones: vec![Zone { name: "Haut gauche".into(), x: 0, y: 0, w: 400, h: 300 }],
+            zones: vec![Zone {
+                name: "Haut gauche".into(),
+                x: 0,
+                y: 0,
+                w: 400,
+                h: 300,
+            }],
             ..Default::default()
         },
     ]
@@ -577,7 +700,8 @@ impl Config {
     pub fn load_or_create(path: &Path) -> Result<Self, String> {
         match std::fs::read_to_string(path) {
             Ok(text) => {
-                let mut c: Self = serde_json::from_str(&text).map_err(|e| format!("{} : {e}", path.display()))?;
+                let mut c: Self =
+                    serde_json::from_str(&text).map_err(|e| format!("{} : {e}", path.display()))?;
                 c.osc.iter_mut().for_each(upgrade_jinglestar);
                 Ok(c)
             }
@@ -594,23 +718,40 @@ impl Config {
     /// en `.bak` (une coupure de courant ne laisse jamais un fichier tronqué).
     pub fn save(&self, path: &Path) -> Result<(), String> {
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        star_core::document::write_atomic(path, text.as_bytes(), true).map_err(|e| format!("{} : {e}", path.display()))
+        star_core::document::write_atomic(path, text.as_bytes(), true)
+            .map_err(|e| format!("{} : {e}", path.display()))
     }
 
     /// Réglages illisibles : le fichier est mis de côté (« oldstar.illisible-<date>.json »), pas
     /// écrasé, puis la copie `.bak` est essayée ; à défaut, les valeurs par défaut. Renvoie aussi
     /// le message à journaliser.
     pub fn recover(path: &Path, err: &str) -> (Self, String) {
-        let aside = path.with_file_name(format!("oldstar.illisible-{}.json", star_core::time::now(true)));
+        let aside = path.with_file_name(format!(
+            "oldstar.illisible-{}.json",
+            star_core::time::now(true)
+        ));
         let kept = std::fs::copy(path, &aside).is_ok();
-        let kept = if kept { format!(" ; fichier gardé : {}", aside.display()) } else { String::new() };
+        let kept = if kept {
+            format!(" ; fichier gardé : {}", aside.display())
+        } else {
+            String::new()
+        };
         let bak = star_core::document::with_suffix(path, ".bak");
-        match std::fs::read_to_string(&bak).ok().and_then(|t| serde_json::from_str::<Self>(&t).ok()) {
+        match std::fs::read_to_string(&bak)
+            .ok()
+            .and_then(|t| serde_json::from_str::<Self>(&t).ok())
+        {
             Some(mut c) => {
                 c.osc.iter_mut().for_each(upgrade_jinglestar);
-                (c, format!("Réglages illisibles ({err}), copie de secours chargée{kept}"))
+                (
+                    c,
+                    format!("Réglages illisibles ({err}), copie de secours chargée{kept}"),
+                )
             }
-            None => (Self::default(), format!("Réglages illisibles ({err}), valeurs par défaut{kept}")),
+            None => (
+                Self::default(),
+                format!("Réglages illisibles ({err}), valeurs par défaut{kept}"),
+            ),
         }
     }
 }
@@ -633,7 +774,10 @@ mod tests {
         let err = Config::load_or_create(&path).unwrap_err();
         let (back, msg) = Config::recover(&path, &err);
         assert_eq!(back.http_port, 8123, "{msg}");
-        assert!(std::fs::read_dir(&dir).unwrap().flatten().any(|e| e.file_name().to_string_lossy().starts_with("oldstar.illisible-")));
+        assert!(std::fs::read_dir(&dir).unwrap().flatten().any(|e| e
+            .file_name()
+            .to_string_lossy()
+            .starts_with("oldstar.illisible-")));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

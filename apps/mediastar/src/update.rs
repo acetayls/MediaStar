@@ -33,7 +33,11 @@ pub struct Version(u64, u64, u64);
 impl Version {
     /// `0.0.4` ; refuse les suffixes (`0.0.4-beta`) : les préversions sont ignorées.
     pub fn parse(s: &str) -> Option<Self> {
-        let num = |p: Option<&str>| p.filter(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))?.parse().ok();
+        let num = |p: Option<&str>| {
+            p.filter(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))?
+                .parse()
+                .ok()
+        };
         let mut it = s.split('.');
         let v = Version(num(it.next())?, num(it.next())?, num(it.next())?);
         it.next().is_none().then_some(v)
@@ -117,25 +121,43 @@ pub fn asset_suffix() -> Option<&'static str> {
 
 /// La release de MediaStar la plus récente, si elle est plus récente que `current`, dans la
 /// réponse JSON de l'API GitHub. `suffix` : voir [`asset_suffix`].
-pub fn newest(json: &str, current: Version, suffix: Option<&str>) -> Result<Option<Release>, String> {
-    let list: Vec<GhRelease> = serde_json::from_str(json).map_err(|e| format!("réponse de GitHub illisible : {e}"))?;
+pub fn newest(
+    json: &str,
+    current: Version,
+    suffix: Option<&str>,
+) -> Result<Option<Release>, String> {
+    let list: Vec<GhRelease> =
+        serde_json::from_str(json).map_err(|e| format!("réponse de GitHub illisible : {e}"))?;
     let best = list
         .into_iter()
         .filter(|r| !r.draft && !r.prerelease)
         .filter_map(|r| Some((Version::parse(r.tag_name.strip_prefix(TAG_PREFIX)?)?, r)))
         .max_by_key(|(v, _)| *v);
-    let Some((version, r)) = best.filter(|(v, _)| *v > current) else { return Ok(None) };
+    let Some((version, r)) = best.filter(|(v, _)| *v > current) else {
+        return Ok(None);
+    };
     let want = suffix.map(|s| format!("MediaStar-{version}{s}"));
-    let asset = r.assets.into_iter().find(|a| Some(&a.name) == want.as_ref() && a.state.as_deref().is_none_or(|s| s == "uploaded")).map(|a| Asset {
-        sha256: a
-            .digest
-            .and_then(|d| d.strip_prefix("sha256:").map(str::to_ascii_lowercase))
-            .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit())),
-        name: a.name,
-        url: a.browser_download_url,
-        size: a.size,
-    });
-    Ok(Some(Release { version, notes: r.body.unwrap_or_default(), page: r.html_url, asset }))
+    let asset = r
+        .assets
+        .into_iter()
+        .find(|a| {
+            Some(&a.name) == want.as_ref() && a.state.as_deref().is_none_or(|s| s == "uploaded")
+        })
+        .map(|a| Asset {
+            sha256: a
+                .digest
+                .and_then(|d| d.strip_prefix("sha256:").map(str::to_ascii_lowercase))
+                .filter(|h| h.len() == 64 && h.bytes().all(|b| b.is_ascii_hexdigit())),
+            name: a.name,
+            url: a.browser_download_url,
+            size: a.size,
+        });
+    Ok(Some(Release {
+        version,
+        notes: r.body.unwrap_or_default(),
+        page: r.html_url,
+        asset,
+    }))
 }
 
 fn agent() -> ureq::Agent {
@@ -170,7 +192,12 @@ pub struct Download {
 
 /// Lance le téléchargement de `asset` en tâche de fond.
 pub fn start_download(asset: Asset, ctx: egui::Context) -> Arc<Download> {
-    let dl = Arc::new(Download { total: asset.size, done: AtomicU64::new(0), cancel: AtomicBool::new(false), result: Mutex::new(None) });
+    let dl = Arc::new(Download {
+        total: asset.size,
+        done: AtomicU64::new(0),
+        cancel: AtomicBool::new(false),
+        result: Mutex::new(None),
+    });
     let job = dl.clone();
     std::thread::spawn(move || {
         let r = download(&asset, &job, &ctx);
@@ -199,10 +226,21 @@ fn hex(bytes: &[u8]) -> String {
 
 fn download(asset: &Asset, dl: &Download, ctx: &egui::Context) -> Result<PathBuf, String> {
     let Some(want) = &asset.sha256 else {
-        return Err(tr("pas d'empreinte SHA-256 publiée pour ce fichier", "no SHA-256 published for this file").into());
+        return Err(tr(
+            "pas d'empreinte SHA-256 publiée pour ce fichier",
+            "no SHA-256 published for this file",
+        )
+        .into());
     };
     if !asset.url.starts_with("https://github.com/") {
-        return Err(format!("{} : {}", tr("adresse de téléchargement inattendue", "unexpected download address"), asset.url));
+        return Err(format!(
+            "{} : {}",
+            tr(
+                "adresse de téléchargement inattendue",
+                "unexpected download address"
+            ),
+            asset.url
+        ));
     }
     let dir = std::env::temp_dir().join("MediaStar-mise-a-jour");
     // Fichiers d'une mise à jour précédente (installée ou abandonnée) : retirés.
@@ -214,7 +252,11 @@ fn download(asset: &Asset, dl: &Download, ctx: &egui::Context) -> Result<PathBuf
         let _ = std::fs::remove_file(&part);
         Err(msg)
     };
-    let mut reader = agent().get(&asset.url).call().map_err(|e| e.to_string())?.into_reader();
+    let mut reader = agent()
+        .get(&asset.url)
+        .call()
+        .map_err(|e| e.to_string())?
+        .into_reader();
     let mut file = std::fs::File::create(&part).map_err(|e| e.to_string())?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 64 * 1024];
@@ -241,7 +283,10 @@ fn download(asset: &Asset, dl: &Download, ctx: &egui::Context) -> Result<PathBuf
         dl.done.store(done, Ordering::Relaxed);
         if done > asset.size {
             drop(file);
-            return fail(star_core::i18n::tr("fichier plus gros qu'annoncé", "file larger than announced").into());
+            return fail(
+                star_core::i18n::tr("fichier plus gros qu'annoncé", "file larger than announced")
+                    .into(),
+            );
         }
         ctx.request_repaint();
     }
@@ -251,10 +296,20 @@ fn download(asset: &Asset, dl: &Download, ctx: &egui::Context) -> Result<PathBuf
     }
     drop(file);
     if done != asset.size {
-        return fail(format!("{} ({done} / {})", star_core::i18n::tr("fichier incomplet", "incomplete file"), asset.size));
+        return fail(format!(
+            "{} ({done} / {})",
+            star_core::i18n::tr("fichier incomplet", "incomplete file"),
+            asset.size
+        ));
     }
     if &hex(&hasher.finalize()) != want {
-        return fail(tr("empreinte SHA-256 différente de celle publiée", "SHA-256 differs from the published one").into());
+        return fail(
+            tr(
+                "empreinte SHA-256 différente de celle publiée",
+                "SHA-256 differs from the published one",
+            )
+            .into(),
+        );
     }
     let _ = std::fs::remove_file(&path);
     std::fs::rename(&part, &path).map_err(|e| e.to_string())?;
@@ -272,7 +327,10 @@ fn download(asset: &Asset, dl: &Download, ctx: &egui::Context) -> Result<PathBuf
 /// développement), on propose la page de la release.
 pub fn can_install() -> bool {
     if cfg!(windows) {
-        std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("unins000.exe").is_file())).unwrap_or(false)
+        std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(|d| d.join("unins000.exe").is_file()))
+            .unwrap_or(false)
     } else if cfg!(target_os = "macos") {
         true
     } else {
@@ -295,7 +353,11 @@ fn lock_and_verify(path: &Path, sha256: &str) -> Result<(), String> {
     }
     let file = opts.open(path).map_err(|e| e.to_string())?;
     if sha256_of(&file).map_err(|e| e.to_string())? != sha256 {
-        return Err(tr("le fichier téléchargé a changé depuis sa vérification", "the downloaded file changed since it was verified").into());
+        return Err(tr(
+            "le fichier téléchargé a changé depuis sa vérification",
+            "the downloaded file changed since it was verified",
+        )
+        .into());
     }
     *LOCKED.lock().unwrap() = Some(file);
     Ok(())
@@ -318,29 +380,55 @@ pub fn install(path: &Path, sha256: &str) -> Result<(), String> {
         // caractère du chemin n'est interprété.
         let wide = |s: &std::ffi::OsStr| s.encode_wide().chain(Some(0)).collect::<Vec<u16>>();
         let (verb, file) = (wide("open".as_ref()), wide(path.as_os_str()));
-        let r = unsafe { ShellExecuteW(std::ptr::null_mut(), verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
+        let r = unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                verb.as_ptr(),
+                file.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
         // Valeur > 32 : lancé ; sinon code d'erreur (5 : élévation refusée).
         if r as usize > 32 {
             Ok(())
         } else {
-            Err(format!("{} ({})", tr("lancement de l'installeur refusé", "installer launch refused"), r as usize))
+            Err(format!(
+                "{} ({})",
+                tr(
+                    "lancement de l'installeur refusé",
+                    "installer launch refused"
+                ),
+                r as usize
+            ))
         }
     }
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("open").arg(path).spawn().map(|_| ()).map_err(|e| e.to_string())
+        std::process::Command::new("open")
+            .arg(path)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
         // Copie à côté puis renommage par-dessus l'ancienne : l'AppImage en cours garde son
         // fichier ouvert, et le chemin ne mène jamais à un fichier à moitié copié.
-        let old = std::env::var_os("APPIMAGE").map(PathBuf::from).ok_or("AppImage introuvable")?;
+        let old = std::env::var_os("APPIMAGE")
+            .map(PathBuf::from)
+            .ok_or("AppImage introuvable")?;
         let tmp = star_core::document::with_suffix(&old, ".new");
         std::fs::copy(path, &tmp).map_err(|e| e.to_string())?;
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755)).map_err(|e| e.to_string())?;
+        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))
+            .map_err(|e| e.to_string())?;
         std::fs::rename(&tmp, &old).map_err(|e| e.to_string())?;
-        std::process::Command::new(&old).spawn().map(|_| ()).map_err(|e| e.to_string())
+        std::process::Command::new(&old)
+            .spawn()
+            .map(|_| ())
+            .map_err(|e| e.to_string())
     }
 }
 
@@ -351,13 +439,26 @@ type CheckResult = Arc<Mutex<Option<Result<Option<Release>, String>>>>;
 enum State {
     Idle,
     /// `silent` : vérification du lancement, dont l'échec (hors ligne) n'est pas signalé.
-    Checking { result: CheckResult, silent: bool },
+    Checking {
+        result: CheckResult,
+        silent: bool,
+    },
     UpToDate,
     Failed(String),
     /// `error` : échec du dernier téléchargement.
-    Available { release: Release, error: Option<String> },
-    Downloading { release: Release, dl: Arc<Download> },
-    Ready { release: Release, path: PathBuf, sha256: String },
+    Available {
+        release: Release,
+        error: Option<String>,
+    },
+    Downloading {
+        release: Release,
+        dl: Arc<Download>,
+    },
+    Ready {
+        release: Release,
+        path: PathBuf,
+        sha256: String,
+    },
 }
 
 /// Ce que l'accueil doit faire après un passage dans [`Updater`].
@@ -379,7 +480,10 @@ pub struct Updater {
 
 impl Updater {
     pub fn new() -> Self {
-        Self { state: State::Idle, open: false }
+        Self {
+            state: State::Idle,
+            open: false,
+        }
     }
 
     /// Lance une vérification en tâche de fond.
@@ -397,7 +501,9 @@ impl Updater {
     /// Version proposée, pour la pastille de la barre du haut.
     pub fn available(&self) -> Option<Version> {
         match &self.state {
-            State::Available { release, .. } | State::Downloading { release, .. } | State::Ready { release, .. } => Some(release.version),
+            State::Available { release, .. }
+            | State::Downloading { release, .. }
+            | State::Ready { release, .. } => Some(release.version),
             _ => None,
         }
     }
@@ -419,8 +525,21 @@ impl Updater {
             .resizable(true)
             .default_width(520.0)
             .show(ctx, |ui| {
-                ui.label(format!("{} : {}", tr("Version installée", "Installed version"), current()));
-                if ui.checkbox(auto, tr("Vérifier au lancement (au plus toutes les 12 h)", "Check at startup (at most every 12 h)")).changed() {
+                ui.label(format!(
+                    "{} : {}",
+                    tr("Version installée", "Installed version"),
+                    current()
+                ));
+                if ui
+                    .checkbox(
+                        auto,
+                        tr(
+                            "Vérifier au lancement (au plus toutes les 12 h)",
+                            "Check at startup (at most every 12 h)",
+                        ),
+                    )
+                    .changed()
+                {
                     out.settings_changed = true;
                 }
                 ui.separator();
@@ -436,7 +555,10 @@ impl Updater {
         let next = match &self.state {
             State::Checking { result, silent } => match result.lock().unwrap().take() {
                 None => None,
-                Some(Ok(Some(release))) => Some(State::Available { release, error: None }),
+                Some(Ok(Some(release))) => Some(State::Available {
+                    release,
+                    error: None,
+                }),
                 Some(Ok(None)) => {
                     out.up_to_date = true;
                     Some(State::UpToDate)
@@ -446,8 +568,19 @@ impl Updater {
             },
             State::Downloading { release, dl } => match dl.result.lock().unwrap().take() {
                 None => None,
-                Some(Ok(path)) => Some(State::Ready { sha256: release.asset.as_ref().and_then(|a| a.sha256.clone()).unwrap_or_default(), release: release.clone(), path }),
-                Some(Err(e)) => Some(State::Available { release: release.clone(), error: Some(e) }),
+                Some(Ok(path)) => Some(State::Ready {
+                    sha256: release
+                        .asset
+                        .as_ref()
+                        .and_then(|a| a.sha256.clone())
+                        .unwrap_or_default(),
+                    release: release.clone(),
+                    path,
+                }),
+                Some(Err(e)) => Some(State::Available {
+                    release: release.clone(),
+                    error: Some(e),
+                }),
             },
             _ => None,
         };
@@ -467,7 +600,10 @@ impl Updater {
                         ui.label(tr("MediaStar est à jour.", "MediaStar is up to date."));
                     }
                     State::Failed(e) => {
-                        ui.colored_label(theme::STOP, format!("{} : {e}", tr("Vérification impossible", "Could not check")));
+                        ui.colored_label(
+                            theme::STOP,
+                            format!("{} : {e}", tr("Vérification impossible", "Could not check")),
+                        );
                     }
                     _ => {}
                 }
@@ -476,20 +612,35 @@ impl Updater {
             State::Checking { .. } => {
                 ui.horizontal(|ui| {
                     ui.spinner();
-                    ui.label(tr("Recherche d'une nouvelle version…", "Looking for a new version…"));
+                    ui.label(tr(
+                        "Recherche d'une nouvelle version…",
+                        "Looking for a new version…",
+                    ));
                 });
             }
             State::Available { release, error } => {
-                ui.heading(format!("{} {}", tr("Version disponible :", "Version available:"), release.version));
+                ui.heading(format!(
+                    "{} {}",
+                    tr("Version disponible :", "Version available:"),
+                    release.version
+                ));
                 notes(ui, release);
                 if let Some(e) = error {
                     ui.colored_label(theme::STOP, e);
                 }
                 match &release.asset {
                     Some(asset) if can_install() && asset.sha256.is_some() => {
-                        let label = format!("{} ({:.0} {})", tr("Télécharger", "Download"), asset.size as f64 / 1e6, tr("Mo", "MB"));
+                        let label = format!(
+                            "{} ({:.0} {})",
+                            tr("Télécharger", "Download"),
+                            asset.size as f64 / 1e6,
+                            tr("Mo", "MB")
+                        );
                         if ui.button(label).clicked() {
-                            next = Some(State::Downloading { release: release.clone(), dl: start_download(asset.clone(), ctx.clone()) });
+                            next = Some(State::Downloading {
+                                release: release.clone(),
+                                dl: start_download(asset.clone(), ctx.clone()),
+                            });
                         }
                     }
                     _ => {
@@ -497,22 +648,50 @@ impl Updater {
                             "Cette copie ne peut pas se mettre à jour seule (version portable, de développement, plateforme sans paquet, ou fichier publié sans empreinte) : téléchargez la nouvelle version sur sa page.",
                             "This copy cannot update itself (portable or development build, no package for this platform, or file published without a checksum): download the new version from its page.",
                         )).color(theme::TEXT_DIM));
-                        ui.hyperlink_to(tr("Ouvrir la page de téléchargement", "Open the download page"), &release.page);
+                        ui.hyperlink_to(
+                            tr("Ouvrir la page de téléchargement", "Open the download page"),
+                            &release.page,
+                        );
                     }
                 }
             }
             State::Downloading { release, dl } => {
-                ui.heading(format!("{} {}", tr("Téléchargement de la version", "Downloading version"), release.version));
+                ui.heading(format!(
+                    "{} {}",
+                    tr("Téléchargement de la version", "Downloading version"),
+                    release.version
+                ));
                 let done = dl.done.load(Ordering::Relaxed);
-                let frac = if dl.total > 0 { done as f32 / dl.total as f32 } else { 0.0 };
-                ui.add(egui::ProgressBar::new(frac).text(format!("{:.1} / {:.1} {}", done as f64 / 1e6, dl.total as f64 / 1e6, tr("Mo", "MB"))));
+                let frac = if dl.total > 0 {
+                    done as f32 / dl.total as f32
+                } else {
+                    0.0
+                };
+                ui.add(egui::ProgressBar::new(frac).text(format!(
+                    "{:.1} / {:.1} {}",
+                    done as f64 / 1e6,
+                    dl.total as f64 / 1e6,
+                    tr("Mo", "MB")
+                )));
                 if ui.button(tr("Annuler", "Cancel")).clicked() {
                     dl.cancel.store(true, Ordering::Relaxed);
                 }
             }
-            State::Ready { release, path, sha256 } => {
-                ui.heading(format!("{} {} {}", tr("Version", "Version"), release.version, tr("prête à installer", "ready to install")));
-                ui.label(tr("Téléchargement terminé, taille et empreinte vérifiées.", "Download complete, size and checksum verified."));
+            State::Ready {
+                release,
+                path,
+                sha256,
+            } => {
+                ui.heading(format!(
+                    "{} {} {}",
+                    tr("Version", "Version"),
+                    release.version,
+                    tr("prête à installer", "ready to install")
+                ));
+                ui.label(tr(
+                    "Téléchargement terminé, taille et empreinte vérifiées.",
+                    "Download complete, size and checksum verified.",
+                ));
                 if modules_open {
                     ui.colored_label(
                         theme::ACCENT,
@@ -523,14 +702,28 @@ impl Updater {
                     );
                 }
                 let label = if cfg!(target_os = "macos") {
-                    tr("Quitter MediaStar et ouvrir le .dmg", "Quit MediaStar and open the .dmg")
+                    tr(
+                        "Quitter MediaStar et ouvrir le .dmg",
+                        "Quit MediaStar and open the .dmg",
+                    )
                 } else {
-                    tr("Quitter MediaStar et installer", "Quit MediaStar and install")
+                    tr(
+                        "Quitter MediaStar et installer",
+                        "Quit MediaStar and install",
+                    )
                 };
                 if ui.button(label).clicked() {
                     match install(path, sha256) {
                         Ok(()) => out.quit = true,
-                        Err(e) => next = Some(State::Available { release: release.clone(), error: Some(format!("{} : {e}", tr("Installation impossible", "Could not install"))) }),
+                        Err(e) => {
+                            next = Some(State::Available {
+                                release: release.clone(),
+                                error: Some(format!(
+                                    "{} : {e}",
+                                    tr("Installation impossible", "Could not install")
+                                )),
+                            })
+                        }
                     }
                 }
             }
@@ -546,16 +739,32 @@ impl Updater {
 
 /// Notes de la release, à lire avant de télécharger.
 fn notes(ui: &mut egui::Ui, release: &Release) {
-    egui::Frame::new().fill(theme::PANEL).inner_margin(8.0).corner_radius(4.0).show(ui, |ui| {
-        egui::ScrollArea::vertical().max_height(320.0).auto_shrink([false, true]).show(ui, |ui| {
-            if release.notes.trim().is_empty() {
-                ui.label(RichText::new(tr("Pas de notes pour cette version.", "No notes for this version.")).color(theme::TEXT_DIM));
-            } else {
-                star_ui::help::markdown(ui, &release.notes);
-            }
+    egui::Frame::new()
+        .fill(theme::PANEL)
+        .inner_margin(8.0)
+        .corner_radius(4.0)
+        .show(ui, |ui| {
+            egui::ScrollArea::vertical()
+                .max_height(320.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    if release.notes.trim().is_empty() {
+                        ui.label(
+                            RichText::new(tr(
+                                "Pas de notes pour cette version.",
+                                "No notes for this version.",
+                            ))
+                            .color(theme::TEXT_DIM),
+                        );
+                    } else {
+                        star_ui::help::markdown(ui, &release.notes);
+                    }
+                });
         });
-    });
-    ui.hyperlink_to(tr("Voir la release sur GitHub", "See the release on GitHub"), &release.page);
+    ui.hyperlink_to(
+        tr("Voir la release sur GitHub", "See the release on GitHub"),
+        &release.page,
+    );
 }
 
 #[cfg(test)]
@@ -586,24 +795,43 @@ mod tests {
 
     #[test]
     fn newest_skips_drafts_prereleases_and_other_apps() {
-        let r = newest(JSON, Version(0, 0, 4), Some("-windows-x64-setup.exe")).unwrap().unwrap();
+        let r = newest(JSON, Version(0, 0, 4), Some("-windows-x64-setup.exe"))
+            .unwrap()
+            .unwrap();
         assert_eq!(r.version, Version(0, 0, 10));
         assert_eq!(r.notes, "Notes 0.0.10");
         assert_eq!(r.page, "https://x/r10");
         let a = r.asset.unwrap();
-        assert_eq!((a.name.as_str(), a.url.as_str(), a.size), ("MediaStar-0.0.10-windows-x64-setup.exe", "https://x/exe", 5));
-        assert_eq!(a.sha256.as_deref(), Some("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789"));
+        assert_eq!(
+            (a.name.as_str(), a.url.as_str(), a.size),
+            ("MediaStar-0.0.10-windows-x64-setup.exe", "https://x/exe", 5)
+        );
+        assert_eq!(
+            a.sha256.as_deref(),
+            Some("abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789")
+        );
     }
 
     /// Interroge le vrai GitHub : `cargo test -p mediastar -- --ignored`.
     #[test]
     #[ignore]
     fn live_github() {
-        let body = agent().get(RELEASES_URL).set("Accept", "application/vnd.github+json").call().unwrap().into_string().unwrap();
-        let r = newest(&body, Version(0, 0, 1), Some("-windows-x64-setup.exe")).unwrap().unwrap();
+        let body = agent()
+            .get(RELEASES_URL)
+            .set("Accept", "application/vnd.github+json")
+            .call()
+            .unwrap()
+            .into_string()
+            .unwrap();
+        let r = newest(&body, Version(0, 0, 1), Some("-windows-x64-setup.exe"))
+            .unwrap()
+            .unwrap();
         assert!(r.version >= Version(0, 0, 3));
         let a = r.asset.unwrap();
-        assert!(a.size > 1_000_000 && a.sha256.as_ref().is_some_and(|h| h.len() == 64), "{a:?}");
+        assert!(
+            a.size > 1_000_000 && a.sha256.as_ref().is_some_and(|h| h.len() == 64),
+            "{a:?}"
+        );
         println!("{} {} {}", r.version, a.name, a.size);
     }
 
@@ -612,9 +840,23 @@ mod tests {
     #[test]
     #[ignore]
     fn live_download() {
-        let body = agent().get(RELEASES_URL).call().unwrap().into_string().unwrap();
-        let asset = newest(&body, Version(0, 0, 1), Some("-windows-x64-setup.exe")).unwrap().unwrap().asset.unwrap();
-        let new = |a: &Asset| Download { total: a.size, done: AtomicU64::new(0), cancel: AtomicBool::new(false), result: Mutex::new(None) };
+        let body = agent()
+            .get(RELEASES_URL)
+            .call()
+            .unwrap()
+            .into_string()
+            .unwrap();
+        let asset = newest(&body, Version(0, 0, 1), Some("-windows-x64-setup.exe"))
+            .unwrap()
+            .unwrap()
+            .asset
+            .unwrap();
+        let new = |a: &Asset| Download {
+            total: a.size,
+            done: AtomicU64::new(0),
+            cancel: AtomicBool::new(false),
+            result: Mutex::new(None),
+        };
         let ctx = egui::Context::default();
         let path = download(&asset, &new(&asset), &ctx).unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().len(), asset.size);
@@ -626,8 +868,13 @@ mod tests {
 
     #[test]
     fn nothing_newer_and_missing_asset() {
-        assert_eq!(newest(JSON, Version(0, 0, 10), Some("-windows-x64-setup.exe")).unwrap(), None);
-        let r = newest(JSON, Version(0, 0, 4), Some("-macos-intel.dmg")).unwrap().unwrap();
+        assert_eq!(
+            newest(JSON, Version(0, 0, 10), Some("-windows-x64-setup.exe")).unwrap(),
+            None
+        );
+        let r = newest(JSON, Version(0, 0, 4), Some("-macos-intel.dmg"))
+            .unwrap()
+            .unwrap();
         assert_eq!(r.asset, None);
         assert!(newest("pas du json", Version(0, 0, 4), None).is_err());
     }
@@ -635,14 +882,39 @@ mod tests {
     #[test]
     fn digest_must_be_a_full_sha256_and_asset_uploaded() {
         let json = |digest: &str, state: &str| {
-            format!(r#"[{{"tag_name":"mediastar-v0.0.10","body":"","html_url":"p","assets":[{{"name":"MediaStar-0.0.10-windows-x64-setup.exe","browser_download_url":"https://github.com/x","size":5,"digest":"{digest}","state":"{state}"}}]}}]"#)
+            format!(
+                r#"[{{"tag_name":"mediastar-v0.0.10","body":"","html_url":"p","assets":[{{"name":"MediaStar-0.0.10-windows-x64-setup.exe","browser_download_url":"https://github.com/x","size":5,"digest":"{digest}","state":"{state}"}}]}}]"#
+            )
         };
-        let get = |j: String| newest(&j, Version(0, 0, 4), Some("-windows-x64-setup.exe")).unwrap().unwrap().asset;
+        let get = |j: String| {
+            newest(&j, Version(0, 0, 4), Some("-windows-x64-setup.exe"))
+                .unwrap()
+                .unwrap()
+                .asset
+        };
         let full = "A".repeat(64);
-        assert_eq!(get(json(&format!("sha256:{full}"), "uploaded")).unwrap().sha256, Some("a".repeat(64)));
-        assert_eq!(get(json("sha256:abcdef", "uploaded")).unwrap().sha256, None, "empreinte tronquée");
-        assert_eq!(get(json(&format!("md5:{full}"), "uploaded")).unwrap().sha256, None);
-        assert_eq!(get(json(&format!("sha256:{full}"), "new")), None, "envoi pas fini");
+        assert_eq!(
+            get(json(&format!("sha256:{full}"), "uploaded"))
+                .unwrap()
+                .sha256,
+            Some("a".repeat(64))
+        );
+        assert_eq!(
+            get(json("sha256:abcdef", "uploaded")).unwrap().sha256,
+            None,
+            "empreinte tronquée"
+        );
+        assert_eq!(
+            get(json(&format!("md5:{full}"), "uploaded"))
+                .unwrap()
+                .sha256,
+            None
+        );
+        assert_eq!(
+            get(json(&format!("sha256:{full}"), "new")),
+            None,
+            "envoi pas fini"
+        );
     }
 
     #[test]
@@ -652,7 +924,10 @@ mod tests {
         let path = dir.join("f.bin");
         std::fs::write(&path, b"abc").unwrap();
         let good = sha256_of(&b"abc"[..]).unwrap();
-        assert_eq!(good, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            good,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
         assert!(lock_and_verify(&path, &"0".repeat(64)).is_err());
         assert!(lock_and_verify(&path, &good).is_ok());
         // Gardé ouvert sans partage en écriture : on ne peut plus le modifier (Windows).

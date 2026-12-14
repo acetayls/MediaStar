@@ -10,8 +10,8 @@ use egui::{Color32, RichText};
 use star_core::i18n::tr;
 use star_text::{HAlign, VAlign};
 use star_ui::theme::*;
-use std::hash::{Hash, Hasher};
 use std::collections::HashSet;
+use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -43,9 +43,19 @@ fn cache_dir() -> PathBuf {
 /// Nom du dossier de cache, propre à l'utilisateur : sous Linux, `/tmp` est partagé entre les
 /// comptes, et un dossier créé par un autre compte ne serait pas inscriptible.
 fn cache_name() -> String {
-    let user = std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default();
-    let user: String = user.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').take(32).collect();
-    if user.is_empty() { "cuestar-texte".into() } else { format!("cuestar-texte-{user}") }
+    let user = std::env::var("USERNAME")
+        .or_else(|_| std::env::var("USER"))
+        .unwrap_or_default();
+    let user: String = user
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .take(32)
+        .collect();
+    if user.is_empty() {
+        "cuestar-texte".into()
+    } else {
+        format!("cuestar-texte-{user}")
+    }
 }
 
 /// Images du cache plus vieilles que ça : effacées au premier rendu (chaque modification d'un
@@ -56,15 +66,24 @@ const CACHE_DAYS: u64 = 14;
 fn clean_cache() {
     static DONE: std::sync::Once = std::sync::Once::new();
     DONE.call_once(|| {
-        let Ok(dir) = std::fs::read_dir(cache_dir()) else { return };
+        let Ok(dir) = std::fs::read_dir(cache_dir()) else {
+            return;
+        };
         let old = std::time::Duration::from_secs(CACHE_DAYS * 24 * 3600);
         for e in dir.flatten() {
             let p = e.path();
-            let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             if !name.starts_with("texte-") {
                 continue;
             }
-            let age = e.metadata().and_then(|m| m.modified()).ok().and_then(|m| m.elapsed().ok());
+            let age = e
+                .metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|m| m.elapsed().ok());
             if age.is_some_and(|a| a > old) {
                 let _ = std::fs::remove_file(&p);
             }
@@ -95,7 +114,12 @@ fn image_file(t: &TextCue, size: (u32, u32)) -> PathBuf {
         }
     }
     size.hash(&mut h);
-    cache_dir().join(format!("texte-{:016x}-{}x{}.png", h.finish(), size.0, size.1))
+    cache_dir().join(format!(
+        "texte-{:016x}-{}x{}.png",
+        h.finish(),
+        size.0,
+        size.1
+    ))
 }
 
 /// Régie à réveiller quand une image ou un aperçu est prêt.
@@ -115,9 +139,15 @@ fn wake() {
 /// Images de fond décodées (chemin, date), gardées pour l'aperçu et les rendus suivants : une
 /// photo lourde n'est pas relue du disque à chaque frappe.
 fn background(p: &PathBuf) -> Option<Arc<image::RgbaImage>> {
-    type Cache = Vec<((PathBuf, Option<std::time::SystemTime>), Arc<image::RgbaImage>)>;
+    type Cache = Vec<(
+        (PathBuf, Option<std::time::SystemTime>),
+        Arc<image::RgbaImage>,
+    )>;
     static CACHE: Mutex<Cache> = Mutex::new(Vec::new());
-    let key = (p.clone(), std::fs::metadata(p).and_then(|m| m.modified()).ok());
+    let key = (
+        p.clone(),
+        std::fs::metadata(p).and_then(|m| m.modified()).ok(),
+    );
     if let Some(i) = CACHE.lock().ok()?.iter().find(|(k, _)| *k == key) {
         return Some(i.1.clone());
     }
@@ -143,8 +173,14 @@ fn render_file(t: &TextCue, size: (u32, u32), file: &PathBuf) -> bool {
         return false;
     }
     static N: AtomicU64 = AtomicU64::new(0);
-    let tmp = file.with_extension(format!("{}-{}.tmp", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
-    let ok = star_text::render(&t.text, &t.style, bg.as_deref(), size.0, size.1).save_with_format(&tmp, image::ImageFormat::Png).is_ok();
+    let tmp = file.with_extension(format!(
+        "{}-{}.tmp",
+        std::process::id(),
+        N.fetch_add(1, Ordering::Relaxed)
+    ));
+    let ok = star_text::render(&t.text, &t.style, bg.as_deref(), size.0, size.1)
+        .save_with_format(&tmp, image::ImageFormat::Png)
+        .is_ok();
     let ok = ok && (std::fs::rename(&tmp, file).is_ok() || file.exists());
     let _ = std::fs::remove_file(&tmp);
     ok
@@ -162,7 +198,10 @@ pub fn generation() -> u64 {
 }
 
 fn pending(file: &PathBuf) -> bool {
-    PENDING.lock().ok().is_some_and(|g| g.as_ref().is_some_and(|s| s.contains(file)))
+    PENDING
+        .lock()
+        .ok()
+        .is_some_and(|g| g.as_ref().is_some_and(|s| s.contains(file)))
 }
 
 /// Confie le rendu au fil dédié : la régie ne se fige jamais, même avec un fond 4K.
@@ -177,27 +216,34 @@ fn schedule(t: &TextCue, size: (u32, u32), file: PathBuf) {
     }
     let tx = TX.get_or_init(|| {
         let (tx, rx) = std::sync::mpsc::channel::<Job>();
-        let _ = std::thread::Builder::new().name("texte-rendu".into()).spawn(move || {
-            for (t, size, file) in rx {
-                if !render_file(&t, size, &file) {
-                    star_core::log::warn(&format!("Cue Texte : image impossible à écrire ({})", file.display()));
-                    // Pas de nouvel essai en boucle : la prochaine modification en refera un.
-                    if let Ok(mut g) = FAILED.lock() {
-                        g.get_or_insert_with(HashSet::new).insert(file.clone());
+        let _ = std::thread::Builder::new()
+            .name("texte-rendu".into())
+            .spawn(move || {
+                for (t, size, file) in rx {
+                    if !render_file(&t, size, &file) {
+                        star_core::log::warn(&format!(
+                            "Cue Texte : image impossible à écrire ({})",
+                            file.display()
+                        ));
+                        // Pas de nouvel essai en boucle : la prochaine modification en refera un.
+                        if let Ok(mut g) = FAILED.lock() {
+                            g.get_or_insert_with(HashSet::new).insert(file.clone());
+                        }
                     }
-                }
-                if let Ok(mut g) = PENDING.lock() {
-                    if let Some(s) = g.as_mut() {
-                        s.remove(&file);
+                    if let Ok(mut g) = PENDING.lock() {
+                        if let Some(s) = g.as_mut() {
+                            s.remove(&file);
+                        }
                     }
+                    DONE.fetch_add(1, Ordering::Relaxed);
+                    wake();
                 }
-                DONE.fetch_add(1, Ordering::Relaxed);
-                wake();
-            }
-        });
+            });
         Mutex::new(tx)
     });
-    let sent = tx.lock().is_ok_and(|tx| tx.send((t.clone(), size, file.clone())).is_ok());
+    let sent = tx
+        .lock()
+        .is_ok_and(|tx| tx.send((t.clone(), size, file.clone())).is_ok());
     if !sent {
         if let Ok(mut g) = PENDING.lock() {
             if let Some(s) = g.as_mut() {
@@ -218,7 +264,10 @@ pub fn ensure(c: &mut CueData) -> bool {
         return false;
     }
     if !file.exists() {
-        if !FAILED.lock().is_ok_and(|g| g.as_ref().is_some_and(|s| s.contains(&file))) {
+        if !FAILED
+            .lock()
+            .is_ok_and(|g| g.as_ref().is_some_and(|s| s.contains(&file)))
+        {
             schedule(t, size, file);
         }
         return false;
@@ -233,14 +282,19 @@ pub fn ensure(c: &mut CueData) -> bool {
 
 /// Cue Texte dont l'image à jour est en cours de rendu (le GO attend qu'elle soit prête).
 pub fn waiting(c: &CueData) -> bool {
-    c.text.as_ref().is_some_and(|t| pending(&image_file(t, output_size())))
+    c.text
+        .as_ref()
+        .is_some_and(|t| pending(&image_file(t, output_size())))
 }
 
 /// Nouveau cue Texte, prêt à partir.
 pub fn new_cue() -> CueData {
     let mut c = CueData {
         name: tr("Texte", "Text").into(),
-        text: Some(TextCue { text: tr("Texte", "Text").into(), ..TextCue::default() }),
+        text: Some(TextCue {
+            text: tr("Texte", "Text").into(),
+            ..TextCue::default()
+        }),
         ..CueData::default()
     };
     ensure(&mut c);
@@ -249,7 +303,11 @@ pub fn new_cue() -> CueData {
 
 /// Première ligne non vide d'un texte (nom proposé pour le cue).
 pub fn first_line(s: &str) -> String {
-    let l = s.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
+    let l = s
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("");
     let mut out: String = l.chars().take(40).collect();
     if l.chars().count() > 40 {
         out.push('…');
@@ -271,7 +329,12 @@ fn families() -> Option<&'static [String]> {
 
 fn color_edit(ui: &mut egui::Ui, c: &mut [u8; 4]) -> bool {
     let mut col = Color32::from_rgba_unmultiplied(c[0], c[1], c[2], c[3]);
-    let changed = egui::color_picker::color_edit_button_srgba(ui, &mut col, egui::color_picker::Alpha::OnlyBlend).changed();
+    let changed = egui::color_picker::color_edit_button_srgba(
+        ui,
+        &mut col,
+        egui::color_picker::Alpha::OnlyBlend,
+    )
+    .changed();
     if changed {
         *c = col.to_srgba_unmultiplied();
     }
@@ -286,11 +349,25 @@ pub struct EditorAsk {
 }
 
 /// Réglages d'un cue Texte, dans la fenêtre « Réglages… » du cue. Vrai si quelque chose a changé.
-pub fn editor(ui: &mut egui::Ui, id: impl Hash + std::fmt::Debug, t: &mut TextCue, dialog_free: bool, ask: &mut EditorAsk) -> bool {
+pub fn editor(
+    ui: &mut egui::Ui,
+    id: impl Hash + std::fmt::Debug,
+    t: &mut TextCue,
+    dialog_free: bool,
+    ask: &mut EditorAsk,
+) -> bool {
     let before = t.clone();
     let id = ui.make_persistent_id(("texte-cue", id));
     ui.label(RichText::new(tr("Texte", "Text")).strong());
-    ui.add(egui::TextEdit::multiline(&mut t.text).desired_rows(4).desired_width(f32::INFINITY).hint_text(tr("Le texte à afficher (Entrée : nouvelle ligne)", "Text to show (Enter: new line)")));
+    ui.add(
+        egui::TextEdit::multiline(&mut t.text)
+            .desired_rows(4)
+            .desired_width(f32::INFINITY)
+            .hint_text(tr(
+                "Le texte à afficher (Entrée : nouvelle ligne)",
+                "Text to show (Enter: new line)",
+            )),
+    );
     ui.add_space(4.0);
     let s = &mut t.style;
     // Réglages groupés par ligne (moins de hauteur) ; une fenêtre étroite les renvoie à la ligne.
@@ -377,7 +454,13 @@ pub fn editor(ui: &mut egui::Ui, id: impl Hash + std::fmt::Debug, t: &mut TextCu
         ui.end_row();
     });
     if t.text.trim().is_empty() {
-        ui.label(RichText::new(tr("Texte vide : le cue affiche le fond seul.", "Empty text: the cue shows the background only.")).color(TEXT_DIM));
+        ui.label(
+            RichText::new(tr(
+                "Texte vide : le cue affiche le fond seul.",
+                "Empty text: the cue shows the background only.",
+            ))
+            .color(TEXT_DIM),
+        );
     }
     *t != before
 }
@@ -420,10 +503,16 @@ mod tests {
         let mut c = new_cue();
         ready(&mut c);
         p.cuelist.cues.push(c.clone());
-        assert!(p.missing_files().is_empty(), "l'image dessinée n'est jamais « introuvable »");
+        assert!(
+            p.missing_files().is_empty(),
+            "l'image dessinée n'est jamais « introuvable »"
+        );
         c.text.as_mut().unwrap().background = Some("/nulle/part/fond.jpg".into());
         p.cuelist.cues[0] = c;
-        assert_eq!(p.missing_files(), vec![PathBuf::from("/nulle/part/fond.jpg")]);
+        assert_eq!(
+            p.missing_files(),
+            vec![PathBuf::from("/nulle/part/fond.jpg")]
+        );
         // Relu depuis le fichier projet : le texte et sa mise en forme reviennent.
         let json = serde_json::to_string(&p.cuelist).unwrap();
         let back: crate::project::CuelistData = serde_json::from_str(&json).unwrap();
@@ -433,13 +522,20 @@ mod tests {
     #[test]
     fn rendus_simultanes_du_meme_texte() {
         // Texte propre à ce test : l'image n'est pas encore dans le cache.
-        let unique = format!("Simultané {} {:?}", std::process::id(), std::time::SystemTime::now());
+        let unique = format!(
+            "Simultané {} {:?}",
+            std::process::id(),
+            std::time::SystemTime::now()
+        );
         let handles: Vec<_> = (0..8)
             .map(|_| {
                 let unique = unique.clone();
                 std::thread::spawn(move || {
                     // Deux CueStar ouverts : chacun dessine la même image en même temps.
-                    let t = TextCue { text: unique, ..TextCue::default() };
+                    let t = TextCue {
+                        text: unique,
+                        ..TextCue::default()
+                    };
                     let file = image_file(&t, output_size());
                     render_file(&t, output_size(), &file).then_some(file)
                 })
@@ -450,7 +546,11 @@ mod tests {
         assert!(paths.iter().all(|p| p.as_ref() == Some(&first)));
         assert!(image::open(&first).is_ok(), "image complète, lisible");
         // Seulement les fichiers provisoires de cette image : les autres tests dessinent en même temps.
-        let prefix = format!("{}.{}-", first.file_stem().unwrap().to_string_lossy(), std::process::id());
+        let prefix = format!(
+            "{}.{}-",
+            first.file_stem().unwrap().to_string_lossy(),
+            std::process::id()
+        );
         let left = std::fs::read_dir(cache_dir())
             .unwrap()
             .flatten()
@@ -464,8 +564,18 @@ mod tests {
 
     #[test]
     fn rendu_sans_bloquer_puis_image_prete() {
-        let unique = format!("Fil à part {} {:?}", std::process::id(), std::time::SystemTime::now());
-        let mut c = CueData { text: Some(TextCue { text: unique, ..TextCue::default() }), ..CueData::default() };
+        let unique = format!(
+            "Fil à part {} {:?}",
+            std::process::id(),
+            std::time::SystemTime::now()
+        );
+        let mut c = CueData {
+            text: Some(TextCue {
+                text: unique,
+                ..TextCue::default()
+            }),
+            ..CueData::default()
+        };
         // Premier appel : rien n'attend le rendu, le cue n'a pas encore d'image.
         let g = generation();
         assert!(!ensure(&mut c) || c.path.is_some());

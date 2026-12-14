@@ -65,8 +65,12 @@ pub enum PreviewCmd {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum PreviewEvent {
-    Ready { mpv: String },
-    Missing { detail: String },
+    Ready {
+        mpv: String,
+    },
+    Missing {
+        detail: String,
+    },
     Opened {
         path: String,
         duration: f64,
@@ -85,10 +89,18 @@ pub enum PreviewEvent {
         #[serde(default)]
         seq: u64,
     },
-    StripInfo { path: String, duration: f64, count: usize },
+    StripInfo {
+        path: String,
+        duration: f64,
+        count: usize,
+    },
     /// Les images de détail qui suivent (`FRAME_AT`) sont celles de ce fichier.
-    FramesFor { path: String },
-    Error { message: String },
+    FramesFor {
+        path: String,
+    },
+    Error {
+        message: String,
+    },
 }
 
 /// Étiquette d'une image de détail : `FRAME_AT | millisecondes` de son instant.
@@ -175,23 +187,45 @@ impl SwPlayer {
             let _ = m.set_option(k, v);
         }
         m.initialize()?;
-        let api = m.render_api().ok_or("API de rendu de mpv absente (libmpv trop ancienne)")?;
+        let api = m
+            .render_api()
+            .ok_or("API de rendu de mpv absente (libmpv trop ancienne)")?;
         let sw = CString::new("sw").unwrap_or_default();
-        let mut params = [RenderParam { kind: mpv::RENDER_PARAM_API_TYPE, data: sw.as_ptr() as *mut c_void }, RenderParam::END];
+        let mut params = [
+            RenderParam {
+                kind: mpv::RENDER_PARAM_API_TYPE,
+                data: sw.as_ptr() as *mut c_void,
+            },
+            RenderParam::END,
+        ];
         let mut rc: Handle = std::ptr::null_mut();
         let r = unsafe { (api.create)(&mut rc, m.raw(), params.as_mut_ptr()) };
         if r < 0 || rc.is_null() {
             return Err(format!("rendu logiciel de mpv indisponible (code {r})"));
         }
         let dirty: &'static AtomicBool = Box::leak(Box::new(AtomicBool::new(false)));
-        unsafe { (api.set_update_callback)(rc, Some(on_update), dirty as *const AtomicBool as *mut c_void) };
+        unsafe {
+            (api.set_update_callback)(
+                rc,
+                Some(on_update),
+                dirty as *const AtomicBool as *mut c_void,
+            )
+        };
         Ok(Self { rc, api, dirty, m })
     }
 
     /// Taille de l'image affichée (après rotation et rapport d'aspect).
     fn video_size(&self) -> Option<(u32, u32)> {
-        let get = |k| self.m.get_property(k).and_then(|s| s.parse::<f64>().ok()).filter(|v| *v > 0.0);
-        Some((get("video-out-params/dw").or_else(|| get("dwidth"))? as u32, get("video-out-params/dh").or_else(|| get("dheight"))? as u32))
+        let get = |k| {
+            self.m
+                .get_property(k)
+                .and_then(|s| s.parse::<f64>().ok())
+                .filter(|v| *v > 0.0)
+        };
+        Some((
+            get("video-out-params/dw").or_else(|| get("dwidth"))? as u32,
+            get("video-out-params/dh").or_else(|| get("dheight"))? as u32,
+        ))
     }
 
     /// Rend l'image en cours si mpv en a une nouvelle, à `width` points de large.
@@ -215,10 +249,22 @@ impl SwPlayer {
         let mut stride: usize = w as usize * 4;
         let mut buf = vec![0u8; stride * h as usize];
         let mut params = [
-            RenderParam { kind: RENDER_PARAM_SW_SIZE, data: size.as_mut_ptr() as *mut c_void },
-            RenderParam { kind: RENDER_PARAM_SW_FORMAT, data: fmt.as_ptr() as *mut c_void },
-            RenderParam { kind: RENDER_PARAM_SW_STRIDE, data: &mut stride as *mut usize as *mut c_void },
-            RenderParam { kind: RENDER_PARAM_SW_POINTER, data: buf.as_mut_ptr() as *mut c_void },
+            RenderParam {
+                kind: RENDER_PARAM_SW_SIZE,
+                data: size.as_mut_ptr() as *mut c_void,
+            },
+            RenderParam {
+                kind: RENDER_PARAM_SW_FORMAT,
+                data: fmt.as_ptr() as *mut c_void,
+            },
+            RenderParam {
+                kind: RENDER_PARAM_SW_STRIDE,
+                data: &mut stride as *mut usize as *mut c_void,
+            },
+            RenderParam {
+                kind: RENDER_PARAM_SW_POINTER,
+                data: buf.as_mut_ptr() as *mut c_void,
+            },
             RenderParam::END,
         ];
         if unsafe { (self.api.render)(self.rc, params.as_mut_ptr()) } < 0 {
@@ -289,7 +335,9 @@ pub fn run() {
         }
     };
     let strip = SwPlayer::new().ok();
-    send_event(&PreviewEvent::Ready { mpv: live.m.get_property("mpv-version").unwrap_or_default() });
+    send_event(&PreviewEvent::Ready {
+        mpv: live.m.get_property("mpv-version").unwrap_or_default(),
+    });
 
     let (tx, rx): (Sender<Option<PreviewCmd>>, Receiver<Option<PreviewCmd>>) = channel();
     std::thread::spawn(move || {
@@ -330,7 +378,11 @@ pub fn run() {
                     current = Some(path);
                     sent_pos = None;
                     steps.clear();
-                    waiting = Some(Waiting { seq, since: Instant::now(), on_frame: false });
+                    waiting = Some(Waiting {
+                        seq,
+                        since: Instant::now(),
+                        on_frame: false,
+                    });
                 }
                 PreviewCmd::Close => {
                     let _ = live.m.command(&["stop"]);
@@ -338,10 +390,26 @@ pub fn run() {
                     steps.clear();
                     waiting = None;
                 }
-                PreviewCmd::Seek { seconds, exact, seq } => {
+                PreviewCmd::Seek {
+                    seconds,
+                    exact,
+                    seq,
+                } => {
                     steps.clear();
-                    let _ = live.m.command(&["seek", &format!("{:.3}", seconds.max(0.0)), if exact { "absolute+exact" } else { "absolute+keyframes" }]);
-                    waiting = Some(Waiting { seq, since: Instant::now(), on_frame: false });
+                    let _ = live.m.command(&[
+                        "seek",
+                        &format!("{:.3}", seconds.max(0.0)),
+                        if exact {
+                            "absolute+exact"
+                        } else {
+                            "absolute+keyframes"
+                        },
+                    ]);
+                    waiting = Some(Waiting {
+                        seq,
+                        since: Instant::now(),
+                        on_frame: false,
+                    });
                 }
                 PreviewCmd::Play => {
                     steps.clear();
@@ -359,13 +427,29 @@ pub fn run() {
                     if let Some(s) = &strip {
                         let _ = s.m.set_property("start", "0");
                         if s.m.command(&["loadfile", &path, "replace"]).is_ok() {
-                            job = Some(StripJob { path, count: count.clamp(1, 200), times: Vec::new(), next: 0, duration: 0.0, waiting: None, loaded: false });
+                            job = Some(StripJob {
+                                path,
+                                count: count.clamp(1, 200),
+                                times: Vec::new(),
+                                next: 0,
+                                duration: 0.0,
+                                waiting: None,
+                                loaded: false,
+                            });
                         }
                     }
                 }
                 PreviewCmd::Frames { path, mut times } => {
                     times.truncate(200);
-                    let j = StripJob { path, count: times.len(), times, next: 0, duration: 0.0, waiting: None, loaded: false };
+                    let j = StripJob {
+                        path,
+                        count: times.len(),
+                        times,
+                        next: 0,
+                        duration: 0.0,
+                        waiting: None,
+                        loaded: false,
+                    };
                     if j.times.is_empty() {
                         if job.as_ref().is_some_and(|j| !j.times.is_empty()) {
                             job = None;
@@ -385,12 +469,30 @@ pub fn run() {
         let (loaded, failed, restart) = live.drain();
         if loaded {
             let image = live.m.get_property("current-tracks/video/image").as_deref() == Some("yes");
-            let fps = live.get_f64("container-fps").or_else(|| live.get_f64("estimated-vf-fps")).filter(|f| f.is_finite() && *f > 1.0).unwrap_or(0.0);
-            let rotate = live.get_f64("current-tracks/video/demux-rotation").map(|r| (r.round() as i64).rem_euclid(360) as u16 / 90 * 90).unwrap_or(0);
-            send_event(&PreviewEvent::Opened { path: current.clone().unwrap_or_default(), duration: live.get_f64("duration").unwrap_or(0.0), image, fps, rotate });
+            let fps = live
+                .get_f64("container-fps")
+                .or_else(|| live.get_f64("estimated-vf-fps"))
+                .filter(|f| f.is_finite() && *f > 1.0)
+                .unwrap_or(0.0);
+            let rotate = live
+                .get_f64("current-tracks/video/demux-rotation")
+                .map(|r| (r.round() as i64).rem_euclid(360) as u16 / 90 * 90)
+                .unwrap_or(0);
+            send_event(&PreviewEvent::Opened {
+                path: current.clone().unwrap_or_default(),
+                duration: live.get_f64("duration").unwrap_or(0.0),
+                image,
+                fps,
+                rotate,
+            });
         }
         if failed {
-            send_event(&PreviewEvent::Error { message: format!("aperçu impossible ({})", current.clone().unwrap_or_default()) });
+            send_event(&PreviewEvent::Error {
+                message: format!(
+                    "aperçu impossible ({})",
+                    current.clone().unwrap_or_default()
+                ),
+            });
         }
         let frame = live.render_if_new(LIVE_W);
         let new_frame = frame.is_some();
@@ -400,7 +502,9 @@ pub fn run() {
         // Demande servie : image en place après le saut, ou image suivante rendue ; au pire
         // au bout de 2 s (fichier sans image, saut refusé).
         if let Some(w) = &waiting {
-            let served = failed || (if w.on_frame { new_frame } else { restart }) || w.since.elapsed() > Duration::from_secs(2);
+            let served = failed
+                || (if w.on_frame { new_frame } else { restart })
+                || w.since.elapsed() > Duration::from_secs(2);
             if served {
                 seq_done = seq_done.max(w.seq);
                 waiting = None;
@@ -412,17 +516,31 @@ pub fn run() {
         if waiting.is_none() && current.is_some() {
             if let Some((back, seq)) = steps.pop_front() {
                 let _ = live.m.set_property("pause", "yes");
-                let _ = live.m.command(&[if back { "frame-back-step" } else { "frame-step" }]);
-                waiting = Some(Waiting { seq, since: Instant::now(), on_frame: !back });
+                let _ = live.m.command(&[if back {
+                    "frame-back-step"
+                } else {
+                    "frame-step"
+                }]);
+                waiting = Some(Waiting {
+                    seq,
+                    since: Instant::now(),
+                    on_frame: !back,
+                });
             }
         }
         if current.is_some() && last_pos.elapsed() >= Duration::from_millis(40) {
             last_pos = Instant::now();
             let t = live.get_f64("time-pos").unwrap_or(0.0);
             let paused = live.m.get_property("pause").as_deref() != Some("no");
-            if sent_pos.is_none_or(|(st, sp, sq)| (t - st).abs() > 0.001 || paused != sp || sq != seq_done) {
+            if sent_pos
+                .is_none_or(|(st, sp, sq)| (t - st).abs() > 0.001 || paused != sp || sq != seq_done)
+            {
                 sent_pos = Some((t, paused, seq_done));
-                send_event(&PreviewEvent::Position { time: t, paused, seq: seq_done });
+                send_event(&PreviewEvent::Position {
+                    time: t,
+                    paused,
+                    seq: seq_done,
+                });
             }
         }
 
@@ -438,7 +556,11 @@ pub fn run() {
                 j.duration = s.get_f64("duration").unwrap_or(0.0);
                 strip_open = Some((j.path.clone(), j.duration));
                 if j.times.is_empty() {
-                    send_event(&PreviewEvent::StripInfo { path: j.path.clone(), duration: j.duration, count: j.count });
+                    send_event(&PreviewEvent::StripInfo {
+                        path: j.path.clone(),
+                        duration: j.duration,
+                        count: j.count,
+                    });
                 }
             }
             if !j.loaded {
@@ -460,9 +582,15 @@ pub fn run() {
                     let frame = s.render_if_new(STRIP_W);
                     let late = since.elapsed() > Duration::from_secs(3);
                     if frame.is_some() || late {
-                        if let Some((w, h, rgba)) = frame.or_else(|| if late { s.render(STRIP_W) } else { None }) {
+                        if let Some((w, h, rgba)) =
+                            frame.or_else(|| if late { s.render(STRIP_W) } else { None })
+                        {
                             let tag = match j.times.get(j.next) {
-                                Some(t) => FRAME_AT | ((t * 1000.0).round().clamp(0.0, (FRAME_AT - 1) as f64) as u32),
+                                Some(t) => {
+                                    FRAME_AT
+                                        | ((t * 1000.0).round().clamp(0.0, (FRAME_AT - 1) as f64)
+                                            as u32)
+                                }
                                 None => 1 + j.next as u32,
                             };
                             send_frame(&FrameMsg { tag, w, h, rgba });
@@ -471,7 +599,9 @@ pub fn run() {
                         j.waiting = None;
                         if j.next >= j.count || j.duration <= 0.0 {
                             // Le fichier reste ouvert : les images de détail en ont besoin.
-                            job = queued.take().and_then(|q| start_frames(s, q, &mut strip_open));
+                            job = queued
+                                .take()
+                                .and_then(|q| start_frames(s, q, &mut strip_open));
                         }
                     }
                 }
@@ -482,8 +612,14 @@ pub fn run() {
 
 /// Lance une demande d'images de détail sur le lecteur de la frise (le fichier n'est rouvert
 /// que s'il a changé).
-fn start_frames(s: &SwPlayer, mut j: StripJob, open: &mut Option<(String, f64)>) -> Option<StripJob> {
-    send_event(&PreviewEvent::FramesFor { path: j.path.clone() });
+fn start_frames(
+    s: &SwPlayer,
+    mut j: StripJob,
+    open: &mut Option<(String, f64)>,
+) -> Option<StripJob> {
+    send_event(&PreviewEvent::FramesFor {
+        path: j.path.clone(),
+    });
     match open {
         Some((p, d)) if *p == j.path => {
             j.loaded = true;
@@ -605,9 +741,14 @@ impl Preview {
             return;
         }
         self.started = true;
-        let Ok(exe) = std::env::current_exe() else { return };
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
         let mut cmd = std::process::Command::new(exe);
-        cmd.arg("--preview").stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
+        cmd.arg("--preview")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -634,10 +775,18 @@ impl Preview {
                                 s.events.push(ev);
                             }
                         } else if buf.len() >= 12 {
-                            let u = |i: usize| u32::from_le_bytes([buf[i], buf[i + 1], buf[i + 2], buf[i + 3]]) as usize;
+                            let u = |i: usize| {
+                                u32::from_le_bytes([buf[i], buf[i + 1], buf[i + 2], buf[i + 3]])
+                                    as usize
+                            };
                             let (tag, w, h) = (u(0), u(4), u(8));
                             if buf.len() >= 12 + w * h * 4 {
-                                let px = Pixels { w, h, rgba: buf[12..12 + w * h * 4].to_vec(), serial: 0 };
+                                let px = Pixels {
+                                    w,
+                                    h,
+                                    rgba: buf[12..12 + w * h * 4].to_vec(),
+                                    serial: 0,
+                                };
                                 if tag == 0 {
                                     let serial = s.live.serial + 1;
                                     s.live = Pixels { serial, ..px };
@@ -659,7 +808,9 @@ impl Preview {
                         ctx.request_repaint();
                     }
                     let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
-                    s.events.push(PreviewEvent::Missing { detail: "le processus d'aperçu s'est arrêté".into() });
+                    s.events.push(PreviewEvent::Missing {
+                        detail: "le processus d'aperçu s'est arrêté".into(),
+                    });
                     ctx.request_repaint();
                 })
                 .ok();
@@ -679,7 +830,8 @@ impl Preview {
 
     /// À appeler à chaque image de la régie : lit les événements du processus.
     pub fn poll(&mut self) {
-        let events = std::mem::take(&mut self.shared.lock().unwrap_or_else(|e| e.into_inner()).events);
+        let events =
+            std::mem::take(&mut self.shared.lock().unwrap_or_else(|e| e.into_inner()).events);
         for ev in events {
             match ev {
                 PreviewEvent::Ready { .. } => {
@@ -690,7 +842,13 @@ impl Preview {
                     self.state.available = false;
                     self.state.missing = Some(detail);
                 }
-                PreviewEvent::Opened { path, duration, image, fps, rotate } => {
+                PreviewEvent::Opened {
+                    path,
+                    duration,
+                    image,
+                    fps,
+                    rotate,
+                } => {
                     if self.state.path.as_deref() == Some(Path::new(&path)) {
                         self.state.duration = duration;
                         self.state.image = image;
@@ -707,7 +865,11 @@ impl Preview {
                     }
                     self.state.paused = paused;
                 }
-                PreviewEvent::StripInfo { path, duration, count } => self.state.strip = Some((PathBuf::from(path), duration, count)),
+                PreviewEvent::StripInfo {
+                    path,
+                    duration,
+                    count,
+                } => self.state.strip = Some((PathBuf::from(path), duration, count)),
                 PreviewEvent::FramesFor { .. } => {}
                 PreviewEvent::Error { message } => self.state.error = Some(message),
             }
@@ -730,7 +892,14 @@ impl Preview {
         self.live_tex = None;
         self.seq += 1;
         let seq = self.seq;
-        self.send(ctx, PreviewCmd::Open { path: path.to_string_lossy().into_owned(), at, seq });
+        self.send(
+            ctx,
+            PreviewCmd::Open {
+                path: path.to_string_lossy().into_owned(),
+                at,
+                seq,
+            },
+        );
     }
 
     pub fn seek(&mut self, ctx: &egui::Context, seconds: f64, exact: bool) {
@@ -742,7 +911,14 @@ impl Preview {
         self.state.time = seconds;
         self.seq += 1;
         let seq = self.seq;
-        self.send(ctx, PreviewCmd::Seek { seconds, exact, seq });
+        self.send(
+            ctx,
+            PreviewCmd::Seek {
+                seconds,
+                exact,
+                seq,
+            },
+        );
     }
 
     /// À chaque image : un glisser terminé ramène l'aperçu sur l'image exacte.
@@ -756,7 +932,14 @@ impl Preview {
 
     pub fn play(&mut self, ctx: &egui::Context, on: bool) {
         self.last_seek = None;
-        self.send(ctx, if on { PreviewCmd::Play } else { PreviewCmd::Pause });
+        self.send(
+            ctx,
+            if on {
+                PreviewCmd::Play
+            } else {
+                PreviewCmd::Pause
+            },
+        );
     }
 
     pub fn step(&mut self, ctx: &egui::Context, back: bool) {
@@ -765,7 +948,8 @@ impl Preview {
         // Affichage tout de suite à l'image visée ; la position exacte suit.
         if self.state.fps > 0.0 {
             let d = 1.0 / self.state.fps;
-            self.state.time = (self.state.time + if back { -d } else { d }).clamp(0.0, self.state.duration.max(0.0));
+            self.state.time = (self.state.time + if back { -d } else { d })
+                .clamp(0.0, self.state.duration.max(0.0));
         }
         self.seq += 1;
         let seq = self.seq;
@@ -789,13 +973,23 @@ impl Preview {
             s.strip_serial += 1;
         }
         self.strip_tex.clear();
-        self.send(ctx, PreviewCmd::Strip { path: path.to_string_lossy().into_owned(), count });
+        self.send(
+            ctx,
+            PreviewCmd::Strip {
+                path: path.to_string_lossy().into_owned(),
+                count,
+            },
+        );
     }
 
     /// Image de l'aperçu, pour le média ouvert.
     pub fn texture(&mut self, ctx: &egui::Context) -> Option<&egui::TextureHandle> {
         let s = self.shared.lock().unwrap_or_else(|e| e.into_inner());
-        let fresh = s.live.serial > 0 && self.live_tex.as_ref().is_none_or(|(_, n)| *n != s.live.serial);
+        let fresh = s.live.serial > 0
+            && self
+                .live_tex
+                .as_ref()
+                .is_none_or(|(_, n)| *n != s.live.serial);
         if fresh && s.live.w > 0 {
             let img = egui::ColorImage::from_rgba_unmultiplied([s.live.w, s.live.h], &s.live.rgba);
             let serial = s.live.serial;
@@ -805,7 +999,12 @@ impl Preview {
                     t.set(img, egui::TextureOptions::LINEAR);
                     *n = serial;
                 }
-                None => self.live_tex = Some((ctx.load_texture("apercu", img, egui::TextureOptions::LINEAR), serial)),
+                None => {
+                    self.live_tex = Some((
+                        ctx.load_texture("apercu", img, egui::TextureOptions::LINEAR),
+                        serial,
+                    ))
+                }
             }
         }
         self.live_tex.as_ref().map(|(t, _)| t)
@@ -819,16 +1018,30 @@ impl Preview {
             self.detail_tex.clear();
             self.detail_asked.clear();
         }
-        let missing: Vec<u32> = times.iter().map(|t| ms(*t)).filter(|m| !self.detail_tex.contains_key(m)).collect();
+        let missing: Vec<u32> = times
+            .iter()
+            .map(|t| ms(*t))
+            .filter(|m| !self.detail_tex.contains_key(m))
+            .collect();
         if missing == self.detail_asked {
             return;
         }
         self.detail_asked = missing.clone();
-        self.send(ctx, PreviewCmd::Frames { path: path.to_string_lossy().into_owned(), times: missing.iter().map(|m| *m as f64 / 1000.0).collect() });
+        self.send(
+            ctx,
+            PreviewCmd::Frames {
+                path: path.to_string_lossy().into_owned(),
+                times: missing.iter().map(|m| *m as f64 / 1000.0).collect(),
+            },
+        );
     }
 
     /// Images de détail de `path` reçues jusqu'ici, par instant (ms, voir `ms`).
-    pub fn detail_textures(&mut self, ctx: &egui::Context, path: &Path) -> &std::collections::HashMap<u32, egui::TextureHandle> {
+    pub fn detail_textures(
+        &mut self,
+        ctx: &egui::Context,
+        path: &Path,
+    ) -> &std::collections::HashMap<u32, egui::TextureHandle> {
         let new = std::mem::take(&mut self.shared.lock().unwrap_or_else(|e| e.into_inner()).detail);
         if self.detail_for.as_deref() != Some(path) {
             self.detail_for = Some(path.to_path_buf());
@@ -844,7 +1057,10 @@ impl Preview {
                     self.detail_asked.clear();
                 }
                 let img = egui::ColorImage::from_rgba_unmultiplied([px.w, px.h], &px.rgba);
-                self.detail_tex.insert(at, ctx.load_texture(format!("detail-{at}"), img, egui::TextureOptions::LINEAR));
+                self.detail_tex.insert(
+                    at,
+                    ctx.load_texture(format!("detail-{at}"), img, egui::TextureOptions::LINEAR),
+                );
             }
         }
         &self.detail_tex
@@ -859,7 +1075,11 @@ impl Preview {
             for (i, px) in s.strip.iter().enumerate() {
                 if let (Some(px), None) = (px, &self.strip_tex[i]) {
                     let img = egui::ColorImage::from_rgba_unmultiplied([px.w, px.h], &px.rgba);
-                    self.strip_tex[i] = Some(ctx.load_texture(format!("frise-{i}"), img, egui::TextureOptions::LINEAR));
+                    self.strip_tex[i] = Some(ctx.load_texture(
+                        format!("frise-{i}"),
+                        img,
+                        egui::TextureOptions::LINEAR,
+                    ));
                 }
             }
         }

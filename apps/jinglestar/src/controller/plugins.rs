@@ -48,7 +48,10 @@ impl PlugAddr {
     fn from_host_slot(slot: usize) -> Self {
         match clip_of_slot(MODULE_PLUGIN_SLOTS, slot) {
             None => PlugAddr::Module(slot),
-            Some((chain, j)) => PlugAddr::Clip { clip: chain as usize - 1, slot: j },
+            Some((chain, j)) => PlugAddr::Clip {
+                clip: chain as usize - 1,
+                slot: j,
+            },
         }
     }
 }
@@ -65,7 +68,9 @@ pub enum SlotStatus {
     #[default]
     Empty,
     Loading,
-    Ready { latency: u32 },
+    Ready {
+        latency: u32,
+    },
     /// Le plugin n'a pas pu être chargé (absent de ce PC, refusé…) : le son passe tel quel.
     Error(String),
 }
@@ -91,9 +96,17 @@ pub struct AudioLoad {
 }
 
 /// Moyenne et pic glissant (10 mesures, 5 s) à partir de compteurs (ns, images).
-fn measure(last: &mut Option<(u64, u64)>, peaks: &mut std::collections::VecDeque<f32>, now: (u64, u64), peak: f32, rate: u32) -> (f32, f32) {
+fn measure(
+    last: &mut Option<(u64, u64)>,
+    peaks: &mut std::collections::VecDeque<f32>,
+    now: (u64, u64),
+    peak: f32,
+    rate: u32,
+) -> (f32, f32) {
     let load = match *last {
-        Some((ns, fr)) if now.1 > fr => (now.0 - ns) as f64 / ((now.1 - fr) as f64 / rate.max(1) as f64 * 1e9),
+        Some((ns, fr)) if now.1 > fr => {
+            (now.0 - ns) as f64 / ((now.1 - fr) as f64 / rate.max(1) as f64 * 1e9)
+        }
         _ => 0.0,
     };
     *last = Some(now);
@@ -135,7 +148,10 @@ pub struct PluginScan {
     pub plugins: Vec<PluginInfo>,
     pub failed: Vec<(PathBuf, String)>,
     pub done: bool,
-    running: Option<(Receiver<star_vst3::scan::ScanResult>, Arc<(AtomicUsize, AtomicUsize)>)>,
+    running: Option<(
+        Receiver<star_vst3::scan::ScanResult>,
+        Arc<(AtomicUsize, AtomicUsize)>,
+    )>,
 }
 
 impl PluginScan {
@@ -145,7 +161,9 @@ impl PluginScan {
 
     /// (fichiers faits, total) pendant un scan.
     pub fn progress(&self) -> Option<(usize, usize)> {
-        self.running.as_ref().map(|(_, p)| (p.0.load(Ordering::Relaxed), p.1.load(Ordering::Relaxed)))
+        self.running
+            .as_ref()
+            .map(|(_, p)| (p.0.load(Ordering::Relaxed), p.1.load(Ordering::Relaxed)))
     }
 }
 
@@ -171,16 +189,26 @@ pub struct PluginRack {
 
 impl PluginRack {
     pub fn status(&self, m: usize, at: PlugAddr) -> SlotStatus {
-        self.hosts.get(m).and_then(Option::as_ref).and_then(|h| h.status.get(&at.host_slot()).cloned()).unwrap_or_default()
+        self.hosts
+            .get(m)
+            .and_then(Option::as_ref)
+            .and_then(|h| h.status.get(&at.host_slot()).cloned())
+            .unwrap_or_default()
     }
 
     pub fn editor_open(&self, m: usize, at: PlugAddr) -> bool {
-        self.hosts.get(m).and_then(Option::as_ref).is_some_and(|h| h.editors.contains(&at.host_slot()))
+        self.hosts
+            .get(m)
+            .and_then(Option::as_ref)
+            .is_some_and(|h| h.editors.contains(&at.host_slot()))
     }
 
     /// Le son du module passe-t-il par ses plugins en ce moment ? `None` : pas d'hôte.
     pub fn is_wet(&self, m: usize) -> Option<bool> {
-        self.hosts.get(m).and_then(Option::as_ref).map(|h| h.link.is_wet())
+        self.hosts
+            .get(m)
+            .and_then(Option::as_ref)
+            .map(|h| h.link.is_wet())
     }
 
     /// Mesures de l'hôte du module, s'il tourne.
@@ -190,7 +218,10 @@ impl PluginRack {
 
     /// Retard ajouté au module par ses plugins, en images.
     pub fn latency(&self, m: usize) -> u32 {
-        self.hosts.get(m).and_then(Option::as_ref).map_or(0, |h| h.link.latency())
+        self.hosts
+            .get(m)
+            .and_then(Option::as_ref)
+            .map_or(0, |h| h.link.latency())
     }
 }
 
@@ -204,7 +235,9 @@ impl Controller {
         if self.plugins.scan.running.is_some() {
             return;
         }
-        let Ok(exe) = std::env::current_exe() else { return };
+        let Ok(exe) = std::env::current_exe() else {
+            return;
+        };
         let (tx, rx) = crossbeam_channel::bounded(1);
         let progress = Arc::new((AtomicUsize::new(0), AtomicUsize::new(0)));
         let p = progress.clone();
@@ -212,11 +245,12 @@ impl Controller {
         std::thread::Builder::new()
             .name("vst3-scan".into())
             .spawn(move || {
-                let res = star_vst3::scan::scan(&exe, scan_cache().as_deref(), &[], |done, total| {
-                    p.0.store(done, Ordering::Relaxed);
-                    p.1.store(total, Ordering::Relaxed);
-                    repaint();
-                });
+                let res =
+                    star_vst3::scan::scan(&exe, scan_cache().as_deref(), &[], |done, total| {
+                        p.0.store(done, Ordering::Relaxed);
+                        p.1.store(total, Ordering::Relaxed);
+                        repaint();
+                    });
                 let _ = tx.send(res);
                 repaint();
             })
@@ -231,7 +265,11 @@ impl Controller {
             PlugAddr::Module(_) => Some(&cfg.plugins),
             PlugAddr::Clip { clip, .. } => match cfg.mode {
                 ModuleMode::Go => cfg.cues.get(clip).map(|c| c.plugins.as_slice()),
-                ModuleMode::Jingle => cfg.jingles.get(clip).and_then(Option::as_ref).map(|j| j.plugins.as_slice()),
+                ModuleMode::Jingle => cfg
+                    .jingles
+                    .get(clip)
+                    .and_then(Option::as_ref)
+                    .map(|j| j.plugins.as_slice()),
                 _ => None,
             },
         }
@@ -244,7 +282,11 @@ impl Controller {
             PlugAddr::Clip { clip, .. } => {
                 let list = match cfg.mode {
                     ModuleMode::Go => cfg.cues.get_mut(clip).map(|c| &mut c.plugins),
-                    ModuleMode::Jingle => cfg.jingles.get_mut(clip).and_then(Option::as_mut).map(|j| &mut j.plugins),
+                    ModuleMode::Jingle => cfg
+                        .jingles
+                        .get_mut(clip)
+                        .and_then(Option::as_mut)
+                        .map(|j| &mut j.plugins),
                     _ => None,
                 }?;
                 (list, CLIP_PLUGIN_SLOTS)
@@ -272,7 +314,9 @@ impl Controller {
 
     /// Met un plugin (ou rien) dans un slot. Ses réglages repartent de zéro.
     pub fn set_plugin(&mut self, m: usize, at: PlugAddr, plugin: Option<PluginRef>) {
-        let Some(s) = self.plugin_slot_mut(m, at) else { return };
+        let Some(s) = self.plugin_slot_mut(m, at) else {
+            return;
+        };
         let chosen = plugin.is_some();
         s.plugin = plugin;
         s.state = SlotState::default();
@@ -287,7 +331,9 @@ impl Controller {
     }
 
     pub fn set_plugin_bypass(&mut self, m: usize, at: PlugAddr, bypass: bool) {
-        let Some(s) = self.plugin_slot_mut(m, at) else { return };
+        let Some(s) = self.plugin_slot_mut(m, at) else {
+            return;
+        };
         if s.bypass != bypass {
             s.bypass = bypass;
             self.mark_dirty();
@@ -299,7 +345,9 @@ impl Controller {
         let idx = |at: PlugAddr| match at {
             PlugAddr::Module(s) | PlugAddr::Clip { slot: s, .. } => s,
         };
-        let Some(list) = self.plugin_slots_mut(m, a) else { return };
+        let Some(list) = self.plugin_slots_mut(m, a) else {
+            return;
+        };
         let (a, b) = (idx(a), idx(b));
         if a < list.len() && b < list.len() && a != b {
             list.swap(a, b);
@@ -309,12 +357,25 @@ impl Controller {
 
     fn editor_title(&self, m: usize, at: PlugAddr) -> String {
         let cfg = &self.project.modules[m];
-        let name = self.plugin_slot(m, at).and_then(|s| s.plugin.as_ref()).map(|p| p.name.clone()).unwrap_or_default();
+        let name = self
+            .plugin_slot(m, at)
+            .and_then(|s| s.plugin.as_ref())
+            .map(|p| p.name.clone())
+            .unwrap_or_default();
         let place = match at {
             PlugAddr::Module(_) => cfg.name.clone(),
             PlugAddr::Clip { clip, .. } => match cfg.mode {
-                ModuleMode::Go => cfg.cues.get(clip).map(|c| c.name.clone()).unwrap_or_default(),
-                _ => cfg.jingles.get(clip).and_then(Option::as_ref).map(|j| j.name.clone()).unwrap_or_default(),
+                ModuleMode::Go => cfg
+                    .cues
+                    .get(clip)
+                    .map(|c| c.name.clone())
+                    .unwrap_or_default(),
+                _ => cfg
+                    .jingles
+                    .get(clip)
+                    .and_then(Option::as_ref)
+                    .map(|j| j.name.clone())
+                    .unwrap_or_default(),
             },
         };
         format!("{name} — {place}")
@@ -339,15 +400,25 @@ impl Controller {
     /// Chaîne de plugins du clip `clip` (place du jingle ou du cue) : 0 s'il n'en a pas.
     pub(super) fn clip_chain(&self, m: usize, clip: usize) -> u32 {
         let at = PlugAddr::Clip { clip, slot: 0 };
-        let has = self.plugin_slots(m, at).is_some_and(|l| l.iter().any(|s| s.plugin.is_some()));
-        if has { clip as u32 + 1 } else { 0 }
+        let has = self
+            .plugin_slots(m, at)
+            .is_some_and(|l| l.iter().any(|s| s.plugin.is_some()));
+        if has {
+            clip as u32 + 1
+        } else {
+            0
+        }
     }
 
     /// Donne à l'emplacement de voix `slot` la chaîne de clip `chain` (avant d'y lancer un son).
     pub(super) fn set_slot_chain(&mut self, m: usize, slot: usize, chain: u32) {
         if slot < JINGLE_SLOTS && self.plugins.chains[m][slot] != chain {
             self.plugins.chains[m][slot] = chain;
-            self.engine.send(Command::SetSlotChain { module: m, slot, chain });
+            self.engine.send(Command::SetSlotChain {
+                module: m,
+                slot,
+                chain,
+            });
         }
     }
 
@@ -361,11 +432,16 @@ impl Controller {
     pub(super) fn reattach_plugins(&mut self) {
         let rate = self.rate();
         for m in 0..MAX_MODULES {
-            let same_rate = self.plugins.hosts[m].as_ref().is_some_and(|h| h.rate == rate);
+            let same_rate = self.plugins.hosts[m]
+                .as_ref()
+                .is_some_and(|h| h.rate == rate);
             if same_rate {
                 let link = self.plugins.hosts[m].as_ref().map(|h| h.link.clone());
                 if let Some(link) = link {
-                    self.engine.send(Command::SetPlug { module: m, port: Some(Box::new(PlugPort::new(link, rate))) });
+                    self.engine.send(Command::SetPlug {
+                        module: m,
+                        port: Some(Box::new(PlugPort::new(link, rate))),
+                    });
                 }
             } else {
                 // Les plugins sont préparés pour une fréquence : nouvel hôte.
@@ -384,24 +460,38 @@ impl Controller {
             self.plugins.suspended[i] = self.plugins.suspended[i + 1].take();
             self.plugins.chains[i] = self.plugins.chains[i + 1];
             self.plugins.restarts[i] = self.plugins.restarts[i + 1];
-            let port = self.plugins.hosts[i].as_ref().map(|h| Box::new(PlugPort::new(h.link.clone(), rate)));
+            let port = self.plugins.hosts[i]
+                .as_ref()
+                .map(|h| Box::new(PlugPort::new(h.link.clone(), rate)));
             self.engine.send(Command::SetPlug { module: i, port });
         }
-        self.engine.send(Command::SetPlug { module: MAX_MODULES - 1, port: None });
+        self.engine.send(Command::SetPlug {
+            module: MAX_MODULES - 1,
+            port: None,
+        });
         self.plugins.chains[MAX_MODULES - 1] = [0; JINGLE_SLOTS];
         // Le mixeur garde les chaînes par emplacement : on les lui redonne.
         for i in m..MAX_MODULES {
             for slot in 0..JINGLE_SLOTS {
-                self.engine.send(Command::SetSlotChain { module: i, slot, chain: self.plugins.chains[i][slot] });
+                self.engine.send(Command::SetSlotChain {
+                    module: i,
+                    slot,
+                    chain: self.plugins.chains[i][slot],
+                });
             }
         }
     }
 
     fn stop_module_host(&mut self, m: usize) {
         if let Some(mut h) = self.plugins.hosts[m].take() {
-            self.engine.send(Command::SetPlug { module: m, port: None });
+            self.engine.send(Command::SetPlug {
+                module: m,
+                port: None,
+            });
             h.host.stop();
-            self.plugins.graveyard.push((Instant::now(), h.link.clone()));
+            self.plugins
+                .graveyard
+                .push((Instant::now(), h.link.clone()));
         }
     }
 
@@ -426,7 +516,9 @@ impl Controller {
                 self.plugins.scan.running = None;
             }
         }
-        self.plugins.graveyard.retain(|(t, _)| t.elapsed() < Duration::from_secs(5));
+        self.plugins
+            .graveyard
+            .retain(|(t, _)| t.elapsed() < Duration::from_secs(5));
         for m in 0..MAX_MODULES {
             self.poll_module_host(m);
         }
@@ -435,17 +527,30 @@ impl Controller {
 
     /// Charges du callback audio et des hôtes, deux fois par seconde.
     fn measure_load(&mut self) {
-        if self.plugins.stats_at.is_some_and(|t| t.elapsed() < Duration::from_millis(500)) {
+        if self
+            .plugins
+            .stats_at
+            .is_some_and(|t| t.elapsed() < Duration::from_millis(500))
+        {
             return;
         }
         self.plugins.stats_at = Some(Instant::now());
         let rate = self.rate();
         let tel = &self.engine.telemetry;
-        let now = (tel.busy_ns.load(std::sync::atomic::Ordering::Relaxed), tel.frames.load(std::sync::atomic::Ordering::Relaxed));
+        let now = (
+            tel.busy_ns.load(std::sync::atomic::Ordering::Relaxed),
+            tel.frames.load(std::sync::atomic::Ordering::Relaxed),
+        );
         let a = &mut self.plugins.audio;
         (a.load, a.peak) = measure(&mut a.last, &mut a.peaks, now, tel.take_peak_load(), rate);
         for h in self.plugins.hosts.iter_mut().flatten() {
-            let (load, peak) = measure(&mut h.work, &mut h.peaks, h.link.work(), h.link.take_peak_load(), h.rate);
+            let (load, peak) = measure(
+                &mut h.work,
+                &mut h.peaks,
+                h.link.work(),
+                h.link.take_peak_load(),
+                h.rate,
+            );
             h.stats.load = load;
             h.stats.peak = peak;
         }
@@ -461,10 +566,20 @@ impl Controller {
         if cfg.mode == ModuleMode::Text {
             return out;
         }
-        out.extend(cfg.plugins.iter().take(MODULE_PLUGIN_SLOTS).cloned().enumerate());
+        out.extend(
+            cfg.plugins
+                .iter()
+                .take(MODULE_PLUGIN_SLOTS)
+                .cloned()
+                .enumerate(),
+        );
         let clips: Vec<&[PluginSlot]> = match cfg.mode {
             ModuleMode::Go => cfg.cues.iter().map(|c| c.plugins.as_slice()).collect(),
-            ModuleMode::Jingle => cfg.jingles.iter().map(|j| j.as_ref().map_or(&[][..], |j| j.plugins.as_slice())).collect(),
+            ModuleMode::Jingle => cfg
+                .jingles
+                .iter()
+                .map(|j| j.as_ref().map_or(&[][..], |j| j.plugins.as_slice()))
+                .collect(),
             _ => Vec::new(),
         };
         for (clip, list) in clips.into_iter().enumerate() {
@@ -505,10 +620,18 @@ impl Controller {
             for msg in h.host.poll() {
                 match msg {
                     FromHost::Ready => {}
-                    FromHost::Loaded { slot, latency, error, name } => {
+                    FromHost::Loaded {
+                        slot,
+                        latency,
+                        error,
+                        name,
+                    } => {
                         let status = match error {
                             Some(e) => {
-                                star_core::log::warn(&format!("Plugin « {name} » (module {}) : {e}", m + 1));
+                                star_core::log::warn(&format!(
+                                    "Plugin « {name} » (module {}) : {e}",
+                                    m + 1
+                                ));
                                 SlotStatus::Error(e)
                             }
                             None if !h.loaded.contains_key(&slot) => SlotStatus::Empty,
@@ -533,10 +656,15 @@ impl Controller {
                     FromHost::EditorClosed { slot, error } => {
                         h.editors.remove(&slot);
                         if let Some(e) = error {
-                            self.status = Some(format!("{} : {e}", tr("Fenêtre du plugin", "Plugin window")));
+                            self.status = Some(format!(
+                                "{} : {e}",
+                                tr("Fenêtre du plugin", "Plugin window")
+                            ));
                         }
                     }
-                    FromHost::Log { message } => star_core::log::write(&format!("Plugins du module {} : {message}", m + 1)),
+                    FromHost::Log { message } => {
+                        star_core::log::write(&format!("Plugins du module {} : {message}", m + 1))
+                    }
                 }
             }
             let dead = match h.host.health() {
@@ -611,12 +739,23 @@ impl Controller {
                 repaint();
             });
             let spawned = std::env::current_exe().and_then(|exe| {
-                PluginHost::spawn(&exe, &format!("m{}", m + 1), MODULE_PLUGIN_SLOTS, PLUGIN_LANES, rate, PLUGIN_BLOCK, notify)
+                PluginHost::spawn(
+                    &exe,
+                    &format!("m{}", m + 1),
+                    MODULE_PLUGIN_SLOTS,
+                    PLUGIN_LANES,
+                    rate,
+                    PLUGIN_BLOCK,
+                    notify,
+                )
             });
             match spawned {
                 Ok(host) => {
                     let link = host.link();
-                    self.engine.send(Command::SetPlug { module: m, port: Some(Box::new(PlugPort::new(link.clone(), rate))) });
+                    self.engine.send(Command::SetPlug {
+                        module: m,
+                        port: Some(Box::new(PlugPort::new(link.clone(), rate))),
+                    });
                     self.plugins.hosts[m] = Some(ModuleHost {
                         stats: HostStats::default(),
                         work: None,
@@ -639,7 +778,9 @@ impl Controller {
         }
 
         // Accord avec le projet : plugins et réglages à (re)charger, contournements.
-        let h = self.plugins.hosts[m].as_mut().expect("hôte lancé ci-dessus");
+        let h = self.plugins.hosts[m]
+            .as_mut()
+            .expect("hôte lancé ci-dessus");
         let mut bypass = 0u32;
         let mut seen = HashSet::new();
         for (slot, cfg) in &wanted {
@@ -648,8 +789,19 @@ impl Controller {
             let want = cfg.plugin.clone().map(|p| (p, cfg.state.clone()));
             if want.as_ref() != h.loaded.get(&slot) {
                 let state = cfg.state.clone();
-                if h.host.send(&ToHost::Load { slot, plugin: cfg.plugin.clone(), state }) {
-                    h.status.insert(slot, if cfg.plugin.is_some() { SlotStatus::Loading } else { SlotStatus::Empty });
+                if h.host.send(&ToHost::Load {
+                    slot,
+                    plugin: cfg.plugin.clone(),
+                    state,
+                }) {
+                    h.status.insert(
+                        slot,
+                        if cfg.plugin.is_some() {
+                            SlotStatus::Loading
+                        } else {
+                            SlotStatus::Empty
+                        },
+                    );
                     h.editors.remove(&slot);
                     match want {
                         Some(w) => h.loaded.insert(slot, w),
@@ -661,26 +813,47 @@ impl Controller {
                 if cfg.bypass {
                     bypass |= 1 << slot;
                 }
-            } else if h.bypass.get(&slot).copied().unwrap_or(false) != cfg.bypass && h.host.send(&ToHost::Bypass { slot, bypass: cfg.bypass }) {
+            } else if h.bypass.get(&slot).copied().unwrap_or(false) != cfg.bypass
+                && h.host.send(&ToHost::Bypass {
+                    slot,
+                    bypass: cfg.bypass,
+                })
+            {
                 h.bypass.insert(slot, cfg.bypass);
             }
         }
         // Clips retirés, déplacés ou d'un autre mode : leurs plugins sont libérés.
-        let gone: Vec<usize> = h.loaded.keys().copied().filter(|s| !seen.contains(s)).collect();
+        let gone: Vec<usize> = h
+            .loaded
+            .keys()
+            .copied()
+            .filter(|s| !seen.contains(s))
+            .collect();
         for slot in gone {
-            if h.host.send(&ToHost::Load { slot, plugin: None, state: SlotState::default() }) {
+            if h.host.send(&ToHost::Load {
+                slot,
+                plugin: None,
+                state: SlotState::default(),
+            }) {
                 h.loaded.remove(&slot);
                 h.status.remove(&slot);
                 h.editors.remove(&slot);
                 if h.bypass.remove(&slot) == Some(true) {
-                    h.host.send(&ToHost::Bypass { slot, bypass: false });
+                    h.host.send(&ToHost::Bypass {
+                        slot,
+                        bypass: false,
+                    });
                 }
             }
         }
         h.link.set_bypass(bypass);
         h.stats.active = wanted
             .iter()
-            .filter(|(slot, cfg)| cfg.plugin.is_some() && !cfg.bypass && matches!(h.status.get(slot), Some(SlotStatus::Ready { .. })))
+            .filter(|(slot, cfg)| {
+                cfg.plugin.is_some()
+                    && !cfg.bypass
+                    && matches!(h.status.get(slot), Some(SlotStatus::Ready { .. }))
+            })
             .count();
     }
 }

@@ -25,6 +25,12 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 
 ### Améliorations
 
+- **Développement** : CI sur push et pull request pour le formatage, les tests du workspace et
+  Clippy ; suppression de la crate PowerPoint autonome, qui n'était plus utilisée. Les outils de
+  release synchronisent maintenant les versions et vérifient tags, `Cargo.lock` et changelogs.
+- **Fiabilité** : les erreurs de démarrage de l'accueil MediaStar et les configurations de sortie
+  CueStar absentes ou invalides sont désormais consignées au lieu d'être ignorées ou remplacées
+  silencieusement par les valeurs par défaut.
 - **Égaliseur** : le coupe-bas actif fait plonger la courbe sous sa fréquence (JingleStar, CueStar).
 - **Licences** : chaque paquet livre le texte complet des licences des bibliothèques et des polices utilisées ; JingleStar seul pour Windows est livré en zip (programme et dossier licences) ; le code source de libmpv, FFmpeg et de leurs dépendances (GPL) est publié à côté des paquets CueStar et MediaStar. Fichier LICENSE (MIT) à la racine du dépôt.
 

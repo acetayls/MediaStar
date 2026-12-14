@@ -6,8 +6,8 @@ use std::hash::Hash;
 
 use egui::{RichText, Ui};
 
-pub use star_ui::sound_editor::{listen_button, sound_rows};
 use star_ui::sound_editor::WaveSource;
+pub use star_ui::sound_editor::{listen_button, sound_rows};
 use star_ui::widgets::peaks_background;
 
 use crate::audio::buffer::AudioBuffer;
@@ -31,5 +31,6 @@ pub fn sound_waveform_and_eq(
         background: Box::new(peaks_background(|a, b, n| buf.peaks(a, b, n))),
         playhead: playhead.map(|p| p as f64 / rate),
     });
-    star_ui::sound_editor::sound_waveform_and_eq(ui, id_salt, s, wave, status, eq_rate).map(|t| (t * rate) as usize)
+    star_ui::sound_editor::sound_waveform_and_eq(ui, id_salt, s, wave, status, eq_rate)
+        .map(|t| (t * rate) as usize)
 }

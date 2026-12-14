@@ -1,7 +1,7 @@
 //! Moteur de sortie : points, boucle, filtres son et cadrage d'un élément posés sur un lecteur mpv.
 
-use crate::protocol::{Clip, Fit, Framing};
 use super::mpv::Mpv;
+use crate::protocol::{Clip, Fit, Framing};
 
 use super::audio_filter;
 
@@ -12,18 +12,35 @@ pub(super) fn apply_clip(m: &Mpv, clip: Option<&Clip>, looping: bool) -> Vec<aud
     let secs = |v: f64| format!("{:.3}", v.max(0.0));
     let none = "none".to_string();
     let (start, end, ab, image, stages) = match clip {
-        None => (none.clone(), none.clone(), None, "inf".to_string(), Vec::new()),
+        None => (
+            none.clone(),
+            none.clone(),
+            None,
+            "inf".to_string(),
+            Vec::new(),
+        ),
         Some(c) => {
             let s = &c.sound;
-            let start = if s.start > 0.0 { secs(s.start) } else { none.clone() };
+            let start = if s.start > 0.0 {
+                secs(s.start)
+            } else {
+                none.clone()
+            };
             let end_opt = s.end.filter(|e| *e > s.start);
             // En boucle avec des traits de boucle : mpv saute de la fin de boucle à son début.
             let ab = (looping && (s.loop_start.is_some() || s.loop_end.is_some()))
                 .then(|| (s.loop_start.unwrap_or(s.start), s.loop_end.or(end_opt)))
                 .and_then(|(a, b)| b.filter(|b| *b > a).map(|b| (a, b)));
             // La fin coupe le média ; en boucle, c'est la fin de boucle qui compte.
-            let end = if looping { none.clone() } else { end_opt.map(secs).unwrap_or_else(|| none.clone()) };
-            let image = c.image_secs.map(|d| format!("{d:.3}")).unwrap_or_else(|| "inf".into());
+            let end = if looping {
+                none.clone()
+            } else {
+                end_opt.map(secs).unwrap_or_else(|| none.clone())
+            };
+            let image = c
+                .image_secs
+                .map(|d| format!("{d:.3}"))
+                .unwrap_or_else(|| "inf".into());
             (start, end, ab, image, audio_filter::stages(s))
         }
     };
@@ -43,7 +60,10 @@ pub(super) fn apply_clip(m: &Mpv, clip: Option<&Clip>, looping: bool) -> Vec<aud
     }
     let _ = m.set_property("image-display-duration", &image);
     let _ = m.set_property("af", &audio_filter::af_value(&stages));
-    let _ = m.set_property("video-rotate", &clip.map_or(0, |c| c.rotation()).to_string());
+    let _ = m.set_property(
+        "video-rotate",
+        &clip.map_or(0, |c| c.rotation()).to_string(),
+    );
     let framing = clip.and_then(|c| c.framing);
     set_framing(m, framing.as_ref());
     if let Some(f) = framing.and_then(|f| f.fit) {
@@ -55,9 +75,19 @@ pub(super) fn apply_clip(m: &Mpv, clip: Option<&Clip>, looping: bool) -> Vec<aud
 /// Taille et position de l'image (le rognage attend la taille de l'image : `set_crop`).
 pub(super) fn set_framing(m: &Mpv, f: Option<&Framing>) {
     let f = f.copied().unwrap_or_default();
-    let scale = if f.scale.is_finite() { f.scale.clamp(0.1, 10.0) } else { 1.0 } as f64;
+    let scale = if f.scale.is_finite() {
+        f.scale.clamp(0.1, 10.0)
+    } else {
+        1.0
+    } as f64;
     let _ = m.set_property("video-zoom", &format!("{:.4}", scale.log2()));
-    let pan = f.pan.map(|v| if v.is_finite() { v.clamp(-2.0, 2.0) } else { 0.0 });
+    let pan = f.pan.map(|v| {
+        if v.is_finite() {
+            v.clamp(-2.0, 2.0)
+        } else {
+            0.0
+        }
+    });
     let _ = m.set_property("video-pan-x", &format!("{:.4}", pan[0]));
     let _ = m.set_property("video-pan-y", &format!("{:.4}", pan[1]));
 }
@@ -73,16 +103,35 @@ pub(super) fn set_crop(m: &Mpv, f: Option<&Framing>, last: &mut String, size_kno
         Some(f) => {
             let [l, t, r, b] = f.crop_clamped();
             // Taille décodée (avant tout filtre ou rognage) ; arrondi au pixel pair (chroma 4:2:0).
-            let dim = |k: &str| m.get_property(k).and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0);
+            let dim = |k: &str| {
+                m.get_property(k)
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .filter(|v| *v > 0.0)
+            };
             let even = |v: f64| ((v / 2.0).round() * 2.0) as i64;
-            let size = if size_known { dim("video-dec-params/w").zip(dim("video-dec-params/h")).or(dim("video-params/w").zip(dim("video-params/h"))) } else { None };
+            let size = if size_known {
+                dim("video-dec-params/w")
+                    .zip(dim("video-dec-params/h"))
+                    .or(dim("video-params/w").zip(dim("video-params/h")))
+            } else {
+                None
+            };
             match size {
                 Some((w, h)) => {
                     let (x, y) = (even(w * l as f64), even(h * t as f64));
-                    let (cw, ch) = (even(w * (1.0 - l - r) as f64).max(2), even(h * (1.0 - t - b) as f64).max(2));
+                    let (cw, ch) = (
+                        even(w * (1.0 - l - r) as f64).max(2),
+                        even(h * (1.0 - t - b) as f64).max(2),
+                    );
                     format!("crop:{cw}x{ch}+{x}+{y}")
                 }
-                None if size_known => format!("vf:crop=w=iw*{:.4}:h=ih*{:.4}:x=iw*{:.4}:y=ih*{:.4}", 1.0 - l - r, 1.0 - t - b, l, t),
+                None if size_known => format!(
+                    "vf:crop=w=iw*{:.4}:h=ih*{:.4}:x=iw*{:.4}:y=ih*{:.4}",
+                    1.0 - l - r,
+                    1.0 - t - b,
+                    l,
+                    t
+                ),
                 // Taille pas encore connue : le rognage sera posé à l'arrivée de l'image.
                 None => return,
             }
@@ -97,7 +146,13 @@ pub(super) fn set_crop(m: &Mpv, f: Option<&Framing>, last: &mut String, size_kno
                 // Pas de `video-crop` (mpv ancien) : filtre en proportions.
                 if let Some(f) = f {
                     let [l, t, r, b] = f.crop_clamped();
-                    let vf = format!("crop=w=iw*{:.4}:h=ih*{:.4}:x=iw*{:.4}:y=ih*{:.4}", 1.0 - l - r, 1.0 - t - b, l, t);
+                    let vf = format!(
+                        "crop=w=iw*{:.4}:h=ih*{:.4}:x=iw*{:.4}:y=ih*{:.4}",
+                        1.0 - l - r,
+                        1.0 - t - b,
+                        l,
+                        t
+                    );
                     let _ = m.set_property("vf", &vf);
                 }
             } else if last.starts_with("vf:") {

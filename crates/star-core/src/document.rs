@@ -51,7 +51,11 @@ pub fn save<D: Document>(doc: &D, path: &Path, backup: bool) -> anyhow::Result<(
     // Jamais de `null` dans le fichier : il le rendrait illisible.
     let mut clean = doc.clone();
     clean.sanitize();
-    write_atomic(path, serde_json::to_string_pretty(&clean)?.as_bytes(), backup)
+    write_atomic(
+        path,
+        serde_json::to_string_pretty(&clean)?.as_bytes(),
+        backup,
+    )
 }
 
 /// Écrit `bytes` dans `path` par un fichier temporaire forcé sur le disque puis renommé
@@ -77,7 +81,12 @@ pub fn write_atomic(path: &Path, bytes: &[u8], backup: bool) -> anyhow::Result<(
 
 /// Médias introuvables (sans doublon).
 pub fn missing_files<D: Document>(doc: &mut D) -> Vec<PathBuf> {
-    let mut v: Vec<PathBuf> = doc.media_paths().into_iter().filter(|p| !p.exists()).map(|p| p.clone()).collect();
+    let mut v: Vec<PathBuf> = doc
+        .media_paths()
+        .into_iter()
+        .filter(|p| !p.exists())
+        .map(|p| p.clone())
+        .collect();
     v.sort();
     v.dedup();
     v
@@ -87,7 +96,9 @@ pub fn missing_files<D: Document>(doc: &mut D) -> Vec<PathBuf> {
 /// ancien chemin est cherché à la même place par rapport au fichier projet
 /// (« …/Spectacle/sons/a.wav » → « <dossier du projet>/sons/a.wav »). Renvoie le nombre corrigé.
 pub fn resolve_moved<D: Document>(doc: &mut D, project_file: &Path) -> usize {
-    let Some(base) = project_file.parent() else { return 0 };
+    let Some(base) = project_file.parent() else {
+        return 0;
+    };
     let mut fixed = 0;
     for p in doc.media_paths() {
         if p.exists() {
@@ -144,7 +155,9 @@ pub fn relocate<D: Document>(doc: &mut D, folder: &Path) -> usize {
 
 /// Fichiers d'un dossier et de ses sous-dossiers (8 niveaux au plus), par nom en minuscules.
 fn index_files(dir: &Path, index: &mut HashMap<OsString, PathBuf>, depth: usize) {
-    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    let Ok(rd) = std::fs::read_dir(dir) else {
+        return;
+    };
     for e in rd.flatten() {
         let p = e.path();
         if p.is_dir() {

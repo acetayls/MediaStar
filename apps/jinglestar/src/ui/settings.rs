@@ -2,17 +2,19 @@
 
 use egui::RichText;
 
+use super::theme::*;
 use crate::audio::engine::{host_names, list_devices};
 use star_core::i18n::{tr, Lang};
-use super::theme::*;
 
-use super::{JingleStarApp, build_version, settings_viewport};
+use super::{build_version, settings_viewport, JingleStarApp};
 
 impl JingleStarApp {
     // ------------------------------------------------------------ préférences
 
     pub(super) fn settings_window(&mut self, ctx: &egui::Context) {
-        let Some(draft) = self.settings.as_mut() else { return };
+        let Some(draft) = self.settings.as_mut() else {
+            return;
+        };
         let mut open = true;
         let mut apply = false;
         let mut close = false;
@@ -159,7 +161,7 @@ impl JingleStarApp {
                     if ui.button(tr("Fermer", "Close")).clicked() {
                         close = true;
                     }
-                
+
                 });
                 // Version de build, pour savoir quelle mise à jour est installée.
                 let v = build_version();
@@ -184,7 +186,11 @@ impl JingleStarApp {
             let broken = self.ctrl.device.is_none()
                 || self.ctrl.device_lost
                 || self.ctrl.device_error.is_some()
-                || self.ctrl.device.as_ref().is_some_and(|d| d.wanted_missing.is_some());
+                || self
+                    .ctrl
+                    .device
+                    .as_ref()
+                    .is_some_and(|d| d.wanted_missing.is_some());
             if a != self.ctrl.project.audio || broken {
                 self.ctrl.set_audio_settings(a);
             }
