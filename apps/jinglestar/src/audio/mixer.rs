@@ -173,6 +173,11 @@ pub struct Telemetry {
     pub fading: [[AtomicBool; SLOTS]; MAX_MODULES],
     /// Nombre d'appels du callback audio : s'il ne bouge plus, le flux est arrêté.
     pub callbacks: AtomicU64,
+    /// Temps passé dans le mixeur (ns) et images rendues : charge du callback audio.
+    pub busy_ns: AtomicU64,
+    pub frames: AtomicU64,
+    /// Pic de charge d'un bloc, en millièmes de sa durée (remis à zéro à la lecture).
+    pub peak_load: AtomicU32,
 }
 
 impl Telemetry {
@@ -183,7 +188,15 @@ impl Telemetry {
             peak: std::array::from_fn(|_| std::array::from_fn(|_| AtomicU32::new(0))),
             fading: std::array::from_fn(|_| std::array::from_fn(|_| AtomicBool::new(false))),
             callbacks: AtomicU64::new(0),
+            busy_ns: AtomicU64::new(0),
+            frames: AtomicU64::new(0),
+            peak_load: AtomicU32::new(0),
         }
+    }
+
+    /// Pic de charge du callback depuis le dernier appel (1 = toute la durée du bloc).
+    pub fn take_peak_load(&self) -> f32 {
+        self.peak_load.swap(0, Ordering::Relaxed) as f32 / 1000.0
     }
 
     /// Lit la position (en images) d'un emplacement, `None` s'il ne joue pas.
@@ -412,6 +425,8 @@ pub struct Mixer {
     /// Les buffers terminés sont renvoyés hors du thread audio pour y être libérés.
     garbage: Sender<Arc<AudioBuffer>>,
     telemetry: Arc<Telemetry>,
+    /// Fréquence d'échantillonnage (mesure de la charge).
+    rate: f32,
     /// Hôte de plugins de chaque module. Le contrôleur garde son propre lien vers chaque
     /// hôte : en retirer un ici ne libère pas la mémoire partagée sur le thread audio.
     plugs: Vec<Option<Box<star_vst3::client::PlugPort>>>,
@@ -475,6 +490,7 @@ impl Mixer {
             events,
             garbage,
             telemetry,
+            rate: sr,
             plugs: (0..MAX_MODULES).map(|_| None).collect(),
         };
         // Des départs restés en file pendant que le périphérique était fermé
@@ -701,6 +717,21 @@ impl Mixer {
 
     /// Remplit `out` (entrelacé, `channels` canaux).
     pub fn process(&mut self, out: &mut [f32]) {
+        let started = std::time::Instant::now();
+        self.render(out);
+        // Charge : temps de calcul rapporté à la durée du bloc (au-delà de 100 %, ça craque).
+        let ns = started.elapsed().as_nanos() as u64;
+        let frames = out.len() / self.channels;
+        let tel = &self.telemetry;
+        tel.busy_ns.fetch_add(ns, Ordering::Relaxed);
+        tel.frames.fetch_add(frames as u64, Ordering::Relaxed);
+        let budget = frames as f64 / self.rate as f64 * 1e9;
+        if budget > 0.0 {
+            tel.peak_load.fetch_max((ns as f64 / budget * 1000.0).min(1e6) as u32, Ordering::Relaxed);
+        }
+    }
+
+    fn render(&mut self, out: &mut [f32]) {
         self.telemetry.callbacks.fetch_add(1, Ordering::Relaxed);
         while let Ok(cmd) = self.commands.try_recv() {
             self.handle(cmd);

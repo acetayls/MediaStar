@@ -342,6 +342,11 @@ plugins; reverb and echo tails keep ringing after the sound ends. An **FX** tag 
 jingle tile and in the cue list. These plugins run in the module's process, with the same delay
 of about 10 ms.
 
+**Status bar.** "Audio 12 % · peak 30 %": JingleStar's processing time relative to the sound's
+duration, and its peak over 5 s (orange from 70 %, red at 100 %: above that, sound crackles;
+then raise the buffer size in Preferences). "FX 3 · CPU 8 %": active plugins (loaded, not
+bypassed) and the load of their processes. Hover for details per module, with the added delay.
+
 VST is a registered trademark of Steinberg Media Technologies GmbH.
 
 ## Output routing

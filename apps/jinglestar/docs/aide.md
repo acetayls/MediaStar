@@ -351,6 +351,11 @@ les plugins du module ; les queues de réverb et d'écho continuent après la fi
 étiquette **FX** le signale sur la case du jingle et dans la liste des cues. Ces plugins
 tournent dans le processus du module, avec le même retard d'environ 10 ms.
 
+**Barre du bas.** « Audio 12 % · pic 30 % » : temps de calcul de JingleStar rapporté à la durée
+du son, et son pic sur 5 s (orange dès 70 %, rouge à 100 % : au-delà, le son craque ; augmentez
+alors la taille de buffer dans les Préférences). « FX 3 · CPU 8 % » : plugins actifs (chargés et
+non contournés) et charge de leurs processus. Au survol, le détail par module avec le retard ajouté.
+
 VST est une marque déposée de Steinberg Media Technologies GmbH.
 
 ## Le routage des sorties

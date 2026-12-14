@@ -49,6 +49,16 @@ impl PlugLink {
         self.shm.set_bypass(mask);
     }
 
+    /// (temps de traitement de l'hôte en ns, images traitées) depuis son lancement.
+    pub fn work(&self) -> (u64, u64) {
+        self.shm.work()
+    }
+
+    /// Pic de charge de l'hôte depuis le dernier appel (1 = tout le temps réel).
+    pub fn take_peak_load(&self) -> f32 {
+        self.shm.take_peak_load()
+    }
+
     fn is_usable(&self) -> bool {
         !self.dead.load(Ordering::Acquire) && self.shm.is_ready()
     }
@@ -206,7 +216,10 @@ impl PlugPort {
             self.link.wet.store(true, Ordering::Relaxed);
         } else {
             self.late_frames += n;
-            self.link.late_blocks.fetch_add(1, Ordering::Relaxed);
+            // Seuls comptent les trous dans un son déjà traité (pas l'attente du démarrage).
+            if self.wet > 0.0 {
+                self.link.late_blocks.fetch_add(1, Ordering::Relaxed);
+            }
             if self.late_frames as f32 > STALL_SECS * self.sample_rate {
                 self.link.stalled.store(true, Ordering::Release);
             }

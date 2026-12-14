@@ -42,6 +42,11 @@ struct Header {
     max_block: AtomicU32,
     /// Voies de clips dans chaque image de la file aller.
     lanes: u32,
+    /// Temps passé à traiter le son (ns) et images traitées, depuis l'ouverture : charge de l'hôte.
+    busy_ns: AtomicU64,
+    done_frames: AtomicU64,
+    /// Pic de charge d'un passage, en millièmes du temps réel (remis à zéro à la lecture).
+    peak_load: AtomicU32,
 }
 
 /// Valeurs par image de la file aller pour `lanes` voies de clips.
@@ -232,6 +237,29 @@ impl Shm {
 
     pub fn latency(&self) -> u32 {
         self.header().latency.load(Ordering::Relaxed)
+    }
+
+    /// Côté hôte : `frames` images traitées en `ns` nanosecondes.
+    pub fn add_work(&self, ns: u64, frames: usize) {
+        let h = self.header();
+        h.busy_ns.fetch_add(ns, Ordering::Relaxed);
+        h.done_frames.fetch_add(frames as u64, Ordering::Relaxed);
+    }
+
+    /// Côté hôte : charge mesurée sur une courte fenêtre (1 = tout le temps réel), pour le pic.
+    pub fn note_load(&self, load: f32) {
+        self.header().peak_load.fetch_max((load * 1000.0).clamp(0.0, 1e6) as u32, Ordering::Relaxed);
+    }
+
+    /// (temps de traitement en ns, images traitées) depuis l'ouverture.
+    pub fn work(&self) -> (u64, u64) {
+        let h = self.header();
+        (h.busy_ns.load(Ordering::Relaxed), h.done_frames.load(Ordering::Relaxed))
+    }
+
+    /// Pic de charge depuis le dernier appel (1 = tout le temps réel).
+    pub fn take_peak_load(&self) -> f32 {
+        self.header().peak_load.swap(0, Ordering::Relaxed) as f32 / 1000.0
     }
 
     // --- Côté appli ---

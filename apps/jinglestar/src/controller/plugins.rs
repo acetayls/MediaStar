@@ -70,7 +70,44 @@ pub enum SlotStatus {
     Error(String),
 }
 
+/// Mesures d'un hôte de plugins, mises à jour deux fois par seconde.
+#[derive(Debug, Clone, Default)]
+pub struct HostStats {
+    /// Charge de l'hôte : temps de calcul des plugins rapporté au temps réel (1 = 100 %).
+    pub load: f32,
+    /// Pic de charge sur les 5 dernières secondes.
+    pub peak: f32,
+    /// Plugins chargés et non contournés.
+    pub active: usize,
+}
+
+/// Charge du callback audio de JingleStar (mixeur et aller-retour vers les plugins).
+#[derive(Debug, Clone, Default)]
+pub struct AudioLoad {
+    pub load: f32,
+    pub peak: f32,
+    last: Option<(u64, u64)>,
+    peaks: std::collections::VecDeque<f32>,
+}
+
+/// Moyenne et pic glissant (10 mesures, 5 s) à partir de compteurs (ns, images).
+fn measure(last: &mut Option<(u64, u64)>, peaks: &mut std::collections::VecDeque<f32>, now: (u64, u64), peak: f32, rate: u32) -> (f32, f32) {
+    let load = match *last {
+        Some((ns, fr)) if now.1 > fr => (now.0 - ns) as f64 / ((now.1 - fr) as f64 / rate.max(1) as f64 * 1e9),
+        _ => 0.0,
+    };
+    *last = Some(now);
+    peaks.push_back(peak);
+    while peaks.len() > 10 {
+        peaks.pop_front();
+    }
+    (load as f32, peaks.iter().copied().fold(0.0, f32::max))
+}
+
 struct ModuleHost {
+    stats: HostStats,
+    work: Option<(u64, u64)>,
+    peaks: std::collections::VecDeque<f32>,
     host: PluginHost,
     link: Arc<PlugLink>,
     rate: u32,
@@ -125,6 +162,10 @@ pub struct PluginRack {
     open_when_loaded: Vec<(usize, usize)>,
     /// Chaîne de clip donnée à chaque emplacement de voix du mixeur (0 = aucune).
     chains: [[u32; JINGLE_SLOTS]; MAX_MODULES],
+    /// Relances de l'hôte de chaque module depuis l'ouverture de JingleStar.
+    pub restarts: [u32; MAX_MODULES],
+    pub audio: AudioLoad,
+    stats_at: Option<Instant>,
     pub scan: PluginScan,
 }
 
@@ -140,6 +181,11 @@ impl PluginRack {
     /// Le son du module passe-t-il par ses plugins en ce moment ? `None` : pas d'hôte.
     pub fn is_wet(&self, m: usize) -> Option<bool> {
         self.hosts.get(m).and_then(Option::as_ref).map(|h| h.link.is_wet())
+    }
+
+    /// Mesures de l'hôte du module, s'il tourne.
+    pub fn stats(&self, m: usize) -> Option<&HostStats> {
+        self.hosts.get(m).and_then(Option::as_ref).map(|h| &h.stats)
     }
 
     /// Retard ajouté au module par ses plugins, en images.
@@ -337,6 +383,7 @@ impl Controller {
             self.plugins.crashes[i] = std::mem::take(&mut self.plugins.crashes[i + 1]);
             self.plugins.suspended[i] = self.plugins.suspended[i + 1].take();
             self.plugins.chains[i] = self.plugins.chains[i + 1];
+            self.plugins.restarts[i] = self.plugins.restarts[i + 1];
             let port = self.plugins.hosts[i].as_ref().map(|h| Box::new(PlugPort::new(h.link.clone(), rate)));
             self.engine.send(Command::SetPlug { module: i, port });
         }
@@ -382,6 +429,25 @@ impl Controller {
         self.plugins.graveyard.retain(|(t, _)| t.elapsed() < Duration::from_secs(5));
         for m in 0..MAX_MODULES {
             self.poll_module_host(m);
+        }
+        self.measure_load();
+    }
+
+    /// Charges du callback audio et des hôtes, deux fois par seconde.
+    fn measure_load(&mut self) {
+        if self.plugins.stats_at.is_some_and(|t| t.elapsed() < Duration::from_millis(500)) {
+            return;
+        }
+        self.plugins.stats_at = Some(Instant::now());
+        let rate = self.rate();
+        let tel = &self.engine.telemetry;
+        let now = (tel.busy_ns.load(std::sync::atomic::Ordering::Relaxed), tel.frames.load(std::sync::atomic::Ordering::Relaxed));
+        let a = &mut self.plugins.audio;
+        (a.load, a.peak) = measure(&mut a.last, &mut a.peaks, now, tel.take_peak_load(), rate);
+        for h in self.plugins.hosts.iter_mut().flatten() {
+            let (load, peak) = measure(&mut h.work, &mut h.peaks, h.link.work(), h.link.take_peak_load(), h.rate);
+            h.stats.load = load;
+            h.stats.peak = peak;
         }
     }
 
@@ -495,6 +561,7 @@ impl Controller {
             if let Some(why) = dead {
                 let name = self.project.modules[m].name.clone();
                 star_core::log::warn(&format!("Hôte de plugins du module « {name} » : {why}"));
+                self.plugins.restarts[m] += 1;
                 let now = Instant::now();
                 let crashes = &mut self.plugins.crashes[m];
                 crashes.retain(|t| now.duration_since(*t) < CRASH_WINDOW);
@@ -551,6 +618,9 @@ impl Controller {
                     let link = host.link();
                     self.engine.send(Command::SetPlug { module: m, port: Some(Box::new(PlugPort::new(link.clone(), rate))) });
                     self.plugins.hosts[m] = Some(ModuleHost {
+                        stats: HostStats::default(),
+                        work: None,
+                        peaks: Default::default(),
                         host,
                         link,
                         rate,
@@ -608,5 +678,9 @@ impl Controller {
             }
         }
         h.link.set_bypass(bypass);
+        h.stats.active = wanted
+            .iter()
+            .filter(|(slot, cfg)| cfg.plugin.is_some() && !cfg.bypass && matches!(h.status.get(slot), Some(SlotStatus::Ready { .. })))
+            .count();
     }
 }

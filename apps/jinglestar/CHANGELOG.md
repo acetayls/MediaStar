@@ -18,6 +18,9 @@
   éditeur, sous l'égaliseur. Traités après l'égaliseur du son, avant les plugins du module ;
   les queues de réverb et d'écho continuent après la fin du son. Étiquette **FX** sur la case
   du jingle et dans la liste des cues.
+- **Charge audio et plugins dans la barre du bas** : charge audio de JingleStar avec son pic
+  sur 5 s (orange dès 70 %, rouge à 100 % : au-delà, le son craque), nombre de plugins actifs
+  et CPU des plugins. Au survol : le détail par module (plugins actifs, CPU et pic, retard).
 - **Mode Show** : bouton **🔒 SHOW** dans la barre du haut. Un clic verrouille tout ce qui
   modifie le projet pendant le spectacle (mode édition, ajout et retrait de jingles, morceaux,
   cues et modules, glisser-déposer, menus du clic droit, renommages, Nouveau, Ouvrir,

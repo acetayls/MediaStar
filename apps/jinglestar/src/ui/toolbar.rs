@@ -156,6 +156,62 @@ impl JingleStarApp {
         });
     }
 
+    /// Charge audio (avec son pic) et plugins, à gauche de l'état de chargement :
+    /// « Audio 12 % · pic 30 % · FX 3 · 8 % ». Le détail par module est au survol.
+    fn load_status(&mut self, ui: &mut egui::Ui) {
+        if self.ctrl.device.is_none() {
+            return;
+        }
+        // Les mesures sont refaites deux fois par seconde.
+        ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+        let pct = |x: f32| format!("{:.0} %", x * 100.0);
+        let level = |peak: f32| if peak >= 1.0 { STOP } else if peak >= 0.7 { ACCENT } else { TEXT_DIM };
+        let rate = self.ctrl.sample_rate().max(1) as f32;
+        let p = &self.ctrl.plugins;
+        let mut tip = vec![format!(
+            "{} : {} ({} {} {}). {}",
+            tr("Charge audio de JingleStar", "JingleStar audio load"),
+            pct(p.audio.load),
+            tr("pic", "peak"),
+            pct(p.audio.peak),
+            tr("sur 5 s", "over 5 s"),
+            tr("Au-delà de 100 %, le son craque.", "Above 100 %, sound crackles."),
+        )];
+        let (mut fx, mut fx_load, mut fx_peak, mut hosts) = (0usize, 0f32, 0f32, false);
+        for m in 0..self.ctrl.project.module_count {
+            let Some(st) = p.stats(m) else { continue };
+            hosts = true;
+            fx += st.active;
+            fx_load += st.load;
+            fx_peak = fx_peak.max(st.peak);
+            let ms = p.latency(m) as f32 * 1000.0 / rate;
+            tip.push(format!(
+                "{} : {} {} · CPU {} ({} {}) · {} {ms:.1} ms",
+                self.ctrl.project.modules[m].name,
+                st.active,
+                tr("plugin(s) actif(s)", "active plugin(s)"),
+                pct(st.load),
+                tr("pic", "peak"),
+                pct(st.peak),
+                tr("retard", "delay"),
+            ));
+        }
+        let tip = tip.join("\n");
+        if hosts {
+            ui.label(RichText::new(format!("FX {fx} · CPU {}", pct(fx_load))).monospace().color(level(fx_peak)))
+                .on_hover_text(&tip);
+            ui.label(RichText::new("·").color(TEXT_DIM));
+        }
+        let audio = p.audio.clone();
+        ui.label(
+            RichText::new(format!("{} {} · {} {}", tr("Audio", "Audio"), pct(audio.load), tr("pic", "peak"), pct(audio.peak)))
+                .monospace()
+                .color(level(audio.peak)),
+        )
+        .on_hover_text(&tip);
+        ui.add_space(8.0);
+    }
+
     pub(super) fn status_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_centered(|ui| {
             match &self.ctrl.device {
@@ -176,7 +232,11 @@ impl JingleStarApp {
                 icons::label(ui, Icon::Warning, STOP, RichText::new(e.to_string()).color(STOP));
             }
             if let Some(s) = &self.ctrl.status {
-                ui.label(RichText::new(s).color(TEXT_DIM));
+                // Coupé avant la partie droite (charge, chargement, mémoire) pour ne pas la recouvrir.
+                let w = (ui.available_width() - 480.0).max(80.0);
+                ui.allocate_ui(egui::vec2(w, ui.available_height()), |ui| {
+                    ui.add(egui::Label::new(RichText::new(s).color(TEXT_DIM)).truncate()).on_hover_text(s);
+                });
             }
             // À droite : tout est-il prêt pour un départ instantané ?
             let mem = self.ctrl.memory_status();
@@ -228,6 +288,7 @@ impl JingleStarApp {
                     format!("{} :\n{}", tr("Introuvables ou illisibles", "Missing or unreadable"), mem.failed.join("\n"))
                 };
                 r.on_hover_text(tip);
+                self.load_status(ui);
             });
             if relocate {
                 self.dialogs.show(ui.ctx(), Pick::Relocate, Kind::Folder);

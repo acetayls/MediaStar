@@ -346,6 +346,9 @@ fn audio_loop(shm: &Shm, chain: &Mutex<Chain>, quit: &AtomicBool) {
     let (mut l, mut r) = (vec![0.0f32; max], vec![0.0f32; max]);
     let (mut dl, mut dr) = (vec![0.0f32; max], vec![0.0f32; max]);
     let mut idle_since = Instant::now();
+    // Pic de charge mesuré par fenêtres de 50 ms (un petit passage isolé ne dit rien).
+    let window = (sr / 20.0) as usize;
+    let (mut win_ns, mut win_frames) = (0u64, 0usize);
     while !quit.load(Ordering::Acquire) {
         shm.beat();
         let n = shm.input_available().min(max).min(shm.output_space());
@@ -356,6 +359,7 @@ fn audio_loop(shm: &Shm, chain: &Mutex<Chain>, quit: &AtomicBool) {
             continue;
         }
         idle_since = Instant::now();
+        let started = Instant::now();
         let buf = &mut inter[..n * stride];
         shm.read_input(buf);
         for i in 0..n {
@@ -451,5 +455,13 @@ fn audio_loop(shm: &Shm, chain: &Mutex<Chain>, quit: &AtomicBool) {
             out[i * 2 + 1] = r[i];
         }
         shm.write_output(out);
+        let ns = started.elapsed().as_nanos() as u64;
+        shm.add_work(ns, n);
+        win_ns += ns;
+        win_frames += n;
+        if win_frames >= window {
+            shm.note_load((win_ns as f64 / (win_frames as f64 / sr as f64 * 1e9)) as f32);
+            (win_ns, win_frames) = (0, 0);
+        }
     }
 }
