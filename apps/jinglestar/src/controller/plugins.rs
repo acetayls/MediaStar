@@ -1,10 +1,16 @@
-//! Plugins VST3 des modules : un processus hôte par module qui a des plugins, relancé tout
-//! seul s'il tombe, avec les réglages enregistrés dans le projet.
+//! Plugins VST3 des modules et des clips : un processus hôte par module qui a des plugins
+//! (les siens ou ceux de ses jingles ou cues), relancé tout seul s'il tombe, avec les
+//! réglages enregistrés dans le projet.
+//!
+//! Dans l'hôte, les slots 0 à 3 sont ceux du module ; ceux des clips suivent, deux par clip
+//! (`star_vst3::protocol::clip_slot`), numérotés par la place du jingle ou du cue. Seuls les
+//! clips du mode en cours (jingles ou GO) sont chargés.
 //!
 //! Le projet dit ce qui doit être chargé ; à chaque image, `poll_plugins` met les hôtes en
 //! accord avec lui (chargement, retrait, contournement) et recopie dans le projet les
 //! réglages faits dans les fenêtres des plugins.
 
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -13,13 +19,39 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::Receiver;
 use star_core::i18n::tr;
 use star_vst3::client::{Health, PlugLink, PlugPort, PluginHost};
-use star_vst3::protocol::{FromHost, ToHost};
+use star_vst3::protocol::{clip_of_slot, clip_slot, FromHost, ToHost};
 use star_vst3::{PluginInfo, PluginRef, SlotState};
 
 use super::Controller;
 use crate::audio::mixer::Command;
-use crate::audio::mixer::MAX_MODULES;
-use crate::project::{ModuleMode, MODULE_PLUGIN_SLOTS};
+use crate::audio::mixer::{JINGLE_SLOTS, MAX_MODULES, PLUGIN_LANES};
+use crate::project::{ModuleMode, PluginSlot, CLIP_PLUGIN_SLOTS, MODULE_PLUGIN_SLOTS};
+
+/// Où se trouve un slot de plugin dans un module.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PlugAddr {
+    /// Slot du module (0 à 3).
+    Module(usize),
+    /// Slot `slot` (0 ou 1) du clip `clip` : jingle en mode jingles, cue en mode GO.
+    Clip { clip: usize, slot: usize },
+}
+
+impl PlugAddr {
+    /// Numéro du slot dans l'hôte.
+    fn host_slot(self) -> usize {
+        match self {
+            PlugAddr::Module(s) => s,
+            PlugAddr::Clip { clip, slot } => clip_slot(MODULE_PLUGIN_SLOTS, clip as u32 + 1, slot),
+        }
+    }
+
+    fn from_host_slot(slot: usize) -> Self {
+        match clip_of_slot(MODULE_PLUGIN_SLOTS, slot) {
+            None => PlugAddr::Module(slot),
+            Some((chain, j)) => PlugAddr::Clip { clip: chain as usize - 1, slot: j },
+        }
+    }
+}
 
 /// Taille de bloc maximale annoncée aux plugins.
 const PLUGIN_BLOCK: u32 = 2048;
@@ -42,10 +74,12 @@ struct ModuleHost {
     host: PluginHost,
     link: Arc<PlugLink>,
     rate: u32,
-    /// Ce que l'hôte a chargé (ou est en train de charger), avec l'état qu'il connaît.
-    loaded: [Option<(PluginRef, SlotState)>; MODULE_PLUGIN_SLOTS],
-    status: [SlotStatus; MODULE_PLUGIN_SLOTS],
-    editors: [bool; MODULE_PLUGIN_SLOTS],
+    /// Ce que l'hôte a chargé (ou est en train de charger), avec l'état qu'il connaît, par slot.
+    loaded: HashMap<usize, (PluginRef, SlotState)>,
+    status: HashMap<usize, SlotStatus>,
+    editors: HashSet<usize>,
+    /// Contournements des slots de clips déjà envoyés.
+    bypass: HashMap<usize, bool>,
 }
 
 impl ModuleHost {
@@ -53,7 +87,7 @@ impl ModuleHost {
         // Windows : l'hôte a le droit de passer sa fenêtre devant JingleStar.
         self.host.allow_foreground();
         if self.host.send(&ToHost::OpenEditor { slot, title }) {
-            self.editors[slot] = true;
+            self.editors.insert(slot);
         }
     }
 }
@@ -87,18 +121,20 @@ pub struct PluginRack {
     crashes: [Vec<Instant>; MAX_MODULES],
     /// Hôte du module abandonné après trop de plantages (relance à la main).
     pub suspended: [Option<String>; MAX_MODULES],
-    /// Fenêtres à ouvrir dès que le plugin choisi est chargé.
+    /// Fenêtres à ouvrir dès que le plugin choisi est chargé (module, slot de l'hôte).
     open_when_loaded: Vec<(usize, usize)>,
+    /// Chaîne de clip donnée à chaque emplacement de voix du mixeur (0 = aucune).
+    chains: [[u32; JINGLE_SLOTS]; MAX_MODULES],
     pub scan: PluginScan,
 }
 
 impl PluginRack {
-    pub fn status(&self, m: usize, slot: usize) -> SlotStatus {
-        self.hosts.get(m).and_then(Option::as_ref).map_or(SlotStatus::Empty, |h| h.status[slot].clone())
+    pub fn status(&self, m: usize, at: PlugAddr) -> SlotStatus {
+        self.hosts.get(m).and_then(Option::as_ref).and_then(|h| h.status.get(&at.host_slot()).cloned()).unwrap_or_default()
     }
 
-    pub fn editor_open(&self, m: usize, slot: usize) -> bool {
-        self.hosts.get(m).and_then(Option::as_ref).is_some_and(|h| h.editors[slot])
+    pub fn editor_open(&self, m: usize, at: PlugAddr) -> bool {
+        self.hosts.get(m).and_then(Option::as_ref).is_some_and(|h| h.editors.contains(&at.host_slot()))
     }
 
     /// Le son du module passe-t-il par ses plugins en ce moment ? `None` : pas d'hôte.
@@ -142,56 +178,130 @@ impl Controller {
         self.plugins.scan.running = Some((rx, progress));
     }
 
-    /// Met un plugin (ou rien) dans un slot de module. Ses réglages repartent de zéro.
-    pub fn set_module_plugin(&mut self, m: usize, slot: usize, plugin: Option<PluginRef>) {
-        let Some(s) = self.project.modules.get_mut(m).and_then(|c| c.plugins.get_mut(slot)) else { return };
+    /// Slots de plugins d'un endroit du module (ceux du module, ou ceux d'un clip du mode en cours).
+    pub fn plugin_slots(&self, m: usize, at: PlugAddr) -> Option<&[PluginSlot]> {
+        let cfg = self.project.modules.get(m)?;
+        match at {
+            PlugAddr::Module(_) => Some(&cfg.plugins),
+            PlugAddr::Clip { clip, .. } => match cfg.mode {
+                ModuleMode::Go => cfg.cues.get(clip).map(|c| c.plugins.as_slice()),
+                ModuleMode::Jingle => cfg.jingles.get(clip).and_then(Option::as_ref).map(|j| j.plugins.as_slice()),
+                _ => None,
+            },
+        }
+    }
+
+    fn plugin_slots_mut(&mut self, m: usize, at: PlugAddr) -> Option<&mut Vec<PluginSlot>> {
+        let cfg = self.project.modules.get_mut(m)?;
+        let (list, n) = match at {
+            PlugAddr::Module(_) => (&mut cfg.plugins, MODULE_PLUGIN_SLOTS),
+            PlugAddr::Clip { clip, .. } => {
+                let list = match cfg.mode {
+                    ModuleMode::Go => cfg.cues.get_mut(clip).map(|c| &mut c.plugins),
+                    ModuleMode::Jingle => cfg.jingles.get_mut(clip).and_then(Option::as_mut).map(|j| &mut j.plugins),
+                    _ => None,
+                }?;
+                (list, CLIP_PLUGIN_SLOTS)
+            }
+        };
+        if list.len() < n {
+            list.resize(n, PluginSlot::default());
+        }
+        Some(list)
+    }
+
+    fn plugin_slot(&self, m: usize, at: PlugAddr) -> Option<&PluginSlot> {
+        let i = match at {
+            PlugAddr::Module(s) | PlugAddr::Clip { slot: s, .. } => s,
+        };
+        self.plugin_slots(m, at)?.get(i)
+    }
+
+    fn plugin_slot_mut(&mut self, m: usize, at: PlugAddr) -> Option<&mut PluginSlot> {
+        let i = match at {
+            PlugAddr::Module(s) | PlugAddr::Clip { slot: s, .. } => s,
+        };
+        self.plugin_slots_mut(m, at)?.get_mut(i)
+    }
+
+    /// Met un plugin (ou rien) dans un slot. Ses réglages repartent de zéro.
+    pub fn set_plugin(&mut self, m: usize, at: PlugAddr, plugin: Option<PluginRef>) {
+        let Some(s) = self.plugin_slot_mut(m, at) else { return };
         let chosen = plugin.is_some();
         s.plugin = plugin;
         s.state = SlotState::default();
         s.bypass = false;
         self.mark_dirty();
         // Un plugin qu'on vient de choisir s'ouvre tout de suite, au premier plan.
-        self.plugins.open_when_loaded.retain(|k| *k != (m, slot));
+        let key = (m, at.host_slot());
+        self.plugins.open_when_loaded.retain(|k| *k != key);
         if chosen {
-            self.plugins.open_when_loaded.push((m, slot));
+            self.plugins.open_when_loaded.push(key);
         }
     }
 
-    pub fn set_module_plugin_bypass(&mut self, m: usize, slot: usize, bypass: bool) {
-        let Some(s) = self.project.modules.get_mut(m).and_then(|c| c.plugins.get_mut(slot)) else { return };
+    pub fn set_plugin_bypass(&mut self, m: usize, at: PlugAddr, bypass: bool) {
+        let Some(s) = self.plugin_slot_mut(m, at) else { return };
         if s.bypass != bypass {
             s.bypass = bypass;
             self.mark_dirty();
         }
     }
 
-    /// Échange deux slots d'un module (ordre de traitement).
-    pub fn swap_module_plugins(&mut self, m: usize, a: usize, b: usize) {
-        let Some(c) = self.project.modules.get_mut(m) else { return };
-        if a < c.plugins.len() && b < c.plugins.len() && a != b {
-            c.plugins.swap(a, b);
+    /// Échange deux slots du même endroit (ordre de traitement).
+    pub fn swap_plugins(&mut self, m: usize, a: PlugAddr, b: PlugAddr) {
+        let idx = |at: PlugAddr| match at {
+            PlugAddr::Module(s) | PlugAddr::Clip { slot: s, .. } => s,
+        };
+        let Some(list) = self.plugin_slots_mut(m, a) else { return };
+        let (a, b) = (idx(a), idx(b));
+        if a < list.len() && b < list.len() && a != b {
+            list.swap(a, b);
             self.mark_dirty();
         }
     }
 
-    fn editor_title(&self, m: usize, slot: usize) -> String {
+    fn editor_title(&self, m: usize, at: PlugAddr) -> String {
         let cfg = &self.project.modules[m];
-        let name = cfg.plugins[slot].plugin.as_ref().map(|p| p.name.clone()).unwrap_or_default();
-        format!("{name} — {}", cfg.name)
+        let name = self.plugin_slot(m, at).and_then(|s| s.plugin.as_ref()).map(|p| p.name.clone()).unwrap_or_default();
+        let place = match at {
+            PlugAddr::Module(_) => cfg.name.clone(),
+            PlugAddr::Clip { clip, .. } => match cfg.mode {
+                ModuleMode::Go => cfg.cues.get(clip).map(|c| c.name.clone()).unwrap_or_default(),
+                _ => cfg.jingles.get(clip).and_then(Option::as_ref).map(|j| j.name.clone()).unwrap_or_default(),
+            },
+        };
+        format!("{name} — {place}")
     }
 
     /// Ouvre la fenêtre d'édition du plugin d'un slot, ou la ramène au premier plan.
-    pub fn open_plugin_editor(&mut self, m: usize, slot: usize) {
-        let title = self.editor_title(m, slot);
+    pub fn open_plugin_editor(&mut self, m: usize, at: PlugAddr) {
+        let title = self.editor_title(m, at);
         if let Some(h) = self.plugins.hosts[m].as_mut() {
-            h.open_editor(slot, title);
+            h.open_editor(at.host_slot(), title);
         }
     }
 
-    pub fn close_plugin_editor(&mut self, m: usize, slot: usize) {
+    pub fn close_plugin_editor(&mut self, m: usize, at: PlugAddr) {
         if let Some(h) = self.plugins.hosts[m].as_mut() {
+            let slot = at.host_slot();
             h.host.send(&ToHost::CloseEditor { slot });
-            h.editors[slot] = false;
+            h.editors.remove(&slot);
+        }
+    }
+
+    /// Chaîne de plugins du clip `clip` (place du jingle ou du cue) : 0 s'il n'en a pas.
+    pub(super) fn clip_chain(&self, m: usize, clip: usize) -> u32 {
+        let at = PlugAddr::Clip { clip, slot: 0 };
+        let has = self.plugin_slots(m, at).is_some_and(|l| l.iter().any(|s| s.plugin.is_some()));
+        if has { clip as u32 + 1 } else { 0 }
+    }
+
+    /// Donne à l'emplacement de voix `slot` la chaîne de clip `chain` (avant d'y lancer un son).
+    pub(super) fn set_slot_chain(&mut self, m: usize, slot: usize, chain: u32) {
+        if slot < JINGLE_SLOTS && self.plugins.chains[m][slot] != chain {
+            self.plugins.chains[m][slot] = chain;
+            self.engine.send(Command::SetSlotChain { module: m, slot, chain });
         }
     }
 
@@ -226,10 +336,18 @@ impl Controller {
             self.plugins.hosts[i] = self.plugins.hosts[i + 1].take();
             self.plugins.crashes[i] = std::mem::take(&mut self.plugins.crashes[i + 1]);
             self.plugins.suspended[i] = self.plugins.suspended[i + 1].take();
+            self.plugins.chains[i] = self.plugins.chains[i + 1];
             let port = self.plugins.hosts[i].as_ref().map(|h| Box::new(PlugPort::new(h.link.clone(), rate)));
             self.engine.send(Command::SetPlug { module: i, port });
         }
         self.engine.send(Command::SetPlug { module: MAX_MODULES - 1, port: None });
+        self.plugins.chains[MAX_MODULES - 1] = [0; JINGLE_SLOTS];
+        // Le mixeur garde les chaînes par emplacement : on les lui redonne.
+        for i in m..MAX_MODULES {
+            for slot in 0..JINGLE_SLOTS {
+                self.engine.send(Command::SetSlotChain { module: i, slot, chain: self.plugins.chains[i][slot] });
+            }
+        }
     }
 
     fn stop_module_host(&mut self, m: usize) {
@@ -267,61 +385,114 @@ impl Controller {
         }
     }
 
-    fn poll_module_host(&mut self, m: usize) {
-        let wanted: Vec<_> = if m < self.project.module_count && self.project.modules[m].mode != ModuleMode::Text {
-            self.project.modules[m].plugins.clone()
-        } else {
-            Vec::new()
+    /// Ce que l'hôte du module doit avoir : slots du module puis ceux des clips du mode en cours.
+    fn wanted_plugins(&self, m: usize) -> Vec<(usize, PluginSlot)> {
+        let mut out = Vec::new();
+        if m >= self.project.module_count {
+            return out;
+        }
+        let cfg = &self.project.modules[m];
+        if cfg.mode == ModuleMode::Text {
+            return out;
+        }
+        out.extend(cfg.plugins.iter().take(MODULE_PLUGIN_SLOTS).cloned().enumerate());
+        let clips: Vec<&[PluginSlot]> = match cfg.mode {
+            ModuleMode::Go => cfg.cues.iter().map(|c| c.plugins.as_slice()).collect(),
+            ModuleMode::Jingle => cfg.jingles.iter().map(|j| j.as_ref().map_or(&[][..], |j| j.plugins.as_slice())).collect(),
+            _ => Vec::new(),
         };
-        let any = wanted.iter().any(|s| s.plugin.is_some());
+        for (clip, list) in clips.into_iter().enumerate() {
+            for (j, s) in list.iter().take(CLIP_PLUGIN_SLOTS).enumerate() {
+                if s.plugin.is_some() {
+                    out.push((PlugAddr::Clip { clip, slot: j }.host_slot(), s.clone()));
+                }
+            }
+        }
+        out
+    }
 
+    /// Chaîne de clip de chaque emplacement de voix : fixe pour les jingles, celle du cue
+    /// qui y joue en mode GO (le départ d'un cue la donne lui-même).
+    fn sync_slot_chains(&mut self, m: usize) {
+        let mode = self.project.modules.get(m).map(|c| c.mode);
+        for slot in 0..JINGLE_SLOTS {
+            let chain = match mode {
+                Some(ModuleMode::Jingle) => self.clip_chain(m, slot),
+                Some(ModuleMode::Go) => {
+                    let playing = self.engine.telemetry.position(m, slot).is_some();
+                    match self.gos[m].slots[slot] {
+                        Some((i, _)) if playing => self.clip_chain(m, i),
+                        _ => continue,
+                    }
+                }
+                _ => 0,
+            };
+            self.set_slot_chain(m, slot, chain);
+        }
+    }
+
+    fn poll_module_host(&mut self, m: usize) {
         // Messages et santé de l'hôte en place.
         if let Some(h) = self.plugins.hosts[m].as_mut() {
+            let mut opens = Vec::new();
+            let mut states = Vec::new();
             for msg in h.host.poll() {
                 match msg {
                     FromHost::Ready => {}
-                    FromHost::Loaded { slot, latency, error, name } if slot < MODULE_PLUGIN_SLOTS => {
-                        h.status[slot] = match error {
+                    FromHost::Loaded { slot, latency, error, name } => {
+                        let status = match error {
                             Some(e) => {
                                 star_core::log::warn(&format!("Plugin « {name} » (module {}) : {e}", m + 1));
                                 SlotStatus::Error(e)
                             }
-                            None if h.loaded[slot].is_none() => SlotStatus::Empty,
+                            None if !h.loaded.contains_key(&slot) => SlotStatus::Empty,
                             None => SlotStatus::Ready { latency },
                         };
+                        let ready = matches!(status, SlotStatus::Ready { .. });
+                        h.status.insert(slot, status);
                         if self.plugins.open_when_loaded.contains(&(m, slot)) {
                             self.plugins.open_when_loaded.retain(|k| *k != (m, slot));
-                            if matches!(h.status[slot], SlotStatus::Ready { .. }) {
-                                let cfg = &self.project.modules[m];
-                                let name = cfg.plugins[slot].plugin.as_ref().map(|p| p.name.clone()).unwrap_or_default();
-                                h.open_editor(slot, format!("{name} — {}", cfg.name));
+                            if ready {
+                                opens.push(slot);
                             }
                         }
                     }
-                    FromHost::State { slot, state } if slot < MODULE_PLUGIN_SLOTS => {
+                    FromHost::State { slot, state } => {
                         // Réglage fait dans la fenêtre du plugin : il part dans le projet.
-                        if let Some((r, known)) = h.loaded[slot].as_mut() {
-                            let cfg = &mut self.project.modules[m].plugins[slot];
-                            if cfg.plugin.as_ref() == Some(r) && cfg.state != state {
-                                cfg.state = state.clone();
-                                *known = state;
-                                self.modified = true;
-                                self.dirty = true;
-                                self.last_change = Instant::now();
-                            }
+                        if let Some((r, known)) = h.loaded.get_mut(&slot) {
+                            *known = state.clone();
+                            states.push((slot, r.clone(), state));
                         }
                     }
-                    FromHost::EditorClosed { slot, error } if slot < MODULE_PLUGIN_SLOTS => {
-                        h.editors[slot] = false;
+                    FromHost::EditorClosed { slot, error } => {
+                        h.editors.remove(&slot);
                         if let Some(e) = error {
                             self.status = Some(format!("{} : {e}", tr("Fenêtre du plugin", "Plugin window")));
                         }
                     }
                     FromHost::Log { message } => star_core::log::write(&format!("Plugins du module {} : {message}", m + 1)),
-                    _ => {}
                 }
             }
-            if let Health::Dead(why) = h.host.health() {
+            let dead = match h.host.health() {
+                Health::Dead(why) => Some(why),
+                _ => None,
+            };
+            for (slot, r, state) in states {
+                let at = PlugAddr::from_host_slot(slot);
+                if let Some(cfg) = self.plugin_slot_mut(m, at) {
+                    if cfg.plugin.as_ref() == Some(&r) && cfg.state != state {
+                        cfg.state = state;
+                        self.modified = true;
+                        self.dirty = true;
+                        self.last_change = Instant::now();
+                    }
+                }
+            }
+            for slot in opens {
+                let at = PlugAddr::from_host_slot(slot);
+                self.open_plugin_editor(m, at);
+            }
+            if let Some(why) = dead {
                 let name = self.project.modules[m].name.clone();
                 star_core::log::warn(&format!("Hôte de plugins du module « {name} » : {why}"));
                 let now = Instant::now();
@@ -349,6 +520,11 @@ impl Controller {
             }
         }
 
+        // Ce que l'hôte doit avoir, lu après les réglages qui viennent d'arriver (sinon un
+        // réglage fait dans la fenêtre du plugin le ferait recharger avec l'ancien état).
+        let wanted = self.wanted_plugins(m);
+        self.sync_slot_chains(m);
+        let any = wanted.iter().any(|(_, s)| s.plugin.is_some());
         if !any || self.plugins.suspended[m].is_some() || self.device.is_none() {
             if self.plugins.hosts[m].is_some() {
                 self.stop_module_host(m);
@@ -359,8 +535,17 @@ impl Controller {
         // Hôte à lancer.
         if self.plugins.hosts[m].is_none() {
             let rate = self.rate();
-            let spawned = std::env::current_exe()
-                .and_then(|exe| PluginHost::spawn(&exe, &format!("m{}", m + 1), MODULE_PLUGIN_SLOTS, rate, PLUGIN_BLOCK));
+            let repaint = self.repaint.clone();
+            let notify: star_vst3::client::Notify = Arc::new(move |line: Option<&str>| {
+                // Cause d'un plantage : au journal tout de suite, même si JingleStar ne se redessine pas.
+                if let Some(line) = line {
+                    star_core::log::write(&format!("Plugins du module {} : {line}", m + 1));
+                }
+                repaint();
+            });
+            let spawned = std::env::current_exe().and_then(|exe| {
+                PluginHost::spawn(&exe, &format!("m{}", m + 1), MODULE_PLUGIN_SLOTS, PLUGIN_LANES, rate, PLUGIN_BLOCK, notify)
+            });
             match spawned {
                 Ok(host) => {
                     let link = host.link();
@@ -369,9 +554,10 @@ impl Controller {
                         host,
                         link,
                         rate,
-                        loaded: Default::default(),
-                        status: Default::default(),
-                        editors: [false; MODULE_PLUGIN_SLOTS],
+                        loaded: HashMap::new(),
+                        status: HashMap::new(),
+                        editors: HashSet::new(),
+                        bypass: HashMap::new(),
                     });
                 }
                 Err(e) => {
@@ -385,18 +571,40 @@ impl Controller {
         // Accord avec le projet : plugins et réglages à (re)charger, contournements.
         let h = self.plugins.hosts[m].as_mut().expect("hôte lancé ci-dessus");
         let mut bypass = 0u32;
-        for (slot, cfg) in wanted.iter().enumerate().take(MODULE_PLUGIN_SLOTS) {
+        let mut seen = HashSet::new();
+        for (slot, cfg) in &wanted {
+            let slot = *slot;
+            seen.insert(slot);
             let want = cfg.plugin.clone().map(|p| (p, cfg.state.clone()));
-            if want != h.loaded[slot] {
+            if want.as_ref() != h.loaded.get(&slot) {
                 let state = cfg.state.clone();
                 if h.host.send(&ToHost::Load { slot, plugin: cfg.plugin.clone(), state }) {
-                    h.status[slot] = if cfg.plugin.is_some() { SlotStatus::Loading } else { SlotStatus::Empty };
-                    h.editors[slot] = false;
-                    h.loaded[slot] = want;
+                    h.status.insert(slot, if cfg.plugin.is_some() { SlotStatus::Loading } else { SlotStatus::Empty });
+                    h.editors.remove(&slot);
+                    match want {
+                        Some(w) => h.loaded.insert(slot, w),
+                        None => h.loaded.remove(&slot),
+                    };
                 }
             }
-            if cfg.bypass {
-                bypass |= 1 << slot;
+            if slot < MODULE_PLUGIN_SLOTS {
+                if cfg.bypass {
+                    bypass |= 1 << slot;
+                }
+            } else if h.bypass.get(&slot).copied().unwrap_or(false) != cfg.bypass && h.host.send(&ToHost::Bypass { slot, bypass: cfg.bypass }) {
+                h.bypass.insert(slot, cfg.bypass);
+            }
+        }
+        // Clips retirés, déplacés ou d'un autre mode : leurs plugins sont libérés.
+        let gone: Vec<usize> = h.loaded.keys().copied().filter(|s| !seen.contains(s)).collect();
+        for slot in gone {
+            if h.host.send(&ToHost::Load { slot, plugin: None, state: SlotState::default() }) {
+                h.loaded.remove(&slot);
+                h.status.remove(&slot);
+                h.editors.remove(&slot);
+                if h.bypass.remove(&slot) == Some(true) {
+                    h.host.send(&ToHost::Bypass { slot, bypass: false });
+                }
             }
         }
         h.link.set_bypass(bypass);

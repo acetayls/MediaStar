@@ -82,7 +82,9 @@ impl Module {
         if !bin.exists() {
             return Err(format!("bibliothèque introuvable : {}", bin.display()));
         }
-        let lib = unsafe { libloading::Library::new(&bin) }.map_err(|e| e.to_string())?;
+        // Souvent un plugin protégé (iLok…) sans licence sur ce PC, ou une bibliothèque manquante.
+        let lib = unsafe { libloading::Library::new(&bin) }
+            .map_err(|e| format!("le système refuse de le charger (licence ou protection absente ?) : {e}"))?;
         #[cfg(target_os = "macos")]
         let bundle_ref = unsafe { mac::create_bundle(bundle) };
         unsafe {

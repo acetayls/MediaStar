@@ -23,7 +23,7 @@ fn main() {
         return;
     };
     let sr = 48000;
-    let mut host = PluginHost::spawn(&exe, "essai", 4, sr, 4096).unwrap();
+    let mut host = PluginHost::spawn(&exe, "essai", 4, 0, sr, 4096, std::sync::Arc::new(|l: Option<&str>| if let Some(l) = l { eprintln!("hôte : {l}") })).unwrap();
     let t = Instant::now();
     while host.health() == Health::Starting {
         std::thread::sleep(Duration::from_millis(10));

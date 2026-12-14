@@ -86,7 +86,7 @@ impl App {
             e.window.focus_window();
             return Ok(());
         }
-        let inst = self.state.instances.get(slot).and_then(Option::as_ref).ok_or("slot vide")?;
+        let inst = self.state.instances.get(&slot).ok_or("slot vide")?;
         crate::crash::step(&format!("ouverture de la fenêtre de « {} »", inst.name));
         let view = inst.create_view().ok_or("ce plugin n'a pas de fenêtre d'édition")?;
         unsafe {
@@ -160,6 +160,7 @@ impl App {
                 crate::crash::step("");
             }
             ToHost::CloseEditor { slot } => self.close_editor(slot, true),
+            ToHost::Bypass { slot, bypass } => self.state.set_bypass(slot, bypass),
             ToHost::Quit => self.quit(el),
         }
     }
@@ -288,6 +289,7 @@ fn headless(mut state: HostState, start: impl FnOnce(EventLoopProxy<UserEvent>))
                 state.out.send(&FromHost::EditorClosed { slot, error: Some("pas d'affichage".into()) })
             }
             Ok(ToHost::CloseEditor { .. }) => {}
+            Ok(ToHost::Bypass { slot, bypass }) => state.set_bypass(slot, bypass),
             Ok(ToHost::Quit) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
             Err(_) => {}
         }

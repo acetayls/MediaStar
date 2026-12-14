@@ -336,6 +336,12 @@ available.
 A plugin missing on another computer is flagged with ⚠: sound skips it, and its settings are
 kept for when it is installed.
 
+**Jingle and cue plugins.** Each jingle and each cue also has **2 plugin slots**, in its editor,
+below the **Equalizer**. They process that sound alone, after its equalizer and before the module
+plugins; reverb and echo tails keep ringing after the sound ends. An **FX** tag shows it on the
+jingle tile and in the cue list. These plugins run in the module's process, with the same delay
+of about 10 ms.
+
 ## Output routing
 
 Each module plays on a **stereo pair**: 1-2, 3-4, 5-6… Pick it from the **Output** menu in the

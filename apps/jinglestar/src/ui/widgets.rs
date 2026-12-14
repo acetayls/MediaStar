@@ -28,6 +28,8 @@ pub struct SlotView<'a> {
     pub drop_hover: bool,
     /// Égaliseur actif sur ce jingle.
     pub eq: bool,
+    /// Le jingle a des plugins VST3.
+    pub fx: bool,
 }
 
 pub fn jingle_button(ui: &mut Ui, rect: Rect, v: &SlotView) -> Response {
@@ -117,6 +119,9 @@ pub fn jingle_button(ui: &mut Ui, rect: Rect, v: &SlotView) -> Response {
         }
         if v.eq {
             text_badge("EQ");
+        }
+        if v.fx {
+            text_badge("FX");
         }
         if v.loading {
             p.text(rect.right_bottom() - vec2(6.0, 5.0), Align2::RIGHT_BOTTOM, "…", FontId::proportional(14.0), TEXT_DIM);

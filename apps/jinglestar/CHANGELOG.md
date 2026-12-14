@@ -14,6 +14,10 @@
   leurs réglages (arrêt après 3 plantages en une minute, bouton **Relancer**). Retard ajouté :
   environ 10 ms, seulement sur les modules qui ont des plugins. En mode Show, la liste des
   plugins est verrouillée ; BYPASS et fenêtres des plugins restent accessibles.
+- **Plugins VST3 sur les jingles et les cues** : 2 slots par jingle et par cue, dans leur
+  éditeur, sous l'égaliseur. Traités après l'égaliseur du son, avant les plugins du module ;
+  les queues de réverb et d'écho continuent après la fin du son. Étiquette **FX** sur la case
+  du jingle et dans la liste des cues.
 - **Mode Show** : bouton **🔒 SHOW** dans la barre du haut. Un clic verrouille tout ce qui
   modifie le projet pendant le spectacle (mode édition, ajout et retrait de jingles, morceaux,
   cues et modules, glisser-déposer, menus du clic droit, renommages, Nouveau, Ouvrir,

@@ -69,6 +69,8 @@ impl Controller {
             let region = sound_region(&j.sound, &buf);
             let eq = j.sound.eq.coeffs(self.rate());
             let gain = db_to_gain(j.sound.volume_db);
+            let chain = self.clip_chain(m, s);
+            self.set_slot_chain(m, s, chain);
             self.engine.send(match from {
                 Some(from) => Command::PlayFrom { module: m, slot: s, id, buffer: buf, gain, region, eq, from },
                 None => Command::Play { module: m, slot: s, id, buffer: buf, gain, region, eq },

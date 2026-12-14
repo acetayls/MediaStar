@@ -59,6 +59,11 @@ impl PlugLink {
 pub struct PlugPort {
     link: Arc<PlugLink>,
     scratch: Vec<f32>,
+    /// Images à envoyer : bus du module puis voies de clips (voir `shm`).
+    frame: Vec<f32>,
+    /// Son direct des voies de clips (repli si le son traité manque).
+    dry: Vec<f32>,
+    lanes_used: bool,
     primed: bool,
     /// Part du son traité dans la sortie (0 = direct, 1 = traité).
     wet: f32,
@@ -69,31 +74,100 @@ pub struct PlugPort {
 
 impl PlugPort {
     pub fn new(link: Arc<PlugLink>, sample_rate: u32) -> Self {
-        Self { link, scratch: Vec::new(), primed: false, wet: 0.0, late_frames: 0, target: 0, sample_rate: sample_rate.max(1) as f32 }
+        Self {
+            link,
+            scratch: Vec::new(),
+            frame: Vec::new(),
+            dry: Vec::new(),
+            lanes_used: false,
+            primed: false,
+            wet: 0.0,
+            late_frames: 0,
+            target: 0,
+            sample_rate: sample_rate.max(1) as f32,
+        }
+    }
+
+    /// Voies de clips disponibles.
+    pub fn lanes(&self) -> usize {
+        self.link.shm.lanes()
+    }
+
+    /// Ajoute `src` (stéréo entrelacé, même longueur que le prochain bus) à la voie `lane`,
+    /// pour la chaîne de plugins de clip `chain` (non nulle). À appeler avant `process`.
+    pub fn add_lane(&mut self, lane: usize, src: &[f32], chain: u32) {
+        let stride = self.link.shm.stride();
+        let n = src.len() / CHANNELS;
+        if lane >= self.lanes() || n == 0 {
+            return;
+        }
+        if self.frame.len() < n * stride {
+            self.frame.resize(n * stride, 0.0);
+        }
+        if self.dry.len() < src.len() {
+            self.dry.resize(src.len(), 0.0);
+        }
+        let tag = f32::from_bits(chain);
+        let off = CHANNELS + lane * (CHANNELS + 1);
+        for f in 0..n {
+            let i = f * stride + off;
+            self.frame[i] += src[f * 2];
+            self.frame[i + 1] += src[f * 2 + 1];
+            self.frame[i + 2] = tag;
+            self.dry[f * 2] += src[f * 2];
+            self.dry[f * 2 + 1] += src[f * 2 + 1];
+        }
+        self.lanes_used = true;
+    }
+
+    /// Remet les voies de clips à zéro après un bloc.
+    fn clear_lanes(&mut self, n: usize) {
+        if self.lanes_used {
+            let stride = self.link.shm.stride();
+            self.frame[..n * stride].fill(0.0);
+            self.dry[..n * CHANNELS].fill(0.0);
+            self.lanes_used = false;
+        }
     }
 
     pub fn link(&self) -> &Arc<PlugLink> {
         &self.link
     }
 
-    /// Fait passer `bus` (stéréo entrelacé) par l'hôte. Si le son traité n'est pas là à
-    /// temps, `bus` reste le son direct.
+    /// Fait passer `bus` (stéréo entrelacé) et les voies de clips ajoutées par `add_lane`
+    /// par l'hôte : `bus` reçoit le tout traité. Si le son traité n'est pas là à temps,
+    /// `bus` reçoit le son direct (bus et voies mélangés).
     pub fn process(&mut self, bus: &mut [f32]) {
         let n = bus.len() / CHANNELS;
         if n == 0 {
             return;
         }
+        let stride = self.link.shm.stride();
+        if self.frame.len() < n * stride {
+            self.frame.resize(n * stride, 0.0);
+        }
+        for f in 0..n {
+            self.frame[f * stride] = bus[f * 2];
+            self.frame[f * stride + 1] = bus[f * 2 + 1];
+        }
+        if self.lanes_used {
+            bus.iter_mut().zip(&self.dry).for_each(|(b, d)| *b += *d);
+        }
         if !self.link.is_usable() {
+            self.clear_lanes(n);
             self.fall_back(bus);
             return;
         }
-        let shm = &self.link.shm;
+        // Copie du lien (sans allocation) : `self` reste libre pendant qu'on lit la mémoire.
+        let link = self.link.clone();
+        let shm = &link.shm;
         if !self.primed {
             // Avance de deux blocs : l'hôte a un bloc entier pour traiter le suivant.
             self.target = (2 * n).max(256).min(shm.capacity() / 2);
             self.scratch.clear();
-            self.scratch.resize((self.target * CHANNELS).max(bus.len()), 0.0);
-            if !shm.push_input(&self.scratch[..self.target * CHANNELS]) {
+            self.scratch.resize((self.target * stride).max(bus.len()), 0.0);
+            if !shm.push_input(&self.scratch[..self.target * stride]) {
+                self.clear_lanes(n);
                 self.fall_back(bus);
                 return;
             }
@@ -104,10 +178,11 @@ impl PlugPort {
             self.scratch.resize(bus.len(), 0.0);
         }
         let got = shm.pop_output(&mut self.scratch[..bus.len()]);
-        if !shm.push_input(bus) {
+        if !shm.push_input(&self.frame[..n * stride]) {
             // File pleine : l'hôte ne lit plus.
             self.late_frames += n;
         }
+        self.clear_lanes(n);
         if got {
             self.late_frames = 0;
             // Après un retard, l'hôte rattrape : on ne garde que l'avance voulue.
@@ -143,7 +218,7 @@ impl PlugPort {
     fn fall_back(&mut self, bus: &mut [f32]) {
         if self.wet > 0.0 {
             let n = bus.len() / CHANNELS;
-            let len = n.min(256).max(1);
+            let len = n.clamp(1, 256);
             for f in 0..len {
                 let g = f as f32 / len as f32;
                 for c in 0..CHANNELS {
@@ -155,6 +230,9 @@ impl PlugPort {
         self.link.wet.store(false, Ordering::Relaxed);
     }
 }
+
+/// Rappel d'un hôte vers l'appli (voir `PluginHost::spawn`).
+pub type Notify = Arc<dyn Fn(Option<&str>) + Send + Sync>;
 
 /// État d'un hôte vu par l'appli.
 #[derive(Debug, Clone, PartialEq)]
@@ -178,10 +256,24 @@ pub struct PluginHost {
 }
 
 impl PluginHost {
-    /// Lance `exe --vst3-host` pour une chaîne de `slots` plugins.
-    pub fn spawn(exe: &Path, tag: &str, slots: usize, sample_rate: u32, max_block: u32) -> io::Result<Self> {
+    /// Lance `exe --vst3-host` pour une chaîne de `slots` plugins de module, avec `lanes`
+    /// voies de clips (chacune traitée par la chaîne de plugins du clip qui y joue).
+    ///
+    /// `notify` est appelé depuis un autre thread, sans attendre `poll` : avec `Some(ligne)`
+    /// pour chaque ligne d'erreur de l'hôte (à écrire au journal tout de suite, même si
+    /// l'appli ne se redessine pas), avec `None` quand un message arrive ou que l'hôte s'arrête
+    /// (l'appli doit alors appeler `poll` et `health`).
+    pub fn spawn(
+        exe: &Path,
+        tag: &str,
+        slots: usize,
+        lanes: usize,
+        sample_rate: u32,
+        max_block: u32,
+        notify: Notify,
+    ) -> io::Result<Self> {
         let capacity = (max_block as usize * 4).max(16384);
-        let shm = Shm::create(tag, capacity, sample_rate, max_block)?;
+        let shm = Shm::create(tag, capacity, lanes, sample_rate, max_block)?;
         let mut cmd = Command::new(exe);
         cmd.arg(crate::HOST_ARG)
             .arg(shm.path())
@@ -204,12 +296,12 @@ impl PluginHost {
         let (tx, rx) = std::sync::mpsc::channel();
         // Sortie d'erreur de l'hôte (cause d'un plantage) : vers le journal de l'appli.
         if let Some(err) = stderr {
-            let tx = tx.clone();
+            let notify = notify.clone();
             std::thread::Builder::new().name(format!("vst3-{tag}-err")).spawn(move || {
                 for line in BufReader::new(err).lines() {
                     let Ok(line) = line else { break };
-                    if !line.trim().is_empty() && tx.send(FromHost::Log { message: line }).is_err() {
-                        break;
+                    if !line.trim().is_empty() {
+                        notify(Some(&line));
                     }
                 }
             })?;
@@ -219,10 +311,14 @@ impl PluginHost {
                 let Ok(line) = line else { break };
                 if let Ok(msg) = serde_json::from_str::<FromHost>(&line) {
                     if tx.send(msg).is_err() {
-                        break;
+                        return;
                     }
+                    notify(None);
                 }
             }
+            // Hôte arrêté (ou planté) : l'appli doit le voir sans attendre.
+            drop(tx);
+            notify(None);
         })?;
         let link = Arc::new(PlugLink {
             shm,

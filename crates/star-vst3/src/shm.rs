@@ -1,6 +1,10 @@
-//! Mémoire partagée entre l'appli et un hôte : deux files circulaires de son stéréo entrelacé
+//! Mémoire partagée entre l'appli et un hôte : deux files circulaires de son entrelacé
 //! (aller : appli → hôte, retour : hôte → appli), un seul écrivain et un seul lecteur chacune,
 //! sans verrou. Les compteurs sont en images depuis l'ouverture (jamais remis à zéro).
+//!
+//! Une image de la file aller porte le bus du module (stéréo), puis pour chaque voie de clip
+//! son son stéréo et le numéro de la chaîne de plugins qui doit le traiter (bits d'un `u32`,
+//! 0 = aucune). La file retour est en stéréo.
 
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -36,6 +40,13 @@ struct Header {
     sample_rate: AtomicU32,
     /// Taille de bloc maximale que l'hôte doit annoncer aux plugins.
     max_block: AtomicU32,
+    /// Voies de clips dans chaque image de la file aller.
+    lanes: u32,
+}
+
+/// Valeurs par image de la file aller pour `lanes` voies de clips.
+pub fn input_stride(lanes: usize) -> usize {
+    CHANNELS + lanes * (CHANNELS + 1)
 }
 
 const _: () = assert!(std::mem::size_of::<Header>() <= HEADER_BYTES);
@@ -46,6 +57,7 @@ pub struct Shm {
     _file: File,
     base: *mut u8,
     capacity: usize,
+    stride: usize,
     path: PathBuf,
     owner: bool,
 }
@@ -107,21 +119,24 @@ fn clean_stale(dir: &Path) {
 
 impl Shm {
     /// Crée une mémoire partagée neuve (côté appli). `capacity` : images par file.
-    pub fn create(tag: &str, capacity: usize, sample_rate: u32, max_block: u32) -> io::Result<Self> {
+    /// `lanes` : voies de clips (voir l'en-tête du module).
+    pub fn create(tag: &str, capacity: usize, lanes: usize, sample_rate: u32, max_block: u32) -> io::Result<Self> {
         let capacity = capacity.next_power_of_two();
         static COUNTER: AtomicU32 = AtomicU32::new(0);
         let n = COUNTER.fetch_add(1, Ordering::Relaxed);
         clean_stale(&shm_dir());
         let path = shm_dir().join(format!("star-vst3-{}-{tag}-{n}.shm", std::process::id()));
         let file = open_options(true).open(&path)?;
-        let bytes = HEADER_BYTES + 2 * capacity * CHANNELS * 4;
+        let stride = input_stride(lanes);
+        let bytes = HEADER_BYTES + capacity * (stride + CHANNELS) * 4;
         file.set_len(bytes as u64)?;
         let mut map = unsafe { memmap2::MmapMut::map_mut(&file)? };
         let base = map.as_mut_ptr();
-        let shm = Self { _map: map, _file: file, base, capacity, path, owner: true };
+        let shm = Self { _map: map, _file: file, base, capacity, stride, path, owner: true };
         unsafe {
             let h = base as *mut Header;
             std::ptr::addr_of_mut!((*h).capacity).write(capacity as u64);
+            std::ptr::addr_of_mut!((*h).lanes).write(lanes as u32);
             std::ptr::addr_of_mut!((*h).magic).write(MAGIC);
         }
         shm.header().sample_rate.store(sample_rate, Ordering::Relaxed);
@@ -137,14 +152,19 @@ impl Shm {
             return Err(io::Error::other("mémoire partagée trop petite"));
         }
         let base = map.as_mut_ptr();
-        let (magic, capacity) = unsafe {
+        let (magic, capacity, lanes) = unsafe {
             let h = base as *const Header;
-            (std::ptr::addr_of!((*h).magic).read(), std::ptr::addr_of!((*h).capacity).read() as usize)
+            (
+                std::ptr::addr_of!((*h).magic).read(),
+                std::ptr::addr_of!((*h).capacity).read() as usize,
+                std::ptr::addr_of!((*h).lanes).read() as usize,
+            )
         };
-        if magic != MAGIC || map.len() < HEADER_BYTES + 2 * capacity * CHANNELS * 4 {
+        let stride = input_stride(lanes.min(64));
+        if magic != MAGIC || !capacity.is_power_of_two() || map.len() < HEADER_BYTES + capacity * (stride + CHANNELS) * 4 {
             return Err(io::Error::other("mémoire partagée invalide"));
         }
-        Ok(Self { _map: map, _file: file, base, capacity, path: path.to_path_buf(), owner: false })
+        Ok(Self { _map: map, _file: file, base, capacity, stride, path: path.to_path_buf(), owner: false })
     }
 
     pub fn path(&self) -> &Path {
@@ -156,12 +176,22 @@ impl Shm {
     }
 
     fn ring(&self, output: bool) -> *mut f32 {
-        let off = HEADER_BYTES + if output { self.capacity * CHANNELS * 4 } else { 0 };
+        let off = HEADER_BYTES + if output { self.capacity * self.stride * 4 } else { 0 };
         unsafe { self.base.add(off) as *mut f32 }
     }
 
     pub fn capacity(&self) -> usize {
         self.capacity
+    }
+
+    /// Valeurs par image de la file aller.
+    pub fn stride(&self) -> usize {
+        self.stride
+    }
+
+    /// Voies de clips de la file aller.
+    pub fn lanes(&self) -> usize {
+        (self.stride - CHANNELS) / (CHANNELS + 1)
     }
 
     pub fn sample_rate(&self) -> u32 {
@@ -206,16 +236,16 @@ impl Shm {
 
     // --- Côté appli ---
 
-    /// Ajoute `src` (stéréo entrelacé) à la file aller. Tout ou rien.
+    /// Ajoute `src` (images de `stride()` valeurs) à la file aller. Tout ou rien.
     pub fn push_input(&self, src: &[f32]) -> bool {
         let h = self.header();
-        let frames = src.len() / CHANNELS;
+        let frames = src.len() / self.stride;
         let w = h.in_w.load(Ordering::Relaxed);
         let r = h.in_r.load(Ordering::Acquire);
         if (w - r) as usize + frames > self.capacity {
             return false;
         }
-        unsafe { copy_in(self.ring(false), self.capacity, w, src) };
+        unsafe { copy_in(self.ring(false), self.capacity, self.stride, w, src) };
         h.in_w.store(w + frames as u64, Ordering::Release);
         true
     }
@@ -241,7 +271,7 @@ impl Shm {
         if ((w - r) as usize) < frames {
             return false;
         }
-        unsafe { copy_out(self.ring(true), self.capacity, r, dst) };
+        unsafe { copy_out(self.ring(true), self.capacity, CHANNELS, r, dst) };
         h.out_r.store(r + frames as u64, Ordering::Release);
         true
     }
@@ -263,12 +293,12 @@ impl Shm {
         (h.in_w.load(Ordering::Acquire) - h.in_r.load(Ordering::Relaxed)) as usize
     }
 
-    /// Lit `dst.len() / 2` images de la file aller (l'appelant a vérifié qu'elles y sont).
+    /// Lit `dst.len() / stride()` images de la file aller (l'appelant a vérifié qu'elles y sont).
     pub fn read_input(&self, dst: &mut [f32]) {
         let h = self.header();
-        let frames = dst.len() / CHANNELS;
+        let frames = dst.len() / self.stride;
         let r = h.in_r.load(Ordering::Relaxed);
-        unsafe { copy_out(self.ring(false), self.capacity, r, dst) };
+        unsafe { copy_out(self.ring(false), self.capacity, self.stride, r, dst) };
         h.in_r.store(r + frames as u64, Ordering::Release);
     }
 
@@ -283,7 +313,7 @@ impl Shm {
         let h = self.header();
         let frames = src.len() / CHANNELS;
         let w = h.out_w.load(Ordering::Relaxed);
-        unsafe { copy_in(self.ring(true), self.capacity, w, src) };
+        unsafe { copy_in(self.ring(true), self.capacity, CHANNELS, w, src) };
         h.out_w.store(w + frames as u64, Ordering::Release);
     }
 }
@@ -296,17 +326,17 @@ impl Drop for Shm {
     }
 }
 
-unsafe fn copy_in(ring: *mut f32, capacity: usize, pos: u64, src: &[f32]) {
-    let start = (pos as usize & (capacity - 1)) * CHANNELS;
-    let total = capacity * CHANNELS;
+unsafe fn copy_in(ring: *mut f32, capacity: usize, stride: usize, pos: u64, src: &[f32]) {
+    let start = (pos as usize & (capacity - 1)) * stride;
+    let total = capacity * stride;
     let first = src.len().min(total - start);
     std::ptr::copy_nonoverlapping(src.as_ptr(), ring.add(start), first);
     std::ptr::copy_nonoverlapping(src.as_ptr().add(first), ring, src.len() - first);
 }
 
-unsafe fn copy_out(ring: *const f32, capacity: usize, pos: u64, dst: &mut [f32]) {
-    let start = (pos as usize & (capacity - 1)) * CHANNELS;
-    let total = capacity * CHANNELS;
+unsafe fn copy_out(ring: *const f32, capacity: usize, stride: usize, pos: u64, dst: &mut [f32]) {
+    let start = (pos as usize & (capacity - 1)) * stride;
+    let total = capacity * stride;
     let first = dst.len().min(total - start);
     std::ptr::copy_nonoverlapping(ring.add(start), dst.as_mut_ptr(), first);
     std::ptr::copy_nonoverlapping(ring, dst.as_mut_ptr().add(first), dst.len() - first);
@@ -318,7 +348,7 @@ mod tests {
 
     #[test]
     fn aller_retour_avec_bouclage() {
-        let a = Shm::create("test", 8, 48000, 64).unwrap();
+        let a = Shm::create("test", 8, 0, 48000, 64).unwrap();
         let b = Shm::open(a.path()).unwrap();
         assert_eq!(b.sample_rate(), 48000);
         for round in 0..10u32 {
@@ -338,5 +368,22 @@ mod tests {
         drop(b);
         drop(a);
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn voies_de_clips() {
+        let a = Shm::create("test-voies", 8, 2, 48000, 64).unwrap();
+        let b = Shm::open(a.path()).unwrap();
+        assert_eq!((b.lanes(), b.stride()), (2, 8));
+        let src: Vec<f32> = (0..24).map(|i| i as f32).collect();
+        assert!(a.push_input(&src));
+        assert_eq!(b.input_available(), 3);
+        let mut mid = vec![0.0; 24];
+        b.read_input(&mut mid);
+        assert_eq!(mid, src);
+        b.write_output(&mid[..6]);
+        let mut back = vec![0.0; 6];
+        assert!(a.pop_output(&mut back));
+        assert_eq!(back, src[..6]);
     }
 }

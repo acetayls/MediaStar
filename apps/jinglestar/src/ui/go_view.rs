@@ -115,6 +115,7 @@ impl JingleStarApp {
                     if let Some(frame) = sound_editor::sound_waveform_and_eq(ui, ("cue", m, i), &mut c2.sound, buf.as_deref(), status, playhead, rate) {
                         self.ctrl.cue_seek(m, i, frame);
                     }
+                    self.clip_plugins_section(ui, m, i);
 
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
@@ -126,7 +127,12 @@ impl JingleStarApp {
                     });
 
                     if c2 != c {
-                        self.ctrl.update_cue(m, i, |cue| *cue = c2);
+                        // Les plugins se règlent à part (section ci-dessus, fenêtres des plugins).
+                        self.ctrl.update_cue(m, i, |cue| {
+                            let plugins = std::mem::take(&mut cue.plugins);
+                            *cue = c2;
+                            cue.plugins = plugins;
+                        });
                     }
                 });
             });
@@ -479,7 +485,7 @@ impl JingleStarApp {
                 right -= vol_w + 8.0;
 
                 // Pastilles : égaliseur, arrêt des autres cues, note.
-                for (on, text) in [(!c.sound.eq.is_flat(), "EQ"), (c.stop_others, "EXCL"), (!c.note.trim().is_empty(), tr("NOTE", "NOTE"))] {
+                for (on, text) in [(!c.sound.eq.is_flat(), "EQ"), (!crate::project::no_plugin(&c.plugins), "FX"), (c.stop_others, "EXCL"), (!c.note.trim().is_empty(), tr("NOTE", "NOTE"))] {
                     if !on {
                         continue;
                     }

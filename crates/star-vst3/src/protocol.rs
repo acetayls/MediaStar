@@ -47,6 +47,21 @@ impl SlotState {
     }
 }
 
+/// Slots de plugins de chaque chaîne de clip.
+pub const CLIP_SLOTS: usize = 2;
+
+/// Numéro, dans l'hôte, du slot `j` de la chaîne de clip `chain` (1, 2, …), après les
+/// `module_slots` slots du module.
+pub fn clip_slot(module_slots: usize, chain: u32, j: usize) -> usize {
+    module_slots + (chain.max(1) as usize - 1) * CLIP_SLOTS + j
+}
+
+/// Inverse de `clip_slot` : (chaîne, rang dans la chaîne), ou `None` pour un slot du module.
+pub fn clip_of_slot(module_slots: usize, slot: usize) -> Option<(u32, usize)> {
+    let k = slot.checked_sub(module_slots)?;
+    Some(((k / CLIP_SLOTS) as u32 + 1, k % CLIP_SLOTS))
+}
+
 /// Appli → hôte.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub enum ToHost {
@@ -55,6 +70,8 @@ pub enum ToHost {
     /// Ouvre (ou ramène devant) la fenêtre d'édition du plugin d'un slot.
     OpenEditor { slot: usize, title: String },
     CloseEditor { slot: usize },
+    /// Contourne (ou remet) un slot de clip. Ceux du module passent par la mémoire partagée.
+    Bypass { slot: usize, bypass: bool },
     /// Ferme les fenêtres d'édition et quitte proprement.
     Quit,
 }
@@ -80,4 +97,17 @@ pub fn write_line<T: Serialize>(out: &mut impl std::io::Write, msg: &T) -> std::
     line.push('\n');
     out.write_all(line.as_bytes())?;
     out.flush()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slots_de_clips() {
+        assert_eq!(clip_slot(4, 1, 0), 4);
+        assert_eq!(clip_slot(4, 3, 1), 9);
+        assert_eq!(clip_of_slot(4, 9), Some((3, 1)));
+        assert_eq!(clip_of_slot(4, 3), None);
+    }
 }

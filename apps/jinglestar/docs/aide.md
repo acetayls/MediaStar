@@ -345,6 +345,12 @@ fenêtres des plugins restent accessibles.
 Un plugin absent sur un autre ordinateur est signalé par ⚠ : le son passe sans lui, et ses
 réglages sont gardés pour le jour où il sera installé.
 
+**Plugins d'un jingle ou d'un cue.** Chaque jingle et chaque cue a aussi **2 slots** de plugins,
+dans son éditeur, sous l'**Égaliseur**. Ils traitent ce son seul, après son égaliseur et avant
+les plugins du module ; les queues de réverb et d'écho continuent après la fin du son. Une
+étiquette **FX** le signale sur la case du jingle et dans la liste des cues. Ces plugins
+tournent dans le processus du module, avec le même retard d'environ 10 ms.
+
 ## Le routage des sorties
 
 Chaque module sort sur une **paire stéréo** : 1-2, 3-4, 5-6… Le choix se fait dans le menu

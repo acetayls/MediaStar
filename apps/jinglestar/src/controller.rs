@@ -30,7 +30,7 @@ mod plugins;
 mod remotes;
 mod session;
 pub use cues::GoRuntime;
-pub use plugins::SlotStatus;
+pub use plugins::{PlugAddr, SlotStatus};
 
 use crate::project::{
     autosave_path, load_session, loudness_cache_path, snapshot_session, AudioSettings, Project, SoundSettings,

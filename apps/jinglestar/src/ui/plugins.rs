@@ -1,4 +1,5 @@
-//! Fenêtre des plugins VST3 d'un module : 4 slots, choix du plugin, contournement,
+//! Plugins VST3 : fenêtre des 4 slots d'un module, et les 2 slots d'un clip (dans
+//! l'éditeur du jingle ou du cue, sous l'égaliseur). Choix du plugin, contournement,
 //! ouverture de sa fenêtre d'édition.
 
 use egui::{Color32, RichText};
@@ -7,14 +8,28 @@ use star_ui::icons::{self, Icon};
 
 use super::theme::*;
 use super::JingleStarApp;
-use crate::controller::SlotStatus;
-use crate::project::MODULE_PLUGIN_SLOTS;
+use crate::controller::{PlugAddr, SlotStatus};
+use crate::project::{CLIP_PLUGIN_SLOTS, MODULE_PLUGIN_SLOTS};
 
 /// Choix d'un plugin en cours : module, slot, texte de recherche.
 pub(super) struct PluginPick {
     pub module: usize,
-    pub slot: usize,
+    pub at: PlugAddr,
     pub filter: String,
+}
+
+fn index(at: PlugAddr) -> usize {
+    match at {
+        PlugAddr::Module(s) | PlugAddr::Clip { slot: s, .. } => s,
+    }
+}
+
+/// Le même endroit, slot `i`.
+fn with_index(at: PlugAddr, i: usize) -> PlugAddr {
+    match at {
+        PlugAddr::Module(_) => PlugAddr::Module(i),
+        PlugAddr::Clip { clip, .. } => PlugAddr::Clip { clip, slot: i },
+    }
 }
 
 impl JingleStarApp {
@@ -50,19 +65,55 @@ impl JingleStarApp {
                 self.plugins_health(ui, m);
                 ui.separator();
                 for slot in 0..MODULE_PLUGIN_SLOTS {
-                    self.plugin_slot_row(ui, m, slot, locked);
+                    self.plugin_slot_row(ui, m, PlugAddr::Module(slot), locked);
                 }
                 if !locked {
-                    if let Some(pick) = self.plugin_pick.as_ref().filter(|p| p.module == m) {
-                        let slot = pick.slot;
+                    if let Some(pick) = self.plugin_pick.as_ref().filter(|p| p.module == m && matches!(p.at, PlugAddr::Module(_))) {
+                        let at = pick.at;
                         ui.separator();
-                        self.plugin_chooser(ui, m, slot);
+                        self.plugin_chooser(ui, m, at);
                     }
                 }
             });
         if !open {
             self.module_plugins = None;
             self.plugin_pick = None;
+        }
+    }
+
+    /// Les 2 slots de plugins d'un clip (jingle ou cue), sous son égaliseur.
+    pub(super) fn clip_plugins_section(&mut self, ui: &mut egui::Ui, m: usize, clip: usize) {
+        let locked = star_core::show::is_on();
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("Plugins", "Plugins")).strong());
+            ui.label(
+                RichText::new(tr(
+                    "après l'égaliseur du son, avant les plugins du module",
+                    "after the sound's equalizer, before the module plugins",
+                ))
+                .small()
+                .color(TEXT_DIM),
+            );
+        });
+        if let Some(why) = self.ctrl.plugins.suspended[m].clone() {
+            icons::label(
+                ui,
+                Icon::Warning,
+                STOP,
+                RichText::new(tr("Plugins du module arrêtés : le son passe sans effets.", "Module plugins stopped: sound plays without effects.")).color(STOP),
+            )
+            .on_hover_text(why);
+        }
+        for slot in 0..CLIP_PLUGIN_SLOTS {
+            self.plugin_slot_row(ui, m, PlugAddr::Clip { clip, slot }, locked);
+        }
+        if !locked {
+            if let Some(pick) = self.plugin_pick.as_ref().filter(|p| p.module == m && matches!(p.at, PlugAddr::Clip { clip: c, .. } if c == clip)) {
+                let at = pick.at;
+                ui.separator();
+                self.plugin_chooser(ui, m, at);
+            }
         }
     }
 
@@ -106,15 +157,17 @@ impl JingleStarApp {
         });
     }
 
-    fn plugin_slot_row(&mut self, ui: &mut egui::Ui, m: usize, slot: usize, locked: bool) {
-        let cfg = self.ctrl.project.modules[m].plugins[slot].clone();
-        let status = self.ctrl.plugins.status(m, slot);
+    fn plugin_slot_row(&mut self, ui: &mut egui::Ui, m: usize, at: PlugAddr, locked: bool) {
+        let slot = index(at);
+        let count = if matches!(at, PlugAddr::Module(_)) { MODULE_PLUGIN_SLOTS } else { CLIP_PLUGIN_SLOTS };
+        let cfg = self.ctrl.plugin_slots(m, at).and_then(|l| l.get(slot).cloned()).unwrap_or_default();
+        let status = self.ctrl.plugins.status(m, at);
         ui.horizontal(|ui| {
             ui.label(RichText::new(format!("{}", slot + 1)).strong().color(Color32::BLACK).background_color(if cfg.plugin.is_some() { ACCENT } else { TEXT_DIM }));
             let Some(plugin) = &cfg.plugin else {
                 ui.label(RichText::new(tr("— vide —", "— empty —")).color(TEXT_DIM));
                 if !locked {
-                    self.plugin_menu(ui, m, slot, tr("Ajouter…", "Add…"));
+                    self.plugin_menu(ui, m, at, tr("Ajouter…", "Add…"));
                 }
                 return;
             };
@@ -138,16 +191,16 @@ impl JingleStarApp {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if !locked {
                     if ui.button(icons::atom(Icon::Trash)).on_hover_text(tr("Retirer le plugin", "Remove plugin")).clicked() {
-                        self.ctrl.close_plugin_editor(m, slot);
-                        self.ctrl.set_module_plugin(m, slot, None);
+                        self.ctrl.close_plugin_editor(m, at);
+                        self.ctrl.set_plugin(m, at, None);
                     }
-                    if ui.small_button("▼").on_hover_text(tr("Descendre", "Move down")).clicked() && slot + 1 < MODULE_PLUGIN_SLOTS {
-                        self.ctrl.swap_module_plugins(m, slot, slot + 1);
+                    if ui.small_button("▼").on_hover_text(tr("Descendre", "Move down")).clicked() && slot + 1 < count {
+                        self.ctrl.swap_plugins(m, at, with_index(at, slot + 1));
                     }
                     if ui.small_button("▲").on_hover_text(tr("Monter", "Move up")).clicked() && slot > 0 {
-                        self.ctrl.swap_module_plugins(m, slot, slot - 1);
+                        self.ctrl.swap_plugins(m, at, with_index(at, slot - 1));
                     }
-                    self.plugin_menu(ui, m, slot, tr("Changer…", "Change…"));
+                    self.plugin_menu(ui, m, at, tr("Changer…", "Change…"));
                 }
                 let bypass_text = RichText::new("BYPASS").small().strong().color(if cfg.bypass { STOP } else { TEXT_DIM });
                 if ui
@@ -155,23 +208,23 @@ impl JingleStarApp {
                     .on_hover_text(tr("Contourner : le son passe sans ce plugin", "Bypass: sound skips this plugin"))
                     .clicked()
                 {
-                    self.ctrl.set_module_plugin_bypass(m, slot, !cfg.bypass);
+                    self.ctrl.set_plugin_bypass(m, at, !cfg.bypass);
                 }
                 let ready = matches!(status, SlotStatus::Ready { .. });
-                let open = self.ctrl.plugins.editor_open(m, slot);
+                let open = self.ctrl.plugins.editor_open(m, at);
                 // Toujours « ouvrir » : une fenêtre déjà ouverte revient au premier plan.
                 if ui
                     .add_enabled(ready, egui::Button::selectable(open, tr("Éditer", "Edit")))
                     .on_hover_text(tr("Ouvrir la fenêtre du plugin (ou la ramener devant)", "Open the plugin window (or bring it to front)"))
                     .clicked()
                 {
-                    self.ctrl.open_plugin_editor(m, slot);
+                    self.ctrl.open_plugin_editor(m, at);
                 }
             });
         });
     }
 
-    fn choose_plugin(&mut self, ctx: &egui::Context, m: usize, slot: usize, p: star_vst3::PluginRef) {
+    fn choose_plugin(&mut self, ctx: &egui::Context, m: usize, at: PlugAddr, p: star_vst3::PluginRef) {
         // Plugins récents : les 10 derniers choisis, gardés d'une session à l'autre.
         let id = egui::Id::NULL.with("jinglestar-plugin-recents");
         ctx.data_mut(|d| {
@@ -180,14 +233,14 @@ impl JingleStarApp {
             list.insert(0, p.clone());
             list.truncate(10);
         });
-        self.ctrl.close_plugin_editor(m, slot);
-        self.ctrl.set_module_plugin(m, slot, Some(p));
+        self.ctrl.close_plugin_editor(m, at);
+        self.ctrl.set_plugin(m, at, Some(p));
         self.plugin_pick = None;
     }
 
     /// Menu déroulant de choix d'un plugin (comme le menu FX de Reaper) : récents, par type,
     /// par éditeur, et recherche.
-    fn plugin_menu(&mut self, ui: &mut egui::Ui, m: usize, slot: usize, label: &str) {
+    fn plugin_menu(&mut self, ui: &mut egui::Ui, m: usize, at: PlugAddr, label: &str) {
         let mut chosen = None;
         let mut search = false;
         let mut rescan = false;
@@ -258,23 +311,23 @@ impl JingleStarApp {
             self.ctrl.scan_plugins();
         }
         if search {
-            self.start_plugin_pick(m, slot);
+            self.start_plugin_pick(m, at);
         }
         if let Some(p) = chosen {
-            self.choose_plugin(ui.ctx(), m, slot, p);
+            self.choose_plugin(ui.ctx(), m, at, p);
         }
     }
 
-    fn start_plugin_pick(&mut self, m: usize, slot: usize) {
-        self.plugin_pick = Some(super::plugins::PluginPick { module: m, slot, filter: String::new() });
+    fn start_plugin_pick(&mut self, m: usize, at: PlugAddr) {
+        self.plugin_pick = Some(super::plugins::PluginPick { module: m, at, filter: String::new() });
         if !self.ctrl.plugins.scan.done {
             self.ctrl.scan_plugins();
         }
     }
 
-    fn plugin_chooser(&mut self, ui: &mut egui::Ui, m: usize, slot: usize) {
+    fn plugin_chooser(&mut self, ui: &mut egui::Ui, m: usize, at: PlugAddr) {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("{} {}", tr("Plugin du slot", "Plugin for slot"), slot + 1)).strong());
+            ui.label(RichText::new(format!("{} {}", tr("Plugin du slot", "Plugin for slot"), index(at) + 1)).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(icons::atom(Icon::Close)).on_hover_text(tr("Annuler", "Cancel")).clicked() {
                     self.plugin_pick = None;
@@ -376,7 +429,7 @@ impl JingleStarApp {
             }
         });
         if let Some(p) = chosen {
-            self.choose_plugin(ui.ctx(), m, slot, p);
+            self.choose_plugin(ui.ctx(), m, at, p);
         }
     }
 }

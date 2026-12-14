@@ -28,6 +28,8 @@ pub const PLAYLIST_SLOTS: [usize; 2] = [JINGLE_SLOTS, JINGLE_SLOTS + 1];
 pub const SLOTS: usize = JINGLE_SLOTS + 2;
 /// Voix de traîne par module (sons interrompus qui finissent leur fondu).
 const TAILS: usize = 6;
+/// Voies de clips vers l'hôte de plugins d'un module : une par emplacement, puis une par traîne.
+pub const PLUGIN_LANES: usize = SLOTS + TAILS;
 
 pub fn is_playlist_slot(slot: usize) -> bool {
     PLAYLIST_SLOTS.contains(&slot)
@@ -137,6 +139,9 @@ pub enum Command {
     /// Branche (ou retire) l'hôte de plugins du module : son bus passe par ses plugins
     /// avant l'égaliseur et le volume du module.
     SetPlug { module: usize, port: Option<Box<star_vst3::client::PlugPort>> },
+    /// Chaîne de plugins de clip de l'emplacement (0 = aucune) : pour le son qui y joue et
+    /// ceux qui y partiront.
+    SetSlotChain { module: usize, slot: usize, chain: u32 },
 }
 
 impl Command {
@@ -246,6 +251,8 @@ struct Voice {
     delay: usize,
     /// Son lu depuis le disque : place de cette lecture, pour que la suite soit chargée d'avance.
     reader: ReaderSlot,
+    /// Chaîne de plugins du clip dans l'hôte du module (0 = aucune).
+    chain: u32,
 }
 
 impl Voice {
@@ -272,6 +279,7 @@ impl Voice {
             pause_step: 1.0 / ramps.stop as f32,
             delay: 0,
             reader: None,
+            chain: 0,
         };
         v.set_region(region, ramps);
         v.pos = v.region.start;
@@ -384,6 +392,8 @@ struct ModuleState {
     follow: [Option<FollowOn>; SLOTS],
     eq: EqProcessor,
     slot_eq: [EqProcessor; SLOTS],
+    /// Chaîne de plugins de clip donnée au son qui part sur chaque emplacement (0 = aucune).
+    slot_chain: [u32; SLOTS],
 }
 
 pub struct Mixer {
@@ -451,6 +461,7 @@ impl Mixer {
                     follow: std::array::from_fn(|_| None),
                     eq: flat,
                     slot_eq: [flat; SLOTS],
+                    slot_chain: [0; SLOTS],
                 })
                 .collect(),
             channels,
@@ -528,6 +539,13 @@ impl Mixer {
             Command::SetPlug { module, port } => {
                 if let Some(p) = self.plugs.get_mut(module) {
                     *p = port;
+                }
+            }
+            Command::SetSlotChain { module, slot, chain } => {
+                let st = &mut self.modules[module];
+                st.slot_chain[slot] = chain;
+                if let Some(v) = st.voices[slot].as_mut() {
+                    v.chain = chain;
                 }
             }
             Command::SetRegion { module, slot, region } => {
@@ -719,10 +737,17 @@ impl Mixer {
                 let st = &mut self.modules[m];
                 let Some(tail) = st.tails[t].as_mut() else { continue };
                 let bypass = tail.eq.is_bypassed();
-                let target: &mut [f32] = if bypass { &mut *bus } else { voice_bus.fill(0.0); &mut *voice_bus };
+                // Son d'un clip à plugins : il part vers l'hôte sur sa propre voie.
+                let plug = self.plugs[m].as_mut().filter(|_| tail.voice.chain != 0);
+                let separate = !bypass || plug.is_some();
+                let target: &mut [f32] = if separate { voice_bus.fill(0.0); &mut *voice_bus } else { &mut *bus };
                 let done = render_voice(&mut tail.voice, target, 0, frames, smooth).is_some();
                 if !bypass {
                     tail.eq.process(voice_bus, scratch);
+                }
+                if let Some(plug) = plug {
+                    plug.add_lane(SLOTS + t, voice_bus, tail.voice.chain);
+                } else if separate {
                     bus.iter_mut().zip(voice_bus.iter()).for_each(|(b, x)| *b += *x);
                 }
                 if done {
@@ -752,9 +777,12 @@ impl Mixer {
                         let st = &mut self.modules[m];
                         let Some(v) = st.voices[slot].as_mut() else { continue };
                         ended_id = v.id;
-                        // Avec un égaliseur, la voix est rendue à part, filtrée, puis ajoutée au bus.
+                        // Avec un égaliseur, la voix est rendue à part, filtrée, puis ajoutée au bus ;
+                        // avec des plugins de clip, elle part ensuite vers l'hôte sur sa voie.
                         let has_eq = !st.slot_eq[slot].is_bypassed();
-                        let target: &mut [f32] = if has_eq {
+                        let chain = if self.plugs[m].is_some() { v.chain } else { 0 };
+                        let separate = has_eq || chain != 0;
+                        let target: &mut [f32] = if separate {
                             voice_bus.fill(0.0);
                             &mut *voice_bus
                         } else {
@@ -788,7 +816,11 @@ impl Mixer {
                         }
                         if has_eq {
                             st.slot_eq[slot].process(voice_bus, scratch);
-                            bus.iter_mut().zip(voice_bus.iter()).for_each(|(b, x)| *b += *x);
+                        }
+                        match self.plugs[m].as_mut().filter(|_| chain != 0) {
+                            Some(plug) => plug.add_lane(slot, voice_bus, chain),
+                            None if separate => bus.iter_mut().zip(voice_bus.iter()).for_each(|(b, x)| *b += *x),
+                            None => {}
                         }
                     }
                     let tel = &self.telemetry;
@@ -909,7 +941,9 @@ fn start_voice(st: &mut ModuleState, tel: &Telemetry, m: usize, f: FollowOn, ram
         st.route_left = 0;
     }
     retire(st, f.slot, f.eq, ramps, garbage);
-    st.voices[f.slot] = Some(Voice::new(f.id, f.buffer, f.gain, f.region, ramps));
+    let mut v = Voice::new(f.id, f.buffer, f.gain, f.region, ramps);
+    v.chain = st.slot_chain[f.slot];
+    st.voices[f.slot] = Some(v);
 }
 
 fn render_voice(v: &mut Voice, bus: &mut [f32], from: usize, frames: usize, smooth: f32) -> Option<usize> {

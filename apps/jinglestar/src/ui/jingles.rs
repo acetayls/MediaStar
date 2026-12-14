@@ -67,6 +67,7 @@ impl JingleStarApp {
                         || egui::DragAndDrop::payload::<JinglePayload>(ui.ctx()).is_some_and(|j| (j.module, j.slot) != (m, s)))
                         && ui.ctx().pointer_hover_pos().is_some_and(|p| rect.contains(p))),
                 eq: slot.as_ref().map(|j| !j.sound.eq.is_flat()).unwrap_or(false),
+                fx: slot.as_ref().is_some_and(|j| !crate::project::no_plugin(&j.plugins)),
             };
             // Mode édition : le glisser a sa propre zone, posée avant le bouton donc sous lui.
             // Posée par-dessus, elle prenait tous les clics (sélection, menu du clic droit).
@@ -213,6 +214,7 @@ impl JingleStarApp {
                     if let Some(frame) = sound_editor::sound_waveform_and_eq(ui, ("jingle", m, s), &mut j2.sound, buf.as_deref(), status, playhead, rate) {
                         self.ctrl.jingle_seek(m, s, frame);
                     }
+                    self.clip_plugins_section(ui, m, s);
 
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
@@ -228,7 +230,12 @@ impl JingleStarApp {
                     });
 
                     if j2 != j {
-                        self.ctrl.update_jingle(m, s, |slot| *slot = j2);
+                        // Les plugins se règlent à part (section ci-dessus, fenêtres des plugins).
+                        self.ctrl.update_jingle(m, s, |slot| {
+                            let plugins = std::mem::take(&mut slot.plugins);
+                            *slot = j2;
+                            slot.plugins = plugins;
+                        });
                     }
                 });
             });
@@ -258,8 +265,8 @@ impl JingleStarApp {
             .collapsible(false)
             .show(ctx, |ui| {
                 ui.label(RichText::new(tr(
-                    "S'applique à tout le module : jingles et playlist.",
-                    "Applies to the whole module: jingles and playlist.",
+                    "S'applique à tout le module.",
+                    "Applies to the whole module.",
                 )).small().color(TEXT_DIM));
                 if star_ui::eq_view::eq_editor(ui, ("module", m), &mut eq, rate) {
                     self.ctrl.set_module_eq(m, eq);
