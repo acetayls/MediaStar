@@ -200,6 +200,10 @@ impl JingleStarApp {
                     self.selected = None;
                 }
             }
+            // Type du module juste à droite du crayon, en mode édition seulement.
+            if self.edit_mode[m] {
+                self.module_type_picker(ui, m);
+            }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 if editing && self.ctrl.project.module_count > 1 {
                     if self.confirm_delete == Some(m) {
@@ -230,29 +234,6 @@ impl JingleStarApp {
         // Le type du module ne se change qu'en mode édition, et après validation :
         // en spectacle, rien ne peut le basculer par erreur.
         if self.edit_mode[m] {
-            ui.horizontal(|ui| {
-                let mode = self.ctrl.project.modules[m].mode;
-                let draft = self.mode_draft.filter(|(dm, _)| *dm == m).map_or(mode, |(_, d)| d);
-                let mut pick = draft;
-                ui.label(RichText::new(tr("Type", "Type")).color(TEXT_DIM));
-                egui::ComboBox::from_id_salt(("module-type", m)).selected_text(mode_label(pick)).show_ui(ui, |ui| {
-                    for mm in [ModuleMode::Jingle, ModuleMode::Playlist, ModuleMode::Go, ModuleMode::Text] {
-                        ui.selectable_value(&mut pick, mm, mode_label(mm));
-                    }
-                });
-                if pick != draft {
-                    self.mode_draft = Some((m, pick));
-                }
-                if pick != mode {
-                    if ui.add(egui::Button::new(RichText::new(tr("Valider", "Apply")).strong().color(Color32::BLACK)).fill(ACCENT)).clicked() {
-                        self.ctrl.set_module_mode(m, pick);
-                        self.mode_draft = None;
-                    }
-                    if ui.button(tr("Annuler", "Cancel")).clicked() {
-                        self.mode_draft = None;
-                    }
-                }
-            });
             let mode = self.ctrl.project.modules[m].mode;
             if self.mode_draft.is_some_and(|(dm, d)| dm == m && d != mode) {
                 let playing = (0..crate::audio::mixer::SLOTS).any(|s| self.ctrl.engine.telemetry.position(m, s).is_some());
@@ -261,6 +242,35 @@ impl JingleStarApp {
                 } else {
                     ui.label(RichText::new(tr("Le contenu actuel est gardé : on le retrouve en revenant à ce type.", "Current content is kept: switch back to find it again.")).small().color(TEXT_DIM));
                 }
+            }
+        }
+    }
+
+    /// Sélecteur du type du module (en-tête, mode édition) : le changement ne
+    /// prend effet qu'après Valider.
+    fn module_type_picker(&mut self, ui: &mut egui::Ui, m: usize) {
+        let mode = self.ctrl.project.modules[m].mode;
+        let draft = self.mode_draft.filter(|(dm, _)| *dm == m).map_or(mode, |(_, d)| d);
+        let mut pick = draft;
+        egui::ComboBox::from_id_salt(("module-type", m))
+            .selected_text(mode_label(pick))
+            .show_ui(ui, |ui| {
+                for mm in [ModuleMode::Jingle, ModuleMode::Playlist, ModuleMode::Go, ModuleMode::Text] {
+                    ui.selectable_value(&mut pick, mm, mode_label(mm));
+                }
+            })
+            .response
+            .on_hover_text(tr("Type du module", "Module type"));
+        if pick != draft {
+            self.mode_draft = Some((m, pick));
+        }
+        if pick != mode {
+            if ui.add(egui::Button::new(RichText::new(tr("Valider", "Apply")).strong().color(Color32::BLACK)).fill(ACCENT)).clicked() {
+                self.ctrl.set_module_mode(m, pick);
+                self.mode_draft = None;
+            }
+            if ui.button(tr("Annuler", "Cancel")).clicked() {
+                self.mode_draft = None;
             }
         }
     }

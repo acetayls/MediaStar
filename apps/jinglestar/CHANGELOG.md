@@ -30,6 +30,7 @@
 
 ### Améliorations
 
+- **Type du module** : en mode édition, le choix Jingle, Playlist, Cuelist ou Texte se fait dans l'en-tête du module, juste à droite du crayon, au lieu d'une ligne en dessous.
 - **Licences** : JingleStar est livré avec ses licences (MIT, texte complet des licences des bibliothèques et des polices) ; sous Windows, le téléchargement devient un zip (programme et dossier licences).
 
 ## 0.0.5 (13 décembre 2026)
