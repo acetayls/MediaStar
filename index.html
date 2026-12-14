@@ -46,6 +46,19 @@ section{padding:80px 0;border-bottom:1px solid var(--line)}
 .app.r{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
 .app.r .txt{order:2}
 .tag{display:inline-block;font-size:14px;font-weight:600;padding:3px 10px;border-radius:6px;margin-bottom:14px;color:#101010}
+.lead2{font-size:18px}
+.beta{border-inline-start:4px solid var(--acc);background:var(--panel);padding:12px 16px;border-radius:0 8px 8px 0;font-size:15px;margin:18px 0 0;max-width:38em}
+.beta b{color:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.chips span{border:1px solid var(--line);background:var(--hi);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:600}
+.feat{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:40px}
+.feat div{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px}
+.feat b{display:block;font-size:19px;margin-bottom:6px}
+.feat span{color:var(--dim);font-size:15.5px}
+.alt .feat div{background:#1e1e22}
+.schema{margin:28px auto 0;background:#fff;max-width:min(900px,100%)}
+.dl{display:flex;width:100%;justify-content:space-between;gap:10px;margin-top:10px}
+.dl small{font-weight:400;opacity:.75}
 ul{padding-inline-start:1.1em;margin:0 0 1em}
 li{margin:.25em 0}
 .alt{background:#151517}
@@ -73,12 +86,14 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:15px}
 
 <header class="hero"><div class="w">
   <div>
-    <h1 lang="fr">Une suite d'applis simple pour la régie</h1>
-    <h1 lang="en">A simple app suite for show control</h1>
-    <p class="lead" lang="fr">Sons, vidéos et télécommande : JingleStar, CueStar et OldStar, seuls ou réunis dans MediaStar. Gratuits, pilotables (OSC, MIDI, consoles, Stream Deck), pour Windows, macOS et Linux.</p>
-    <p class="lead" lang="en">Sound, video and remote control: JingleStar, CueStar and OldStar, on their own or together in MediaStar. Free, remote-controllable (OSC, MIDI, consoles, Stream Deck), for Windows, macOS and Linux.</p>
+    <h1 lang="fr">La régie événementielle, en toute simplicité</h1>
+    <h1 lang="en">Live event control, made simple</h1>
+    <p class="lead" lang="fr">Lancer un jingle, envoyer une vidéo sur l'écran géant, baisser un fader depuis une vieille tablette : <b>JingleStar</b>, <b>CueStar</b> et <b>OldStar</b>, seuls ou réunis dans MediaStar. Gratuit, sans abonnement, pour Windows, macOS et Linux.</p>
+    <p class="lead" lang="en">Fire a jingle, put a video on the big screen, pull a fader from an old tablet: <b>JingleStar</b>, <b>CueStar</b> and <b>OldStar</b>, on their own or together in MediaStar. Free, no subscription, for Windows, macOS and Linux.</p>
+    <p class="beta" lang="fr"><b>En développement.</b> MediaStar évolue vite et certains bugs peuvent encore exister : faites un essai avant le jour J, et signalez tout souci sur <a href="https://github.com/acetayls/MediaStar/issues">GitHub</a>.</p>
+    <p class="beta" lang="en"><b>In development.</b> MediaStar moves fast and some bugs may still be around: give it a try before show day, and report any issue on <a href="https://github.com/acetayls/MediaStar/issues">GitHub</a>.</p>
     <div class="btns">
-      <a class="btn go" href="https://github.com/acetayls/MediaStar/releases/tag/mediastar-v0.0.5"><span lang="fr">Télécharger la version 0.0.5</span><span lang="en">Download version 0.0.5</span></a>
+      <a class="btn go" href="#telecharger"><span lang="fr">Télécharger la version 0.0.5</span><span lang="en">Download version 0.0.5</span></a>
       <a class="btn sec" href="https://github.com/acetayls/MediaStar"><span lang="fr">Code source</span><span lang="en">Source code</span></a>
     </div>
     <p class="small" lang="fr">13 décembre 2026 · licence MIT · Windows 10/11, macOS 11+ (non testé), Linux 64 bits</p>
@@ -88,61 +103,11 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:15px}
 </div></header>
 
 
-<section id="jinglestar"><div class="w app">
-  <div class="txt">
-    <span class="tag" style="background:#4a8fdb;color:#fff">JingleStar</span>
-    <h2 lang="fr">Jingles et playlists, jusqu'à 4 modules</h2>
-    <h2 lang="en">Jingles and playlists, up to 4 modules</h2>
-    <ul lang="fr">
-      <li>12 boutons de jingles par module : une fois ou en boucle, fondus, égaliseur, forme d'onde éditable.</li>
-      <li>Playlist : aléatoire, fondu enchaîné, niveau des morceaux équilibré (LUFS, crête, RMS).</li>
-      <li>Conduite lancée au GO, façon QLab, ou texte libre.</li>
-      <li>Une paire de sorties par module avec une carte multicanal.</li>
-    </ul>
-    <ul lang="en">
-      <li>12 jingle buttons per module: one-shot or loop, fades, EQ, editable waveform.</li>
-      <li>Playlist: shuffle, crossfade, track levels evened out (LUFS, peak, RMS).</li>
-      <li>Cue list fired with GO, QLab-style, or free text.</li>
-      <li>One output pair per module with a multichannel interface.</li>
-    </ul>
-    <p class="small"><span lang="fr">Aide</span><span lang="en">Help</span> : <a href="https://github.com/acetayls/MediaStar/blob/main/apps/jinglestar/docs/aide.md">français</a> · <a href="https://github.com/acetayls/MediaStar/blob/main/apps/jinglestar/docs/help.md">English</a></p>
-  </div>
-  <img class="shot" src="captures/jinglestar.png" width="1362" height="892" alt="JingleStar">
-</div></section>
+<section id="jinglestar"><div class="w"><div class="app"><div class="txt"><span class="tag" style="background:#4a8fdb;color:#fff">JingleStar</span><h2 lang="fr">Tout le son du spectacle, sous la main</h2><h2 lang="en">Every sound of the show, at your fingertips</h2><p lang="fr" class="lead2">Le générique, la musique d'attente, l'entrée des artistes, le virgule entre deux discours : chaque son part au bon moment, d'un clic ou d'un GO. Jusqu'à <b>4 modules en parallèle</b>, chacun sur sa propre sortie audio, ou en multipiste sur une carte multicanal.</p><p lang="en" class="lead2">Opening theme, walk-in music, walk-on cues, stingers between speeches: every sound goes off on time, with one click or one GO. Up to <b>4 modules side by side</b>, each on its own audio output, or multitrack on a multichannel interface.</p><p class="chips" lang="fr"><span>4 modules</span><span>Sorties indépendantes</span><span>Multipiste</span><span>OSC</span><span>Companion</span><span>MIDI</span></p><p class="chips" lang="en"><span>4 modules</span><span>Independent outputs</span><span>Multitrack</span><span>OSC</span><span>Companion</span><span>MIDI</span></p><p class="small"><span lang="fr">Aide</span><span lang="en">Help</span> : <a href="https://github.com/acetayls/MediaStar/blob/main/apps/jinglestar/docs/aide.md">français</a> · <a href="https://github.com/acetayls/MediaStar/blob/main/apps/jinglestar/docs/help.md">English</a></p></div><img class="shot" src="captures/jinglestar.png" width="1362" height="892" alt="JingleStar"></div><div class="feat"><div><b lang="fr">Jingles</b><b lang="en">Jingles</b><span lang="fr">12 boutons par module. Un clic, ça part ; un second, ça s'arrête. Boucle, fondus, égaliseur et forme d'onde éditable.</span><span lang="en">12 buttons per module. One click and it plays; another and it stops. Loop, fades, EQ and an editable waveform.</span></div><div><b lang="fr">Playlist</b><b lang="en">Playlist</b><span lang="fr">Un dossier ou une liste glissée-déposée, aléatoire, fondu enchaîné, et tous les morceaux au même niveau (LUFS).</span><span lang="en">A folder or a drag-and-drop list, shuffle, crossfade, and every track at the same loudness (LUFS).</span></div><div><b lang="fr">Cuelist</b><b lang="en">Cue list</b><span lang="fr">La conduite du spectacle : le prochain cue bien en vue, un gros GO, enchaîné ou arrêté à la fin.</span><span lang="en">The show running order: the next cue in plain sight, a big GO, follow-on or stop at the end.</span></div></div></div></section>
 
-<section id="cuestar" class="alt"><div class="w app r">
-  <div class="txt">
-    <span class="tag" style="background:#4fae58">CueStar</span>
-    <h2 lang="fr">La vidéo sur l'écran de scène</h2>
-    <h2 lang="en">Video on the stage screen</h2>
-    <p lang="fr">Vidéos, images et sons sur un vidéoprojecteur ou un écran géant : conduite au GO, diaporama, présentation PDF, mapping 4 coins. Le bouton <b>NOIR</b> est toujours à portée.</p>
-    <p lang="en">Video, images and sound on a projector or LED wall: GO cue list, slideshow, PDF presentation, 4-corner mapping. The <b>BLACK</b> button is always at hand.</p>
-    <ul lang="fr"><li><b>Sortie NDI</b> : l'image de la sortie aussi sur le réseau, pour OBS, vMix ou un mélangeur.</li><li><b>Cue Texte</b> : un titre ou le nom d'un intervenant mis en forme, envoyé à l'écran.</li><li>Cadrage par média, temps en min:s ou en timecode.</li></ul>
-    <ul lang="en"><li><b>NDI output</b>: the output picture also on the network, for OBS, vMix or a switcher.</li><li><b>Text cue</b>: a styled title or speaker name sent to the screen.</li><li>Per-media framing, time in min:s or timecode.</li></ul>
-    <p class="small" lang="fr">Pour le NDI, installer <a href="https://ndi.video/tools/">NDI Tools</a> (gratuit). Sans lui, CueStar marche normalement.</p>
-    <p class="small" lang="en">For NDI, install <a href="https://ndi.video/tools/">NDI Tools</a> (free). Without it, CueStar works as usual.</p>
-    <p class="small"><span lang="fr">Aide</span><span lang="en">Help</span> : <a href="https://github.com/acetayls/MediaStar/blob/main/apps/cuestar/docs/aide.md">français</a> · <a href="https://github.com/acetayls/MediaStar/blob/main/apps/cuestar/docs/help.md">English</a></p>
-  </div>
-  <img class="shot" src="captures/cuestar.png" width="1407" height="890" alt="CueStar">
-</div></section>
+<section id="cuestar" class="alt"><div class="w"><div class="app r"><div class="txt"><span class="tag" style="background:#4fae58;color:#101010">CueStar</span><h2 lang="fr">Une régie vidéo légère, solide comme un roc</h2><h2 lang="en">A lightweight video control room, rock solid</h2><p lang="fr" class="lead2">Vidéos, photos et PDF sur le vidéoprojecteur ou l'écran géant, sans usine à gaz. La sortie tourne dans son propre processus, rendue par la carte graphique : une régie qui rame ne retarde aucune image. Et le bouton <b>NOIR</b> est toujours là.</p><p lang="en" class="lead2">Videos, photos and PDFs on the projector or LED wall, without the bloat. The output runs in its own process, rendered on the GPU: a sluggish control screen never delays a frame. And the <b>BLACK</b> button is always there.</p><p class="chips" lang="fr"><span>Mapping 4 coins</span><span>NDI</span><span>Cue Texte</span><span>Timecode</span><span>OSC</span><span>Companion</span></p><p class="chips" lang="en"><span>4-corner mapping</span><span>NDI</span><span>Text cue</span><span>Timecode</span><span>OSC</span><span>Companion</span></p><p lang="fr" class="small">Pour le NDI, installer <a href="https://ndi.video/tools/">NDI Tools</a> (gratuit).</p><p lang="en" class="small">For NDI, install <a href="https://ndi.video/tools/">NDI Tools</a> (free).</p><p class="small"><span lang="fr">Aide</span><span lang="en">Help</span> : <a href="https://github.com/acetayls/MediaStar/blob/main/apps/cuestar/docs/aide.md">français</a> · <a href="https://github.com/acetayls/MediaStar/blob/main/apps/cuestar/docs/help.md">English</a></p></div><img class="shot" src="captures/cuestar.png" width="1407" height="890" alt="CueStar"></div><div class="feat"><div><b lang="fr">Cuelist</b><b lang="en">Cue list</b><span lang="fr">La conduite au GO : vidéos, images, sons et titres, avec leurs transitions.</span><span lang="en">The running order on GO: videos, images, sounds and titles, with their transitions.</span></div><div><b lang="fr">Diaporama</b><b lang="en">Slideshow</b><span lang="fr">Photos et vidéos qui s'enchaînent toutes seules ou à la main, avec l'aperçu du média suivant.</span><span lang="en">Photos and videos that play on by themselves or by hand, with a preview of what comes next.</span></div><div><b lang="fr">Présentation</b><b lang="en">Presentation</b><span lang="fr">Le PDF de l'intervenant en grand, la diapositive suivante en vue, un cadrage par page.</span><span lang="en">The speaker's PDF full screen, the next slide in view, framing per page.</span></div></div></div></section>
 
-<section id="oldstar"><div class="w app">
-  <div class="txt">
-    <span class="tag" style="background:#9b6bd3;color:#fff">OldStar</span>
-    <h2 lang="fr">Une vieille tablette en télécommande</h2>
-    <h2 lang="en">An old tablet as a remote</h2>
-    <p lang="fr">La tablette ouvre une page dans son navigateur, sans rien installer : console Yamaha CL/QL/DM3 ou Midas M32, boutons de CueStar et JingleStar, fenêtres du PC, micros HF Sennheiser et Shure. iOS 9 et Android 4.4 suffisent.</p>
-    <p lang="en">The tablet opens a page in its browser, nothing to install: Yamaha CL/QL/DM3 or Midas M32 console, CueStar and JingleStar buttons, PC windows, Sennheiser and Shure wireless mics. iOS 9 and Android 4.4 are enough.</p>
-    <p class="small" lang="fr">Installation type : le PC en filaire sur le réseau Dante, relié à la console par un adaptateur USB-Ethernet, diffuse lui-même le Wi-Fi des tablettes.</p>
-    <p class="small" lang="en">Typical setup: the PC is wired to the Dante network, linked to the console through a USB-Ethernet adapter, and hosts the tablets' Wi-Fi itself.</p>
-    <p class="small"><span lang="fr">Aide</span><span lang="en">Help</span> : <a href="https://github.com/acetayls/MediaStar/blob/main/apps/oldstar/docs/aide.md">français</a> · <a href="https://github.com/acetayls/MediaStar/blob/main/apps/oldstar/docs/help.md">English</a></p>
-  </div>
-  <div>
-    <img class="shot" src="captures/oldstar.png" width="1024" height="768" alt="OldStar">
-    <img lang="fr" src="schemas/oldstar-installation.png" width="2000" height="1200" alt="Schéma d'installation d'OldStar" style="margin-top:20px;background:#fff">
-    <img lang="en" src="schemas/oldstar-installation-en.png" width="2000" height="1200" alt="OldStar setup diagram" style="margin-top:20px;background:#fff">
-  </div>
-</div></section>
+<section id="oldstar"><div class="w"><div class="app"><div class="txt"><span class="tag" style="background:#9b6bd3;color:#fff">OldStar</span><h2 lang="fr">Ressuscitez votre vieille tablette</h2><h2 lang="en">Bring your old tablet back to life</h2><p lang="fr" class="lead2">Ce vieil iPad au fond du tiroir devient la télécommande de toute la régie. <b>Une page web pour tout contrôler, un PC pour centraliser</b> : rien à installer sur la tablette, un navigateur suffit (iOS 9, Android 4.4).</p><p lang="en" class="lead2">That old iPad in the drawer becomes the remote for the whole control room. <b>One web page to control everything, one PC to tie it together</b>: nothing to install on the tablet, a browser is enough (iOS 9, Android 4.4).</p><p class="chips" lang="fr"><span>Yamaha</span><span>Midas</span><span>Shure</span><span>Sennheiser</span><span>Lake Controller</span><span>Partage de bureau</span></p><p class="chips" lang="en"><span>Yamaha</span><span>Midas</span><span>Shure</span><span>Sennheiser</span><span>Lake Controller</span><span>Desktop sharing</span></p><p class="small"><span lang="fr">Aide</span><span lang="en">Help</span> : <a href="https://github.com/acetayls/MediaStar/blob/main/apps/oldstar/docs/aide.md">français</a> · <a href="https://github.com/acetayls/MediaStar/blob/main/apps/oldstar/docs/help.md">English</a></p></div><img class="shot" src="captures/oldstar.png" width="1024" height="768" alt="OldStar"></div><div class="feat"><div><b lang="fr">Console son</b><b lang="en">Sound console</b><span lang="fr">Faders, mutes et envois des Yamaha CL/QL/DM3 et Midas M32, du bout des doigts.</span><span lang="en">Faders, mutes and sends on Yamaha CL/QL/DM3 and Midas M32, at your fingertips.</span></div><div><b lang="fr">Micros HF</b><b lang="en">Wireless mics</b><span lang="fr">Pile, HF et alertes des récepteurs Shure et Sennheiser, d'un coup d'œil.</span><span lang="en">Battery, RF and alerts from Shure and Sennheiser receivers, at a glance.</span></div><div><b lang="fr">Lake Controller et bureau</b><b lang="en">Lake Controller and desktop</b><span lang="fr">Les fenêtres du PC sur la tablette, au doigt : Lake Controller, éditeur de console, n'importe quelle zone.</span><span lang="en">PC windows on the tablet, touch-enabled: Lake Controller, console editor, any area.</span></div><div><b lang="fr">CueStar et JingleStar</b><b lang="en">CueStar and JingleStar</b><span lang="fr">Les boutons des deux applis, pour lancer son et image de n'importe où dans la salle.</span><span lang="en">Buttons for both apps, to fire sound and video from anywhere in the room.</span></div></div><img lang="fr" class="schema" src="schemas/oldstar-installation.png" width="2000" height="1200" alt="Schéma d'installation d'OldStar"><img lang="en" class="schema" src="schemas/oldstar-installation-en.png" width="2000" height="1200" alt="OldStar setup diagram"></div></section>
 
 <section id="companion" class="alt"><div class="w">
   <span class="tag" style="background:var(--stop);color:#fff">Stream Deck</span>
@@ -151,14 +116,14 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:15px}
   <p lang="fr">Le module Bitfocus Companion pilote JingleStar et CueStar par OSC et affiche leur état sur les touches (média en cours, temps restant, cue en attente).</p>
   <p lang="en">The Bitfocus Companion module drives JingleStar and CueStar over OSC and shows their state on the keys (current media, time left, next cue).</p>
   <ol lang="fr">
-    <li>Dans la release, télécharger <code>MediaStar-Companion-0.0.5.tgz</code>.</li>
+    <li>Télécharger <a href="https://github.com/acetayls/MediaStar/releases/download/mediastar-v0.0.5/MediaStar-Companion-0.0.5.tgz"><code>MediaStar-Companion-0.0.5.tgz</code></a>.</li>
     <li>Companion 4 ou 5, page <b>Modules</b> : <b>Import module package</b>, choisir le <code>.tgz</code>.</li>
     <li>Page <b>Connections</b> : ajouter <b>MediaStar</b>, choisir l'appli et l'adresse IP du PC (<code>127.0.0.1</code> si c'est le même).</li>
     <li>Dans l'appli, <b>Télécommandes → OSC</b> : activer OSC et OSCQuery.</li>
     <li>Glisser les presets sur les touches.</li>
   </ol>
   <ol lang="en">
-    <li>From the release, download <code>MediaStar-Companion-0.0.5.tgz</code>.</li>
+    <li>Download <a href="https://github.com/acetayls/MediaStar/releases/download/mediastar-v0.0.5/MediaStar-Companion-0.0.5.tgz"><code>MediaStar-Companion-0.0.5.tgz</code></a>.</li>
     <li>Companion 4 or 5, <b>Modules</b> page: <b>Import module package</b>, pick the <code>.tgz</code>.</li>
     <li><b>Connections</b> page: add <b>MediaStar</b>, choose the app and the PC's IP address (<code>127.0.0.1</code> if it is the same machine).</li>
     <li>In the app, <b>Remotes → OSC</b>: enable OSC and OSCQuery.</li>
@@ -169,21 +134,11 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:15px}
 <section id="telecharger"><div class="w">
   <h2 lang="fr">Télécharger et installer</h2>
   <h2 lang="en">Download and install</h2>
-  <div class="cols">
-    <div class="card"><h3>Windows</h3>
-      <p lang="fr">10 et 11, 64 bits. L'installeur <code>…-setup.exe</code>, ou le <code>.zip</code> portable.</p>
-      <p lang="en">10 and 11, 64-bit. The <code>…-setup.exe</code> installer, or the portable <code>.zip</code>.</p></div>
-    <div class="card"><h3>macOS <span class="warn" lang="fr">· non testé</span><span class="warn" lang="en">· untested</span></h3>
-      <p lang="fr">11 Big Sur et plus, Intel ou Apple Silicon. Le <code>.dmg</code> de votre Mac. Appli non notarisée : la première fois, <b>clic droit → Ouvrir</b> (macOS 15 : Réglages Système → Confidentialité et sécurité → Ouvrir quand même).</p>
-      <p lang="en">11 Big Sur or later, Intel or Apple Silicon. The <code>.dmg</code> for your Mac. Not notarized yet: the first time, <b>right-click → Open</b> (macOS 15: System Settings → Privacy &amp; Security → Open Anyway).</p></div>
-    <div class="card"><h3>Linux</h3>
-      <p lang="fr">64 bits, Ubuntu 22.04 ou équivalent. L'<code>.AppImage</code>, rendue exécutable (<code>chmod +x</code>).</p>
-      <p lang="en">64-bit, Ubuntu 22.04 or equivalent. The <code>.AppImage</code>, made executable (<code>chmod +x</code>).</p></div>
-  </div>
+  <div class="cols"><div class="card"><h3>Windows</h3><p lang="fr">10 et 11, 64 bits.</p><p lang="en">10 and 11, 64-bit.</p><a class="btn go dl" href="https://github.com/acetayls/MediaStar/releases/download/mediastar-v0.0.5/MediaStar-0.0.5-windows-x64-setup.exe"><span lang="fr">Installeur</span><span lang="en">Installer</span><small>50 Mo</small></a><a class="btn go dl" href="https://github.com/acetayls/MediaStar/releases/download/mediastar-v0.0.5/MediaStar-0.0.5-windows-x64-portable.zip"><span lang="fr">Version portable (.zip)</span><span lang="en">Portable (.zip)</span><small>69 Mo</small></a></div><div class="card"><h3>macOS <span class="warn" lang="fr">· non testé</span><span class="warn" lang="en">· untested</span></h3><p lang="fr">11 Big Sur et plus. Appli non notarisée : la première fois, <b>clic droit → Ouvrir</b> (macOS 15 : Réglages Système → Confidentialité et sécurité → Ouvrir quand même).</p><p lang="en">11 Big Sur or later. Not notarized yet: the first time, <b>right-click → Open</b> (macOS 15: System Settings → Privacy &amp; Security → Open Anyway).</p><a class="btn go dl" href="https://github.com/acetayls/MediaStar/releases/download/mediastar-v0.0.5/MediaStar-0.0.5-macos-apple-silicon.dmg"><span lang="fr">Apple Silicon (M1, M2…)</span><span lang="en">Apple Silicon (M1, M2…)</span><small>50 Mo</small></a><a class="btn go dl" href="https://github.com/acetayls/MediaStar/releases/download/mediastar-v0.0.5/MediaStar-0.0.5-macos-intel.dmg"><span lang="fr">Mac Intel</span><span lang="en">Intel Mac</span><small>86 Mo</small></a></div><div class="card"><h3>Linux</h3><p lang="fr">64 bits, Ubuntu 22.04 ou équivalent. Rendre le fichier exécutable (<code>chmod +x</code>) puis le lancer.</p><p lang="en">64-bit, Ubuntu 22.04 or equivalent. Make the file executable (<code>chmod +x</code>) and run it.</p><a class="btn go dl" href="https://github.com/acetayls/MediaStar/releases/download/mediastar-v0.0.5/MediaStar-0.0.5-linux-x86_64.AppImage"><span lang="fr">AppImage</span><span lang="en">AppImage</span><small>42 Mo</small></a></div></div>
   <p style="margin-top:24px" lang="fr">Les paquets embarquent tout ce qu'il faut (libmpv, MediaInfo). Seul le NDI de CueStar demande <a href="https://ndi.video/tools/">NDI Tools</a>. MediaStar signale les nouvelles versions et ne télécharge rien sans votre accord.</p>
   <p style="margin-top:24px" lang="en">Packages ship everything they need (libmpv, MediaInfo). Only CueStar's NDI output needs <a href="https://ndi.video/tools/">NDI Tools</a>. MediaStar tells you about new versions and downloads nothing without your consent.</p>
   <div class="btns">
-    <a class="btn go" href="https://github.com/acetayls/MediaStar/releases/tag/mediastar-v0.0.5"><span lang="fr">Release 0.0.5</span><span lang="en">Release 0.0.5</span></a>
+    <a class="btn sec" href="https://github.com/acetayls/MediaStar/releases/tag/mediastar-v0.0.5"><span lang="fr">Tous les fichiers de la 0.0.5</span><span lang="en">All 0.0.5 files</span></a>
     <a class="btn sec" href="https://github.com/acetayls/MediaStar/blob/main/CHANGELOG.md"><span lang="fr">Nouveautés</span><span lang="en">What's new</span></a>
   </div>
 </div></section>
