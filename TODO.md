@@ -42,6 +42,11 @@ Une ligne par idée ou travail en attente ; on la retire une fois faite.
   seul) » dans Préférences > Sortie. Environ 1 jour ; essai réel sur les 3 OS (fenêtre cachée
   sur macOS/Linux) et recette moteur.
 
+## OldStar : plus de paramètres
+
+- Décoder les captures des consoles du 15/12 (méthode : docs/tests/2026-12-15-consoles.md, outil
+  tools/capture-consoles/ecoute.py) et étendre les ordres d'OldStar aux paramètres retenus.
+
 ## OldStar : DM3
 
 - EQ des mix (4 bandes `Mix/PEQ/*`, HPF/LPF ON) et gain de préampli (`IO:Current/InCh/HAGain`,
