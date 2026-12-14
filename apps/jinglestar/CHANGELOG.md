@@ -4,6 +4,23 @@
 
 ### Nouveautés
 
+- **Plugins VST3 sur les modules** : bouton **FX** dans l'en-tête du module (mode édition),
+  4 slots de plugins traités avant l'égaliseur et le volume du module. Choix du plugin dans un
+  menu (Récents, Par type, Par éditeur, Rechercher…), sa fenêtre s'ouvre tout de suite au premier
+  plan (**Éditer** la ramène devant), **BYPASS** sans clic, ordre modifiable ;
+  les réglages sont enregistrés dans le projet. Windows, macOS et Linux.
+  Les plugins de chaque module tournent dans un processus à part : si l'un d'eux plante ou se
+  bloque, le module continue de jouer sans effets et les plugins sont relancés tout seuls avec
+  leurs réglages (arrêt après 3 plantages en une minute, bouton **Relancer**). Retard ajouté :
+  environ 10 ms, seulement sur les modules qui ont des plugins. En mode Show, la liste des
+  plugins est verrouillée ; BYPASS et fenêtres des plugins restent accessibles.
+- **Plugins VST3 sur les jingles et les cues** : 2 slots par jingle et par cue, dans leur
+  éditeur, sous l'égaliseur. Traités après l'égaliseur du son, avant les plugins du module ;
+  les queues de réverb et d'écho continuent après la fin du son. Étiquette **FX** sur la case
+  du jingle et dans la liste des cues.
+- **Charge audio et plugins dans la barre du bas** : charge audio de JingleStar avec son pic
+  sur 5 s (orange dès 70 %, rouge à 100 % : au-delà, le son craque), nombre de plugins actifs
+  et CPU des plugins. Au survol : le détail par module (plugins actifs, CPU et pic, retard).
 - **Mode Show** : bouton **🔒 SHOW** dans la barre du haut. Un clic verrouille tout ce qui
   modifie le projet pendant le spectacle (mode édition, ajout et retrait de jingles, morceaux,
   cues et modules, glisser-déposer, menus du clic droit, renommages, Nouveau, Ouvrir,

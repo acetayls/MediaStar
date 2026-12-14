@@ -9,6 +9,7 @@ mod jingles;
 mod modules;
 mod notes;
 mod playlist;
+mod plugins;
 mod remote_view;
 mod settings;
 mod sound_editor;
@@ -144,6 +145,10 @@ pub struct JingleStarApp {
     confirm_clear: Option<usize>,
     /// Module dont l'égaliseur est ouvert.
     module_eq: Option<usize>,
+    /// Module dont la fenêtre des plugins est ouverte.
+    module_plugins: Option<usize>,
+    /// Choix d'un plugin pour un slot, en cours.
+    plugin_pick: Option<plugins::PluginPick>,
     settings: Option<SettingsDraft>,
     help: star_ui::help::HelpWindow,
     remote: remote_view::RemoteWindow,
@@ -225,6 +230,8 @@ impl JingleStarApp {
             confirm_new: false,
             mode_draft: None,
             module_eq: None,
+            module_plugins: None,
+            plugin_pick: None,
             settings: None,
             help: star_ui::help::HelpWindow::new(AIDE_FR, HELP_EN).app("JingleStar").version(crate::VERSION),
             remote: remote_view::RemoteWindow::default(),
@@ -616,6 +623,7 @@ impl eframe::App for JingleStarApp {
         // Le verrou reste pris : le thread de pilotage ne touche plus à rien.
         self.ctrl.lock();
         self.ctrl.stop_all();
+        self.ctrl.stop_plugins();
         self.ctrl.flush();
         self.show_file.close();
     }
@@ -759,6 +767,7 @@ impl JingleStarApp {
         self.jingle_editor(&ctx);
         self.cue_editor_window(&ctx);
         self.module_eq_window(&ctx);
+        self.module_plugins_window(&ctx);
         self.settings_window(&ctx);
         self.help.show(&ctx);
         self.remote.show(&ctx, &mut self.ctrl);
@@ -782,6 +791,8 @@ impl JingleStarApp {
             self.selected = None;
             self.cue_editor = None;
             self.module_eq = None;
+            // Fenêtre des plugins : contournement et réglages restent possibles, pas le choix.
+            self.plugin_pick = None;
             self.renaming = None;
             self.project_renaming = None;
             self.confirm_new = false;

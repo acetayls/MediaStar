@@ -42,6 +42,7 @@ impl Controller {
         }
         self.project.modules.remove(m);
         self.project.modules.push(ModuleConfig::numbered(MAX_MODULES - 1));
+        self.shift_plugins_after_remove(m);
         self.project.module_count = n - 1;
         for i in m..MAX_MODULES {
             self.playlists[i] = PlaylistRuntime {

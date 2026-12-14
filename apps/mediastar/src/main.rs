@@ -8,6 +8,8 @@
 //! - `--old [arguments d'OldStar]` : OldStar (ex. `--old --simulateur`) ;
 //! - `--output`, `--preview`, `--info`, `--thumb` : les processus que la régie CueStar relance
 //!   avec `std::env::current_exe()`, donc ce même exe ; ils vont tels quels à `cuestar::run`.
+//! - `--vst3-host`, `--vst3-scan` : l'hôte et le scanner de plugins VST3 que JingleStar lance
+//!   de la même façon ; ils passent par `jinglestar::run`, qui les reconnaît.
 
 mod home;
 mod update;
@@ -31,6 +33,9 @@ fn main() {
             oldstar::run(&rest);
         }
         Some("--output" | "--preview" | "--info" | "--thumb") => cuestar::run(&args),
+        Some("--vst3-host" | "--vst3-scan") => {
+            let _ = jinglestar::run();
+        }
         _ => home::run(),
     }
 }

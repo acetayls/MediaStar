@@ -235,6 +235,9 @@ impl Controller {
         self.gos[m].stopping[slot] = false;
         let next = self.cue_voice(&cue, slot, id, buf);
         let (buffer, gain, region, eq) = (next.buffer, next.gain, next.region, next.eq);
+        // Plugins du cue : sa voix passe par leur chaîne dès le départ.
+        let chain = self.clip_chain(m, i);
+        self.set_slot_chain(m, slot, chain);
         self.engine.send(match from {
             Some(from) => Command::PlayFrom { module: m, slot, id, buffer, gain, region, eq, from },
             None => Command::Play { module: m, slot, id, buffer, gain, region, eq },
@@ -279,6 +282,8 @@ impl Controller {
         let next_slot = self.free_cue_slot(m, Some(slot));
         let next_id = self.voice_id();
         let voice = self.cue_voice(&next, next_slot, next_id, buf);
+        let chain = self.clip_chain(m, i + 1);
+        self.set_slot_chain(m, next_slot, chain);
         self.gos[m].planned.push(Planned { after_id: id, after_slot: slot, index: i + 1, slot: next_slot, id: next_id, active: true });
         self.engine.send(Command::PlayAfter { module: m, after_slot: slot, after_id: id, next: voice });
     }

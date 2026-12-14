@@ -10,6 +10,7 @@ license.workspace = true
 star-core = { workspace = true, features = ["keep-awake"] }
 star-ui.workspace = true
 star-remote = { workspace = true, features = ["ui"] }
+star-vst3.workspace = true
 eframe.workspace = true
 egui.workspace = true
 rfd = "0.17"

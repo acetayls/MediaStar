@@ -320,6 +320,49 @@ to drag or type into (plus **Shape** for the low and high bands). A click (or do
 - **EQ enabled**: master switch. When off, the sound passes untouched but the settings are kept (the curve stays visible, dimmed).
 - **Reset**: back to a flat equalizer.
 
+## VST3 plugins
+
+Each module can go through **4 VST3 plugins** (reverb, compressor, limiter…), processed in
+order, before the module equalizer and volume.
+
+- **Open**: in edit mode, **FX** button in the module header. Outside edit mode (and in Show
+  mode), a small orange **FX** label shows the module has plugins; clicking it opens the window too.
+- **Add… / Change…**: plugin menu: **Recent**, **By type** (reverb, dynamics, EQ…), **By
+  vendor**, or **Search…** (by name). The plugin window opens right away, in front. The first time, JingleStar scans the system VST3
+  folders (Windows: `C:\Program Files\Common Files\VST3`; macOS: `/Library/Audio/Plug-Ins/VST3`
+  and `~/Library/Audio/Plug-Ins/VST3`; Linux: `~/.vst3`, `/usr/lib/vst3`). The ↻ button scans
+  again after installing a plugin.
+- **Edit**: opens the plugin window, or brings it to front. Its settings are saved with the project.
+- **BYPASS**: sound skips this plugin, with a short fade; the plugin stays loaded.
+- **▲ ▼**: processing order; **trash**: removes the plugin.
+
+**Show safety.** Each module's plugins run in a **separate process**. If a plugin crashes or
+hangs, JingleStar keeps running and the module keeps playing, **without effects**, within a few
+milliseconds; the plugins are restarted automatically with their settings. After 3 crashes in a
+minute they stay stopped: the **FX** window shows it in red, with a **Restart** button.
+
+**Delay.** Going through the plugins delays the module's sound by about 10 ms (plus some plugins'
+own latency, shown in the window). Modules without plugins are not delayed.
+
+**Show mode**: plugins cannot be added, changed or removed; BYPASS and plugin windows remain
+available.
+
+A plugin missing on another computer is flagged with ⚠: sound skips it, and its settings are
+kept for when it is installed.
+
+**Jingle and cue plugins.** Each jingle and each cue also has **2 plugin slots**, in its editor,
+below the **Equalizer**. They process that sound alone, after its equalizer and before the module
+plugins; reverb and echo tails keep ringing after the sound ends. An **FX** tag shows it on the
+jingle tile and in the cue list. These plugins run in the module's process, with the same delay
+of about 10 ms.
+
+**Status bar.** "Audio 12 % · peak 30 %": JingleStar's processing time relative to the sound's
+duration, and its peak over 5 s (orange from 70 %, red at 100 %: above that, sound crackles;
+then raise the buffer size in Preferences). "FX 3 · CPU 8 %": active plugins (loaded, not
+bypassed) and the load of their processes. Hover for details per module, with the added delay.
+
+VST is a registered trademark of Steinberg Media Technologies GmbH.
+
 ## Output routing
 
 Each module plays on a **stereo pair**: 1-2, 3-4, 5-6… Pick it from the **Output** menu in the

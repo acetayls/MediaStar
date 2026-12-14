@@ -43,6 +43,10 @@ audio cpal, décodage symphonia).
     ce plafond, pour ne jamais saturer.
   - Le gain appliqué s'affiche sur chaque morceau (orange s'il a été réduit par le plafond) ; au survol,
     les mesures détaillées. Les mesures sont gardées en cache et refaites si le fichier change.
+- **Plugins VST3** (Windows, macOS, Linux) : 4 par module (bouton **FX**) et 2 par jingle ou par cue
+  (dans son éditeur, sous l'égaliseur). Ils tournent dans un processus à part : si l'un d'eux plante,
+  le son continue sans effets et les plugins sont relancés avec leurs réglages.
+  VST est une marque déposée de Steinberg Media Technologies GmbH.
 - **Volumes en dB** affichés en permanence : faders des modules, volume de chaque jingle, gain des morceaux.
   **Clic** sur une valeur en dB pour la taper au clavier (Entrée valide, Échap annule) ; sans signe, elle est négative.
   Repères à +3, 0 et -6 dB sur les faders et le curseur de volume des jingles.

@@ -12,6 +12,10 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Ouvre JingleStar et rend la main à sa fermeture.
 pub fn run() -> eframe::Result {
+    // Lancé comme hôte ou comme scanner de plugins VST3 : ni fenêtre JingleStar, ni journal.
+    if let Some(code) = star_vst3::run_child_if_requested() {
+        std::process::exit(code);
+    }
     star_core::log::init(project::APP);
     star_core::log::install_panic_hook(&format!("Démarrage de JingleStar {}", env!("CARGO_PKG_VERSION")));
     // Deux JingleStar écriraient la même session et se disputeraient la carte son.
