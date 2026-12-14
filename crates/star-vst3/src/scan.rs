@@ -133,28 +133,58 @@ pub fn scan(exe: &Path, cache_file: Option<&Path>, extra_dirs: &[PathBuf], mut p
     let bundles = find_bundles(&dirs);
     let mut cache: HashMap<String, CacheEntry> =
         cache_file.and_then(|f| std::fs::read(f).ok()).and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let total = bundles.len();
+    // Empreintes et cache d'abord ; les fichiers nouveaux ou changés sont ouverts en parallèle.
+    let mut entries: Vec<Option<CacheEntry>> = Vec::with_capacity(total);
+    let mut todo = Vec::new();
+    for (i, b) in bundles.iter().enumerate() {
+        let (size, modified) = fingerprint(b);
+        match cache.remove(&*b.to_string_lossy()) {
+            Some(e) if e.size == size && e.modified == modified => entries.push(Some(e)),
+            _ => {
+                entries.push(None);
+                todo.push((i, size, modified));
+            }
+        }
+    }
+    let mut done = total - todo.len();
+    progress(done, total);
+    if !todo.is_empty() {
+        let workers = std::thread::available_parallelism().map_or(4, |n| n.get()).clamp(2, 6).min(todo.len());
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::scope(|sc| {
+            for _ in 0..workers {
+                let (tx, next, todo, bundles) = (tx.clone(), &next, &todo, &bundles);
+                sc.spawn(move || loop {
+                    let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    let Some(&(i, size, modified)) = todo.get(k) else { break };
+                    let (plugins, error) = match scan_one(exe, &bundles[i]) {
+                        Ok(p) => (p, None),
+                        Err(e) => (Vec::new(), Some(e)),
+                    };
+                    if tx.send((i, CacheEntry { size, modified, plugins, error })).is_err() {
+                        break;
+                    }
+                });
+            }
+            drop(tx);
+            for (i, e) in rx {
+                entries[i] = Some(e);
+                done += 1;
+                progress(done, total);
+            }
+        });
+    }
     let mut result = ScanResult::default();
     let mut fresh = HashMap::new();
-    let total = bundles.len();
-    for (i, b) in bundles.iter().enumerate() {
-        let key = b.to_string_lossy().into_owned();
-        let (size, modified) = fingerprint(b);
-        let entry = match cache.remove(&key) {
-            Some(e) if e.size == size && e.modified == modified => e,
-            _ => {
-                let (plugins, error) = match scan_one(exe, b) {
-                    Ok(p) => (p, None),
-                    Err(e) => (Vec::new(), Some(e)),
-                };
-                CacheEntry { size, modified, plugins, error }
-            }
-        };
+    for (b, entry) in bundles.iter().zip(entries) {
+        let Some(entry) = entry else { continue };
         result.plugins.extend(entry.plugins.iter().cloned());
         if let Some(e) = &entry.error {
             result.failed.push((b.clone(), e.clone()));
         }
-        fresh.insert(key, entry);
-        progress(i + 1, total);
+        fresh.insert(b.to_string_lossy().into_owned(), entry);
     }
     if let Some(f) = cache_file {
         if let Ok(json) = serde_json::to_vec_pretty(&fresh) {

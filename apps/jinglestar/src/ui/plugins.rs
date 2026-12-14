@@ -41,10 +41,8 @@ impl JingleStarApp {
             .show(ctx, |ui| {
                 ui.label(
                     RichText::new(tr(
-                        "Plugins VST3 traités dans l'ordre, avant l'égaliseur et le volume du module. \
-                         Ils tournent dans un processus à part : si l'un d'eux plante, le son continue sans effets.",
-                        "VST3 plugins processed in order, before the module equalizer and volume. \
-                         They run in a separate process: if one crashes, sound keeps playing without effects.",
+                        "Plugins VST3 traités dans l'ordre, avant l'égaliseur et le volume du module.",
+                        "VST3 plugins processed in order, before the module equalizer and volume.",
                     ))
                     .small()
                     .color(TEXT_DIM),
