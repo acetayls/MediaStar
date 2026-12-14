@@ -43,6 +43,14 @@ cargo run --release -p oldstar
 cargo test --workspace
 ```
 
+Tests comme sur un ordinateur réglé en français (virgule décimale), pour vérifier que projets,
+préférences et réglages OSC s'écrivent et se relisent à l'identique quelle que soit la langue
+du système (Linux, macOS ; Linux : `sudo locale-gen fr_FR.UTF-8` une fois) :
+
+```sh
+tools/essai-locale/tests-fr.sh
+```
+
 Toutes les applications partagent la même version d'egui, fixée dans le `Cargo.toml` racine
 (`[workspace.dependencies]`). CueStar charge libmpv et MediaInfo à l'exécution : voir
 [`apps/cuestar/README.md`](../apps/cuestar/README.md) et
