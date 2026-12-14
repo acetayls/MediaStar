@@ -2,6 +2,13 @@
 
 ## 0.0.6 (non publiée)
 
+### Nouveautés
+
+- **Bouton Companion sur la tablette** : un bouton **Companion** dans le bandeau du haut de la
+  page ouvre l'émulateur web de Bitfocus Companion (`http://adresse:8000/emulator`) dans un autre
+  onglet : la tablette ou l'iPad sert de pad Companion. Dans les Paramètres d'OldStar : case pour
+  l'afficher (cochée par défaut), adresse de Companion (vide : le PC d'OldStar) et port (8000).
+
 ## 0.0.5 (13 décembre 2026)
 
 ### Nouveautés

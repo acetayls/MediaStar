@@ -508,6 +508,18 @@ impl OldStarUi {
             ui.label(tr("Fenêtres du PC", "PC windows"));
             ui.checkbox(&mut e.free_windows, tr("La page peut afficher n'importe quelle fenêtre ouverte", "The page may show any open window"));
             ui.end_row();
+            ui.label("Companion");
+            ui.checkbox(&mut e.companion.show, tr("Bouton Companion sur la page (ouvre l'émulateur)", "Companion button on the page (opens the emulator)"));
+            ui.end_row();
+            if e.companion.show {
+                ui.label(tr("Adresse de Companion", "Companion address"));
+                ui.horizontal(|ui| {
+                    ui.add(egui::TextEdit::singleline(&mut e.companion.host).hint_text(tr("ce PC", "this PC")).desired_width(160.0));
+                    ui.label("Port");
+                    ui.add(egui::DragValue::new(&mut e.companion.port).range(1..=65535));
+                });
+                ui.end_row();
+            }
         });
         ui.add_space(12.0);
         // Récepteurs de micros HF (onglet Micros de la tablette).

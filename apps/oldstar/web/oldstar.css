@@ -121,6 +121,18 @@ body {
     background: #d94848;
 }
 
+/* Bouton vers l'émulateur de Companion (autre onglet du navigateur). */
+.companion {
+    font-size: 13px;
+    padding: 4px 10px;
+    margin-right: 8px;
+    border-radius: 12px;
+    border: 1px solid #f0b030;
+    color: #f0b030;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
 #main {
     position: absolute;
     top: 52px;
@@ -825,6 +837,10 @@ body {
     }
     .link {
         max-width: 110px;
+    }
+    .companion {
+        padding: 4px 6px;
+        margin-right: 4px;
     }
     .param-label {
         width: 80px;

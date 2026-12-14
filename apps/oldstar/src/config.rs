@@ -26,6 +26,37 @@ pub struct Config {
     pub wireless: Vec<WirelessRx>,
     /// Point d'accès Wi-Fi créé par ce PC pour les tablettes.
     pub hotspot: HotspotConfig,
+    /// Bouton de la page qui ouvre l'émulateur web de Bitfocus Companion.
+    pub companion: CompanionConfig,
+}
+
+/// Lien vers l'émulateur web de Companion (http://adresse:port/emulator).
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct CompanionConfig {
+    /// Bouton « Companion » affiché dans le bandeau de la page.
+    pub show: bool,
+    /// Adresse du PC de Companion (vide : le PC d'OldStar, à l'adresse tapée sur la tablette).
+    pub host: String,
+    /// Port de l'interface web de Companion (8000 par défaut).
+    pub port: u16,
+}
+
+impl Default for CompanionConfig {
+    fn default() -> Self {
+        Self { show: true, host: String::new(), port: 8000 }
+    }
+}
+
+impl CompanionConfig {
+    /// Adresse nettoyée : sans « http:// », sans chemin, sans port collé (vide si rien de valable).
+    pub fn clean_host(&self) -> String {
+        let h = self.host.trim();
+        let h = h.strip_prefix("http://").or_else(|| h.strip_prefix("https://")).unwrap_or(h);
+        let h = h.split('/').next().unwrap_or("");
+        let h = if h.matches(':').count() == 1 { h.split(':').next().unwrap_or("") } else { h };
+        if h.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_' | ':' | '[' | ']')) { h.to_string() } else { String::new() }
+    }
 }
 
 /// Point d'accès Wi-Fi (Windows : Point d'accès mobile ; Linux : NetworkManager ; macOS : à la main).
@@ -182,6 +213,7 @@ impl Default for Config {
             drag: DragConfig::default(),
             wireless: vec![],
             hotspot: HotspotConfig::default(),
+            companion: CompanionConfig::default(),
         }
     }
 }

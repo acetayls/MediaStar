@@ -89,6 +89,7 @@ The gear in the top bar opens the settings in a separate window.
 | Model (Yamaha) | **Detected**: channels and mixes taken from the model the console reports; or a preset (QL1, QL5, CL1, CL3, CL5, **DM3**: 16 channels and 6 mixes); or **Custom** |
 | PC windows | The page may show any open window, or only the shortcuts |
 | Wireless mics | Receivers shown in the Mics tab: brand, IP address, port (0 = default), box to enable it |
+| Companion | **Companion** button on the page, address of the Companion PC (empty: this PC) and port of its web interface (8000 by default) |
 | Wi-Fi hotspot | Network name, password (at least 8 characters), 2.4 GHz (old tablets), start at launch, stop on close, Wi-Fi card (Linux) |
 
 The language applies as soon as you **Save**: open tablet pages reload in the new language. The
@@ -104,7 +105,8 @@ Its 2 stereo inputs are not shown. EQ, HPF and meters have not been tried on a r
 ### Top strip
 
 The **Console** (hidden when the console is **None**), **Mics** (when receivers are set up),
-**Apps**, **Windows** and **Help** tabs, then the link status:
+**Apps**, **Windows** and **Help** tabs, then the **Companion** button (when ticked in the
+Settings) and the link status:
 
 | Light | Meaning |
 |---|---|
@@ -114,6 +116,9 @@ The **Console** (hidden when the console is **None**), **Mics** (when receivers 
 | **Offline** (red) | PC unreachable; the page reconnects by itself and resumes where it was |
 
 On a very small screen, the status is reduced to its coloured dot.
+
+The **Companion** button opens the Bitfocus Companion web emulator in another browser tab: the
+tablet becomes a Companion pad. To come back to OldStar, switch back to its tab.
 
 ### Console
 

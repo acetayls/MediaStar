@@ -90,6 +90,7 @@ L'engrenage de la barre du haut ouvre les paramètres dans une fenêtre à part.
 | Modèle (Yamaha) | **Détecté** : voies et mix pris du modèle annoncé par la console ; ou un préréglage (QL1, QL5, CL1, CL3, CL5, **DM3** : 16 voies et 6 mix) ; ou **Personnalisé** |
 | Fenêtres du PC | La page peut afficher n'importe quelle fenêtre ouverte, ou seulement les raccourcis |
 | Micros HF | Récepteurs suivis dans l'onglet Micros : marque, adresse IP, port (0 = habituel), case pour l'activer |
+| Companion | Bouton **Companion** sur la page, adresse du PC de Companion (vide : ce PC) et port de son interface web (8000 par défaut) |
 | Point d'accès Wi-Fi | Nom du réseau, mot de passe (8 caractères au moins), 2,4 GHz (vieilles tablettes), démarrage au lancement, arrêt à la fermeture, carte Wi-Fi (Linux) |
 
 La langue s'applique dès qu'on **Enregistre** : les pages ouvertes sur les tablettes se
@@ -106,8 +107,8 @@ fixe. Ses 2 entrées stéréo ne sont pas affichées. L'EQ, le HPF et les vu-mè
 ### Bandeau du haut
 
 Les onglets **Console** (absent quand la console est **Aucune**), **Micros** (s'il y a des
-récepteurs dans les réglages), **Applis**, **Fenêtres** et **Aide**, puis l'état de la
-liaison :
+récepteurs dans les réglages), **Applis**, **Fenêtres** et **Aide**, puis le bouton
+**Companion** (s'il est coché dans les Paramètres) et l'état de la liaison :
 
 | Voyant | Signification |
 |---|---|
@@ -117,6 +118,9 @@ liaison :
 | **Hors ligne** (rouge) | PC injoignable ; la page se reconnecte seule et reprend où elle en était |
 
 Sur un très petit écran, l'état se réduit à sa pastille de couleur.
+
+Le bouton **Companion** ouvre l'émulateur web de Bitfocus Companion dans un autre onglet du
+navigateur : la tablette devient un pad Companion. Pour revenir à OldStar, reprenez son onglet.
 
 ### Console
 
