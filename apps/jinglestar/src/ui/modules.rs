@@ -219,14 +219,12 @@ impl JingleStarApp {
                     return;
                 }
                 let eq_on = !self.ctrl.project.modules[m].eq.is_flat();
+                // L'égaliseur du module se règle aussi hors mode édition (comme un fader de console).
                 let eq_text = RichText::new("EQ").color(if eq_on { ACCENT } else { TEXT_DIM }).strong();
-                if editing {
-                    let open = self.module_eq == Some(m);
-                    if ui.selectable_label(open, eq_text).on_hover_text(tr("Égaliseur du module", "Module equalizer")).clicked() {
-                        self.module_eq = if open { None } else { Some(m) };
-                    }
-                } else if eq_on {
-                    ui.label(eq_text.small()).on_hover_text(tr("Égaliseur du module actif", "Module equalizer on"));
+                let open = self.module_eq == Some(m);
+                let hint = if eq_on { tr("Égaliseur du module (actif)", "Module equalizer (on)") } else { tr("Égaliseur du module", "Module equalizer") };
+                if ui.selectable_label(open, eq_text).on_hover_text(hint).clicked() {
+                    self.module_eq = if open { None } else { Some(m) };
                 }
                 ui.add_enabled_ui(!star_core::show::is_on(), |ui| self.output_combo(ui, m));
             });

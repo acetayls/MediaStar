@@ -86,7 +86,7 @@ Le cadre du module devient vert quand un son y joue.
 Le crayon bascule le module entre le mode **lecture** et le mode **édition** :
 
 - en lecture, un clic sur un jingle le lance ou l'arrête ;
-- en édition, un clic sur un jingle ouvre son éditeur (et propose un fichier si le bouton est vide), le nom du module devient modifiable, et les boutons **EQ** et **🗑** apparaissent ; en mode Playlist, les réglages de transition et d'équilibrage du niveau sont aussi affichés.
+- en édition, un clic sur un jingle ouvre son éditeur (et propose un fichier si le bouton est vide), le nom du module devient modifiable, et le bouton **🗑** apparaît ; en mode Playlist, les réglages de transition et d'équilibrage du niveau sont aussi affichés.
 
 En fermant l'éditeur d'un jingle (**✓ Terminé** ou la croix), le module repasse en mode lecture.
 
@@ -288,7 +288,7 @@ cue précédent**, et l'OSC les adresses `go`, `goback` et `cue/…` (voir [Pilo
 Chaque jingle et chaque module ont leur égaliseur. Celui du module s'applique à tout ce que le
 module joue (jingles et playlist), après celui du jingle.
 
-- **Égaliseur du module** : en mode édition, bouton **EQ** dans l'en-tête du module. Hors mode édition, une petite étiquette **EQ** orange signale qu'il est actif.
+- **Égaliseur du module** : bouton **EQ** dans l'en-tête du module, en mode édition ou non (aussi en mode Show) ; il est orange quand l'égaliseur est actif.
 - **Égaliseur du jingle** : section **Égaliseur** de l'éditeur du jingle.
 
 Il comporte cinq bandes :
@@ -306,7 +306,7 @@ Le gain va de -18 à +18 dB, la fréquence de 20 Hz à 20 kHz, le Q de 0,1 à 18
 Les bandes grave et aigu sont des plateaux (**shelf**) : elles montent ou baissent tout ce qui
 est sous (grave) ou au-dessus (aigu) de leur fréquence. La ligne **Forme** les fait passer en
 **Cloche**, comme les bandes paramétriques : seule la zone autour de la fréquence change, le Q
-réglant sa largeur. Le bouton de la bande devient alors **Cloche grave** ou **Cloche aiguë**.
+réglant sa largeur. Le symbole du bouton de la bande passe alors du plateau à la cloche.
 
 Sur la courbe, le coupe-bas actif fait plonger la réponse vers le bas du graphe sous sa
 fréquence.
@@ -319,7 +319,9 @@ fréquence.
 
 ### Avec les champs
 
-Sous la courbe, chaque bande a un bouton (activer / désactiver) et des champs **Fréq.**, **Gain**
+Sous la courbe, chaque bande a un bouton qui dessine sa forme (coupe-bas, plateau ou cloche ; 1 et 2
+pour les bandes paramétriques ; le survol donne son nom) : un clic l'active ou la désactive. Viennent
+ensuite les champs **Fréq.**, **Gain**
 et **Q / pente** à glisser ou à saisir (plus **Forme** pour le grave et l'aigu). Un clic (ou double-clic) sur une valeur permet de la taper au clavier : Entrée valide, Échap annule. Modifier une
 valeur active la bande.
 

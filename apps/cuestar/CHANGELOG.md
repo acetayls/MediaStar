@@ -44,6 +44,8 @@
 
 ### Améliorations
 
+- **Égaliseur en symboles** : les boutons des bandes dessinent leur forme (coupe-bas, plateau,
+  cloche) au lieu de leur nom, de même pour le choix shelf ou cloche ; le survol donne le nom.
 - **Courbe de l'égaliseur** : le coupe-bas actif fait plonger la courbe vers le bas du graphe
   sous sa fréquence, au lieu de s'aplatir en bas de l'échelle.
 - **Aperçu NEXT cadré comme la sortie** : dans le Diaporama, la Présentation et la Cuelist,

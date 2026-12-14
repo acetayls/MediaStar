@@ -30,11 +30,16 @@
 - **Égaliseur : grave et aigu en shelf ou en cloche**. Une ligne **Forme** sous les réglages
   fait passer chacune des deux bandes extrêmes du plateau (shelf) à une cloche paramétrique,
   avec la même fréquence, le même gain et le même Q. Les projets existants restent en shelf.
+- **Égaliseur du module réglable hors mode édition** : le bouton **EQ** de l'en-tête du module
+  est toujours là (orange quand l'égaliseur est actif) et ouvre l'égaliseur sans passer en mode
+  édition, aussi en mode Show.
 
 ### Améliorations
 
 - **Type du module** : en mode édition, le choix Jingle, Playlist, Cuelist ou Texte se fait dans l'en-tête du module, juste à droite du crayon, au lieu d'une ligne en dessous.
 - **Licences** : JingleStar est livré avec ses licences (MIT, texte complet des licences des bibliothèques et des polices) ; sous Windows, le téléchargement devient un zip (programme et dossier licences).
+- **Égaliseur en symboles** : les boutons des bandes dessinent leur forme (coupe-bas, plateau,
+  cloche) au lieu de leur nom, de même pour le choix shelf ou cloche ; le survol donne le nom.
 - **Courbe de l'égaliseur** : le coupe-bas actif fait maintenant plonger la courbe vers le bas
   du graphe sous sa fréquence, comme sur un vrai égaliseur, au lieu de s'aplatir en bas de
   l'échelle.

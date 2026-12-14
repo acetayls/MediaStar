@@ -83,7 +83,7 @@ The module frame turns green while something is playing in it.
 The pencil switches the module between **play** mode and **edit** mode:
 
 - in play mode, clicking a jingle plays or stops it;
-- in edit mode, clicking a jingle opens its editor (and asks for a file if the button is empty), the module name becomes editable, and the **EQ** and **🗑** buttons appear; in Playlist mode, the transition and level normalization settings are shown as well.
+- in edit mode, clicking a jingle opens its editor (and asks for a file if the button is empty), the module name becomes editable, and the **🗑** button appears; in Playlist mode, the transition and level normalization settings are shown as well.
 
 When you close a jingle editor (**✓ Done** or the close cross), the module goes back to play mode.
 
@@ -282,7 +282,7 @@ the **Cuelist: GO**, **Cuelist: GO BACK**, **Cuelist: next cue** and **Cuelist: 
 Every jingle and every module has its own equalizer. The module equalizer applies to everything the
 module plays (jingles and playlist), after the jingle's own.
 
-- **Module equalizer**: in edit mode, **EQ** button in the module header. Outside edit mode, a small orange **EQ** label shows that it is on.
+- **Module equalizer**: **EQ** button in the module header, in edit mode or not (Show mode included); it turns orange when the equalizer is on.
 - **Jingle equalizer**: **Equalizer** section of the jingle editor.
 
 It has five bands:
@@ -299,8 +299,8 @@ Gain ranges from -18 to +18 dB, frequency from 20 Hz to 20 kHz, Q from 0.1 to 18
 
 The low and high bands are **shelves**: they raise or lower everything below (low) or above
 (high) their frequency. The **Shape** row turns them into a **Bell**, like the peak bands: only
-the area around the frequency changes, with Q setting its width. The band button then reads
-**Low bell** or **High bell**.
+the area around the frequency changes, with Q setting its width. The band button's symbol then
+turns from a shelf into a bell.
 
 On the curve, an active low cut makes the response dive to the bottom of the graph below its
 frequency.
@@ -313,7 +313,8 @@ frequency.
 
 ### With the fields
 
-Below the curve, each band has a button (on / off) and **Freq.**, **Gain** and **Q / slope** fields
+Below the curve, each band has a button showing its shape (low cut, shelf or bell; 1 and 2 for the
+peak bands; hover for its name): a click turns it on or off. Then come the **Freq.**, **Gain** and **Q / slope** fields
 to drag or type into (plus **Shape** for the low and high bands). A click (or double-click) on a value lets you type it: Enter confirms, Escape cancels. Changing a value turns the band on.
 
 - **EQ enabled**: master switch. When off, the sound passes untouched but the settings are kept (the curve stays visible, dimmed).

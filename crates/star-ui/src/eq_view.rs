@@ -33,6 +33,68 @@ fn band_name(eq: &EqSettings, k: BandKind) -> &'static str {
     }
 }
 
+/// Forme d'une bande, dessinée en symbole sur les boutons.
+#[derive(Clone, Copy, PartialEq)]
+enum Glyph {
+    LowCut,
+    LowShelf,
+    HighShelf,
+    Bell,
+}
+
+fn band_glyph(eq: &EqSettings, k: BandKind) -> Glyph {
+    match k {
+        BandKind::LowCut => Glyph::LowCut,
+        _ if eq.is_bell(k) => Glyph::Bell,
+        BandKind::LowShelf => Glyph::LowShelf,
+        BandKind::HighShelf => Glyph::HighShelf,
+        BandKind::Peak1 | BandKind::Peak2 => Glyph::Bell,
+    }
+}
+
+/// Dessine la forme `g` dans `r` (repère : bas = coupé, milieu = 0 dB, haut = accentué).
+fn paint_glyph(p: &egui::Painter, r: Rect, g: Glyph, stroke: Stroke) {
+    let (l, rt, t, b) = (r.left(), r.right(), r.top(), r.bottom());
+    let w = r.width();
+    let mid = r.center().y;
+    let x = |f: f32| l + f * w;
+    let pts: Vec<Pos2> = match g {
+        // Coupe-bas : plat à droite, chute vers le bas à gauche.
+        Glyph::LowCut => vec![pos2(x(0.12), b), pos2(x(0.3), t + r.height() * 0.45), pos2(x(0.45), t + r.height() * 0.25), pos2(rt, t + r.height() * 0.25)],
+        Glyph::LowShelf => vec![pos2(l, t), pos2(x(0.3), t), pos2(x(0.6), mid), pos2(rt, mid)],
+        Glyph::HighShelf => vec![pos2(l, mid), pos2(x(0.4), mid), pos2(x(0.7), t), pos2(rt, t)],
+        Glyph::Bell => {
+            // Gaussienne échantillonnée.
+            (0..=16)
+                .map(|i| {
+                    let f = i as f32 / 16.0;
+                    let e = (-((f - 0.5) / 0.16).powi(2)).exp();
+                    pos2(x(f), mid - e * (mid - t))
+                })
+                .collect()
+        }
+    };
+    p.add(Shape::line(pts, stroke));
+}
+
+/// Bouton portant un symbole (et un petit texte éventuel), plein de `fill` quand il est actif.
+fn glyph_button(ui: &mut Ui, g: Glyph, text: Option<&str>, on: bool, fill: Color32, size: egui::Vec2) -> egui::Response {
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    if ui.is_rect_visible(rect) {
+        let v = ui.style().interact_selectable(&resp, on);
+        let (bg, fg) = if on { (fill, Color32::BLACK) } else { (v.weak_bg_fill, TEXT_DIM) };
+        let fg = if resp.hovered() && !on { v.fg_stroke.color } else { fg };
+        ui.painter().rect(rect, v.corner_radius, bg, v.bg_stroke, egui::StrokeKind::Inside);
+        let mut icon = rect.shrink2(vec2(6.0, 4.0));
+        if let Some(t) = text {
+            icon.set_right(icon.right() - 9.0);
+            ui.painter().text(pos2(rect.right() - 6.0, rect.center().y), Align2::RIGHT_CENTER, t, FontId::proportional(11.0), fg);
+        }
+        paint_glyph(ui.painter(), icon, g, Stroke::new(1.6, fg));
+    }
+    resp
+}
+
 fn band_tag(k: BandKind) -> &'static str {
     match k {
         BandKind::LowCut => "LC",
@@ -220,13 +282,15 @@ fn controls(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, selected: &mut BandK
         for k in BandKind::ALL {
             let col = band_color(k);
             let name = band_name(eq, k);
-            let b = eq.band_mut(k);
-            let button = if b.on {
-                egui::Button::new(RichText::new(name).color(Color32::BLACK).strong()).fill(col)
-            } else {
-                egui::Button::new(RichText::new(name).color(TEXT_DIM))
+            let glyph = band_glyph(eq, k);
+            let num = match k {
+                BandKind::Peak1 => Some("1"),
+                BandKind::Peak2 => Some("2"),
+                _ => None,
             };
-            let r = ui.add(button).on_hover_text(tr("Activer / désactiver la bande", "Enable / disable band"));
+            let b = eq.band_mut(k);
+            let hint = format!("{name} — {}", tr("activer / désactiver la bande", "enable / disable band"));
+            let r = glyph_button(ui, glyph, num, b.on, col, vec2(54.0, 22.0)).on_hover_text(hint);
             if r.clicked() {
                 b.on = !b.on;
                 *selected = k;
@@ -287,9 +351,15 @@ fn controls(ui: &mut Ui, id: egui::Id, eq: &mut EqSettings, selected: &mut BandK
             };
             let r = ui
                 .horizontal(|ui| {
-                    let a = ui.selectable_value(mode, ShelfMode::Shelf, "Shelf");
-                    let b = ui.selectable_value(mode, ShelfMode::Bell, tr("Cloche", "Bell"));
-                    a.changed() || b.changed()
+                    let shelf = if k == BandKind::LowShelf { Glyph::LowShelf } else { Glyph::HighShelf };
+                    let mut changed = false;
+                    for (m, g, hint) in [(ShelfMode::Shelf, shelf, tr("Plateau (shelf)", "Shelf")), (ShelfMode::Bell, Glyph::Bell, tr("Cloche", "Bell"))] {
+                        if glyph_button(ui, g, None, *mode == m, band_color(k), vec2(30.0, 18.0)).on_hover_text(hint).clicked() && *mode != m {
+                            *mode = m;
+                            changed = true;
+                        }
+                    }
+                    changed
                 })
                 .inner;
             if r {
