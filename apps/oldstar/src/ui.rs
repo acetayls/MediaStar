@@ -509,7 +509,7 @@ impl OldStarUi {
             ui.checkbox(&mut e.free_windows, tr("La page peut afficher n'importe quelle fenêtre ouverte", "The page may show any open window"));
             ui.end_row();
             ui.label("Companion");
-            ui.checkbox(&mut e.companion.show, tr("Bouton Companion sur la page (ouvre l'émulateur)", "Companion button on the page (opens the emulator)"));
+            ui.checkbox(&mut e.companion.show, tr("Onglet Companion sur la page (son émulateur)", "Companion tab on the page (its emulator)"));
             ui.end_row();
             if e.companion.show {
                 ui.label(tr("Adresse de Companion", "Companion address"));

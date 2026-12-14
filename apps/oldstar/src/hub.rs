@@ -510,7 +510,7 @@ impl Hub {
             "windows": windows,
             "free_windows": cfg.free_windows && crate::capture::AVAILABLE,
             "wireless": cfg.wireless.iter().filter(|r| r.enabled && !r.host.trim().is_empty()).count(),
-            // Bouton vers l'émulateur de Companion ; adresse vide : la page prend celle du PC.
+            // Onglet de l'émulateur de Companion ; adresse vide : la page prend celle du PC.
             "companion": if cfg.companion.show {
                 json!({ "host": cfg.companion.clean_host(), "port": if cfg.companion.port == 0 { 8000 } else { cfg.companion.port } })
             } else {

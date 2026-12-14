@@ -29,6 +29,7 @@ const FILES: &[(&str, &str, &str)] = &[
     ("/js/jingle.js", "application/javascript; charset=utf-8", include_str!("../web/js/jingle.js")),
     ("/js/applis.js", "application/javascript; charset=utf-8", include_str!("../web/js/applis.js")),
     ("/js/fenetres.js", "application/javascript; charset=utf-8", include_str!("../web/js/fenetres.js")),
+    ("/js/companion.js", "application/javascript; charset=utf-8", include_str!("../web/js/companion.js")),
     ("/js/aide.js", "application/javascript; charset=utf-8", include_str!("../web/js/aide.js")),
     ("/js/app.js", "application/javascript; charset=utf-8", include_str!("../web/js/app.js")),
 ];

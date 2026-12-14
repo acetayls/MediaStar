@@ -26,7 +26,7 @@ pub struct Config {
     pub wireless: Vec<WirelessRx>,
     /// Point d'accès Wi-Fi créé par ce PC pour les tablettes.
     pub hotspot: HotspotConfig,
-    /// Bouton de la page qui ouvre l'émulateur web de Bitfocus Companion.
+    /// Onglet de la page qui affiche l'émulateur web de Bitfocus Companion.
     pub companion: CompanionConfig,
 }
 
@@ -34,7 +34,7 @@ pub struct Config {
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct CompanionConfig {
-    /// Bouton « Companion » affiché dans le bandeau de la page.
+    /// Onglet « Companion » affiché sur la page.
     pub show: bool,
     /// Adresse du PC de Companion (vide : le PC d'OldStar, à l'adresse tapée sur la tablette).
     pub host: String,

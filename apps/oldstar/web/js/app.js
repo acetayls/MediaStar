@@ -155,22 +155,6 @@
             if (t.build) { t.build(d); }
         });
         applyVisibility(d);
-        companionLink(d.companion);
-    }
-
-    /* Bouton « Companion » : ouvre l'émulateur web de Bitfocus Companion dans un autre onglet.
-     * Adresse vide dans les réglages : le PC d'OldStar, tel que la tablette le joint. */
-    function companionLink(c) {
-        var a = U.byId('companion');
-        if (!a) { return; }
-        if (!c) {
-            a.style.display = 'none';
-            return;
-        }
-        var host = c.host || window.location.hostname;
-        if (host.indexOf(':') >= 0 && host.charAt(0) !== '[') { host = '[' + host + ']'; }
-        a.href = 'http://' + host + ':' + (c.port || 8000) + '/emulator';
-        a.style.display = '';
     }
 
     function onEvent(e) {
