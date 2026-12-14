@@ -13,6 +13,12 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 - **JingleStar et CueStar : GO BACK.** Annule un GO parti trop tôt : ce qu'il a lancé s'arrête
   avec un court fondu et son cue revient en attente. Bouton à côté du GO, touche Retour arrière,
   adresses OSC `goback`, action pour le MIDI, les consoles et Companion.
+- **JingleStar : plugins VST3** (Windows, macOS, Linux). 4 plugins par module (bouton **FX**) et
+  2 par jingle ou par cue (dans son éditeur, sous l'égaliseur), choisis dans un menu (Récents,
+  Par type, Par éditeur, Rechercher). Ils tournent dans un processus à part : si l'un d'eux
+  plante, le son continue sans effets et les plugins sont relancés avec leurs réglages. Retard
+  ajouté d'environ 10 ms, seulement sur les modules qui ont des plugins. Barre du bas : charge
+  audio avec son pic, plugins actifs et CPU des plugins.
 
 ### Améliorations
 

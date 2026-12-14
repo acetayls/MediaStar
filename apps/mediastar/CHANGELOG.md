@@ -2,6 +2,11 @@
 
 ## 0.0.6 (non publiée)
 
+### Nouveautés
+
+- **Plugins VST3 dans JingleStar** : 4 par module et 2 par jingle ou par cue, dans un processus
+  à part (voir le journal de JingleStar). Les plugins tournent aussi depuis MediaStar.
+
 ### Améliorations et corrections
 
 - **Accueil** : seule la version de MediaStar est affichée, en bas de l'accueil ; la version de
