@@ -334,8 +334,14 @@ impl Controller {
     /// Sons retirés ou remplacés dans les modules : leur mémoire est libérée (un son en train
     /// de jouer garde sa copie dans le mixeur jusqu'à la fin).
     /// Relève en tâche de fond la date des sons en mémoire et des sons illisibles.
+    /// Tous les médias des modules sont relevés aussi, pour signaler ceux qui manquent.
     fn start_file_check(&mut self) {
-        let paths: Vec<PathBuf> = self.cache.keys().chain(self.load_errors.keys()).cloned().collect();
+        let mut paths: Vec<PathBuf> = self.cache.keys().chain(self.load_errors.keys()).cloned().collect();
+        paths.extend(self.project.modules.iter().take(self.project.module_count).flat_map(|m| {
+            m.jingles.iter().flatten().map(|j| j.path.clone()).chain(m.cues.iter().map(|c| c.path.clone())).chain(m.playlist.tracks.iter().cloned())
+        }));
+        paths.sort();
+        paths.dedup();
         let (tx, rx) = crossbeam_channel::bounded(1);
         let spawned = std::thread::Builder::new().name("dates-fichiers".into()).spawn(move || {
             let _ = tx.send(paths.into_iter().map(|p| {
@@ -349,6 +355,7 @@ impl Controller {
     }
 
     fn check_files(&mut self, dates: &HashMap<PathBuf, Option<SystemTime>>) {
+        self.missing = dates.iter().filter(|(_, d)| d.is_none()).map(|(p, _)| p.clone()).collect();
         // Date relevée en tâche de fond ; un son arrivé depuis attend le relevé suivant.
         let modified = |p: &Path| dates.get(p).copied().flatten();
         let known = |p: &Path| dates.contains_key(p);

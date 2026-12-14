@@ -104,6 +104,14 @@ standby cue.
 - **Standby cue transition**: picked from the menu (see [Transitions](#transitions)), with its
   duration in seconds. Each cue keeps its own; **À tous** gives it to the whole running order.
 
+### Incomplete cues
+
+A cue that will not play as planned is **flagged in red in the cue list**, with a warning
+triangle before its name: its **media is missing** (file moved, deleted or drive unplugged; for
+a Text cue, its background image), or the **output screen** or **audio output** chosen in the
+Preferences is missing. Hover over the line to see what is missing. Files are checked every 2
+seconds: plugging the drive back in or putting the file back clears the flag by itself.
+
 ### Transitions
 
 The same menu is used in the Cuelist, the Diaporama and the Présentation. The duration is set

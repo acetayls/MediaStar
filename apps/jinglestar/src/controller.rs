@@ -197,6 +197,9 @@ pub struct Controller {
     /// Dates des fichiers relevées en tâche de fond (un disque USB en veille ou un partage lent
     /// ne retient pas le contrôleur, donc ni le GO MIDI ni l'OSC).
     file_dates: Option<crossbeam_channel::Receiver<HashMap<PathBuf, Option<SystemTime>>>>,
+    /// Médias des modules introuvables au dernier relevé (jingles, cues, morceaux) : signalés
+    /// dans les listes (marquage du manque).
+    pub missing: HashSet<PathBuf>,
     /// Jingles cliqués avant la fin de leur chargement.
     /// Jingles à lancer dès leur chargement, avec leur position de départ (None : le début).
     pending_play: HashMap<(usize, usize), Option<usize>>,
@@ -304,6 +307,7 @@ impl Controller {
             stamps: HashMap::new(),
             last_file_check: Instant::now(),
             file_dates: None,
+            missing: HashSet::new(),
             pending_play: HashMap::new(),
             jobs,
             urgent,
@@ -348,6 +352,41 @@ impl Controller {
 
     pub fn output_pairs(&self) -> usize {
         self.device.as_ref().map(|d| (d.channels / 2).max(1)).unwrap_or(1)
+    }
+
+    /// Marquage du manque : ce qui empêche un son du module `module` de sortir, en clair
+    /// (infobulle), ou None si tout est là. `path` : le fichier du jingle, du cue ou du morceau.
+    pub fn lack(&self, module: usize, path: Option<&Path>) -> Option<String> {
+        let mut v: Vec<String> = Vec::new();
+        if let Some(p) = path.filter(|p| self.missing.contains(*p)) {
+            v.push(format!("{}\n{}", tr("Média introuvable (déplacé, supprimé ou disque débranché) :", "Media not found (moved, deleted or drive unplugged):"), p.display()));
+        } else if let Some(e) = path.and_then(|p| self.load_errors.get(p)) {
+            v.push(format!("{} {e}", tr("Fichier illisible :", "Unreadable file:")));
+        }
+        v.extend(self.output_lack(module));
+        (!v.is_empty()).then(|| v.join("\n\n"))
+    }
+
+    /// Sortie son du module absente : pas de carte son ouverte, carte perdue ou remplacée par
+    /// la sortie par défaut, ou paire de sorties au-delà des voies de la carte.
+    pub fn output_lack(&self, module: usize) -> Option<String> {
+        let Some(d) = self.device.as_ref().filter(|_| !self.device_lost) else {
+            return (!self.is_opening_device()).then(|| tr("Sortie son absente : aucune carte son ouverte", "Audio output missing: no sound card open").to_string());
+        };
+        if let Some(w) = &d.wanted_missing {
+            return Some(format!("{} {w}", tr("Sortie son absente :", "Audio output missing:")));
+        }
+        let pair = self.project.modules.get(module).map(|m| m.output_pair).unwrap_or(0);
+        (pair >= self.output_pairs()).then(|| {
+            format!(
+                "{} {}-{} ({} {})",
+                tr("Sorties absentes sur la carte son :", "Outputs missing on the sound card:"),
+                pair * 2 + 1,
+                pair * 2 + 2,
+                d.channels,
+                tr("voies", "channels")
+            )
+        })
     }
 
     /// Le projet a changé : sauvegarde de la session, et projet ouvert marqué modifié.

@@ -379,6 +379,12 @@ impl JingleStarApp {
                     .on_hover_text(tr("Glisser pour déplacer ce cue", "Drag to move this cue"));
                 let grip_hovered = grip.hovered();
                 let resp = row.union(grip);
+                // Marquage du manque : fichier introuvable ou illisible, sortie son absente.
+                let lack = self.ctrl.lack(m, Some(&c.path));
+                let resp = match &lack {
+                    Some(t) => resp.on_hover_text(t),
+                    None => resp,
+                };
                 let p = ui.painter_at(rect);
                 let is_standby = i == standby;
                 let pos = self.ctrl.cue_position(m, i);
@@ -388,13 +394,16 @@ impl JingleStarApp {
                 } else if resp.hovered() {
                     p.rect_filled(rect, CornerRadius::same(3), PANEL_HI);
                 }
+                if lack.is_some() {
+                    p.rect_filled(rect, CornerRadius::same(3), STOP.gamma_multiply(0.16));
+                }
                 // Avancement quand le cue sonne : fond teinté derrière le nom, puis barre et tête
                 // de lecture par-dessus (après le nom, plus bas).
                 let progress = pos.map(|(pp, l)| if l > 0 { (pp as f32 / l as f32).clamp(0.0, 1.0) } else { 0.0 });
                 if let Some(frac) = progress {
                     cue_progress_back(&p, rect, frac);
                 }
-                let col = if pos.is_some() { GO } else if is_standby { ACCENT } else { TEXT };
+                let col = if pos.is_some() { GO } else if lack.is_some() { STOP } else if is_standby { ACCENT } else { TEXT };
                 // Poignée de glisser (points) en mode édition ou au survol, sinon le repère d'attente.
                 if editing || (grip_hovered && !is_standby) {
                     let dot = if grip_hovered { TEXT } else { TEXT_DIM };
@@ -489,7 +498,13 @@ impl JingleStarApp {
                     p.galley(badge.min + vec2(3.0, (14.0 - g.size().y) / 2.0), g, Color32::BLACK);
                     right = badge.left() - 6.0;
                 }
-                let name_r = Rect::from_min_max(pos2(rect.left() + 62.0, rect.top() + 2.0), pos2(right, rect.bottom() - 2.0));
+                let mut name_left = rect.left() + 62.0;
+                if lack.is_some() {
+                    let r = Rect::from_center_size(pos2(name_left + 7.0, rect.center().y), vec2(14.0, 13.0));
+                    star_ui::icons::paint(&p, r, star_ui::icons::Icon::Warning, STOP);
+                    name_left += 19.0;
+                }
+                let name_r = Rect::from_min_max(pos2(name_left, rect.top() + 2.0), pos2(right, rect.bottom() - 2.0));
                 if editing {
                     let mut name = c.name.clone();
                     // Cue qui sonne : champ transparent, l'avancement reste visible derrière le nom.

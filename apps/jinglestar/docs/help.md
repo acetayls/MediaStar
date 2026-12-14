@@ -315,6 +315,15 @@ module header.
 - With a multichannel interface, give each module its own pair for multitrack playback (for example jingles on 1-2 and background music on 3-4).
 - If the chosen pair does not exist on the active device (interface unplugged, another one selected), the menu shows **⚠ Output x-y → 1-2** in orange: the module then plays on 1-2, and gets its pair back once it is available again.
 
+### Incomplete sounds
+
+A jingle, a Cuelist cue or a playlist track that will not sound is **flagged in red** (warning
+triangle on the jingle button, red line in the lists): its **file is missing** (moved, deleted,
+drive unplugged) or unreadable, or the **audio output** is missing (no sound card open, chosen
+card absent, or the module's output pair beyond the card's channels). Hover to see what is
+missing. Files are checked every 5 seconds: plugging the drive back in clears the flag by
+itself.
+
 ## Preferences
 
 **⚙ Preferences** opens the settings window. **Audio** settings take effect with

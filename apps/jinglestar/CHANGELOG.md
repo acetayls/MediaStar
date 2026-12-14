@@ -15,6 +15,11 @@
 - **Reprendre le show après un arrêt inattendu** (Préférences → Système, décochée par défaut) :
   après un plantage ou une coupure en mode Show, JingleStar repart directement sur la dernière
   session, en mode Show, chaque Cuelist sur son cue en attente, sans rien relancer.
+- **Sons incomplets signalés dans les listes** : un jingle, un cue de la Cuelist ou un morceau
+  de playlist dont le fichier est introuvable (déplacé, supprimé, disque débranché) ou illisible,
+  ou dont la sortie son manque (aucune carte son ouverte, carte choisie absente, paire de sorties
+  du module au-delà des voies de la carte), s'affiche en rouge avec un triangle d'alerte ; le
+  survol dit ce qui manque. Le signalement s'efface tout seul quand le fichier ou la carte revient.
 
 ## 0.0.5 (13 décembre 2026)
 

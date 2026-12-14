@@ -106,6 +106,15 @@ image : le GO lance alors le cue en attente.
   avec sa durée en secondes. Chaque cue garde la sienne ; **À tous** la donne à toute la
   conduite.
 
+### Cues incomplets
+
+Un cue qui ne pourra pas partir comme prévu est **signalé en rouge dans la conduite**, avec un
+triangle d'alerte devant son nom : son **média est introuvable** (fichier déplacé, supprimé ou
+disque débranché ; pour un cue Texte, son image de fond), ou l'**écran de sortie** ou la
+**sortie son** choisis dans les Préférences sont absents. Le survol de la ligne dit ce qui
+manque. La présence des fichiers est vérifiée toutes les 2 secondes : un disque rebranché ou
+un fichier remis en place efface le signalement tout seul.
+
 ### Transitions
 
 Le même menu sert dans la Cuelist, le Diaporama et la Présentation. La durée se règle en

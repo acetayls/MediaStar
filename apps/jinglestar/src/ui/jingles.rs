@@ -48,6 +48,8 @@ impl JingleStarApp {
                 }
                 _ => (None, None),
             };
+            // Marquage du manque : fichier introuvable ou sortie son absente.
+            let lack = slot.as_ref().and_then(|j| self.ctrl.lack(m, Some(&j.path)));
             let view = SlotView {
                 index: s,
                 name: slot.as_ref().map(|j| j.name.as_str()),
@@ -57,7 +59,7 @@ impl JingleStarApp {
                 progress,
                 duration_label,
                 loading: slot.as_ref().map(|j| self.ctrl.is_loading(&j.path)).unwrap_or(false),
-                error: slot.as_ref().map(|j| self.ctrl.load_errors.contains_key(&j.path)).unwrap_or(false),
+                error: lack.is_some() || slot.as_ref().map(|j| self.ctrl.load_errors.contains_key(&j.path)).unwrap_or(false),
                 looping: slot.as_ref().map(|j| j.sound.looping).unwrap_or(false),
                 exclusive: slot.as_ref().is_some_and(|j| j.exclusive),
                 selected: self.selected == Some((m, s)),
@@ -79,6 +81,10 @@ impl JingleStarApp {
                 }
             }
             let resp = jingle_button(ui, rect, &view);
+            let resp = match &lack {
+                Some(t) => resp.on_hover_text(t),
+                None => resp,
+            };
             if self.edit_mode[m] && slot.is_some() && resp.hovered() {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
             }

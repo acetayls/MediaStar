@@ -12,7 +12,7 @@ use star_ui::theme::*;
 use std::path::{Path, PathBuf};
 
 // Modules frères de l'interface, utilisés par les sous-fichiers sous la forme `super::x`.
-use super::{file_info, media_editor, preview, text_cue, timefmt, transition};
+use super::{file_info, media_editor, missing, preview, text_cue, timefmt, transition};
 
 mod list;
 mod view;
@@ -73,6 +73,8 @@ pub struct Cuelist {
     /// Cue Texte lancé alors que son image était encore en cours de rendu : elle part dès
     /// qu'elle est prête (la régie ne se fige pas en attendant).
     text_go: Option<usize>,
+    /// Présence des médias de la conduite (marquage des cues incomplets).
+    presence: missing::Presence,
 }
 
 /// Ce que deviennent les fichiers choisis dans une boîte de la Cuelist.

@@ -262,7 +262,9 @@ impl JingleStarApp {
             for (i, path) in pl.tracks.iter().enumerate() {
                 let name = path.file_stem().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
                 let is_cur = rt.current == Some(i);
-                let color = if !is_cur { TEXT } else if rt.playing && !rt.paused { GO } else { ACCENT };
+                // Marquage du manque : fichier introuvable ou illisible, sortie son absente.
+                let lack = self.ctrl.lack(m, Some(path));
+                let color = if is_cur && rt.playing && !rt.paused { GO } else if lack.is_some() { STOP } else if is_cur { ACCENT } else { TEXT };
                 let tg = self.ctrl.track_gain(m, i);
                 let manual = matches!(tg, TrackGain::Manual(_));
                 let (gtxt, gcol, gtip, gdb) = gain_label(&tg);
@@ -277,6 +279,13 @@ impl JingleStarApp {
                     let (loop_r, _) = ui.allocate_exact_size(vec2(LOOP_W, 20.0), egui::Sense::hover());
                     (resp, anchor, loop_r)
                 }).inner;
+                if lack.is_some() {
+                    ui.painter().rect_filled(resp.rect, CornerRadius::same(3), STOP.gamma_multiply(0.16));
+                }
+                let resp = match &lack {
+                    Some(t) => resp.on_hover_text(t),
+                    None => resp,
+                };
                 let lresp = ui.interact(loop_r, ui.make_persistent_id(("track_loop", m, i)), egui::Sense::click());
                 let lc = if loops { ACCENT } else if lresp.hovered() || resp.hovered() { TEXT_DIM } else { BORDER };
                 loop_icon(ui.painter(), Rect::from_center_size(loop_r.center(), vec2(16.0, 9.0)), lc);

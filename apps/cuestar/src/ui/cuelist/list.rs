@@ -43,6 +43,19 @@ impl Cuelist {
                 (!exactly).then_some((f, fits(f, hz) || fits(hz, f)))
             })
             .collect();
+        // Marquage du manque : média introuvable, écran ou sortie son absents.
+        let gaps = super::missing::gaps();
+        self.presence.watch(&ctx, self.cues.iter().filter_map(cue_media));
+        let lacks: Vec<Option<String>> = self
+            .cues
+            .iter()
+            .map(|c| {
+                let media = cue_media(c);
+                let picture = !media.is_some_and(super::media_editor::is_audio);
+                let sound = c.text.is_none() && c.path.as_deref().is_some_and(|p| !super::media_editor::is_image(p));
+                super::missing::describe(media, media.is_some_and(|p| self.presence.missing(p)), picture, sound, &gaps)
+            })
+            .collect();
         egui::ScrollArea::vertical().id_salt("cl-list").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             let mut rows: Vec<Rect> = Vec::with_capacity(len);
@@ -57,7 +70,9 @@ impl Cuelist {
                     .on_hover_text(tr("Glisser pour déplacer ce cue", "Drag to move this cue"));
                 let grip_hovered = grip.hovered();
                 let resp = row.union(grip);
-                let resp = if c.comment.trim().is_empty() { resp } else { resp.on_hover_text(c.comment.trim()) };
+                let lack = lacks.get(i).cloned().flatten();
+                let tip = [lack.as_deref().unwrap_or(""), c.comment.trim()].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
+                let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip) };
                 let p = ui.painter_at(rect);
                 let is_standby = i == standby;
                 let is_running = running == Some(i);
@@ -67,6 +82,10 @@ impl Cuelist {
                 } else if resp.hovered() {
                     p.rect_filled(rect, CornerRadius::same(3), PANEL_HI);
                 }
+                // Cue incomplet : fond rouge discret, triangle d'alerte et nom en rouge.
+                if lack.is_some() {
+                    p.rect_filled(rect, CornerRadius::same(3), STOP.gamma_multiply(0.16));
+                }
                 let (a, b) = cue_span(c, s.duration);
                 // Avancement du cue qui passe : fond teinté derrière le nom, barre et tête de lecture
                 // par-dessus (après le nom, plus bas).
@@ -74,7 +93,7 @@ impl Cuelist {
                 if let Some(frac) = progress {
                     cue_progress_back(&p, rect, frac);
                 }
-                let col = if is_running { GO } else if is_standby { ACCENT } else { TEXT };
+                let col = if is_running { GO } else if lack.is_some() { STOP } else if is_standby { ACCENT } else { TEXT };
                 if grip_hovered && !is_standby {
                     for dx in [10.0, 14.0] {
                         for dy in [-4.0, 0.0, 4.0] {
@@ -149,7 +168,13 @@ impl Cuelist {
                     p.galley(pos2(right - g.size().x, rect.center().y - g.size().y / 2.0), g.clone(), GO);
                     right -= g.size().x + 8.0;
                 }
-                let name_r = Rect::from_min_max(pos2(rect.left() + 62.0, rect.top() + 2.0), pos2(right, rect.bottom() - 2.0));
+                let mut name_left = rect.left() + 62.0;
+                if lack.is_some() {
+                    let r = Rect::from_center_size(pos2(name_left + 7.0, rect.center().y), vec2(14.0, 13.0));
+                    star_ui::icons::paint(&p, r, star_ui::icons::Icon::Warning, STOP);
+                    name_left += 19.0;
+                }
+                let name_r = Rect::from_min_max(pos2(name_left, rect.top() + 2.0), pos2(right, rect.bottom() - 2.0));
                 // Cue édité (rotation, points, fondus, volume, EQ) : repère après le nom.
                 let name = if c.text.is_some() { format!("Aa  {}", c.name) } else if c.path.is_none() { format!("■ {}", c.name) } else if c.clip.is_plain() { c.name.clone() } else { format!("{}  ✎", c.name) };
                 let mut job = egui::text::LayoutJob::simple_singleline(name, FontId::proportional(13.5), col);
@@ -284,5 +309,14 @@ impl Cuelist {
             }
             None => {}
         }
+    }
+}
+
+/// Le fichier que lit le cue : pour un cue Texte, son image de fond (l'image du texte est
+/// refaite par CueStar, elle ne manque jamais).
+fn cue_media(c: &crate::project::CueData) -> Option<&std::path::Path> {
+    match &c.text {
+        Some(t) => t.background.as_deref(),
+        None => c.path.as_deref(),
     }
 }

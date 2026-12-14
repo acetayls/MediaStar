@@ -322,6 +322,15 @@ Chaque module sort sur une **paire stéréo** : 1-2, 3-4, 5-6… Le choix se fai
 - Avec une carte multicanal, donnez une paire différente à chaque module pour un multipiste (par exemple, jingles sur 1-2 et musique d'ambiance sur 3-4).
 - Si la paire choisie n'existe pas sur le périphérique en service (carte débranchée, autre carte choisie), le menu affiche **⚠ Sortie x-y → 1-2** en orange : le module sort alors sur 1-2, et retrouvera sa paire quand elle sera de nouveau disponible.
 
+### Sons incomplets
+
+Un jingle, un cue de la Cuelist ou un morceau de playlist qui ne pourra pas sonner est
+**signalé en rouge** (triangle d'alerte sur le bouton du jingle, ligne rouge dans les listes) :
+son **fichier est introuvable** (déplacé, supprimé, disque débranché) ou illisible, ou la
+**sortie son** manque (aucune carte son ouverte, carte choisie absente, ou paire de sorties du
+module au-delà des voies de la carte). Le survol dit ce qui manque. Les fichiers sont vérifiés
+toutes les 5 secondes : un disque rebranché efface le signalement tout seul.
+
 ## Les préférences
 
 **⚙ Préférences** ouvre la fenêtre des réglages. Les réglages **Audio** prennent effet

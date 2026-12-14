@@ -8,6 +8,7 @@ mod framing;
 mod timefmt;
 mod preview;
 mod media_editor;
+mod missing;
 mod monitor_view;
 mod notes;
 mod osc_window;
@@ -494,6 +495,7 @@ impl CueStarApp {
                 .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
                 .show(ui, |ui| egui::ScrollArea::vertical().id_salt("apercu-defile").auto_shrink([false, false]).show(ui, |ui| self.side_column(ui)));
         }
+        missing::set_gaps(&self.prefs, &self.out.state);
         egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(10)).show(ui, |ui| match self.tab {
             Tab::Diaporama => self.diaporama.ui(ui, &mut self.out, typing),
             Tab::Presentation => self.presentation.ui(ui, &mut self.out, typing),
