@@ -17,6 +17,7 @@
 
 pub mod client;
 mod com;
+mod crash;
 mod editor;
 mod host;
 mod module;

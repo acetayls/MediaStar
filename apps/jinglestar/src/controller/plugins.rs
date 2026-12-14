@@ -48,6 +48,16 @@ struct ModuleHost {
     editors: [bool; MODULE_PLUGIN_SLOTS],
 }
 
+impl ModuleHost {
+    fn open_editor(&mut self, slot: usize, title: String) {
+        // Windows : l'hôte a le droit de passer sa fenêtre devant JingleStar.
+        self.host.allow_foreground();
+        if self.host.send(&ToHost::OpenEditor { slot, title }) {
+            self.editors[slot] = true;
+        }
+    }
+}
+
 /// Scan des plugins installés, en tâche de fond.
 #[derive(Default)]
 pub struct PluginScan {
@@ -77,6 +87,8 @@ pub struct PluginRack {
     crashes: [Vec<Instant>; MAX_MODULES],
     /// Hôte du module abandonné après trop de plantages (relance à la main).
     pub suspended: [Option<String>; MAX_MODULES],
+    /// Fenêtres à ouvrir dès que le plugin choisi est chargé.
+    open_when_loaded: Vec<(usize, usize)>,
     pub scan: PluginScan,
 }
 
@@ -133,10 +145,16 @@ impl Controller {
     /// Met un plugin (ou rien) dans un slot de module. Ses réglages repartent de zéro.
     pub fn set_module_plugin(&mut self, m: usize, slot: usize, plugin: Option<PluginRef>) {
         let Some(s) = self.project.modules.get_mut(m).and_then(|c| c.plugins.get_mut(slot)) else { return };
+        let chosen = plugin.is_some();
         s.plugin = plugin;
         s.state = SlotState::default();
         s.bypass = false;
         self.mark_dirty();
+        // Un plugin qu'on vient de choisir s'ouvre tout de suite, au premier plan.
+        self.plugins.open_when_loaded.retain(|k| *k != (m, slot));
+        if chosen {
+            self.plugins.open_when_loaded.push((m, slot));
+        }
     }
 
     pub fn set_module_plugin_bypass(&mut self, m: usize, slot: usize, bypass: bool) {
@@ -156,17 +174,17 @@ impl Controller {
         }
     }
 
-    /// Ouvre la fenêtre d'édition du plugin d'un slot.
+    fn editor_title(&self, m: usize, slot: usize) -> String {
+        let cfg = &self.project.modules[m];
+        let name = cfg.plugins[slot].plugin.as_ref().map(|p| p.name.clone()).unwrap_or_default();
+        format!("{name} — {}", cfg.name)
+    }
+
+    /// Ouvre la fenêtre d'édition du plugin d'un slot, ou la ramène au premier plan.
     pub fn open_plugin_editor(&mut self, m: usize, slot: usize) {
-        let title = {
-            let cfg = &self.project.modules[m];
-            let name = cfg.plugins[slot].plugin.as_ref().map(|p| p.name.clone()).unwrap_or_default();
-            format!("{name} — {}", cfg.name)
-        };
+        let title = self.editor_title(m, slot);
         if let Some(h) = self.plugins.hosts[m].as_mut() {
-            if h.host.send(&ToHost::OpenEditor { slot, title }) {
-                h.editors[slot] = true;
-            }
+            h.open_editor(slot, title);
         }
     }
 
@@ -271,6 +289,14 @@ impl Controller {
                             None if h.loaded[slot].is_none() => SlotStatus::Empty,
                             None => SlotStatus::Ready { latency },
                         };
+                        if self.plugins.open_when_loaded.contains(&(m, slot)) {
+                            self.plugins.open_when_loaded.retain(|k| *k != (m, slot));
+                            if matches!(h.status[slot], SlotStatus::Ready { .. }) {
+                                let cfg = &self.project.modules[m];
+                                let name = cfg.plugins[slot].plugin.as_ref().map(|p| p.name.clone()).unwrap_or_default();
+                                h.open_editor(slot, format!("{name} — {}", cfg.name));
+                            }
+                        }
                     }
                     FromHost::State { slot, state } if slot < MODULE_PLUGIN_SLOTS => {
                         // Réglage fait dans la fenêtre du plugin : il part dans le projet.

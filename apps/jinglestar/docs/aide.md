@@ -320,11 +320,13 @@ l'ordre, avant l'égaliseur et le volume du module.
 
 - **Ouvrir** : en mode édition, bouton **FX** dans l'en-tête du module. Hors mode édition (et en
   mode Show), une petite étiquette **FX** orange signale des plugins ; un clic ouvre aussi la fenêtre.
-- **Ajouter… / Changer…** : choisit le plugin du slot. Au premier choix, JingleStar cherche les
+- **Ajouter… / Changer…** : menu de choix du plugin : **Récents**, **Par type** (réverbe,
+  dynamique, égaliseur…), **Par éditeur**, ou **Rechercher…** (recherche par nom). La fenêtre du
+  plugin s'ouvre aussitôt, au premier plan. Au premier choix, JingleStar cherche les
   plugins installés dans les dossiers VST3 du système (Windows : `C:\Program Files\Common Files\VST3` ;
   macOS : `/Library/Audio/Plug-Ins/VST3` et `~/Library/Audio/Plug-Ins/VST3` ; Linux : `~/.vst3`,
   `/usr/lib/vst3`). Le bouton ↻ relance la recherche après l'installation d'un plugin.
-- **Éditer** : ouvre la fenêtre du plugin. Ses réglages sont enregistrés avec le projet.
+- **Éditer** : ouvre la fenêtre du plugin, ou la ramène au premier plan. Ses réglages sont enregistrés avec le projet.
 - **BYPASS** : le son passe sans ce plugin, avec un court fondu ; le plugin reste chargé.
 - **▲ ▼** : ordre de traitement ; **corbeille** : retire le plugin.
 

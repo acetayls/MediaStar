@@ -5,8 +5,9 @@
 ### Nouveautés
 
 - **Plugins VST3 sur les modules** : bouton **FX** dans l'en-tête du module (mode édition),
-  4 slots de plugins traités avant l'égaliseur et le volume du module. Recherche des plugins
-  installés, fenêtre d'édition de chaque plugin, **BYPASS** sans clic, ordre modifiable ;
+  4 slots de plugins traités avant l'égaliseur et le volume du module. Choix du plugin dans un
+  menu (Récents, Par type, Par éditeur, Rechercher…), sa fenêtre s'ouvre tout de suite au premier
+  plan (**Éditer** la ramène devant), **BYPASS** sans clic, ordre modifiable ;
   les réglages sont enregistrés dans le projet. Windows, macOS et Linux.
   Les plugins de chaque module tournent dans un processus à part : si l'un d'eux plante ou se
   bloque, le module continue de jouer sans effets et les plugins sont relancés tout seuls avec

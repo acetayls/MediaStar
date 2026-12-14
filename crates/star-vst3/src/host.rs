@@ -60,6 +60,7 @@ pub fn main(args: &[String]) -> i32 {
         eprintln!("usage : --vst3-host <mémoire partagée> <slots>");
         return 2;
     };
+    crate::crash::install();
     let shm = match Shm::open(Path::new(path)) {
         Ok(s) => Arc::new(s),
         Err(e) => {
@@ -71,6 +72,9 @@ pub fn main(args: &[String]) -> i32 {
     unsafe {
         // Réveils à la milliseconde près pour la boucle audio.
         windows_sys::Win32::Media::timeBeginPeriod(1);
+        // COM et OLE prêts avant le premier plugin (fenêtres, glisser-déposer, Direct2D…),
+        // comme dans un logiciel audio classique.
+        windows_sys::Win32::System::Ole::OleInitialize(std::ptr::null());
     }
     let slots = slots.clamp(1, 32);
     let chain = Arc::new(Mutex::new(Chain { slots: (0..slots).map(|_| None).collect(), mix: vec![0.0; slots] }));
@@ -156,6 +160,7 @@ impl HostState {
             self.out.send(&FromHost::Loaded { slot, name: String::new(), latency: 0, error: None });
             return;
         };
+        crate::crash::step(&format!("chargement de « {} » ({})", plugin.name, plugin.path));
         let result = self.module(Path::new(&plugin.path)).and_then(|m| {
             let sr = self.shm.sample_rate().max(8000) as f64;
             let block = (self.shm.max_block() as usize).clamp(32, 8192);
@@ -163,7 +168,9 @@ impl HostState {
         });
         match result {
             Ok((inst, proc, latency)) => {
+                crate::crash::step(&format!("réglages de « {} »", plugin.name));
                 inst.set_state(&state);
+                crate::crash::step("");
                 let name = inst.name.clone();
                 self.instances[slot] = Some(inst);
                 {

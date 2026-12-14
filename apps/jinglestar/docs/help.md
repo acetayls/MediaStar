@@ -313,11 +313,12 @@ order, before the module equalizer and volume.
 
 - **Open**: in edit mode, **FX** button in the module header. Outside edit mode (and in Show
   mode), a small orange **FX** label shows the module has plugins; clicking it opens the window too.
-- **Add… / Change…**: picks the slot's plugin. The first time, JingleStar scans the system VST3
+- **Add… / Change…**: plugin menu: **Recent**, **By type** (reverb, dynamics, EQ…), **By
+  vendor**, or **Search…** (by name). The plugin window opens right away, in front. The first time, JingleStar scans the system VST3
   folders (Windows: `C:\Program Files\Common Files\VST3`; macOS: `/Library/Audio/Plug-Ins/VST3`
   and `~/Library/Audio/Plug-Ins/VST3`; Linux: `~/.vst3`, `/usr/lib/vst3`). The ↻ button scans
   again after installing a plugin.
-- **Edit**: opens the plugin window. Its settings are saved with the project.
+- **Edit**: opens the plugin window, or brings it to front. Its settings are saved with the project.
 - **BYPASS**: sound skips this plugin, with a short fade; the plugin stays loaded.
 - **▲ ▼**: processing order; **trash**: removes the plugin.
 

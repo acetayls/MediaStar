@@ -87,6 +87,7 @@ impl App {
             return Ok(());
         }
         let inst = self.state.instances.get(slot).and_then(Option::as_ref).ok_or("slot vide")?;
+        crate::crash::step(&format!("ouverture de la fenêtre de « {} »", inst.name));
         let view = inst.create_view().ok_or("ce plugin n'a pas de fenêtre d'édition")?;
         unsafe {
             if view.isPlatformTypeSupported(PLATFORM.as_ptr()) != kResultTrue {
@@ -115,6 +116,9 @@ impl App {
                 view.setFrame(std::ptr::null_mut());
                 return Err("le plugin refuse d'ouvrir sa fenêtre".into());
             }
+            crate::crash::step("");
+            // Fenêtre neuve au premier plan.
+            window.focus_window();
             self.windows.insert(window.id(), slot);
             self.editors.insert(
                 slot,
@@ -153,6 +157,7 @@ impl App {
                 if let Err(e) = self.open_editor(el, slot, title) {
                     self.state.out.send(&FromHost::EditorClosed { slot, error: Some(e) });
                 }
+                crate::crash::step("");
             }
             ToHost::CloseEditor { slot } => self.close_editor(slot, true),
             ToHost::Quit => self.quit(el),
@@ -182,7 +187,11 @@ impl ApplicationHandler<UserEvent> for App {
     fn window_event(&mut self, _el: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let Some(&slot) = self.windows.get(&id) else { return };
         match event {
-            WindowEvent::CloseRequested => self.close_editor(slot, true),
+            WindowEvent::CloseRequested => {
+                crate::crash::step("fermeture d'une fenêtre de plugin");
+                self.close_editor(slot, true);
+                crate::crash::step("");
+            }
             WindowEvent::Resized(size) => {
                 let Some(e) = self.editors.get(&slot) else { return };
                 if !e.resizable {

@@ -407,8 +407,10 @@ pub struct ParamChanges {
     used: UnsafeCell<usize>,
 }
 
-const MAX_PARAMS: usize = 256;
-const MAX_POINTS: usize = 16;
+// Large : certains plugins renvoient beaucoup de valeurs (vu-mètres) et ne vérifient pas
+// qu'une file leur a bien été donnée.
+const MAX_PARAMS: usize = 1024;
+const MAX_POINTS: usize = 64;
 
 impl ParamChanges {
     pub fn new() -> Self {

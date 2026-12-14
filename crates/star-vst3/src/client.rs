@@ -188,7 +188,7 @@ impl PluginHost {
             .arg(slots.to_string())
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            .stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -200,7 +200,20 @@ impl PluginHost {
         let mut child = cmd.spawn()?;
         let stdout = child.stdout.take().ok_or_else(|| io::Error::other("sortie de l'hôte"))?;
         let stdin = child.stdin.take();
+        let stderr = child.stderr.take();
         let (tx, rx) = std::sync::mpsc::channel();
+        // Sortie d'erreur de l'hôte (cause d'un plantage) : vers le journal de l'appli.
+        if let Some(err) = stderr {
+            let tx = tx.clone();
+            std::thread::Builder::new().name(format!("vst3-{tag}-err")).spawn(move || {
+                for line in BufReader::new(err).lines() {
+                    let Ok(line) = line else { break };
+                    if !line.trim().is_empty() && tx.send(FromHost::Log { message: line }).is_err() {
+                        break;
+                    }
+                }
+            })?;
+        }
         std::thread::Builder::new().name(format!("vst3-{tag}")).spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
@@ -224,6 +237,15 @@ impl PluginHost {
 
     pub fn link(&self) -> Arc<PlugLink> {
         self.link.clone()
+    }
+
+    /// Autorise l'hôte à passer ses fenêtres au premier plan (Windows ne le permet qu'au
+    /// processus qui a la main). À appeler juste avant `OpenEditor`.
+    pub fn allow_foreground(&self) {
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow(self.child.id());
+        }
     }
 
     /// Identifiant système du processus hôte.
