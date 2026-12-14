@@ -44,6 +44,7 @@
   l'aperçu NEXT montre le média suivant avec son cadrage (ajustement, taille, position et
   rognage, réglés pour le média ou pour tout le module), comme il partira à l'écran. L'aperçu
   CURRENT montrait déjà l'image de la sortie.
+- **Licences** : le dossier licences du paquet contient maintenant le texte complet de la licence de chaque bibliothèque et des polices ; le code source de libmpv, FFmpeg et de leurs dépendances (GPL) est publié à côté du paquet, sur la page de téléchargement.
 
 ## 0.0.5 (13 décembre 2026)
 

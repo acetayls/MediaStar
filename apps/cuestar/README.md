@@ -79,4 +79,6 @@ Workflow **Build CueStar** (onglet Actions, à la demande), ou à la main avec l
 
 Les licences (CueStar, mpv, FFmpeg, MediaInfo, bibliothèques Rust) sont dans `packaging/licences` et
 copiées dans chaque paquet. Après un changement de dépendances Rust :
-`python3 apps/cuestar/packaging/licences-crates.py`.
+`python3 apps/cuestar/packaging/licences-crates.py` (demande cargo-about :
+`cargo install cargo-about --locked --features cli`). Le code source des bibliothèques GPL livrées
+(libmpv, FFmpeg…) est rassemblé par `packaging/sources-tiers.sh` et publié à côté des paquets.

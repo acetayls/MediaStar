@@ -1,0 +1,18 @@
+Bibliothèques Rust compilées dans MediaStar, JingleStar, CueStar et OldStar
+Rust libraries built into MediaStar, JingleStar, CueStar and OldStar
+Généré par apps/cuestar/packaging/licences-crates.py (cargo-about) à partir de Cargo.lock.
+
+=== Liste / List ===
+{{#each crates}}
+{{package.name}} {{package.version}} : {{license}}
+{{/each}}
+
+=== Textes des licences / License texts ===
+{{#each licenses}}
+
+-------------------------------------------------------------------------------
+{{name}} ({{id}})
+Utilisée par / Used by :{{#each used_by}} {{crate.name}} {{crate.version}}{{/each}}
+-------------------------------------------------------------------------------
+{{text}}
+{{/each}}

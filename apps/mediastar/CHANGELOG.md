@@ -6,6 +6,7 @@
 
 - **Accueil** : seule la version de MediaStar est affichée, en bas de l'accueil ; la version de
   chaque appli n'apparaît plus sous sa tuile.
+- **Licences** : le dossier licences du paquet contient maintenant le texte complet de la licence de chaque bibliothèque et des polices ; le code source de libmpv, FFmpeg et de leurs dépendances (GPL) est publié à côté du paquet, sur la page de téléchargement.
 
 ## 0.0.5 (13 décembre 2026)
 

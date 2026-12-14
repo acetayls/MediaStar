@@ -125,6 +125,14 @@ jobs:
           path: |
             dist/*.exe
             dist/*.zip
+      - name: Sources des bibliothèques tierces (GPL)
+        # Code source de libmpv, FFmpeg et de leurs dépendances, publié à côté du paquet
+        # (exigé par la GPL ; voir licences/TIERS.txt).
+        if: inputs.release != ''
+        shell: bash
+        run: |
+          VERSION="$(grep -m1 '^version' apps/mediastar/Cargo.toml | cut -d'"' -f2)"
+          bash apps/cuestar/packaging/sources-tiers.sh windows mpv/mpv-build.txt mpv/libmpv-2.dll "dist/sources/MediaStar-$VERSION-sources-tiers-windows.tar.xz"
       - name: Publier dans la release
         if: inputs.release != ''
         uses: softprops/action-gh-release@v3
@@ -135,6 +143,7 @@ jobs:
           files: |
             dist/*.exe
             dist/*.zip
+            dist/sources/*
 
   macos:
     # Un runner par architecture : Homebrew (MacPorts sur Intel) ne fournit libmpv que pour celle de la machine.
@@ -250,6 +259,13 @@ jobs:
         with:
           name: mediastar-macos-${{ matrix.arch }}
           path: dist/*.dmg
+      - name: Sources des bibliothèques tierces (GPL)
+        # Code source de libmpv, FFmpeg et de leurs dépendances, publié à côté du paquet
+        # (exigé par la GPL ; voir licences/TIERS.txt).
+        if: inputs.release != '' && env.ACTIVE == 'true'
+        run: |
+          VERSION="$(grep -m1 '^version' apps/mediastar/Cargo.toml | cut -d'"' -f2)"
+          bash apps/cuestar/packaging/sources-tiers.sh macos ${{ matrix.deps }} "dist/sources/MediaStar-$VERSION-sources-tiers-macos-${{ matrix.arch }}.tar.xz"
       - name: Publier dans la release
         if: env.ACTIVE == 'true' && inputs.release != ''
         uses: softprops/action-gh-release@v3
@@ -257,7 +273,9 @@ jobs:
           tag_name: ${{ inputs.release }}
           name: MediaStar ${{ inputs.release }}
           target_commitish: ${{ github.sha }}
-          files: dist/*.dmg
+          files: |
+            dist/*.dmg
+            dist/sources/*
 
   linux:
     if: inputs.cible == 'tout' || inputs.cible == 'linux'
@@ -314,6 +332,13 @@ jobs:
         with:
           name: mediastar-linux
           path: dist/*.AppImage
+      - name: Sources des bibliothèques tierces (GPL)
+        # Code source de libmpv, FFmpeg et de leurs dépendances, publié à côté du paquet
+        # (exigé par la GPL ; voir licences/TIERS.txt).
+        if: inputs.release != ''
+        run: |
+          VERSION="$(grep -m1 '^version' apps/mediastar/Cargo.toml | cut -d'"' -f2)"
+          bash apps/cuestar/packaging/sources-tiers.sh linux dist/libmpv/mpv-build.txt dist/MediaStar.AppDir "dist/sources/MediaStar-$VERSION-sources-tiers-linux.tar.xz"
       - name: Publier dans la release
         if: inputs.release != ''
         uses: softprops/action-gh-release@v3
@@ -321,7 +346,9 @@ jobs:
           tag_name: ${{ inputs.release }}
           name: MediaStar ${{ inputs.release }}
           target_commitish: ${{ github.sha }}
-          files: dist/*.AppImage
+          files: |
+            dist/*.AppImage
+            dist/sources/*
 
   companion:
     if: inputs.cible == 'tout' || inputs.cible == 'companion'

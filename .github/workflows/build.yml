@@ -51,13 +51,19 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.bin }}
-      - name: Préparer l'exécutable Windows
+      - name: Préparer le zip Windows (exécutable et licences)
         if: runner.os == 'Windows' && inputs.release != ''
         shell: bash
         run: |
           VERSION="$(grep -m1 '^version' apps/jinglestar/Cargo.toml | cut -d'"' -f2)"
-          mkdir -p dist
-          cp target/release/jinglestar.exe "dist/JingleStar-$VERSION-windows-x64.exe"
+          NOM="JingleStar-$VERSION-windows-x64"
+          mkdir -p "dist/$NOM/licences"
+          cp target/release/jinglestar.exe "dist/$NOM/"
+          # Licences : JingleStar (MIT), bibliothèques Rust (textes complets) et polices.
+          L=apps/cuestar/packaging/licences
+          cp LICENSE "dist/$NOM/licences/LICENSE.txt"
+          cp apps/jinglestar/packaging/LICENCES.txt $L/crates-rust.txt $L/Barlow-OFL.txt $L/StarSymbols-LICENSE.txt "dist/$NOM/licences/"
+          (cd dist && 7z a -tzip "$NOM.zip" "$NOM" >/dev/null)
       - name: Publier dans la release (Windows)
         if: runner.os == 'Windows' && inputs.release != ''
         uses: softprops/action-gh-release@v3
@@ -65,7 +71,7 @@ jobs:
           tag_name: ${{ inputs.release }}
           name: JingleStar ${{ inputs.release }}
           target_commitish: ${{ github.sha }}
-          files: dist/*.exe
+          files: dist/*.zip
       - name: Préparer l'archive Linux
         if: runner.os == 'Linux' && inputs.release != ''
         run: |
@@ -73,6 +79,11 @@ jobs:
           NOM="JingleStar-$VERSION-linux-x86_64"
           mkdir -p "dist/$NOM"
           cp target/release/jinglestar "dist/$NOM/"
+          mkdir -p "dist/$NOM/licences"
+          # Licences : JingleStar (MIT), bibliothèques Rust (textes complets) et polices.
+          L=apps/cuestar/packaging/licences
+          cp LICENSE "dist/$NOM/licences/LICENSE.txt"
+          cp apps/jinglestar/packaging/LICENCES.txt $L/crates-rust.txt $L/Barlow-OFL.txt $L/StarSymbols-LICENSE.txt "dist/$NOM/licences/"
           chmod +x "dist/$NOM/jinglestar"
           tar -czf "dist/$NOM.tar.gz" -C dist "$NOM"
       - name: Publier dans la release (Linux)

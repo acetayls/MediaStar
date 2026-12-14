@@ -26,6 +26,11 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/jinglestar"
 sed "s/@VERSION@/$VERSION/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
+# Licences : JingleStar (MIT), bibliothèques Rust (textes complets) et polices
+mkdir -p "$APP/Contents/Resources/licences"
+cp "$WORKSPACE/LICENSE" "$APP/Contents/Resources/licences/LICENSE.txt"
+cp "$HERE/../LICENCES.txt" "$WORKSPACE/apps/cuestar/packaging/licences/"{crates-rust.txt,Barlow-OFL.txt,StarSymbols-LICENSE.txt} \
+  "$APP/Contents/Resources/licences/"
 
 # Icône .icns à partir du PNG 1024 px
 ICONSET="$(mktemp -d)/JingleStar.iconset"

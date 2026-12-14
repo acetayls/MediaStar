@@ -1,0 +1,21 @@
+JingleStar
+==========
+
+JingleStar est sous licence MIT (LICENSE.txt). Code source :
+https://github.com/acetayls/mediastar
+
+Il est compilé avec des bibliothèques Rust sous licences libres (MIT, Apache 2.0, BSD,
+Zlib, ISC, Unicode…) : leur liste et le texte complet de chaque licence sont dans
+crates-rust.txt.
+
+Le décodage audio utilise Symphonia, sous licence MPL 2.0, sans modification. Son code
+source : https://github.com/pdeljanov/Symphonia (version dans crates-rust.txt) ; de même
+pour option-ext (MPL 2.0) : https://github.com/soc/option-ext.
+
+Polices : Barlow Condensed SemiBold (SIL Open Font License 1.1, Barlow-OFL.txt) ; Star
+Symbols, sous-ensemble renommé de DejaVu Sans (licence Bitstream Vera,
+StarSymbols-LICENSE.txt) ; polices d'egui (OFL 1.1 et Ubuntu Font Licence, textes dans
+crates-rust.txt).
+
+JingleStar is MIT licensed. Third-party Rust libraries and their full license texts are
+listed in crates-rust.txt; fonts are covered by Barlow-OFL.txt and StarSymbols-LICENSE.txt.

@@ -28,6 +28,10 @@
   `/jinglestar/module/<m>/goback`, action **Cuelist : GO BACK** pour le MIDI et les consoles, et
   dans le module Companion. Un jingle qui avait déjà la touche Retour arrière la garde.
 
+### Améliorations
+
+- **Licences** : JingleStar est livré avec ses licences (MIT, texte complet des licences des bibliothèques et des polices) ; sous Windows, le téléchargement devient un zip (programme et dossier licences).
+
 ## 0.0.5 (13 décembre 2026)
 
 ### Nouveautés

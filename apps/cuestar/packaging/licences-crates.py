@@ -1,40 +1,40 @@
 #!/usr/bin/env python3
-"""Régénère crates-rust.txt : bibliothèques Rust compilées dans MediaStar (JingleStar, CueStar,
-OldStar et la mise à jour), avec leur licence. MediaStar embarque CueStar : le même fichier est
-livré avec les deux.
-À lancer depuis la racine du dépôt MediaStar après un changement de dépendances :
+"""Régénère licences/crates-rust.txt : les bibliothèques Rust compilées dans MediaStar (JingleStar,
+CueStar, OldStar et la mise à jour), avec leur licence ET le texte complet de chaque licence
+(les licences MIT, Apache, BSD… demandent que leur texte accompagne le programme).
+Le même fichier est livré avec chaque paquet (MediaStar, CueStar, JingleStar).
+
+Demande cargo-about (une fois : cargo install cargo-about --locked --features cli).
+À lancer après un changement de dépendances :
     python3 apps/cuestar/packaging/licences-crates.py
+Réglages (licences acceptées, systèmes visés) : licences-crates/about.toml ; mise en page :
+licences-crates/about.hbs.
 """
-import json
 import pathlib
 import subprocess
+import sys
 
-meta = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--locked"]))
-pkgs = {p["id"]: p for p in meta["packages"]}
-nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
-root = next(i for i, p in pkgs.items() if p["name"] == "mediastar")
+here = pathlib.Path(__file__).resolve().parent
+workspace = here.parents[2]
+conf = here / "licences-crates"
+out = here / "licences" / "crates-rust.txt"
 
-# Dépendances normales seulement (pas de build-dependencies ni dev-dependencies), toutes plateformes.
-seen, todo = set(), [root]
-while todo:
-    i = todo.pop()
-    if i in seen:
-        continue
-    seen.add(i)
-    for d in nodes[i]["deps"]:
-        if any(k["kind"] is None for k in d["dep_kinds"]):
-            todo.append(d["pkg"])
+cmd = [
+    "cargo", "about", "generate",
+    "--manifest-path", str(workspace / "apps" / "mediastar" / "Cargo.toml"),
+    "--config", str(conf / "about.toml"),
+    "--locked",
+    "--output-file", str(out),
+    str(conf / "about.hbs"),
+]
+try:
+    subprocess.run(cmd, check=True)
+except FileNotFoundError:
+    sys.exit("cargo introuvable")
+except subprocess.CalledProcessError:
+    sys.exit("cargo-about a échoué (installé ? cargo install cargo-about --locked --features cli ;"
+             " licence non acceptée ? voir licences-crates/about.toml)")
 
-workspace = set(meta["workspace_members"])
-lines = sorted(
-    f'{p["name"]} {p["version"]} : {p.get("license") or "voir " + (p.get("repository") or "crates.io")}'
-    for i, p in ((i, pkgs[i]) for i in seen)
-    if i not in workspace
-)
-out = pathlib.Path(__file__).parent / "licences" / "crates-rust.txt"
-out.write_text(
-    "Bibliothèques Rust compilées dans MediaStar et CueStar (nom, version : licence)\n"
-    "Généré par licences-crates.py à partir de Cargo.lock.\n\n" + "\n".join(lines) + "\n",
-    encoding="utf-8",
-)
-print(f"{out} : {len(lines)} bibliothèques")
+text = out.read_text(encoding="utf-8")
+n = text.split("=== Textes", 1)[0].count(" : ")
+print(f"{out} : {n} bibliothèques")
