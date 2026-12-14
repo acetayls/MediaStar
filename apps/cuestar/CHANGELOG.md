@@ -17,10 +17,11 @@
   après un plantage ou une coupure en mode Show, CueStar repart directement sur la dernière
   session, en mode Show, sortie rouverte au noir et Cuelist sur son cue en attente, sans rien
   relancer.
-- **Cues incomplets signalés dans la conduite** : un cue dont le média est introuvable
-  (fichier déplacé, supprimé, disque débranché ; image de fond d'un cue Texte), ou dont l'écran
-  de sortie ou la sortie son choisis dans les Préférences sont absents, s'affiche en rouge avec
-  un triangle d'alerte ; le survol dit ce qui manque. Vérifié toutes les 2 secondes, sans
+- **Cues incomplets signalés dans la conduite et le Diaporama** : un cue ou un média dont le
+  fichier est introuvable (déplacé, supprimé, disque débranché ; image de fond d'un cue Texte),
+  ou dont l'écran de sortie ou la sortie son choisis dans les Préférences sont absents,
+  s'affiche en rouge avec un triangle d'alerte (en liste comme en vignettes) ; le survol dit ce
+  qui manque. Vérifié toutes les 2 secondes, sans
   ralentir la régie : le signalement s'efface tout seul quand le fichier ou l'appareil revient.
 - **Nouvelles adresses OSC** pour les nouveautés de la 0.0.5 (et pour Companion) :
   `/cuestar/ndi/on` allume, coupe ou bascule la sortie NDI (refusé si la bibliothèque NDI est

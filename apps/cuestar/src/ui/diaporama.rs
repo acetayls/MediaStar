@@ -46,11 +46,13 @@ pub struct Diaporama {
     framing_dirty: bool,
     /// Fenêtre « Personnalisé » de l'ajustement global ouverte.
     global_edit: bool,
+    /// Présence des médias sur le disque (marquage du manque).
+    presence: super::missing::Presence,
 }
 
 impl Default for Diaporama {
     fn default() -> Self {
-        Self { s: Settings::default(), files: Vec::new(), drop_note: None, dialogs: Default::default(), thumbs: Default::default(), framing_edit: None, framing_dirty: false, global_edit: false }
+        Self { s: Settings::default(), files: Vec::new(), drop_note: None, dialogs: Default::default(), thumbs: Default::default(), framing_edit: None, framing_dirty: false, global_edit: false, presence: Default::default() }
     }
 }
 
@@ -721,6 +723,9 @@ impl Diaporama {
                 ui.selectable_value(&mut self.s.thumbnails, false, tr("Liste", "List")).on_hover_text(tr("Afficher les médias en liste", "Show media as a list"));
             });
         });
+        // Marquage du manque : média introuvable, écran ou sortie son absents.
+        self.presence.watch(&ui.ctx().clone(), self.files.iter().map(PathBuf::as_path));
+        let gaps = super::missing::gaps();
         let list = egui::Frame::new().fill(SLOT_EMPTY).corner_radius(4).inner_margin(6).show(ui, |ui| {
             ui.set_min_size(ui.available_size());
             if self.files.is_empty() {
@@ -731,7 +736,7 @@ impl Diaporama {
             }
             let current = out.state.slide.as_ref().map(|s| s.2.clone());
             if self.s.thumbnails {
-                self.thumb_grid(ui, current.as_deref(), out);
+                self.thumb_grid(ui, current.as_deref(), out, &gaps);
                 return;
             }
             let row_h = 22.0;
@@ -746,6 +751,11 @@ impl Diaporama {
                     let live = current.as_deref() == Some(&*p.to_string_lossy());
                     let name = super::preview::file_name(p);
                     let (r, resp) = ui.allocate_exact_size(vec2(ui.available_width(), row_h), Sense::click());
+                    let lack = self.lack(p, &gaps);
+                    let resp = match &lack {
+                        Some(t) => resp.on_hover_text(t),
+                        None => resp,
+                    };
                     let painter = ui.painter_at(r);
                     // Média à l'antenne : fond teinté et filet vert à gauche, sans pictogramme sur le nom.
                     if live {
@@ -754,10 +764,18 @@ impl Diaporama {
                     } else if resp.hovered() {
                         painter.rect_filled(r, 3.0, PANEL_HI);
                     }
+                    if lack.is_some() {
+                        painter.rect_filled(r, 3.0, STOP.gamma_multiply(0.16));
+                    }
                     let mid = r.center().y;
                     painter.text(egui::pos2(r.left() + 40.0, mid), egui::Align2::RIGHT_CENTER, (i + 1).to_string(), mono.clone(), if live { GO } else { TEXT_DIM });
-                    let col = if live { GO } else if masked { TEXT_DIM.gamma_multiply(0.6) } else { TEXT };
-                    let g = painter.text(egui::pos2(r.left() + 52.0, mid), egui::Align2::LEFT_CENTER, name, font.clone(), col);
+                    let col = if live { GO } else if lack.is_some() { STOP } else if masked { TEXT_DIM.gamma_multiply(0.6) } else { TEXT };
+                    let mut name_x = r.left() + 52.0;
+                    if lack.is_some() {
+                        star_ui::icons::paint(&painter, Rect::from_center_size(egui::pos2(name_x + 7.0, mid), vec2(14.0, 13.0)), star_ui::icons::Icon::Warning, STOP);
+                        name_x += 19.0;
+                    }
+                    let g = painter.text(egui::pos2(name_x, mid), egui::Align2::LEFT_CENTER, name, font.clone(), col);
                     if masked {
                         // Média masqué : nom barré et grisé, mention à droite.
                         painter.line_segment([egui::pos2(g.left(), mid), egui::pos2(g.right(), mid)], egui::Stroke::new(1.0, col));
@@ -899,7 +917,12 @@ impl Diaporama {
     }
 
     /// Médias en vignettes : clic droit / survol pour le nom, double-clic pour y sauter.
-    fn thumb_grid(&mut self, ui: &mut egui::Ui, current: Option<&str>, out: &mut OutputLink) {
+    /// Ce qui manque à un média du diaporama (infobulle), ou None s'il peut passer.
+    fn lack(&self, p: &Path, gaps: &super::missing::OutputGaps) -> Option<String> {
+        super::missing::describe(Some(p), self.presence.missing(p), true, is_video(p) && self.s.video_sound, gaps)
+    }
+
+    fn thumb_grid(&mut self, ui: &mut egui::Ui, current: Option<&str>, out: &mut OutputLink, gaps: &super::missing::OutputGaps) {
         let ctx = ui.ctx().clone();
         let gap = 8.0;
         let (tw, th) = (THUMB_W, THUMB_W * 9.0 / 16.0);
@@ -940,12 +963,18 @@ impl Diaporama {
                     if is_video(p) {
                         painter.text(img_r.right_bottom() + vec2(-5.0, -4.0), egui::Align2::RIGHT_BOTTOM, "▶", egui::FontId::proportional(12.0), Color32::WHITE);
                     }
-                    let (stroke, width) = if live { (GO, 3.0) } else if resp.hovered() { (BORDER, 1.0) } else { (Color32::TRANSPARENT, 0.0) };
+                    let lack = self.lack(p, gaps);
+                    let (stroke, width) = if live { (GO, 3.0) } else if lack.is_some() { (STOP, 2.0) } else if resp.hovered() { (BORDER, 1.0) } else { (Color32::TRANSPARENT, 0.0) };
                     if width > 0.0 {
                         painter.rect_stroke(img_r, 3.0, egui::Stroke::new(width, stroke), egui::StrokeKind::Outside);
                     }
                     let name = super::preview::file_name(p);
-                    let col = if live { GO } else { TEXT };
+                    let col = if live { GO } else if lack.is_some() { STOP } else { TEXT };
+                    if lack.is_some() {
+                        let w = Rect::from_min_size(img_r.right_top() + vec2(-22.0, 4.0), vec2(18.0, 17.0));
+                        painter.rect_filled(w.expand(2.0), 3.0, Color32::from_black_alpha(170));
+                        star_ui::icons::paint(&painter, w, star_ui::icons::Icon::Warning, STOP);
+                    }
                     let mut job = egui::text::LayoutJob::simple_singleline(format!("{}  {name}", i + 1), egui::FontId::proportional(12.0), col);
                     job.wrap = egui::text::TextWrapping::truncate_at_width(tw);
                     let g = painter.layout_job(job);
@@ -958,6 +987,10 @@ impl Diaporama {
                     } else if let Some(t) = self.framing_of(p).as_ref().and_then(super::framing::short) {
                         painter.text(img_r.left_bottom() + vec2(5.0, -4.0), egui::Align2::LEFT_BOTTOM, t, egui::FontId::proportional(11.0), ACCENT);
                     }
+                    let resp = match &lack {
+                        Some(t) => resp.on_hover_text(t),
+                        None => resp,
+                    };
                     let resp = resp.on_hover_text(trf!("{name}\nDouble-clic : afficher ce média (hors ordre aléatoire)\nClic droit : masquer, cadrage", "{name}\nDouble-click: show this media (outside the random order)\nRight-click: hide, framing"));
                     if resp.double_clicked() && !self.s.shuffle {
                         goto = self.play_index(i);

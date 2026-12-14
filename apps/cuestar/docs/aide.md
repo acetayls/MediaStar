@@ -112,7 +112,7 @@ Un cue qui ne pourra pas partir comme prévu est **signalé en rouge dans la con
 triangle d'alerte devant son nom : son **média est introuvable** (fichier déplacé, supprimé ou
 disque débranché ; pour un cue Texte, son image de fond), ou l'**écran de sortie** ou la
 **sortie son** choisis dans les Préférences sont absents. Le survol de la ligne dit ce qui
-manque. La présence des fichiers est vérifiée toutes les 2 secondes : un disque rebranché ou
+manque. Les médias du Diaporama sont signalés de la même façon, en liste comme en vignettes. La présence des fichiers est vérifiée toutes les 2 secondes : un disque rebranché ou
 un fichier remis en place efface le signalement tout seul.
 
 ### Transitions
