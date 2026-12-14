@@ -4,6 +4,15 @@
 
 ### Nouveautés
 
+- **Plugins VST3 sur les modules** : bouton **FX** dans l'en-tête du module (mode édition),
+  4 slots de plugins traités avant l'égaliseur et le volume du module. Recherche des plugins
+  installés, fenêtre d'édition de chaque plugin, **BYPASS** sans clic, ordre modifiable ;
+  les réglages sont enregistrés dans le projet. Windows, macOS et Linux.
+  Les plugins de chaque module tournent dans un processus à part : si l'un d'eux plante ou se
+  bloque, le module continue de jouer sans effets et les plugins sont relancés tout seuls avec
+  leurs réglages (arrêt après 3 plantages en une minute, bouton **Relancer**). Retard ajouté :
+  environ 10 ms, seulement sur les modules qui ont des plugins. En mode Show, la liste des
+  plugins est verrouillée ; BYPASS et fenêtres des plugins restent accessibles.
 - **Mode Show** : bouton **🔒 SHOW** dans la barre du haut. Un clic verrouille tout ce qui
   modifie le projet pendant le spectacle (mode édition, ajout et retrait de jingles, morceaux,
   cues et modules, glisser-déposer, menus du clic droit, renommages, Nouveau, Ouvrir,

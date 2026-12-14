@@ -141,6 +141,8 @@ impl JingleStarApp {
         self.renaming = None;
         self.selected = None;
         self.module_eq = None;
+        self.module_plugins = None;
+        self.plugin_pick = None;
         // Les modes édition suivent les modules qui remontent.
         for i in m..MAX_MODULES - 1 {
             self.edit_mode[i] = self.edit_mode[i + 1];
@@ -223,6 +225,27 @@ impl JingleStarApp {
                     }
                 } else if eq_on {
                     ui.label(eq_text.small()).on_hover_text(tr("Égaliseur du module actif", "Module equalizer on"));
+                }
+                // Plugins VST3 : réglables en mode édition, visibles (contournement, fenêtres)
+                // dès qu'il y en a, même en mode Show.
+                let has_fx = self.module_has_plugins(m);
+                let fx_open = self.module_plugins == Some(m);
+                if editing || has_fx {
+                    let fx_color = if fx_open {
+                        Color32::BLACK
+                    } else if self.ctrl.plugins.suspended[m].is_some() {
+                        STOP
+                    } else if has_fx {
+                        ACCENT
+                    } else {
+                        TEXT_DIM
+                    };
+                    let fx_text = RichText::new("FX").color(fx_color).strong();
+                    let fx_text = if editing { fx_text } else { fx_text.small() };
+                    if ui.selectable_label(fx_open, fx_text).on_hover_text(tr("Plugins VST3 du module", "Module VST3 plugins")).clicked() {
+                        self.module_plugins = if fx_open { None } else { Some(m) };
+                        self.plugin_pick = None;
+                    }
                 }
                 ui.add_enabled_ui(!star_core::show::is_on(), |ui| self.output_combo(ui, m));
             });

@@ -306,6 +306,35 @@ to drag or type into. A click (or double-click) on a value lets you type it: Ent
 - **EQ enabled**: master switch. When off, the sound passes untouched but the settings are kept (the curve stays visible, dimmed).
 - **Reset**: back to a flat equalizer.
 
+## VST3 plugins
+
+Each module can go through **4 VST3 plugins** (reverb, compressor, limiter…), processed in
+order, before the module equalizer and volume.
+
+- **Open**: in edit mode, **FX** button in the module header. Outside edit mode (and in Show
+  mode), a small orange **FX** label shows the module has plugins; clicking it opens the window too.
+- **Add… / Change…**: picks the slot's plugin. The first time, JingleStar scans the system VST3
+  folders (Windows: `C:\Program Files\Common Files\VST3`; macOS: `/Library/Audio/Plug-Ins/VST3`
+  and `~/Library/Audio/Plug-Ins/VST3`; Linux: `~/.vst3`, `/usr/lib/vst3`). The ↻ button scans
+  again after installing a plugin.
+- **Edit**: opens the plugin window. Its settings are saved with the project.
+- **BYPASS**: sound skips this plugin, with a short fade; the plugin stays loaded.
+- **▲ ▼**: processing order; **trash**: removes the plugin.
+
+**Show safety.** Each module's plugins run in a **separate process**. If a plugin crashes or
+hangs, JingleStar keeps running and the module keeps playing, **without effects**, within a few
+milliseconds; the plugins are restarted automatically with their settings. After 3 crashes in a
+minute they stay stopped: the **FX** window shows it in red, with a **Restart** button.
+
+**Delay.** Going through the plugins delays the module's sound by about 10 ms (plus some plugins'
+own latency, shown in the window). Modules without plugins are not delayed.
+
+**Show mode**: plugins cannot be added, changed or removed; BYPASS and plugin windows remain
+available.
+
+A plugin missing on another computer is flagged with ⚠: sound skips it, and its settings are
+kept for when it is installed.
+
 ## Output routing
 
 Each module plays on a **stereo pair**: 1-2, 3-4, 5-6… Pick it from the **Output** menu in the

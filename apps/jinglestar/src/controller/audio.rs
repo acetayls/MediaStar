@@ -127,7 +127,7 @@ impl Controller {
             self.cache.clear();
             self.loading.clear();
         }
-        self.apply_mixer_params();
+        self.apply_mixer_params_and_plugins();
         self.preload_jingles();
     }
 
@@ -181,6 +181,12 @@ impl Controller {
             self.engine.send(Command::SetModuleOutput { module: m, pair: cfg.output_pair });
             self.engine.send(Command::SetModuleEq { module: m, eq: cfg.eq.coeffs(self.rate()) });
         }
+    }
+
+    /// Réglages du mixeur, plus les hôtes de plugins à rebrancher sur le nouveau mixeur.
+    fn apply_mixer_params_and_plugins(&mut self) {
+        self.apply_mixer_params();
+        self.reattach_plugins();
     }
 
     pub(super) fn preload_jingles(&mut self) {
@@ -306,6 +312,7 @@ impl Controller {
         for m in 0..self.project.module_count {
             self.ensure_armed(m);
         }
+        self.poll_plugins();
         self.poll_osc();
         self.poll_remote();
         self.update_keep_awake();

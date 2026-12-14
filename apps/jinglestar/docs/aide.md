@@ -313,6 +313,36 @@ valeur active la bande.
 - **Égaliseur actif** : interrupteur général. Décoché, le son passe sans traitement mais les réglages sont gardés (la courbe reste visible, estompée).
 - **Réinitialiser** : revient à un égaliseur neutre.
 
+## Les plugins VST3
+
+Chaque module peut passer par **4 plugins VST3** (réverb, compresseur, limiteur…), traités dans
+l'ordre, avant l'égaliseur et le volume du module.
+
+- **Ouvrir** : en mode édition, bouton **FX** dans l'en-tête du module. Hors mode édition (et en
+  mode Show), une petite étiquette **FX** orange signale des plugins ; un clic ouvre aussi la fenêtre.
+- **Ajouter… / Changer…** : choisit le plugin du slot. Au premier choix, JingleStar cherche les
+  plugins installés dans les dossiers VST3 du système (Windows : `C:\Program Files\Common Files\VST3` ;
+  macOS : `/Library/Audio/Plug-Ins/VST3` et `~/Library/Audio/Plug-Ins/VST3` ; Linux : `~/.vst3`,
+  `/usr/lib/vst3`). Le bouton ↻ relance la recherche après l'installation d'un plugin.
+- **Éditer** : ouvre la fenêtre du plugin. Ses réglages sont enregistrés avec le projet.
+- **BYPASS** : le son passe sans ce plugin, avec un court fondu ; le plugin reste chargé.
+- **▲ ▼** : ordre de traitement ; **corbeille** : retire le plugin.
+
+**Sécurité en spectacle.** Les plugins de chaque module tournent dans un **processus à part**.
+Si un plugin plante ou se bloque, JingleStar ne s'arrête pas et le module continue de jouer,
+**sans effets**, en quelques millisecondes ; les plugins sont relancés tout seuls avec leurs
+réglages. Après 3 plantages en une minute, ils restent arrêtés : la fenêtre **FX** l'indique en
+rouge, avec un bouton **Relancer**.
+
+**Retard.** Le passage par les plugins retarde le son du module d'environ 10 ms (plus la latence
+propre de certains plugins, affichée dans la fenêtre). Les modules sans plugin ne sont pas retardés.
+
+**Mode Show** : les plugins ne peuvent être ni ajoutés, ni changés, ni retirés ; BYPASS et les
+fenêtres des plugins restent accessibles.
+
+Un plugin absent sur un autre ordinateur est signalé par ⚠ : le son passe sans lui, et ses
+réglages sont gardés pour le jour où il sera installé.
+
 ## Le routage des sorties
 
 Chaque module sort sur une **paire stéréo** : 1-2, 3-4, 5-6… Le choix se fait dans le menu

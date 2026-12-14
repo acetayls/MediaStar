@@ -134,6 +134,9 @@ pub enum Command {
     PlayAfter { module: usize, after_slot: usize, after_id: u64, next: FollowOn },
     /// Retire le son prévu à la fin de la voix de l'emplacement.
     CancelFollow { module: usize, slot: usize },
+    /// Branche (ou retire) l'hôte de plugins du module : son bus passe par ses plugins
+    /// avant l'égaliseur et le volume du module.
+    SetPlug { module: usize, port: Option<Box<star_vst3::client::PlugPort>> },
 }
 
 impl Command {
@@ -399,6 +402,9 @@ pub struct Mixer {
     /// Les buffers terminés sont renvoyés hors du thread audio pour y être libérés.
     garbage: Sender<Arc<AudioBuffer>>,
     telemetry: Arc<Telemetry>,
+    /// Hôte de plugins de chaque module. Le contrôleur garde son propre lien vers chaque
+    /// hôte : en retirer un ici ne libère pas la mémoire partagée sur le thread audio.
+    plugs: Vec<Option<Box<star_vst3::client::PlugPort>>>,
 }
 
 /// Lissage exponentiel du gain, qui finit exactement sur la cible
@@ -458,6 +464,7 @@ impl Mixer {
             events,
             garbage,
             telemetry,
+            plugs: (0..MAX_MODULES).map(|_| None).collect(),
         };
         // Des départs restés en file pendant que le périphérique était fermé
         // partiraient tous ensemble : on ne garde que les réglages.
@@ -516,6 +523,11 @@ impl Mixer {
             Command::CancelFollow { module, slot } => {
                 if let Some(old) = self.modules[module].follow[slot].take() {
                     self.dispose(old.buffer);
+                }
+            }
+            Command::SetPlug { module, port } => {
+                if let Some(p) = self.plugs.get_mut(module) {
+                    *p = port;
                 }
             }
             Command::SetRegion { module, slot, region } => {
@@ -688,7 +700,8 @@ impl Mixer {
 
         for m in 0..MAX_MODULES {
             let st = &mut self.modules[m];
-            if st.is_idle() {
+            // Un module avec plugins tourne même sans son : queues de réverb, délais.
+            if st.is_idle() && self.plugs[m].is_none() {
                 // Laisse le gain rejoindre sa cible pour éviter un saut au prochain départ.
                 st.current_gain = st.gain;
                 st.route_left = 0;
@@ -820,7 +833,11 @@ impl Mixer {
                 }
             }
 
-            // Égaliseur et volume du module, crêtes, puis écriture sur la paire de sorties.
+            // Plugins du module (hors processus), puis égaliseur et volume, crêtes,
+            // et écriture sur la paire de sorties.
+            if let Some(plug) = self.plugs[m].as_mut() {
+                plug.process(bus);
+            }
             let st = &mut self.modules[m];
             st.eq.process(bus, scratch);
             let pair_base = |pair: usize| if pair * 2 + 1 < ch { pair * 2 } else { 0 };

@@ -26,9 +26,11 @@ mod loudness;
 mod modules;
 mod playback;
 mod playlist;
+mod plugins;
 mod remotes;
 mod session;
 pub use cues::GoRuntime;
+pub use plugins::SlotStatus;
 
 use crate::project::{
     autosave_path, load_session, loudness_cache_path, snapshot_session, AudioSettings, Project, SoundSettings,
@@ -237,6 +239,8 @@ pub struct Controller {
     pickup: HashMap<usize, Pickup>,
     /// Dernier déclenchement de chaque jingle, pour le délai anti double-GO.
     last_trigger: HashMap<(usize, usize), Instant>,
+    /// Plugins VST3 : hôtes des modules et liste des plugins installés.
+    pub plugins: plugins::PluginRack,
 }
 
 impl Controller {
@@ -334,6 +338,7 @@ impl Controller {
             inputs,
             pickup: HashMap::new(),
             last_trigger: HashMap::new(),
+            plugins: Default::default(),
         };
         for rt in c.playlists.iter_mut() {
             rt.slot = PLAYLIST_SLOTS[0];

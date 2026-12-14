@@ -176,6 +176,28 @@ pub struct ModuleConfig {
     pub cues: Vec<Cue>,
     /// Part de la largeur de la fenêtre occupée par le module (1 = part égale).
     pub width: f32,
+    /// Plugins VST3 en insertion sur le module (4 slots), traités dans l'ordre.
+    /// Absent du fichier quand aucun slot n'est utilisé.
+    #[serde(skip_serializing_if = "no_plugin")]
+    pub plugins: Vec<PluginSlot>,
+}
+
+fn no_plugin(slots: &[PluginSlot]) -> bool {
+    slots.iter().all(|s| s.plugin.is_none())
+}
+
+/// Nombre de slots de plugins d'un module.
+pub const MODULE_PLUGIN_SLOTS: usize = 4;
+
+/// Un slot de plugin : le plugin choisi, contourné ou non, et ses réglages.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct PluginSlot {
+    pub plugin: Option<star_vst3::PluginRef>,
+    /// Contourné : le son passe sans traitement (le plugin reste chargé).
+    pub bypass: bool,
+    /// Réglages du plugin, enregistrés avec le projet.
+    pub state: star_vst3::SlotState,
 }
 
 impl ModuleConfig {
@@ -198,6 +220,7 @@ impl Default for ModuleConfig {
             notes_zoom: 1.0,
             cues: Vec::new(),
             width: 1.0,
+            plugins: vec![PluginSlot::default(); MODULE_PLUGIN_SLOTS],
         }
     }
 }
@@ -345,6 +368,7 @@ impl Project {
         self.modules.truncate(MAX_MODULES);
         for m in &mut self.modules {
             m.jingles.resize(JINGLE_SLOTS, None);
+            m.plugins.resize(MODULE_PLUGIN_SLOTS, PluginSlot::default());
         }
         self.module_count = self.module_count.clamp(1, MAX_MODULES);
     }
