@@ -32,7 +32,7 @@ struct GlParts {
     /// macOS : sous-couche de la vue qui affiche les images (0 : ancien chemin, voir `open`)
     /// et facteur d'échelle de l'écran.
     #[cfg(target_os = "macos")]
-    layer: (usize, f64),
+    layer: (usize, f64, f64),
 }
 // Les objets OpenGL ne sont utilisés que par le fil d'affichage une fois confiés.
 unsafe impl Send for GlParts {}
@@ -98,7 +98,7 @@ pub fn open(
     let (context, keep, layer): (
         NotCurrentContext,
         Option<Box<dyn std::any::Any>>,
-        (usize, f64),
+        (usize, f64, f64),
     ) = if legacy {
         use glutin::context::PossiblyCurrentGlContext;
         let cur = context
@@ -109,7 +109,7 @@ pub fn open(
             cur.make_not_current()
                 .map_err(|e| format!("OpenGL : {e}"))?,
             Some(Box::new(surface)),
-            (0, 1.0),
+            (0, 1.0, refresh_hz),
         )
     } else {
         use raw_window_handle::RawWindowHandle;
@@ -120,7 +120,7 @@ pub fn open(
         let scale = window.scale_factor();
         let layer = unsafe { super::mac_layer::attach(h.ns_view.as_ptr(), size, scale) }
             .map_err(|e| format!("OpenGL : {e}"))?;
-        (context, None, (layer as usize, scale))
+        (context, None, (layer as usize, scale, refresh_hz))
     };
     #[cfg(target_os = "macos")]
     let surface = None;
@@ -572,6 +572,7 @@ unsafe fn setup(
                 mac::cgl(ns_context),
                 size,
                 layer.1,
+                layer.2,
             )
             .map_err(|e| format!("OpenGL : {e}"))?;
             star_core::log::write(&format!(

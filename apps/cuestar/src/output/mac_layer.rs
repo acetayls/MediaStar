@@ -17,6 +17,7 @@
 //! synchronisation entre OpenGL et la couche.
 
 use std::ffi::{c_void, CStr};
+use std::time::{Duration, Instant};
 
 type Id = *mut c_void;
 type CfRef = *const c_void;
@@ -145,6 +146,16 @@ fn frame_points(size: (u32, u32), scale: f64) -> CgRect {
     }
 }
 
+/// Prochain rafraîchissement d'une grille régulière de pas `period` ancrée sur `next` : le
+/// premier instant de la grille strictement après `now`. La phase est conservée.
+fn next_tick(next: Instant, now: Instant, period: Duration) -> Instant {
+    if next > now || period.is_zero() {
+        return next.max(now);
+    }
+    let k = (now - next).as_nanos() / period.as_nanos() + 1;
+    next + Duration::from_nanos((period.as_nanos() * k).min(u64::MAX as u128) as u64)
+}
+
 /// Indice de la prochaine IOSurface à dessiner.
 fn next_index(cur: usize) -> usize {
     (cur + 1) % RING
@@ -229,6 +240,9 @@ pub struct LayerOut {
     bufs: Vec<Buf>,
     cur: usize,
     finish: bool,
+    /// Pas de la grille de rafraîchissements (1 / fréquence de l'écran) et prochain instant.
+    period: Duration,
+    tick: Instant,
 }
 
 // Utilisé par le seul fil d'affichage une fois créé.
@@ -270,7 +284,13 @@ impl LayerOut {
         cgl: *mut c_void,
         size: (u32, u32),
         scale: f64,
+        refresh_hz: f64,
     ) -> Result<Self, String> {
+        let hz = if refresh_hz.is_finite() && refresh_hz >= 24.0 {
+            refresh_hz.min(500.0)
+        } else {
+            60.0
+        };
         let mut s = Self {
             layer,
             cgl,
@@ -279,6 +299,8 @@ impl LayerOut {
             bufs: Vec::new(),
             cur: 0,
             finish: std::env::var_os("CUESTAR_GL_FINISH").is_some(),
+            period: Duration::from_secs_f64(1.0 / hz),
+            tick: Instant::now(),
         };
         unsafe { s.resize(size)? };
         Ok(s)
@@ -394,6 +416,14 @@ impl LayerOut {
                 objc_autoreleasePoolPop(pool);
             }
             self.cur = next_index(self.cur);
+            // Comme `flushBuffer` le faisait : ne rendre la main qu'au rafraîchissement suivant.
+            // mpv date chaque image à cet instant (`report_swap`) : sans attente, ses mesures de
+            // l'écran sont fausses et il accélère ou ralentit la vidéo pour les rattraper.
+            let now = Instant::now();
+            self.tick = next_tick(self.tick, now, self.period);
+            if let Some(wait) = self.tick.checked_duration_since(now) {
+                std::thread::sleep(wait);
+            }
         }
     }
 
@@ -505,6 +535,24 @@ mod tests {
     }
 
     #[test]
+    fn la_grille_garde_sa_phase_et_ne_recule_jamais() {
+        let t0 = Instant::now();
+        let p = Duration::from_micros(6944);
+        // Déjà dans le futur : inchangé.
+        assert_eq!(next_tick(t0 + p, t0, p), t0 + p);
+        // En retard de dix pas et demi : on retombe sur la grille, après `now`.
+        let now = t0 + p * 10 + p / 2;
+        let n = next_tick(t0, now, p);
+        assert!(n > now && n - now <= p);
+        assert_eq!((n - t0).as_nanos() % p.as_nanos(), 0);
+        // Exactement sur un pas : le suivant, pas le même.
+        let n = next_tick(t0, t0 + p * 3, p);
+        assert_eq!(n, t0 + p * 4);
+        // Pas nul : jamais de boucle infinie.
+        assert_eq!(next_tick(t0, t0 + p, Duration::ZERO), t0 + p);
+    }
+
+    #[test]
     fn la_couche_suit_la_taille_en_points() {
         let r = frame_points((1920, 1080), 1.0);
         assert_eq!((r.w, r.h), (1920.0, 1080.0));
@@ -535,7 +583,7 @@ mod tests {
     fn opengl_dessine_dans_une_iosurface() {
         let Some(ctx) = contexte() else { return };
         unsafe {
-            let mut out = LayerOut::new(std::ptr::null_mut(), ctx, (64, 32), 1.0)
+            let mut out = LayerOut::new(std::ptr::null_mut(), ctx, (64, 32), 1.0, 144.0)
                 .expect("sortie par IOSurface");
             // Rouge dans la première image.
             gl::BindFramebuffer(gl::FRAMEBUFFER, out.fbo());
@@ -568,7 +616,8 @@ mod tests {
     fn le_changement_de_taille_refait_les_images() {
         let Some(ctx) = contexte() else { return };
         unsafe {
-            let mut out = LayerOut::new(std::ptr::null_mut(), ctx, (64, 32), 1.0).expect("sortie");
+            let mut out =
+                LayerOut::new(std::ptr::null_mut(), ctx, (64, 32), 1.0, 144.0).expect("sortie");
             out.resize((128, 48)).expect("nouvelle taille");
             for i in 0..RING {
                 let s = out.surface(i).expect("image");
