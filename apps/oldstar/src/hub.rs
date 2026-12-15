@@ -120,14 +120,12 @@ struct State {
 pub struct Hub {
     pub config: RwLock<Config>,
     pub config_path: PathBuf,
-    /// Console dont le fil a été démarré au lancement. Un changement de console dans les
-    /// réglages ne prend effet qu'au prochain lancement : les ordres de la page sont contrôlés
-    /// selon celle-ci, pas selon la config en mémoire.
-    pub console: crate::config::ConsoleKind,
     state: Mutex<State>,
     changed: Condvar,
     /// Lignes à envoyer à la console (le client Yamaha les lit).
     pub yamaha_tx: Mutex<Option<Sender<crate::yamaha::Out>>>,
+    /// Idem pour le fil de la M32 : les deux fils tournent, seul celui de la console choisie agit.
+    pub m32_tx: Mutex<Option<Sender<crate::yamaha::Out>>>,
     /// Augmente quand les réglages de la console changent : elle se reconnecte.
     pub generation: AtomicU64,
     /// Augmente quand la liste des récepteurs HF change : ils se reconnectent.
@@ -140,12 +138,12 @@ pub struct Hub {
 impl Hub {
     pub fn new(config: Config, config_path: PathBuf) -> Self {
         Self {
-            console: config.console,
             config: RwLock::new(config),
             config_path,
             state: Mutex::new(State::default()),
             changed: Condvar::new(),
             yamaha_tx: Mutex::new(None),
+            m32_tx: Mutex::new(None),
             generation: AtomicU64::new(0),
             wireless_generation: AtomicU64::new(0),
             started: Instant::now(),
@@ -213,6 +211,20 @@ impl Hub {
             .lock()
             .map(|s| s.yamaha.clone())
             .unwrap_or_default()
+    }
+
+    /// Envoie un ordre au fil de la console actuellement choisie.
+    pub fn send_console(&self, o: crate::yamaha::Out) {
+        let slot = match self.cfg().console {
+            crate::config::ConsoleKind::Yamaha => &self.yamaha_tx,
+            crate::config::ConsoleKind::M32 => &self.m32_tx,
+            crate::config::ConsoleKind::None => return,
+        };
+        if let Ok(tx) = slot.lock() {
+            if let Some(tx) = tx.as_ref() {
+                let _ = tx.send(o);
+            }
+        }
     }
 
     pub fn set_yamaha_status(&self, f: impl FnOnce(&mut YamahaStatus)) {
@@ -627,7 +639,8 @@ impl Hub {
     /// Nouveaux réglages. Seules les liaisons dont la partie a changé sont relancées : cocher
     /// une option du point d'accès ou ajouter un bouton OSC ne coupe ni la console ni les micros.
     pub fn replace_config(&self, c: Config) {
-        let console = |c: &Config| serde_json::to_value((&c.yamaha, &c.m32)).ok();
+        let console = |c: &Config| serde_json::to_value((c.console, &c.yamaha, &c.m32)).ok();
+        let kind_changed = self.cfg().console != c.console;
         let wireless = |c: &Config| {
             let mut w = c.wireless.clone();
             w.iter_mut().for_each(|r| r.colors.clear());
@@ -641,6 +654,13 @@ impl Hub {
             }
             Err(_) => (true, true),
         };
+        if kind_changed {
+            // Autre console : on oublie les valeurs et l'état de la précédente.
+            if let Ok(mut s) = self.state.lock() {
+                s.params.clear();
+                s.yamaha = YamahaStatus::default();
+            }
+        }
         if console_changed {
             self.generation.fetch_add(1, Ordering::Relaxed);
         }

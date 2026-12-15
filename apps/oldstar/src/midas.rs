@@ -265,7 +265,7 @@ pub fn parse_meters(blob: &[u8]) -> Vec<f32> {
 
 pub fn start(hub: Arc<Hub>) {
     let (tx, rx) = channel();
-    if let Ok(mut t) = hub.yamaha_tx.lock() {
+    if let Ok(mut t) = hub.m32_tx.lock() {
         *t = Some(tx);
     }
     std::thread::Builder::new()
@@ -294,6 +294,12 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
     let _ = sock.set_read_timeout(Some(Duration::from_millis(20)));
     let mut buf = vec![0u8; 65536];
     loop {
+        if hub.cfg().console != crate::config::ConsoleKind::M32 {
+            // Autre console choisie : ce fil attend sans rien envoyer.
+            while rx.try_recv().is_ok() {}
+            std::thread::sleep(Duration::from_millis(300));
+            continue;
+        }
         let gen = hub.generation.load(Ordering::Relaxed);
         let cfg = hub.cfg().m32;
         let target = format!("{}:{}", cfg.host.trim(), cfg.port);

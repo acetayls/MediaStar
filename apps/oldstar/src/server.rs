@@ -433,7 +433,7 @@ fn meter_fps(hub: &Hub) -> u32 {
 /// Voies et mix de la console choisie : bornes des numéros reçus de la page.
 fn console_size(hub: &Hub) -> (u32, u32) {
     let cfg = hub.cfg();
-    match hub.console {
+    match cfg.console {
         crate::config::ConsoleKind::Yamaha => (cfg.yamaha.channels, cfg.yamaha.mixes),
         crate::config::ConsoleKind::M32 => (cfg.m32.channels, cfg.m32.buses),
         crate::config::ConsoleKind::None => (0, 0),
@@ -460,7 +460,7 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
             let (Ok(x32), Ok(y32)) = (u32::try_from(x), u32::try_from(y)) else {
                 return;
             };
-            let allowed = match hub.console {
+            let allowed = match cfg.console {
                 crate::config::ConsoleKind::Yamaha => {
                     let dm3 = crate::config::is_dm3(&cfg.yamaha.model, &hub.yamaha_status().model);
                     crate::yamaha::set_allowed(
@@ -485,36 +485,24 @@ fn command(hub: &Hub, frames: &Frames, v: &Value) {
                 hub.resend_param(a, x32, y32);
                 return;
             }
-            if let Ok(tx) = hub.yamaha_tx.lock() {
-                if let Some(tx) = tx.as_ref() {
-                    let _ = tx.send(Out::Set {
-                        addr: a.to_string(),
-                        x: x as u32,
-                        y: y as u32,
-                        value: val.clone(),
-                    });
-                }
-            }
+            hub.send_console(Out::Set {
+                addr: a.to_string(),
+                x: x as u32,
+                y: y as u32,
+                value: val.clone(),
+            });
         }
         Some("load") => {
             let Some(ch) = n("ch").filter(|&c| c < console_size(hub).0 as u64) else {
                 return;
             };
-            if let Ok(tx) = hub.yamaha_tx.lock() {
-                if let Some(tx) = tx.as_ref() {
-                    let _ = tx.send(Out::LoadChannel(ch as u32));
-                }
-            }
+            hub.send_console(Out::LoadChannel(ch as u32));
         }
         Some("loadsends") => {
             let Some(m) = n("mix").filter(|&m| m < console_size(hub).1 as u64) else {
                 return;
             };
-            if let Ok(tx) = hub.yamaha_tx.lock() {
-                if let Some(tx) = tx.as_ref() {
-                    let _ = tx.send(Out::LoadSends(m as u32));
-                }
-            }
+            hub.send_console(Out::LoadSends(m as u32));
         }
         Some("js") => crate::jingle::command(hub, v),
         Some("osc") => {

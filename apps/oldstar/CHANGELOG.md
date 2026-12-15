@@ -20,6 +20,7 @@
   vu-mètres des voies d'entrée passent par le flux de CL/QL Editor (TCP 50000), que la console
   envoie sans session ; OldStar le lit en plus de la connexion texte (QL1 essayée, voie 1 à
   -12 dB et voie 2 à -24 dB).
+- **Changement de console à chaud** : passer de Yamaha à M32 (ou à « aucune ») dans les réglages prend effet tout de suite, sans relancer OldStar. Les valeurs de l'ancienne console sont oubliées et la page se recharge.
 - **Consoles CL/QL, protocole de base** (relevé sur une QL1) : onglet **DCA** (16 faders, ON et
   noms), **groupes de mute** (8 boutons, avec leurs noms), nom des voies, mix et DCA **à la
   couleur de la console**, et dans le détail d'une voie : touche **CUE**, **gain de préampli**

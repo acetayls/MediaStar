@@ -265,12 +265,11 @@ pub fn run(args: &[String]) {
     }
     let port = cfg.http_port;
     let hub = Arc::new(hub::Hub::new(cfg, save_path));
-    match hub.cfg().console {
-        config::ConsoleKind::Yamaha => yamaha::start(hub.clone()),
-        config::ConsoleKind::M32 => midas::start(hub.clone()),
-        config::ConsoleKind::None => {
-            journal::info("Aucune console : onglets Applis et Fenêtres seulement")
-        }
+    // Les deux fils tournent ; seul celui de la console choisie agit (le choix change à chaud).
+    yamaha::start(hub.clone());
+    midas::start(hub.clone());
+    if hub.cfg().console == config::ConsoleKind::None {
+        journal::info("Aucune console : onglets Applis et Fenêtres seulement");
     }
     osc::start(hub.clone());
     wireless::start(hub.clone());

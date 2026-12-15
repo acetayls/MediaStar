@@ -59,6 +59,12 @@ pub fn start(hub: Arc<Hub>) {
 
 fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
     loop {
+        if hub.cfg().console != crate::config::ConsoleKind::Yamaha {
+            // Autre console choisie : ce fil attend sans rien envoyer.
+            while rx.try_recv().is_ok() {}
+            std::thread::sleep(Duration::from_millis(300));
+            continue;
+        }
         let gen = hub.generation.load(Ordering::Relaxed);
         let cfg = hub.cfg().yamaha;
         if !cfg.enabled {

@@ -975,13 +975,16 @@ impl OldStarUi {
             }
             match cfg.save(&self.hub.config_path) {
                 Ok(()) => {
-                    let restart =
-                        before.http_port != cfg.http_port || before.console != cfg.console;
+                    let restart = before.http_port != cfg.http_port;
                     set_lang(cfg.language);
                     self.hub.replace_config(cfg);
                     journal::info("Réglages enregistrés");
                     self.saved_note = if restart {
-                        tr("Enregistré. Le port et le choix de la console prendront effet au prochain lancement.", "Saved. The port and console choice take effect at the next launch.").into()
+                        tr(
+                            "Enregistré. Le port prendra effet au prochain lancement.",
+                            "Saved. The port takes effect at the next launch.",
+                        )
+                        .into()
                     } else {
                         tr("Enregistré.", "Saved.").into()
                     };
