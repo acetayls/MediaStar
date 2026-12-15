@@ -44,6 +44,9 @@
 
 ### Améliorations
 
+- **macOS : affichage par couche.** La sortie ne passe plus par la surface OpenGL « à l'ancienne » d'AppKit : l'image est composée dans une IOSurface puis affichée par une sous-couche de la vue, comme le fait IINA. Mesuré avant : `WindowServer` à 20 % de GPU pour un 1080p à 24 i/s (3,7 % avec IINA). `CUESTAR_GL_LEGACY=1` rend l'ancien chemin ; `CUESTAR_GL_FINISH=1` attend la fin du dessin avant de présenter. À confirmer sur Mac.
+- `CUESTAR_DEBUG=1` : les statistiques du moteur de sortie s'affichent dans le terminal.
+
 - **macOS** : l'image ne se fige plus quand « Interpolation lisse » est décochée (média 24 i/s sur écran 144 Hz) : la vidéo est toujours calée sur l'écran, sans changer sa vitesse quand la cadence tombe juste. À confirmer sur Mac.
 
 - **Diagnostic de la sortie** : une configuration JSON absente ou invalide est signalée dans le

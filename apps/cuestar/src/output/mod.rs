@@ -14,6 +14,8 @@ mod commands;
 mod embed;
 mod events;
 mod features;
+#[cfg(target_os = "macos")]
+mod mac_layer;
 mod monitor;
 pub mod mpv;
 pub mod ndi;

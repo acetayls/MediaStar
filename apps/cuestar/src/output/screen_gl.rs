@@ -29,6 +29,10 @@ struct GlParts {
     surface: Option<Surface<WindowSurface>>,
     /// Display X11 ou Wayland (décodage VAAPI sous Linux).
     native: Option<(c_int, isize)>,
+    /// macOS : sous-couche de la vue qui affiche les images (0 : ancien chemin, voir `open`)
+    /// et facteur d'échelle de l'écran.
+    #[cfg(target_os = "macos")]
+    layer: (usize, f64),
 }
 // Les objets OpenGL ne sont utilisés que par le fil d'affichage une fois confiés.
 unsafe impl Send for GlParts {}
@@ -42,6 +46,9 @@ pub fn open(
 ) -> Result<Screen, String> {
     let raw_display = window.display_handle().map_err(|e| e.to_string())?.as_raw();
     let raw_window = window.window_handle().map_err(|e| e.to_string())?.as_raw();
+    // macOS : `CUESTAR_GL_LEGACY=1` garde l'ancien affichage (contexte attaché à la vue).
+    #[cfg(target_os = "macos")]
+    let legacy = std::env::var_os("CUESTAR_GL_LEGACY").is_some();
     #[cfg(target_os = "macos")]
     let pref = DisplayApiPreference::Cgl;
     #[cfg(not(target_os = "macos"))]
@@ -77,12 +84,22 @@ pub fn open(
     // macOS : glutin confie au fil principal, en attendant sa réponse, tout ce qui touche à la
     // vue (attache du contexte, mise à jour, destruction de la surface). Fait depuis le fil
     // d'affichage pendant que le fil principal attend la fin de son démarrage ou de son arrêt,
-    // tout se bloquait : écrans noirs, CueStar figé, arrêt forcé obligatoire. Le contexte est
-    // donc attaché à la vue ici, sur le fil principal ; la surface y reste et n'est détruite
-    // qu'après l'arrêt du fil d'affichage. Ce fil ne fait plus qu'activer le contexte, afficher
-    // et demander les mises à jour sans attendre (`mac`).
+    // tout se bloquait : écrans noirs, CueStar figé, arrêt forcé obligatoire.
+    //
+    // Chemin par défaut : le contexte n'est attaché à aucune vue ; l'image est composée dans des
+    // IOSurface et affichée par une sous-couche de la vue (voir `mac_layer`). Le fil
+    // d'affichage active seulement le contexte.
+    //
+    // Chemin d'avant (`CUESTAR_GL_LEGACY=1`) : le contexte est attaché à la vue ici, sur le fil
+    // principal ; la surface y reste et n'est détruite qu'après l'arrêt du fil d'affichage. Ce
+    // fil ne fait plus qu'activer le contexte, afficher et demander les mises à jour sans
+    // attendre (`mac`).
     #[cfg(target_os = "macos")]
-    let (context, keep) = {
+    let (context, keep, layer): (
+        NotCurrentContext,
+        Option<Box<dyn std::any::Any>>,
+        (usize, f64),
+    ) = if legacy {
         use glutin::context::PossiblyCurrentGlContext;
         let cur = context
             .make_current(&surface)
@@ -91,8 +108,19 @@ pub fn open(
         (
             cur.make_not_current()
                 .map_err(|e| format!("OpenGL : {e}"))?,
-            surface,
+            Some(Box::new(surface)),
+            (0, 1.0),
         )
+    } else {
+        use raw_window_handle::RawWindowHandle;
+        drop(surface);
+        let RawWindowHandle::AppKit(h) = raw_window else {
+            return Err("OpenGL : fenêtre AppKit attendue".into());
+        };
+        let scale = window.scale_factor();
+        let layer = unsafe { super::mac_layer::attach(h.ns_view.as_ptr(), size, scale) }
+            .map_err(|e| format!("OpenGL : {e}"))?;
+        (context, None, (layer as usize, scale))
     };
     #[cfg(target_os = "macos")]
     let surface = None;
@@ -112,6 +140,8 @@ pub fn open(
         context,
         surface,
         native,
+        #[cfg(target_os = "macos")]
+        layer,
     };
     #[allow(unused_mut)]
     let mut screen = Screen::start(size, refresh_hz, decks, move |shared, links| {
@@ -120,7 +150,7 @@ pub fn open(
     })?;
     #[cfg(target_os = "macos")]
     {
-        screen.keep = Some(Box::new(keep));
+        screen.keep = keep;
     }
     Ok(screen)
 }
@@ -158,6 +188,11 @@ mod mac {
             RawContext::Cgl(p) if !p.is_null() => Ok(p),
             _ => Err("OpenGL : contexte CGL introuvable".into()),
         }
+    }
+
+    /// Contexte CGL (pour lier une IOSurface à une texture).
+    pub unsafe fn cgl(ns: *const c_void) -> *mut c_void {
+        unsafe { send(ns, c"CGLContextObj") }
     }
 
     /// Active le contexte sur le fil appelant (sa vue est déjà attachée par le fil principal).
@@ -210,9 +245,13 @@ struct OpenGlFbo {
 
 const VERT: &str = "#version 150 core
 out vec2 uv;
+// -1 quand on dessine dans une IOSurface (macOS) : sa première ligne est en haut, celle d'une
+// image OpenGL est en bas. 1 partout ailleurs.
+uniform float vflip;
 void main() {
     vec2 t = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-    gl_Position = vec4(t * vec2(2.0, -2.0) + vec2(-1.0, 1.0), 0.0, 1.0);
+    vec2 pos = t * vec2(2.0, -2.0) + vec2(-1.0, 1.0);
+    gl_Position = vec4(pos.x, pos.y * vflip, 0.0, 1.0);
     uv = t;
 }
 ";
@@ -341,13 +380,16 @@ struct Gl {
     targets: Vec<Fb>,
     program: u32,
     vao: u32,
-    loc: [i32; 9],
+    loc: [i32; 10],
     thumb: (Fb, u32, u32),
     /// Lectures de vignettes en cours : (tampon, attente GPU).
     pbos: Vec<(u32, Option<gl::types::GLsync>)>,
     slot: usize,
     /// Image pleine taille de la sortie NDI (None : pas de sortie NDI).
     ndi: Option<Grab>,
+    /// macOS : affichage par couche et IOSurface (None : ancien chemin, voir `open`).
+    #[cfg(target_os = "macos")]
+    layer: Option<super::mac_layer::LayerOut>,
 }
 
 /// Composition mise de côté pour être lue par le processeur : image et lectures en cours
@@ -411,11 +453,15 @@ unsafe fn setup(
             context,
             surface,
             native,
+            #[cfg(target_os = "macos")]
+            layer,
         } = parts;
-        // macOS : contexte déjà attaché et synchro réglée par le fil principal (voir `open`).
+        // macOS : contexte déjà prêt (voir `open`) ; ce fil l'active.
+        #[cfg(target_os = "macos")]
+        let ns_context = mac::ns(&context)?;
         #[cfg(target_os = "macos")]
         let context = {
-            mac::make_current(mac::ns(&context)?);
+            mac::make_current(ns_context);
             context.treat_as_possibly_current()
         };
         #[cfg(not(target_os = "macos"))]
@@ -509,13 +555,34 @@ unsafe fn setup(
         if ok == 0 {
             return Err("programme OpenGL : édition de liens impossible".into());
         }
-        let loc = ["tex0", "tex1", "h0", "h1", "h2", "misc", "wx", "fx", "fxc"].map(|n| {
+        let loc = [
+            "tex0", "tex1", "h0", "h1", "h2", "misc", "wx", "fx", "fxc", "vflip",
+        ]
+        .map(|n| {
             let c = CString::new(n).unwrap();
             gl::GetUniformLocation(program, c.as_ptr())
         });
         let mut vao = 0;
         gl::GenVertexArrays(1, &mut vao);
         let size = shared.st.lock().map(|s| s.size).unwrap_or((1, 1));
+        #[cfg(target_os = "macos")]
+        let layer = if layer.0 != 0 {
+            let out = super::mac_layer::LayerOut::new(
+                layer.0 as *mut c_void,
+                mac::cgl(ns_context),
+                size,
+                layer.1,
+            )
+            .map_err(|e| format!("OpenGL : {e}"))?;
+            star_core::log::write(&format!(
+                "Affichage macOS : couche et IOSurface ({} × {})",
+                size.0, size.1
+            ));
+            Some(out)
+        } else {
+            star_core::log::write("Affichage macOS : ancien chemin (CUESTAR_GL_LEGACY)");
+            None
+        };
         let mut g = Gl {
             gpu,
             _display: display,
@@ -530,6 +597,8 @@ unsafe fn setup(
             pbos: Vec::new(),
             slot: 0,
             ndi: None,
+            #[cfg(target_os = "macos")]
+            layer,
         };
         g.make_targets(decks.len());
         Ok((g, decks))
@@ -581,6 +650,11 @@ impl Gl {
 
     /// Composition dans le rectangle (x, y, largeur, hauteur) de l'image `fbo`.
     unsafe fn draw_in(&self, fbo: u32, rect: (u32, u32, u32, u32), p: &Params) {
+        unsafe { self.draw_in_flip(fbo, rect, p, false) }
+    }
+
+    /// Comme `draw_in`, avec l'image retournée verticalement (IOSurface, macOS).
+    unsafe fn draw_in_flip(&self, fbo: u32, rect: (u32, u32, u32, u32), p: &Params, flip: bool) {
         let (x, y, w, h) = rect;
         unsafe {
             gl::BindFramebuffer(gl::FRAMEBUFFER, fbo);
@@ -603,6 +677,7 @@ impl Gl {
             gl::Uniform4fv(self.loc[6], 13, p.wx.as_ptr() as *const f32);
             gl::Uniform4fv(self.loc[7], 1, p.fx.as_ptr());
             gl::Uniform4fv(self.loc[8], 1, p.fxc.as_ptr());
+            gl::Uniform1f(self.loc[9], if flip { -1.0 } else { 1.0 });
             gl::DrawArrays(gl::TRIANGLES, 0, 3);
             gl::BindVertexArray(0);
             gl::ActiveTexture(gl::TEXTURE0);
@@ -623,7 +698,9 @@ impl Backend for Gl {
             Some(s) => s.resize(&self.context, w, h),
             #[cfg(target_os = "macos")]
             None => {
-                if let Ok(ns) = mac::ns(&self.context) {
+                if let Some(l) = &mut self.layer {
+                    unsafe { l.resize(size)? };
+                } else if let Ok(ns) = mac::ns(&self.context) {
                     unsafe { mac::update_later(ns) };
                 }
             }
@@ -664,6 +741,12 @@ impl Backend for Gl {
     }
 
     fn compose(&mut self, p: &Params) {
+        #[cfg(target_os = "macos")]
+        if let Some(l) = &self.layer {
+            // Dans l'IOSurface en cours, retournée (voir `VERT`).
+            unsafe { self.draw_in_flip(l.fbo(), (0, 0, self.size.0, self.size.1), p, true) };
+            return;
+        }
         unsafe { self.draw(0, self.size.0, self.size.1, p) };
     }
 
@@ -699,6 +782,11 @@ impl Backend for Gl {
     }
 
     fn present(&mut self) {
+        #[cfg(target_os = "macos")]
+        if let Some(l) = &mut self.layer {
+            unsafe { l.present() };
+            return;
+        }
         match &self.surface {
             Some(s) => {
                 let _ = s.swap_buffers(&self.context);
@@ -850,6 +938,9 @@ impl Backend for Gl {
 
 impl Drop for Gl {
     fn drop(&mut self) {
+        // Les images de la couche se libèrent tant que le contexte est encore courant.
+        #[cfg(target_os = "macos")]
+        drop(self.layer.take());
         unsafe {
             for t in &self.targets {
                 free_fb(t);
