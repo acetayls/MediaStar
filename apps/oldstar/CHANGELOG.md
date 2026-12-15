@@ -25,7 +25,7 @@
   de gain du gate et du compresseur (1.0 = aucune) : les 16 bus restaient à ~99 %. OldStar
   s'abonne maintenant aussi à `/meters/2` (49 valeurs relevées sur une M32R fw 4.13 : bus 1 à 16,
   matrices 1 à 6, main L et R aux indices 22 et 23, mono 24). Le stéréo prend le plus fort des
-  deux côtés. Le simulateur M32 envoie les deux relevés.
+  deux côtés. Le simulateur M32 envoie les deux relevés. Vérifié sur la M32 avec un vrai signal (15/12/2026).
 - **Vu-mètres à zones fixes** (toutes les consoles) : le vert occupe le bas, l'orange la zone de
   70 à 88 % et le rouge le haut de l'échelle, quel que soit le niveau instantané (avant, tout le
   remplissage changeait de couleur d'un coup).

@@ -4,7 +4,7 @@
 
 ### Nouveautés
 
-- **Boutons Assign de la M32 / X32** : un appui sur un bouton de la section Assign (`/-stat/userpar/NN/value`) déclenche l'assignation apprise, une fois par appui. Avant, l'apprentissage le captait mais l'appui n'était jamais reconnu. À confirmer sur la console.
+- **Boutons Assign de la M32 / X32** : un appui sur un bouton de la section Assign (`/-stat/userpar/NN/value`) déclenche l'assignation apprise, une fois par appui. Avant, l'apprentissage le captait mais l'appui n'était jamais reconnu. Essayé sur la M32 (15/12/2026).
 - **Plugins VST3 sur les modules** : bouton **FX** dans l'en-tête du module, toujours visible
   à côté du bouton **EQ** (aussi hors mode édition),
   4 slots de plugins traités avant l'égaliseur et le volume du module. Choix du plugin dans un

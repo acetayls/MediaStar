@@ -85,10 +85,11 @@ GitHub.
 ## Autres sujets ouverts
 
 - **JingleStar / M32** : les boutons Assign (`/-stat/userpar/NN/value`) comptent maintenant comme
-  des appuis (commit `6651998`), **non essayé sur la console**. Les encodeurs de la section Assign
-  passent sans doute par les mêmes adresses : un encodeur tourné depuis 0 pourrait déclencher.
-- **OldStar M32** : indices du vu-mètre stéréo (22 à 24) à vérifier avec un vrai signal ; entrées
-  stéréo de la QL1 non affichées ; vu-mètres de mix Yamaha (SysEx) en attente.
+  des appuis (commit `6651998`), **essayé et validé sur la M32 le 15/12/2026**. Les encodeurs de la
+  section Assign passent sans doute par les mêmes adresses : un encodeur tourné depuis 0 pourrait
+  déclencher (non vérifié).
+- **OldStar** : vu-mètres de la M32 (stéréo, bus) validés avec un vrai signal le 15/12/2026.
+  Restent : entrées stéréo de la QL1 non affichées ; vu-mètres de mix Yamaha (SysEx) en attente.
 - **Linux** : le code partagé `screen_gl.rs` a changé (uniforme `vflip`) ; la compilation Linux n'a
   pas pu être vérifiée depuis Windows (il manque `pkg-config`). Vérifier sur GitHub ou sur une
   machine Linux.
