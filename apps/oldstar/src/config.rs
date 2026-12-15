@@ -432,14 +432,14 @@ impl Default for MeterConfig {
     fn default() -> Self {
         Self {
             mode: MeterMode::Subscribe,
-            subscribe: vec![
-                "mtrstart MIXER:Current/Meter/InCh 100".into(),
-                "mtrstart MIXER:Current/Meter/Mix 100".into(),
-            ],
+            // QL1 (V5.91a) : seuls les mix (et les matrices) ont des vu-mètres par le réseau,
+            // sous « MIXER:Current/Mix/PostOn » (relevé du 15/12/2026). Pas ceux des voies.
+            subscribe: vec!["mtrstart MIXER:Current/Mix/PostOn 100".into()],
             poll_inch: "MIXER:Current/Meter/InCh/PostOn".into(),
             poll_mix: "MIXER:Current/Meter/Mix/PostOn".into(),
             poll_ms: 100,
-            raw_min: 0.0,
+            // Silence = 0x1f (31) sur la QL1 ; le haut de l'échelle reste à vérifier.
+            raw_min: 31.0,
             raw_max: 127.0,
             fps: 12,
         }
@@ -609,6 +609,22 @@ fn upgrade_jinglestar(t: &mut OscTarget) {
     }
 }
 
+/// Réglages de vu-mètres écrits par les versions d'avant (adresses « Meter/InCh » et « Meter/Mix »
+/// qu'aucune console Yamaha testée ne connaît, échelle 0 à 127) : remplacés par les valeurs
+/// actuelles tant que l'utilisateur ne les a pas changés.
+fn upgrade_meters(m: &mut MeterConfig) {
+    let old = [
+        "mtrstart MIXER:Current/Meter/InCh 100",
+        "mtrstart MIXER:Current/Meter/Mix 100",
+    ];
+    if m.subscribe.iter().map(String::as_str).eq(old) {
+        m.subscribe = MeterConfig::default().subscribe;
+    }
+    if m.raw_min == 0.0 && m.raw_max == 127.0 {
+        m.raw_min = MeterConfig::default().raw_min;
+    }
+}
+
 /// Une fenêtre capturée, retrouvée par un bout de son titre.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
@@ -703,6 +719,7 @@ impl Config {
                 let mut c: Self =
                     serde_json::from_str(&text).map_err(|e| format!("{} : {e}", path.display()))?;
                 c.osc.iter_mut().for_each(upgrade_jinglestar);
+                upgrade_meters(&mut c.yamaha.meters);
                 Ok(c)
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {

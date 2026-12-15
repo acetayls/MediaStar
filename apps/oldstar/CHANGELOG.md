@@ -13,6 +13,11 @@
 
 ### Améliorations et corrections
 
+- **Console Yamaha QL : vu-mètres des mix** : OldStar s'abonne à `MIXER:Current/Mix/PostOn`
+  (adresse relevée sur une QL1, firmware V5.91a) et lit les valeurs en hexadécimal, comme la
+  console les envoie. Avant, il demandait des adresses que la console ne connaît pas et rien ne
+  bougeait. Les anciens réglages sont remplacés au chargement s'ils n'ont pas été modifiés. Les
+  vu-mètres des voies d'entrée ne sont pas disponibles par le réseau sur la QL1.
 - **Console : le fader stéréo (ST) reste toujours à droite**, dans une colonne fixe : il ne défile
   plus avec les voies et reste visible quel que soit l'endroit où on est dans la rangée.
 

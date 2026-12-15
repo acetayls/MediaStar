@@ -378,9 +378,14 @@ pub fn parse_line(line: &str) -> Option<Line> {
             text: rest.first().map(|s| unquote(s)),
         }),
         ["OK", "devinfo", "productname", name, ..] => Some(Line::Model(unquote(name))),
-        // « NOTIFY mtr <adresse> [type] v0 v1 … » : les mots non numériques sont ignorés.
+        // « NOTIFY mtr <adresse> level v0 v1 … » : valeurs en hexadécimal (« 1f » = 31, relevé sur
+        // une QL1) ; le mot de type (« level ») n'en est pas une et est ignoré.
         ["NOTIFY" | "OK", "mtr", addr, rest @ ..] => {
-            let values: Vec<f64> = rest.iter().filter_map(|s| s.parse::<f64>().ok()).collect();
+            let values: Vec<f64> = rest
+                .iter()
+                .filter_map(|s| u32::from_str_radix(s, 16).ok())
+                .map(f64::from)
+                .collect();
             Some(Line::Meter {
                 addr: addr.to_string(),
                 start: 0,
@@ -460,9 +465,9 @@ fn handle_line(hub: &Hub, cfg: &YamahaConfig, line: &str) {
             values,
         }) => {
             let v: Vec<u8> = values.iter().map(|r| norm(cfg, *r)).collect();
-            if addr.contains("Mix") {
+            if addr.contains("/Mix/") {
                 hub.set_meters(None, Some((start as usize, v)));
-            } else {
+            } else if addr.contains("InCh") {
                 hub.set_meters(Some((start as usize, v)), None);
             }
         }
@@ -602,11 +607,11 @@ mod tests {
             Some(Line::Model("QL1".into()))
         );
         assert_eq!(
-            parse_line("NOTIFY mtr MIXER:Current/Meter/InCh PostOn 0 64 127"),
+            parse_line("NOTIFY mtr MIXER:Current/Mix/PostOn level 00 1f 7f"),
             Some(Line::Meter {
-                addr: "MIXER:Current/Meter/InCh".into(),
+                addr: "MIXER:Current/Mix/PostOn".into(),
                 start: 0,
-                values: vec![0.0, 64.0, 127.0]
+                values: vec![0.0, 31.0, 127.0]
             })
         );
         assert!(matches!(
