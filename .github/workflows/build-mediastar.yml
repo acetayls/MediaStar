@@ -250,6 +250,11 @@ jobs:
           test -f "$APP/Contents/Frameworks/libmpv.2.dylib"
           test -f "$APP/Contents/Frameworks/libmediainfo.0.dylib"
           lipo -info "$APP/Contents/MacOS/mediastar"
+          # Un paquet par module (nom et icône dans le Dock), signés avec l'appli.
+          for m in JingleStar:jinglestar CueStar:cuestar OldStar:oldstar; do
+            test -x "$APP/Contents/Helpers/${m%%:*}.app/Contents/MacOS/${m##*:}"
+            test -f "$APP/Contents/Helpers/${m%%:*}.app/Contents/Resources/${m%%:*}.icns"
+          done
           # Plus aucune référence à Homebrew ni à MacPorts dans les bibliothèques embarquées.
           ! otool -L "$APP"/Contents/Frameworks/*.dylib | grep -E '/opt/homebrew|/usr/local/(opt|Cellar)|/opt/local'
           # ScreenCaptureKit lié en faible (OldStar) : MediaStar démarre aussi avant macOS 12.3.

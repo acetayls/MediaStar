@@ -216,6 +216,10 @@ struct OutputApp {
     window: Option<Arc<Window>>,
     surface: Option<softbuffer::Surface<Arc<Window>, Arc<Window>>>,
     pattern_on: bool,
+    /// Dernier `Load` reçu, pour relancer le média quand la mire est retirée.
+    last_load: Option<crate::protocol::Command>,
+    /// Média qui jouait quand la mire est apparue (relancé au retrait de la mire).
+    before_pattern: Option<crate::protocol::Command>,
     show: Option<Show>,
     /// Cadrage du média chargé sur le lecteur actif (rognage posé une fois sa taille connue).
     framing: Option<Framing>,
@@ -622,6 +626,8 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
         window: None,
         surface: None,
         pattern_on: false,
+        last_load: None,
+        before_pattern: None,
         show: None,
         framing: None,
         crop_set: Default::default(),

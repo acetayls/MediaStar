@@ -56,6 +56,18 @@
   rognage, réglés pour le média ou pour tout le module), comme il partira à l'écran. L'aperçu
   CURRENT montrait déjà l'image de la sortie.
 - **Licences** : le dossier licences du paquet contient maintenant le texte complet de la licence de chaque bibliothèque et des polices ; le code source de libmpv, FFmpeg et de leurs dépendances (GPL) est publié à côté du paquet, sur la page de téléchargement.
+- **macOS : thème sombre forcé** : sur un Mac en mode clair, boutons et fonds de texte
+  s'affichaient en blanc (egui passait au thème clair après le démarrage). L'interface reste
+  sombre quel que soit le réglage du système.
+- **macOS : NDI Tools trouvé** : la bibliothèque NDI est cherchée aussi dans les plugins que
+  NDI Tools installe dans `/Library` (CoreMediaIO, Audio, Adobe), pas seulement dans le SDK.
+- **macOS : un nom et une icône par module dans le Dock** (JingleStar, CueStar, OldStar au lieu
+  de « MediaStar » partout) : chaque module a son paquet dans `MediaStar.app/Contents/Helpers`,
+  lancé par l'accueil. macOS redemandera les autorisations (réseau local, capture d'écran) pour
+  chaque module.
+- **macOS : % GPU** dans la barre d'état (lu avec `ioreg`).
+- **Retrait d'une mire** : le média qui jouait avant la mire repart (du début) au lieu de
+  laisser la sortie arrêtée.
 
 ## 0.0.5 (13 décembre 2026)
 

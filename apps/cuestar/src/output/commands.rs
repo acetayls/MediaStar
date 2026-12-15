@@ -45,6 +45,19 @@ impl OutputApp {
             return;
         }
         if let Command::Pattern { kind } = cmd {
+            // La mire remplace l'image : on garde le média en cours pour le relancer au retrait.
+            if kind.is_some() && !self.pattern_on {
+                self.before_pattern = self
+                    .current
+                    .is_some()
+                    .then(|| self.last_load.clone())
+                    .flatten();
+            }
+            let restore = if kind.is_none() {
+                self.before_pattern.take()
+            } else {
+                None
+            };
             self.end_show();
             self.cancel_transitions();
             self.pattern_on = kind.is_some();
@@ -77,6 +90,29 @@ impl OutputApp {
             } else if let Some(w) = &self.window {
                 w.request_redraw();
             }
+            if let Some(Command::Load {
+                path,
+                looping,
+                hold,
+                clip,
+                signal_end,
+                ..
+            }) = restore
+            {
+                // Retrait de la mire : le média d'avant repart (du début), en coupe.
+                self.command(
+                    el,
+                    Command::Load {
+                        path,
+                        paused: false,
+                        looping,
+                        hold,
+                        transition: Default::default(),
+                        clip,
+                        signal_end,
+                    },
+                );
+            }
             return;
         }
         if self.out.is_none() {
@@ -107,6 +143,16 @@ impl OutputApp {
                 clip,
                 signal_end,
             } => {
+                self.last_load = Some(Command::Load {
+                    path: path.clone(),
+                    paused,
+                    looping,
+                    hold,
+                    transition,
+                    clip: clip.clone(),
+                    signal_end,
+                });
+                self.before_pattern = None;
                 self.end_show();
                 self.pattern_on = false;
                 // Un élément avec un fondu d'entrée part du noir, quelle que soit la transition.

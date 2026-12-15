@@ -192,6 +192,9 @@ pub fn library_candidates(names: &[&str]) -> Vec<PathBuf> {
             // Paquets de release : CueStar.app/Contents/Frameworks (macOS), usr/lib de l'AppImage (Linux).
             if cfg!(target_os = "macos") {
                 out.push(dir.join("../Frameworks").join(n));
+                // Module de MediaStar : MediaStar.app/Contents/Helpers/CueStar.app/Contents/MacOS
+                // (voir apps/mediastar/packaging/macos/bundle.sh).
+                out.push(dir.join("../../../../Frameworks").join(n));
             } else if !cfg!(windows) {
                 out.push(dir.join("../lib").join(n));
             }

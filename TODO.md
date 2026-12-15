@@ -42,6 +42,20 @@ Une ligne par idée ou travail en attente ; on la retire une fois faite.
   seul) » dans Préférences > Sortie. Environ 1 jour ; essai réel sur les 3 OS (fenêtre cachée
   sur macOS/Linux) et recette moteur.
 
+- **Piloter un deuxième ordinateur avec PowerPoint** (15/12, idée de Pierrick) : réfléchir à la
+  façon de contrôler PowerPoint depuis CueStar quand il tourne sur un autre PC. Pistes à comparer :
+  petit agent installé sur le 2e PC qui reçoit de l'OSC et pilote PowerPoint (COM/AppleScript :
+  diapo suivante, précédente, aller à N, lancer/arrêter) ; ou simulation de touches ; image du 2e PC
+  récupérée en NDI (cue « Source NDI », voir docs/EVOLUTIONS.md). À trancher avant de coder.
+
+- **Intégration DMX** (15/12, idée de Pierrick) : réfléchir à du DMX piloté par les cues, par
+  exemple un mode « salle de cinéma » : lumières éteintes puis vidéo lancée, et inversement à la
+  fin. Pistes à comparer : cue de contrôle « Lumière » (scène ou niveaux de canaux, avec fondu)
+  dans la cuelist ; sortie Art-Net / sACN depuis CueStar (réseau, sans matériel de plus) ou
+  interface USB DMX ; ou envoi OSC vers une console ou un logiciel lumière existant (déjà
+  prévu avec les cues de contrôle). À trancher : ordre et délai entre lumière et vidéo (lumière
+  d'abord, vidéo après le fondu), et quoi faire à l'arrêt ou à l'erreur (rallumer).
+
 ## OldStar : plus de paramètres
 
 - Décoder les captures des consoles du 15/12 (méthode : docs/tests/2026-12-15-consoles.md, outil

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Paquet d'un module (JingleStar, CueStar, OldStar) dans MediaStar.app/Contents/Helpers :
+	     son nom et son icône dans le Dock. Modèle rempli par bundle.sh. -->
+	<key>CFBundleName</key>
+	<string>@NAME@</string>
+	<key>CFBundleDisplayName</key>
+	<string>@NAME@</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.acetayls.MediaStar.@NAME@</string>
+	<key>CFBundleExecutable</key>
+	<string>@EXE@</string>
+	<key>CFBundleIconFile</key>
+	<string>@NAME@</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleShortVersionString</key>
+	<string>@VERSION@</string>
+	<key>CFBundleVersion</key>
+	<string>@VERSION@</string>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>fr</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>@MINOS@</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>@NAME@ reçoit des commandes OSC, dialogue avec les consoles du réseau local et sert la page des tablettes (OldStar).</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>OldStar montre sur la tablette l'image des fenêtres choisies (Lake, éditeur de console…).</string>
+	<key>NSAppleEventsUsageDescription</key>
+	<string>OldStar fait passer devant la fenêtre dans laquelle la tablette clique.</string>
+</dict>
+</plist>

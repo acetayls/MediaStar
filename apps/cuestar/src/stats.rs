@@ -1,4 +1,4 @@
-//! Charge de la machine pour la barre d'état : % CPU (toutes plateformes), % GPU (Windows).
+//! Charge de la machine pour la barre d'état : % CPU (toutes plateformes), % GPU (Windows et macOS).
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -130,9 +130,55 @@ mod gpu {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 mod gpu {
-    // Pas encore de mesure GPU portable sous macOS et Linux.
+    //! Utilisation du GPU sous macOS : compteur « Device Utilization % » des accélérateurs
+    //! (IOAccelerator), lu avec `ioreg` (sans droits particuliers, Apple Silicon et Intel).
+    use std::process::Command;
+
+    pub struct Probe;
+    impl Probe {
+        pub fn new() -> Option<Self> {
+            Some(Probe)
+        }
+        pub fn sample(&mut self) -> Option<f32> {
+            let out = Command::new("/usr/sbin/ioreg")
+                .args(["-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"])
+                .output()
+                .ok()?;
+            parse(&String::from_utf8_lossy(&out.stdout))
+        }
+    }
+
+    /// Plus forte valeur de « Device Utilization % » trouvée (un GPU par accélérateur).
+    pub(super) fn parse(text: &str) -> Option<f32> {
+        const KEY: &str = "\"Device Utilization %\"=";
+        let mut best: Option<f32> = None;
+        let mut rest = text;
+        while let Some(i) = rest.find(KEY) {
+            rest = &rest[i + KEY.len()..];
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if let Ok(v) = digits.parse::<f32>() {
+                best = Some(best.map_or(v, |b: f32| b.max(v)));
+            }
+        }
+        best.map(|v| v.min(100.0))
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn lit_le_pourcentage() {
+            let t = r#""PerformanceStatistics" = {"Alloc system memory"=1,"Device Utilization %"=37,"Renderer Utilization %"=12}"#;
+            assert_eq!(super::parse(t), Some(37.0));
+            assert_eq!(super::parse("rien"), None);
+        }
+    }
+}
+
+#[cfg(all(not(windows), not(target_os = "macos")))]
+mod gpu {
+    // Pas encore de mesure GPU sous Linux.
     pub struct Probe;
     impl Probe {
         pub fn new() -> Option<Self> {

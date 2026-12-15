@@ -102,6 +102,30 @@ pub fn run() {
     }
 }
 
+/// Exécutable à lancer pour un module. Sous macOS, chaque module a son propre paquet
+/// (`MediaStar.app/Contents/Helpers/CueStar.app`), pour avoir son nom et son icône dans le Dock ;
+/// sans lui (build de développement), c'est l'exécutable courant.
+fn module_exe(exe: &std::path::Path, arg: &str) -> std::path::PathBuf {
+    if cfg!(target_os = "macos") {
+        let (app, bin) = match arg {
+            "--jingle" => ("JingleStar", "jinglestar"),
+            "--cue" => ("CueStar", "cuestar"),
+            "--old" => ("OldStar", "oldstar"),
+            _ => return exe.to_path_buf(),
+        };
+        if let Some(dir) = exe.parent() {
+            let p = dir
+                .join("../Helpers")
+                .join(format!("{app}.app/Contents/MacOS"))
+                .join(bin);
+            if p.is_file() {
+                return p;
+            }
+        }
+    }
+    exe.to_path_buf()
+}
+
 #[derive(Clone, Copy)]
 enum Glyph {
     Casque,
@@ -192,7 +216,7 @@ impl Home {
     /// Lance un module ; vrai s'il est parti.
     fn launch(&mut self, name: &str, arg: &str) -> bool {
         let result = std::env::current_exe().and_then(|exe| {
-            let mut cmd = Command::new(exe);
+            let mut cmd = Command::new(module_exe(&exe, arg));
             cmd.arg(arg).stdin(Stdio::null());
             #[cfg(windows)]
             {

@@ -91,13 +91,30 @@ done
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@MINOS@/$MINOS/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 echo "macOS minimum : $MINOS"
 
-# Signature : chaque bibliothèque, puis l'application (pas de --deep, déconseillé par Apple).
+# Un paquet par module dans Contents/Helpers : sans lui, JingleStar, CueStar et OldStar
+# s'appelleraient tous « MediaStar » dans le Dock. L'exécutable est une copie de celui de
+# MediaStar (il trouve ses bibliothèques dans Contents/Frameworks du paquet principal).
+for m in "JingleStar:jinglestar" "CueStar:cuestar" "OldStar:oldstar"; do
+  NAME="${m%%:*}"; EXE="${m##*:}"
+  MAPP="$APP/Contents/Helpers/$NAME.app"
+  mkdir -p "$MAPP/Contents/MacOS" "$MAPP/Contents/Resources"
+  cp "$BIN" "$MAPP/Contents/MacOS/$EXE"
+  cp "$WORKSPACE/apps/$EXE/assets/icons/$EXE.icns" "$MAPP/Contents/Resources/$NAME.icns"
+  printf 'APPL????' > "$MAPP/Contents/PkgInfo"
+  sed -e "s/@NAME@/$NAME/g" -e "s/@EXE@/$EXE/g" -e "s/@VERSION@/$VERSION/g" -e "s/@MINOS@/$MINOS/g"     "$HERE/Module-Info.plist" > "$MAPP/Contents/Info.plist"
+done
+
+# Signature : chaque bibliothèque, puis chaque module, puis l'application (pas de --deep,
+# déconseillé par Apple).
 IDENTITY="${MACOS_SIGN_IDENTITY:--}"
 SIGN=(codesign --force --sign "$IDENTITY")
 [ "$IDENTITY" != "-" ] && SIGN+=(--options runtime --timestamp)
 for f in "$FW"/*.dylib; do "${SIGN[@]}" "$f"; done
+for MAPP in "$APP"/Contents/Helpers/*.app; do
+  "${SIGN[@]}" --entitlements "$HERE/entitlements.plist" "$MAPP"
+done
 "${SIGN[@]}" --entitlements "$HERE/entitlements.plist" "$APP"
-codesign --verify --strict --verbose=2 "$APP"
+codesign --verify --deep --strict --verbose=2 "$APP"
 
 # Image disque avec raccourci vers /Applications
 STAGE="$(mktemp -d)"

@@ -56,7 +56,11 @@ pub fn apply(ctx: &egui::Context) {
     ] {
         s.corner_radius = CornerRadius::same(4);
     }
-    ctx.set_visuals(v);
+    // Toujours le thème sombre, quel que soit le réglage du système : sur un Mac en mode clair,
+    // egui passait au thème clair après le démarrage (boutons et fonds de texte blancs).
+    ctx.set_theme(egui::ThemePreference::Dark);
+    ctx.set_visuals_of(egui::Theme::Dark, v.clone());
+    ctx.set_visuals_of(egui::Theme::Light, v);
 
     let mut fonts = egui::FontDefinitions::default();
     fonts.font_data.insert(

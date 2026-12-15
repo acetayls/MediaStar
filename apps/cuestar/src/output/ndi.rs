@@ -119,6 +119,18 @@ fn candidates() -> Vec<PathBuf> {
         for base in [
             "/Library/NDI SDK for Apple/lib/macOS",
             "/Library/NDI Advanced SDK for Apple/lib/macOS",
+            "/Library/NDI Runtime",
+        ] {
+            for n in names {
+                lib.push(PathBuf::from(base).join(n));
+            }
+        }
+        // NDI Tools n'installe pas la bibliothèque dans un dossier système : elle est dans les
+        // Frameworks de ses plugins (relevé sur un Mac avec NDI Tools, 15/12/2026).
+        for base in [
+            "/Library/CoreMediaIO/Plug-Ins/DAL/NDIVideoOut.plugin/Contents/Frameworks",
+            "/Library/Audio/Plug-Ins/HAL/NDIAudio.driver/Contents/Frameworks",
+            "/Library/Application Support/Adobe/Common/Plug-ins/7.0/MediaCore/NDI_Transmit_AdobeCC.bundle/Contents/Frameworks",
         ] {
             for n in names {
                 lib.push(PathBuf::from(base).join(n));
