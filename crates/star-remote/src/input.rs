@@ -86,6 +86,9 @@ impl InputEvent {
                 if is_on_param(address) {
                     // Une touche (ON, USER DEFINED affectée à un ON) bascule l'état à chaque appui.
                     previous.map_or(true, |p| p != *value)
+                } else if is_assign_param(address) {
+                    // Touche ou bouton d'Assign de la M32 : valeur non nulle à l'appui, 0 au relâché.
+                    *value > 0 && previous.map_or(true, |p| p <= 0)
                 } else {
                     previous.is_some_and(|p| p <= CONSOLE_MIN) && *value > CONSOLE_MIN
                 }
@@ -145,6 +148,11 @@ impl InputEvent {
 
 /// Touche qui bascule à chaque appui : ON d'un canal (Yamaha « …/On », Midas « …/mix/on »)
 /// ou groupe de mute Midas.
+/// Contrôles utilisateur (section Assign) de la M32 / X32 : `/-stat/userpar/01/value`.
+pub fn is_assign_param(address: &str) -> bool {
+    address.starts_with("/-stat/userpar/")
+}
+
 pub fn is_on_param(address: &str) -> bool {
     address.ends_with("/On") || address.ends_with("/on") || address.starts_with("/config/mute/")
 }
@@ -311,5 +319,31 @@ mod tests {
         assert!(p.take(-3.0, -3.5));
         // Premier mouvement déjà au bon endroit.
         assert!(Pickup::default().take(-6.0, -6.4));
+    }
+    #[test]
+    fn assign_button_presses_once() {
+        let ev = |value: i32, previous: Option<i32>| InputEvent::Console {
+            address: "/-stat/userpar/01/value".into(),
+            x: 0,
+            y: 0,
+            value,
+            previous,
+        };
+        // Premier message reçu : l'appui compte.
+        assert!(ev(127, None).press());
+        // Appui, puis relâché (0), puis nouvel appui.
+        assert!(ev(127, Some(0)).press());
+        assert!(!ev(0, Some(127)).press());
+        // Valeur qui varie sans repasser par 0 : un seul déclenchement.
+        assert!(!ev(100, Some(127)).press());
+        // Un fader ordinaire garde sa règle : il doit quitter -∞.
+        let fader = InputEvent::Console {
+            address: "/ch/01/mix/fader".into(),
+            x: 0,
+            y: 0,
+            value: 0,
+            previous: Some(0),
+        };
+        assert!(!fader.press());
     }
 }
