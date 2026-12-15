@@ -2043,4 +2043,7 @@ a.companion-open {
 
 .strip.master {
     margin-right: 0;
+    border: 2px solid #d03030;
+    border-radius: 6px;
+    box-shadow: 0 0 6px rgba(208, 48, 48, 0.5);
 }

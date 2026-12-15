@@ -27,6 +27,9 @@ fn default_value(addr: &str) -> Option<OscType> {
     Some(match p.as_slice() {
         ["ch", c, "config", "name"] => OscType::String(format!("Ch {c}")),
         ["bus", b, "config", "name"] => OscType::String(format!("Bus {b}")),
+        ["main", "st", "config", "name"] => OscType::String("St".into()),
+        ["main", "st", "mix", "fader"] => OscType::Float(0.75),
+        ["main", "st", "mix", "on"] => OscType::Int(1),
         ["ch", c, "mix", "fader"] => OscType::Float(if num(c) <= 8 { 0.75 } else { 0.0 }),
         ["bus", _, "mix", "fader"] => OscType::Float(0.75),
         ["ch", _, "mix", "on"] | ["bus", _, "mix", "on"] | ["ch", _, "eq", "on"] => OscType::Int(1),

@@ -583,6 +583,7 @@ impl Hub {
                     "connected": s.yamaha.connected, "model": s.yamaha.model, "error": s.yamaha.error,
                     "channels": cfg.m32.channels, "mixes": cfg.m32.buses,
                     "freq_scale": crate::midas::FREQ_SCALE, "q_scale": crate::midas::Q_SCALE,
+                    "master": true,
                     "meters": cfg.meters().0,
                     "meter_fps": cfg.meters().1,
                 }),

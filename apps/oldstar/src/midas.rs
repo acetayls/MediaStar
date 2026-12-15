@@ -56,7 +56,9 @@ pub fn set_allowed(channels: u32, buses: u32, addr: &str, x: u32, y: u32, v: &Va
     let Some(rest) = addr.strip_prefix("MIXER:Current/") else {
         return false;
     };
-    let max_x = if rest.starts_with("Mix/") {
+    let max_x = if rest.starts_with("St/") {
+        1
+    } else if rest.starts_with("Mix/") {
         buses
     } else {
         channels
@@ -96,6 +98,9 @@ pub fn to_m32(addr: &str, x: u32, y: u32) -> Option<(String, Kind)> {
         "Mix/Label/Name" => (format!("{bus}/config/name"), Kind::Name),
         "Mix/Fader/Level" => (format!("{bus}/mix/fader"), Kind::Fader),
         "Mix/Fader/On" => (format!("{bus}/mix/on"), Kind::On),
+        "St/Label/Name" if x == 0 => ("/main/st/config/name".into(), Kind::Name),
+        "St/Fader/Level" if x == 0 => ("/main/st/mix/fader".into(), Kind::Fader),
+        "St/Fader/On" if x == 0 => ("/main/st/mix/on".into(), Kind::On),
         "InCh/PEQ/On" => (format!("{ch}/eq/on"), Kind::On),
         "InCh/PEQ/Band/Gain" if y < 4 => (format!("{ch}/eq/{}/g", y + 1), Kind::Gain),
         "InCh/PEQ/Band/Freq" if y < 4 => (format!("{ch}/eq/{}/f", y + 1), Kind::Freq),
@@ -121,6 +126,9 @@ pub fn from_m32(addr: &str) -> Option<(String, u32, u32, Kind)> {
         ["bus", b, "config", "name"] => (y("Mix/Label/Name"), num(b)?, 0, Kind::Name),
         ["bus", b, "mix", "fader"] => (y("Mix/Fader/Level"), num(b)?, 0, Kind::Fader),
         ["bus", b, "mix", "on"] => (y("Mix/Fader/On"), num(b)?, 0, Kind::On),
+        ["main", "st", "config", "name"] => (y("St/Label/Name"), 0, 0, Kind::Name),
+        ["main", "st", "mix", "fader"] => (y("St/Fader/Level"), 0, 0, Kind::Fader),
+        ["main", "st", "mix", "on"] => (y("St/Fader/On"), 0, 0, Kind::On),
         ["ch", c, "eq", "on"] => (y("InCh/PEQ/On"), num(c)?, 0, Kind::On),
         ["ch", c, "eq", band, "g"] => (y("InCh/PEQ/Band/Gain"), num(c)?, num(band)?, Kind::Gain),
         ["ch", c, "eq", band, "f"] => (y("InCh/PEQ/Band/Freq"), num(c)?, num(band)?, Kind::Freq),
@@ -318,6 +326,11 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
                 }
             }
         };
+        for a in ["Label/Name", "Fader/Level", "Fader/On"] {
+            if let Some((m, _)) = to_m32(&format!("MIXER:Current/St/{a}"), 0, 0) {
+                gets.push_back(m);
+            }
+        }
         initial(&mut gets);
         let mut last_sub = Instant::now() - Duration::from_secs(60);
         let mut last_info = Instant::now() - Duration::from_secs(60);
@@ -574,6 +587,12 @@ mod set_tests {
             "débordement de x + 1"
         );
         assert!(!ok("InCh/Fader/Level", 0, 3, json!(0)), "y sans objet");
+        assert!(ok("St/Fader/Level", 0, 0, json!(-1000)));
+        assert!(!ok("St/Fader/Level", 1, 0, json!(0)), "un seul stéréo");
+        assert_eq!(
+            from_m32("/main/st/mix/fader").map(|(a, x, y, _)| (a, x, y)),
+            Some(("MIXER:Current/St/Fader/Level".to_string(), 0, 0))
+        );
         assert!(ok("Mix/Fader/On", 15, 0, json!(1)));
         assert!(!ok("Mix/Fader/On", 16, 0, json!(1)), "bus hors limites");
         assert!(!ok("InCh/Fader/On", 0, 0, json!(2)));
