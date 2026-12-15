@@ -212,7 +212,12 @@ impl OutputLink {
         }
         cmd.stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null());
+            // CUESTAR_DEBUG : les statistiques du moteur de sortie s'affichent dans le terminal.
+            .stderr(if std::env::var_os("CUESTAR_DEBUG").is_some() {
+                Stdio::inherit()
+            } else {
+                Stdio::null()
+            });
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
