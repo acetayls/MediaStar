@@ -44,6 +44,8 @@
 
 ### Améliorations
 
+- **macOS** : l'image ne se fige plus quand « Interpolation lisse » est décochée (média 24 i/s sur écran 144 Hz) : la vidéo est toujours calée sur l'écran, sans changer sa vitesse quand la cadence tombe juste. À confirmer sur Mac.
+
 - **Diagnostic de la sortie** : une configuration JSON absente ou invalide est signalée dans le
   journal au lieu de démarrer silencieusement avec une configuration par défaut.
 

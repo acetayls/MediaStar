@@ -192,7 +192,10 @@ impl OutputApp {
             }
         };
         // L'interpolation demande le calage sur l'écran.
-        let sync = if resample || interp {
+        // macOS : la synchro sur le son fige l'image quand l'interpolation est décochée (constaté
+        // sur un M1 Max, média 24 i/s, écran 144 Hz) ; le calage sur l'écran, lui, fonctionne.
+        // Quand la cadence tombe juste, il ne change pas la vitesse.
+        let sync = if resample || interp || cfg!(target_os = "macos") {
             "display-resample"
         } else {
             "audio"
