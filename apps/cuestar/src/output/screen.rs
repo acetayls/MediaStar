@@ -101,6 +101,8 @@ pub(super) struct DeckRc {
     has_frame: bool,
     /// Heure d'affichage voulue de cette image (µs, horloge mpv).
     target: Option<i64>,
+    /// mpv annonce que cette image reproduit exactement la précédente (calage sur l'écran).
+    repeat: bool,
     /// Le lecteur a déjà dessiné au moins une image (à redessiner après un changement de taille).
     drawn: bool,
 }
@@ -112,6 +114,7 @@ impl DeckRc {
             mpv,
             api,
             has_frame: false,
+            repeat: false,
             target: None,
             drawn: false,
         }
@@ -128,6 +131,15 @@ pub(super) trait Backend {
     /// Le lecteur `i` dessine son image courante dans sa texture.
     fn draw_deck(&mut self, i: usize, d: &DeckRc);
     fn compose(&mut self, p: &Params);
+    /// Les images que mpv annonce répétées peuvent être sautées (ni dessin, ni composition, ni
+    /// affichage) : l'écran garde l'image précédente. Faux par défaut.
+    fn skip_repeats(&self) -> bool {
+        false
+    }
+    /// Le lecteur `i` passe son image répétée sans la dessiner.
+    fn skip_deck(&mut self, _i: usize, _d: &DeckRc) {}
+    /// Attend le prochain rafraîchissement de l'écran, comme le fait `present`.
+    fn wait_vsync(&mut self) {}
     /// Même composition, en petit, mise de côté pour être lue plus tard. Faux si elle n'a pas
     /// pu l'être (lectures précédentes encore en cours) : il faudra la refaire.
     fn compose_thumb(&mut self, p: &Params) -> bool;
@@ -350,6 +362,7 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
         [0u32; DECKS],
         0u32,
         [0i64; DECKS],
+        0u32,
     );
     let mut monitor: Option<(MonitorFeed, Duration)> = None;
     let mut next_thumb = Instant::now();
@@ -469,6 +482,7 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                     t
                 };
                 d.target = (ok && info.flags & mpv::FRAME_INFO_PRESENT != 0 && t > 0).then_some(t);
+                d.repeat = ok && info.flags & mpv::FRAME_INFO_REPEAT != 0;
             }
         }
         // Une image est due si son heure tombe avant le prochain rafraîchissement.
@@ -542,10 +556,32 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
         }
 
         g.wait_ready();
+        // Image répétée et rien d'autre à refaire : on ne dessine, ne compose ni n'affiche rien.
+        // Le calage sur l'écran donne une image par rafraîchissement (144 par seconde pour un
+        // média à 24) ; les redessiner coûte du GPU à la carte et à `WindowServer`.
+        let monitor_idle = monitor
+            .as_ref()
+            .map_or(true, |_| !thumb_late && Instant::now() < next_thumb);
+        let skip = g.skip_repeats()
+            && !dirty
+            && !resized
+            && ndi.is_none()
+            && monitor_idle
+            && due.iter().any(|x| *x)
+            && decks.iter().zip(&due).all(|(d, &u)| !u || d.repeat);
         let mut revealed = [false; DECKS];
         for (i, d) in decks.iter_mut().enumerate() {
+            if skip && due[i] {
+                g.skip_deck(i, d);
+                stat.5 += 1;
+                d.has_frame = false;
+                d.target = None;
+                d.repeat = false;
+                continue;
+            }
             if due[i] || (resized && d.drawn) {
                 g.draw_deck(i, d);
+                d.repeat = false;
                 stat.1[i] += 1;
                 if let Some(t) = d.target {
                     stat.4[i] = stat.4[i].max(now - t);
@@ -567,59 +603,63 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 }
             }
         }
-        g.compose(&params);
-        if let Some((_, every)) = &monitor {
-            if Instant::now() >= next_thumb {
-                // Ni le mapping ni ses repères ne vont dans le retour image.
-                let p = thumb_params(&params);
-                // Vignette sautée (lectures encore en cours) : refaite dès que possible, sinon
-                // le monitoring pourrait rester sur une image dépassée.
-                thumb_late = !g.compose_thumb(&p);
-                next_thumb = Instant::now() + *every;
-            } else {
-                thumb_late = true;
-            }
-        }
-        // Sortie NDI (droite ou avec le mapping), copiée seulement si quelqu'un la reçoit.
-        if let Some((out, f)) = &ndi {
-            if out.connections() > 0 {
-                ndi_skip += 1;
-                if ndi_late || ndi_skip >= out.every() {
-                    let (p, rect) = ndi_params(&params, size, f);
-                    ndi_late = !g.compose_ndi(&p, rect);
-                    if !ndi_late {
-                        ndi_sent = Instant::now();
-                        ndi_skip = 0;
-                    }
-                }
-            } else {
-                ndi_late = true;
-            }
-        }
-        g.present();
-        stat.3 += 1;
-        // Première image d'un média lancé : elle est partie vers l'écran (lecteur visible et mélangé).
-        if let Ok(mut s) = shared.st.lock() {
-            for i in 0..DECKS {
-                let weight = if i == 0 {
-                    1.0 - params.misc[0]
+        if skip {
+            g.wait_vsync();
+        } else {
+            g.compose(&params);
+            if let Some((_, every)) = &monitor {
+                if Instant::now() >= next_thumb {
+                    // Ni le mapping ni ses repères ne vont dans le retour image.
+                    let p = thumb_params(&params);
+                    // Vignette sautée (lectures encore en cours) : refaite dès que possible, sinon
+                    // le monitoring pourrait rester sur une image dépassée.
+                    thumb_late = !g.compose_thumb(&p);
+                    next_thumb = Instant::now() + *every;
                 } else {
-                    params.misc[0]
-                };
-                if s.announce[i]
-                    && params.misc[2 + i] > 0.5
-                    && weight > 0.01
-                    && decks.get(i).is_some_and(|d| d.drawn)
-                {
-                    s.announce[i] = false;
-                    super::emit(&crate::protocol::Event::OnScreen);
+                    thumb_late = true;
+                }
+            }
+            // Sortie NDI (droite ou avec le mapping), copiée seulement si quelqu'un la reçoit.
+            if let Some((out, f)) = &ndi {
+                if out.connections() > 0 {
+                    ndi_skip += 1;
+                    if ndi_late || ndi_skip >= out.every() {
+                        let (p, rect) = ndi_params(&params, size, f);
+                        ndi_late = !g.compose_ndi(&p, rect);
+                        if !ndi_late {
+                            ndi_sent = Instant::now();
+                            ndi_skip = 0;
+                        }
+                    }
+                } else {
+                    ndi_late = true;
+                }
+            }
+            g.present();
+            stat.3 += 1;
+            // Première image d'un média lancé : elle est partie vers l'écran (lecteur visible et mélangé).
+            if let Ok(mut s) = shared.st.lock() {
+                for i in 0..DECKS {
+                    let weight = if i == 0 {
+                        1.0 - params.misc[0]
+                    } else {
+                        params.misc[0]
+                    };
+                    if s.announce[i]
+                        && params.misc[2 + i] > 0.5
+                        && weight > 0.01
+                        && decks.get(i).is_some_and(|d| d.drawn)
+                    {
+                        s.announce[i] = false;
+                        super::emit(&crate::protocol::Event::OnScreen);
+                    }
                 }
             }
         }
         if debug && stat.0.elapsed() >= Duration::from_secs(1) {
             eprintln!(
-                "rendus {:?} images reçues {:?} affichages {} avance max µs {:?}",
-                stat.1, stat.2, stat.3, stat.4
+                "rendus {:?} images reçues {:?} affichages {} sautées {} avance max µs {:?}",
+                stat.1, stat.2, stat.3, stat.5, stat.4
             );
             stat = (
                 Instant::now(),
@@ -627,6 +667,7 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 [0; DECKS],
                 0,
                 [i64::MIN / 2; DECKS],
+                0,
             );
         }
         for d in &decks {

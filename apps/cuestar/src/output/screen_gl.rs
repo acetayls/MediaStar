@@ -752,6 +752,36 @@ impl Backend for Gl {
         unsafe { (d.api.render)(d.rc, rp.as_mut_ptr()) };
     }
 
+    #[cfg(target_os = "macos")]
+    fn skip_repeats(&self) -> bool {
+        self.layer.is_some() && std::env::var_os("CUESTAR_MAC_SANS_SAUT").is_none()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn skip_deck(&mut self, _i: usize, d: &DeckRc) {
+        let mut skip: c_int = 1;
+        let mut block: c_int = 0;
+        let mut rp = [
+            RenderParam {
+                kind: mpv::RENDER_PARAM_SKIP_RENDERING,
+                data: &mut skip as *mut c_int as *mut c_void,
+            },
+            RenderParam {
+                kind: mpv::RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
+                data: &mut block as *mut c_int as *mut c_void,
+            },
+            RenderParam::END,
+        ];
+        unsafe { (d.api.render)(d.rc, rp.as_mut_ptr()) };
+    }
+
+    #[cfg(target_os = "macos")]
+    fn wait_vsync(&mut self) {
+        if let Some(l) = &mut self.layer {
+            l.wait_tick();
+        }
+    }
+
     fn compose(&mut self, p: &Params) {
         #[cfg(target_os = "macos")]
         if let Some(l) = &self.layer {

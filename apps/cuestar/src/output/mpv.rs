@@ -142,12 +142,17 @@ pub const RENDER_PARAM_WL_DISPLAY: c_int = 9;
 pub const RENDER_PARAM_ADVANCED_CONTROL: c_int = 10;
 pub const RENDER_PARAM_NEXT_FRAME_INFO: c_int = 11;
 pub const RENDER_PARAM_BLOCK_FOR_TARGET_TIME: c_int = 12;
+/// Passer le dessin de l'image : mpv la compte comme rendue (mpv_render_context_render).
+#[allow(dead_code)]
+pub const RENDER_PARAM_SKIP_RENDERING: c_int = 13;
 #[allow(dead_code)]
 pub const RENDER_PARAM_D3D11_INIT_PARAMS: c_int = 21;
 #[allow(dead_code)]
 pub const RENDER_PARAM_D3D11_FBO: c_int = 22;
 pub const RENDER_UPDATE_FRAME: u64 = 1;
 pub const FRAME_INFO_PRESENT: u64 = 1;
+/// Image qui reproduit exactement la précédente (calage « display-… »).
+pub const FRAME_INFO_REPEAT: u64 = 4;
 
 #[repr(C)]
 #[derive(Default)]

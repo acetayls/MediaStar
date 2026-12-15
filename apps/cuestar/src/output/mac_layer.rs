@@ -471,14 +471,18 @@ impl LayerOut {
                 }
             }
             self.cur = next_index(self.cur);
-            // Comme `flushBuffer` le faisait : ne rendre la main qu'au rafraîchissement suivant.
-            // mpv date chaque image à cet instant (`report_swap`) : sans attente, ses mesures de
-            // l'écran sont fausses et il accélère ou ralentit la vidéo pour les rattraper.
-            let now = Instant::now();
-            self.tick = next_tick(self.tick, now, self.period);
-            if let Some(wait) = self.tick.checked_duration_since(now) {
-                std::thread::sleep(wait);
-            }
+            self.wait_tick();
+        }
+    }
+
+    /// Comme `flushBuffer` le faisait : ne rendre la main qu'au rafraîchissement suivant.
+    /// mpv date chaque image à cet instant (`report_swap`) : sans attente, ses mesures de
+    /// l'écran sont fausses et il accélère ou ralentit la vidéo pour les rattraper.
+    pub fn wait_tick(&mut self) {
+        let now = Instant::now();
+        self.tick = next_tick(self.tick, now, self.period);
+        if let Some(wait) = self.tick.checked_duration_since(now) {
+            std::thread::sleep(wait);
         }
     }
 
