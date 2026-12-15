@@ -566,7 +566,7 @@ impl Hub {
                         "freq_scale": cfg.yamaha.freq_scale, "q_scale": cfg.yamaha.q_scale,
                         "meters": cfg.meters().0 && !dm3,
                         "meter_fps": cfg.meters().1,
-                        "eq": !dm3,
+                        "eq": !dm3 && !crate::config::is_ql1(&cfg.yamaha.model, &s.yamaha.model),
                         "dm3": dm3,
                         "master": true,
                         "mute_groups": if dm3 { crate::yamaha::MUTE_GROUPS } else { 0 },

@@ -242,15 +242,15 @@
 
         var body = U.el('div', 'detail-body scroll');
 
-        /* EQ façon CL/QL (eq.js). Absent sur la DM3 : elle ne l'expose pas par le réseau. */
+        /* EQ façon CL/QL (eq.js). Absent sur la DM3 et la QL1 : elles ne l'exposent pas par le réseau. */
         if (cfg.eq !== false) {
             var eq = U.el('div', 'section');
             body.appendChild(eq);
             OS.eq.build(eq, ch, cfg, g);
         } else {
             body.appendChild(U.el('div', 'note', OS.t(
-                'EQ et vu-mètres : la DM3 ne les donne pas par le réseau (réglez-les sur la console).',
-                'EQ and meters: the DM3 does not provide them over the network (set them on the console).'
+                cfg.dm3 ? 'EQ et vu-mètres : la DM3 ne les donne pas par le réseau (réglez-les sur la console).' : 'EQ : cette console ne le donne pas par le réseau (réglez-le sur la console).',
+                cfg.dm3 ? 'EQ and meters: the DM3 does not provide them over the network (set them on the console).' : 'EQ: this console does not provide it over the network (set it on the console).'
             )));
         }
 

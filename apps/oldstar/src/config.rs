@@ -392,6 +392,17 @@ pub fn is_dm3(configured: &str, detected: &str) -> bool {
         || detected.trim().to_uppercase().starts_with("DM3")
 }
 
+/// QL1 : elle ne donne pas l'EQ ni le coupe-bas des voies par le protocole texte (257 paramètres,
+/// aucun d'EQ ; relevé du 15/12/2026) : l'Editor les lit dans des blocs binaires propriétaires.
+pub fn is_ql1(configured: &str, detected: &str) -> bool {
+    configured.trim().eq_ignore_ascii_case("QL1")
+        || detected
+            .trim()
+            .trim_matches('"')
+            .to_uppercase()
+            .starts_with("QL1")
+}
+
 /// Voies et mix d'un modèle annoncé par la console (« DM3 Standard » → DM3).
 pub fn yamaha_model_size(name: &str) -> Option<(u32, u32)> {
     let up = name.trim().trim_matches('"').to_uppercase();
@@ -827,6 +838,9 @@ mod tests_model {
         assert!(is_dm3("auto", "DM3 Standard"));
         assert!(!is_dm3("QL5", "QL5"));
         assert!(!is_dm3("auto", ""));
+        assert!(is_ql1("auto", "QL1"));
+        assert!(is_ql1("QL1", ""));
+        assert!(!is_ql1("auto", "QL5"));
     }
 
     #[test]

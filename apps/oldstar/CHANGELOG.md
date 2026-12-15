@@ -20,6 +20,8 @@
   vu-mètres des voies d'entrée passent par le flux de CL/QL Editor (TCP 50000), que la console
   envoie sans session ; OldStar le lit en plus de la connexion texte (QL1 essayée, voie 1 à
   -12 dB et voie 2 à -24 dB).
+- **QL1 : l'EQ n'est plus proposé** : la console ne le donne pas par le réseau (ni EQ ni coupe-bas
+  dans ses 257 paramètres) ; la page n'affiche plus que les envois, comme pour la DM3.
 - **Console : le fader stéréo (ST) reste toujours à droite**, dans une colonne fixe : il ne défile
   plus avec les voies et reste visible quel que soit l'endroit où on est dans la rangée.
   Il s'affiche aussi sur les consoles CL/QL (avant, seulement la DM3).
