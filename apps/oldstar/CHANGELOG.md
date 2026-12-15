@@ -20,6 +20,11 @@
   vu-mètres des voies d'entrée passent par le flux de CL/QL Editor (TCP 50000), que la console
   envoie sans session ; OldStar le lit en plus de la connexion texte (QL1 essayée, voie 1 à
   -12 dB et voie 2 à -24 dB).
+- **Consoles CL/QL, protocole de base** (relevé sur une QL1) : onglet **DCA** (16 faders, ON et
+  noms), **groupes de mute** (8 boutons, avec leurs noms), nom des voies, mix et DCA **à la
+  couleur de la console**, et dans le détail d'une voie : touche **CUE**, **gain de préampli**
+  (-6 à +66 dB), **pan** et **seuils** du gate et du compresseur. La QL1 est réglée sur ses
+  32 voies mono (ses entrées stéréo ont d'autres adresses, pas encore affichées).
 - **QL1 : l'EQ n'est plus proposé** : la console ne le donne pas par le réseau (ni EQ ni coupe-bas
   dans ses 257 paramètres) ; la page n'affiche plus que les envois, comme pour la DM3.
 - **Console : le fader stéréo (ST) reste toujours à droite**, dans une colonne fixe : il ne défile

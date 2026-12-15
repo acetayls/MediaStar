@@ -569,7 +569,11 @@ impl Hub {
                         "eq": !dm3 && !crate::config::is_ql1(&cfg.yamaha.model, &s.yamaha.model),
                         "dm3": dm3,
                         "master": true,
-                        "mute_groups": if dm3 { crate::yamaha::MUTE_GROUPS } else { 0 },
+                        "mute_groups": if dm3 { crate::yamaha::MUTE_GROUPS } else { crate::yamaha::MUTE_MASTERS },
+                        "mute_addr": if dm3 { crate::yamaha::MUTE } else { crate::yamaha::MUTE_MASTER },
+                        // Protocole de base des CL/QL : DCA, CUE, gain de préampli, pan, dynamique.
+                        "extras": !dm3,
+                        "dcas": if dm3 { 0 } else { crate::yamaha::DCAS },
                     })
                 }
                 crate::config::ConsoleKind::None => json!({ "kind": "none", "enabled": false, "connected": false, "model": "", "error": "", "channels": 0, "mixes": 0, "meters": false, "meter_fps": 1 }),

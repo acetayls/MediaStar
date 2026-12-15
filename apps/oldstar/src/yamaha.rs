@@ -26,6 +26,10 @@ pub const MIX: &str = "MIXER:Current/Mix";
 pub const ST: &str = "MIXER:Current/St";
 pub const MUTE: &str = "MIXER:Current/MuteGrpCtrl";
 pub const MUTE_GROUPS: u32 = 6;
+/// CL/QL : groupes de mute (« MuteMaster », 8) et DCA (16), relevés sur une QL1.
+pub const MUTE_MASTER: &str = "MIXER:Current/MuteMaster";
+pub const MUTE_MASTERS: u32 = 8;
+pub const DCAS: u32 = 16;
 
 /// Demande venue d'un client.
 pub enum Out {
@@ -189,6 +193,22 @@ fn session(
     for a in ["Fader/Level", "Fader/On"] {
         q.get(&format!("{ST}/{a}"), 0, 0);
     }
+    if !dm3(hub) {
+        // CL/QL : groupes de mute, DCA, couleurs et CUE des voies, lus à la connexion.
+        for g in 0..MUTE_MASTERS {
+            q.get(&format!("{MUTE_MASTER}/On"), g, 0);
+            q.get(&format!("{MUTE_MASTER}/Label/Name"), g, 0);
+        }
+        for d in 0..DCAS {
+            for a in ["Fader/Level", "Fader/On", "Label/Name"] {
+                q.get(&format!("MIXER:Current/DCA/{a}"), d, 0);
+            }
+        }
+        for c in 0..cfg.channels {
+            q.get(&format!("{IN}/Label/Color"), c, 0);
+            q.get("MIXER:Current/Cue/InCh/On", c, 0);
+        }
+    }
     if dm3(hub) {
         // Noms et groupes de mute : DM3 seulement, lecture seule à la connexion.
         q.get(&format!("{ST}/Label/Name"), 0, 0);
@@ -219,6 +239,19 @@ fn session(
                 }
                 Ok(Out::LoadChannel(ch)) => {
                     if !dm3(hub) {
+                        // Protocole de base d'une CL/QL (relevé sur une QL1) : préampli, pan, dynamique.
+                        for a in [
+                            "Port/HA/Gain",
+                            "ToSt/Pan",
+                            "Dyna1/Type",
+                            "Dyna1/Threshold",
+                            "Dyna2/Type",
+                            "Dyna2/Threshold",
+                        ] {
+                            q.get(&format!("{IN}/{a}"), ch, 0);
+                        }
+                    }
+                    if !dm3(hub) && !crate::config::is_ql1(&cfg.model, &hub.yamaha_status().model) {
                         q.get(&format!("{IN}/PEQ/On"), ch, 0);
                         // Adresses du HPF et du type de bande : supposées (à vérifier sur une vraie CL/QL).
                         q.get(&format!("{IN}/HPF/On"), ch, 0);
@@ -500,6 +533,7 @@ pub fn set_allowed(
     };
     let level = || v.as_i64().is_some_and(|n| (-32768..=1000).contains(&n));
     let onoff = || matches!(v.as_i64(), Some(0 | 1));
+    let within = |lo: i64, hi: i64| v.as_i64().is_some_and(|n| (lo..=hi).contains(&n));
     let number = || {
         v.as_f64()
             .is_some_and(|n| n.is_finite() && n.abs() <= 1_000_000.0)
@@ -514,6 +548,16 @@ pub fn set_allowed(
         "St/Fader/Level" => x == 0 && y == 0 && level(),
         "St/Fader/On" => x == 0 && y == 0 && onoff(),
         "MuteGrpCtrl/On" => dm3 && x < MUTE_GROUPS && y == 0 && onoff(),
+        // CL/QL, protocole de base (relevé sur une QL1) : groupes de mute, DCA, CUE, préampli,
+        // pan et seuils de dynamique, dans les limites annoncées par la console (prminfo).
+        "MuteMaster/On" => !dm3 && x < MUTE_MASTERS && y == 0 && onoff(),
+        "DCA/Fader/Level" => !dm3 && x < DCAS && y == 0 && level(),
+        "DCA/Fader/On" => !dm3 && x < DCAS && y == 0 && onoff(),
+        "Cue/InCh/On" => !dm3 && x < channels && y == 0 && onoff(),
+        "InCh/Port/HA/Gain" => !dm3 && x < channels && y == 0 && within(-600, 6600),
+        "InCh/ToSt/Pan" => !dm3 && x < channels && y == 0 && within(-63, 63),
+        "InCh/Dyna1/Threshold" => !dm3 && x < channels && y == 0 && within(-720, 0),
+        "InCh/Dyna2/Threshold" => !dm3 && x < channels && y == 0 && within(-540, 0),
         // EQ et coupe-bas (CL/QL) : adresses connues seulement, 4 bandes, nombres raisonnables.
         "InCh/PEQ/On" | "InCh/HPF/On" => !dm3 && x < channels && y == 0 && onoff(),
         "InCh/HPF/Freq" => !dm3 && x < channels && y == 0 && number(),
@@ -570,6 +614,55 @@ mod tests {
             "le fader stéréo existe sur les CL/QL aussi"
         );
         assert!(!ok(true, "MIXER:Current/St/Fader/Level", 1, 0, json!(-500)));
+        // CL/QL, protocole de base : dans les limites annoncées par la console, pas sur la DM3.
+        assert!(ok(false, "MIXER:Current/MuteMaster/On", 7, 0, json!(1)));
+        assert!(!ok(false, "MIXER:Current/MuteMaster/On", 8, 0, json!(1)));
+        assert!(!ok(true, "MIXER:Current/MuteMaster/On", 0, 0, json!(1)));
+        assert!(ok(
+            false,
+            "MIXER:Current/DCA/Fader/Level",
+            15,
+            0,
+            json!(-500)
+        ));
+        assert!(!ok(
+            false,
+            "MIXER:Current/DCA/Fader/Level",
+            16,
+            0,
+            json!(-500)
+        ));
+        assert!(ok(
+            false,
+            "MIXER:Current/InCh/Port/HA/Gain",
+            3,
+            0,
+            json!(6600)
+        ));
+        assert!(!ok(
+            false,
+            "MIXER:Current/InCh/Port/HA/Gain",
+            3,
+            0,
+            json!(6700)
+        ));
+        assert!(ok(false, "MIXER:Current/InCh/ToSt/Pan", 3, 0, json!(-63)));
+        assert!(!ok(false, "MIXER:Current/InCh/ToSt/Pan", 3, 0, json!(64)));
+        assert!(ok(
+            false,
+            "MIXER:Current/InCh/Dyna2/Threshold",
+            3,
+            0,
+            json!(-540)
+        ));
+        assert!(!ok(
+            false,
+            "MIXER:Current/InCh/Dyna2/Threshold",
+            3,
+            0,
+            json!(-541)
+        ));
+        assert!(ok(false, "MIXER:Current/Cue/InCh/On", 3, 0, json!(1)));
         assert!(ok(true, "MIXER:Current/MuteGrpCtrl/On", 5, 0, json!(1)));
         assert!(!ok(true, "MIXER:Current/MuteGrpCtrl/On", 6, 0, json!(1)));
         assert!(

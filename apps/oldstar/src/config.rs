@@ -376,7 +376,8 @@ impl Default for YamahaConfig {
 /// avant. DM3 / DM3 Standard : 16 voies mono (ses 2 entrées stéréo ont leurs propres adresses,
 /// que la page n'affiche pas) et 6 mix.
 pub const YAMAHA_MODELS: &[(&str, u32, u32)] = &[
-    ("QL1", 40, 16),
+    // QL1 : 32 voies mono sous « InCh » (prminfo) ; ses entrées stéréo ont d'autres adresses.
+    ("QL1", 32, 16),
     ("QL5", 72, 16),
     ("CL1", 56, 24),
     ("CL3", 72, 24),
@@ -847,7 +848,7 @@ mod tests_model {
     fn taille_des_modeles() {
         assert_eq!(yamaha_model_size("DM3 Standard"), Some((16, 6)));
         assert_eq!(yamaha_model_size("DM3"), Some((16, 6)));
-        assert_eq!(yamaha_model_size("QL1"), Some((40, 16)));
+        assert_eq!(yamaha_model_size("QL1"), Some((32, 16)));
         assert_eq!(yamaha_model_size("CL5"), Some((80, 24)));
         assert_eq!(yamaha_model_size("TF5"), None);
     }

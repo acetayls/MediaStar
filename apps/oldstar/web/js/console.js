@@ -9,6 +9,9 @@
     var MIX = 'MIXER:Current/Mix';
     var ST = 'MIXER:Current/St';
     var MUTE = 'MIXER:Current/MuteGrpCtrl';
+    var DCA = 'MIXER:Current/DCA';
+    /* Couleurs de voie des CL/QL (Label/Color) : texte renvoyé par la console. */
+    var COLORS = { Red: '#d9534f', Orange: '#e8923a', Yellow: '#d8c43a', Green: '#4cae5a', Blue: '#4a86d8', Purple: '#9b6bd3', White: '#d8d8dc' };
 
     var pane = null, head = null, info = null, strips = null, masterBox = null, detail = null;
     var cfg = null;          /* snap.yamaha */
@@ -88,12 +91,21 @@
 
     function strip(base, ch, isInput) {
         var master = base === ST;
+        var dca = base === DCA;
         var st = U.el('div', 'strip' + (master ? ' master' : ''));
-        var dflt = master ? 'ST' : (isInput ? 'CH ' : 'MIX ') + (ch + 1);
+        var dflt = master ? 'ST' : dca ? 'DCA ' + (ch + 1) : (isInput ? 'CH ' : 'MIX ') + (ch + 1);
         var name = U.el('div', 'name', dflt);
         OS.watch(base + '/Label/Name', ch, 0, function (v) {
             U.text(name, v || dflt);
         }, 'strips');
+        /* CL/QL : le nom prend la couleur de la voie, comme sur la console. */
+        if (cfg.extras && !master) {
+            OS.watch(base + '/Label/Color', ch, 0, function (v) {
+                var c = COLORS[v];
+                name.style.background = c || '';
+                name.style.color = c ? '#101014' : '';
+            }, 'strips');
+        }
         st.appendChild(U.el('div', 'num', master ? 'ST' : String(ch + 1)));
         st.appendChild(name);
 
@@ -101,7 +113,7 @@
         var meter = U.el('div', 'meter');
         var fill = U.el('div', 'meter-fill');
         meter.appendChild(fill);
-        if (cfg.meters && !master) { body.appendChild(meter); }
+        if (cfg.meters && !master && !dca) { body.appendChild(meter); }
         /* Sends on Fader : le fader et le ON pilotent l'envoi de la voie vers le mix choisi. */
         var useSend = isInput && sof >= 0;
         var f = useSend ? fader(IN + '/ToMix/Level', ch, sof, true, 'strips') : fader(base + '/Fader/Level', ch, 0, true, 'strips');
@@ -115,7 +127,7 @@
             U.tap(sel, function () { openDetail(ch); });
             st.appendChild(sel);
         }
-        if (!master) { (isInput ? meterEls.i : meterEls.m)[ch] = fill; }
+        if (!master && !dca) { (isInput ? meterEls.i : meterEls.m)[ch] = fill; }
         return st;
     }
 
@@ -127,9 +139,9 @@
         meterVals = { i: [], m: [] };
         if (!cfg || !cfg.enabled) { return; }
         var row = U.el('div', 'strip-row');
-        var n = view === 'in' ? cfg.channels : cfg.mixes, i;
+        var n = view === 'in' ? cfg.channels : view === 'dca' ? cfg.dcas : cfg.mixes, i;
         for (i = 0; i < n; i++) {
-            row.appendChild(strip(view === 'in' ? IN : MIX, i, view === 'in'));
+            row.appendChild(strip(view === 'in' ? IN : view === 'dca' ? DCA : MIX, i, view === 'in'));
         }
         /* DM3 : fader général (stéréo) toujours visible à droite, hors de la zone qui défile ;
            pas en Sends on Fader. */
@@ -141,6 +153,10 @@
         buildMute();
         U.setClass(viewButtons['in'], 'on', view === 'in');
         U.setClass(viewButtons.mix, 'on', view === 'mix');
+        if (viewButtons.dca) {
+            viewButtons.dca.style.display = cfg.dcas > 0 ? '' : 'none';
+            U.setClass(viewButtons.dca, 'on', view === 'dca');
+        }
         drawSof();
     }
 
@@ -151,12 +167,13 @@
         var n = cfg && cfg.mute_groups ? cfg.mute_groups : 0, i;
         muteBar.style.display = n > 0 ? 'block' : 'none';
         if (n > 0) { muteBar.appendChild(U.el('span', 'mute-title', 'MUTE')); }
+        var maddr = cfg && cfg.mute_addr ? cfg.mute_addr : MUTE;
         for (i = 0; i < n; i++) {
             (function (g) {
                 var def = 'GRP ' + (g + 1);
-                var b = onButton(MUTE + '/On', g, 0, def, 'strips');
+                var b = onButton(maddr + '/On', g, 0, def, 'strips');
                 U.setClass(b, 'mute-btn', true);
-                OS.watch(MUTE + '/Label/Name', g, 0, function (v) { U.text(b, v ? v : def); }, 'strips');
+                OS.watch(maddr + '/Label/Name', g, 0, function (v) { U.text(b, v ? v : def); }, 'strips');
                 muteBar.appendChild(b);
             }(i));
         }
@@ -224,6 +241,49 @@
 
     /* ---------- Détail d'une voie ---------- */
 
+    /* Réglage horizontal lié à un paramètre entier entre lo et hi. */
+    function paramRow(label, addr, ch, lo, hi, fmt, g) {
+        var row = U.el('div', 'param');
+        row.appendChild(label);
+        var val = U.el('div', 'param-value', '–');
+        var send = U.throttle(function (raw) { OS.setParam(addr, ch, 0, raw); }, 50);
+        var s = U.slider({
+            vertical: false,
+            onChange: function (n) {
+                var raw = Math.round(lo + n * (hi - lo));
+                U.text(val, fmt(raw));
+                send(raw);
+            }
+        });
+        OS.watch(addr, ch, 0, function (v) {
+            if (s.dragging()) { return; }
+            s.set((v - lo) / (hi - lo));
+            U.text(val, fmt(v));
+        }, g);
+        row.appendChild(s.el);
+        row.appendChild(val);
+        return row;
+    }
+
+    function dbTenth(raw) { return (raw / 10).toFixed(1) + ' dB'; }
+
+    function channelSection(ch, g) {
+        var sec = U.el('div', 'section');
+        var head = U.el('div', 'section-head');
+        head.appendChild(U.el('div', 'section-title', OS.t('Voie', 'Channel')));
+        sec.appendChild(head);
+        sec.appendChild(paramRow(U.el('div', 'param-label', OS.t('Gain', 'Gain')), IN + '/Port/HA/Gain', ch, -600, 6600,
+            function (raw) { return (raw / 100).toFixed(1) + ' dB'; }, g));
+        sec.appendChild(paramRow(U.el('div', 'param-label', 'Pan'), IN + '/ToSt/Pan', ch, -63, 63,
+            function (raw) { return raw === 0 ? 'C' : raw < 0 ? 'L' + (-raw) : 'R' + raw; }, g));
+        [['Dyna1', 'Gate', -720], ['Dyna2', OS.t('Comp', 'Comp'), -540]].forEach(function (d) {
+            var lab = U.el('div', 'param-label', d[1]);
+            OS.watch(IN + '/' + d[0] + '/Type', ch, 0, function (v) { U.text(lab, v ? String(v) : d[1]); }, g);
+            sec.appendChild(paramRow(lab, IN + '/' + d[0] + '/Threshold', ch, d[2], 0, dbTenth, g));
+        });
+        return sec;
+    }
+
     function openDetail(ch) {
         closeDetail();
         OS.transport.send({ c: 'load', ch: ch });
@@ -237,10 +297,14 @@
         var close = U.el('div', 'btn close-btn', OS.t('Fermer', 'Close'));
         U.tap(close, closeDetail);
         top.appendChild(title);
+        if (cfg.extras) { top.appendChild(onButton('MIXER:Current/Cue/InCh/On', ch, 0, 'CUE', g)); }
         top.appendChild(close);
         box.appendChild(top);
 
         var body = U.el('div', 'detail-body scroll');
+
+        /* CL/QL : préampli, pan et seuils de dynamique (protocole de base). */
+        if (cfg.extras) { body.appendChild(channelSection(ch, g)); }
 
         /* EQ façon CL/QL (eq.js). Absent sur la DM3 et la QL1 : elles ne l'exposent pas par le réseau. */
         if (cfg.eq !== false) {
@@ -293,7 +357,7 @@
         U.tap(b, function () {
             if (view === id) { return; }
             view = id;
-            if (id === 'mix') { sof = -1; }
+            if (id !== 'in') { sof = -1; }
             buildStrips();
         });
         viewButtons[id] = b;
@@ -313,6 +377,7 @@
             var seg = U.el('div', 'segs');
             seg.appendChild(viewButton('in', OS.t('Entrées', 'Inputs')));
             seg.appendChild(viewButton('mix', 'Mix'));
+            seg.appendChild(viewButton('dca', 'DCA'));
             sofBtn = U.el('div', 'btn seg sof-btn', 'SENDS ON FADER');
             U.tap(sofBtn, openSofPick);
             seg.appendChild(sofBtn);
