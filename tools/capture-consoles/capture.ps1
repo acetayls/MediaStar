@@ -33,6 +33,17 @@ if (-not (Get-Command pktmon -ErrorAction SilentlyContinue)) {
     exit 1
 }
 
+# pktmon écrit ses messages (« non démarré », « accès refusé »…) sur la sortie d'erreur : avec
+# $ErrorActionPreference = 'Stop', Windows PowerShell 5.1 en fait une erreur fatale, même pour
+# « pktmon stop » quand rien ne tourne. On l'appelle donc en mode « Continue » et on rend le code
+# de sortie, que l'appelant juge.
+function Pkt {
+    $old = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try { & pktmon @args 2>&1 | Out-Null; return $LASTEXITCODE }
+    finally { $ErrorActionPreference = $old }
+}
+
 function Ask($text, $default) {
     $r = Read-Host "$text$(if ($default) { " [$default]" })"
     if ([string]::IsNullOrWhiteSpace($r)) { $default } else { $r.Trim() }
@@ -56,10 +67,10 @@ $pcap = Join-Path $Dossier "$nom.pcapng"
 $rep = Join-Path $Dossier "$nom.reperes.txt"
 $txt = Join-Path $Dossier "$nom.txt"
 
-pktmon stop 2>$null | Out-Null
-pktmon filter remove | Out-Null
-pktmon filter add OldStar -i $IP | Out-Null
-pktmon start --capture --comp nics --pkt-size 0 --file-name "$etl" | Out-Null
+[void](Pkt stop)
+[void](Pkt filter remove)
+if ((Pkt filter add OldStar -i $IP) -ne 0) { Write-Host "pktmon : filtre refusé pour $IP." -ForegroundColor Red; exit 1 }
+if ((Pkt start --capture --comp nics --pkt-size 0 --file-name "$etl") -ne 0) { Write-Host 'pktmon : démarrage de la capture impossible.' -ForegroundColor Red; exit 1 }
 "$((Get-Date).ToUniversalTime().ToString('o')) début : $Appareil $IP $Source $Parametre" | Out-File -Encoding utf8 $rep
 
 Write-Host ''
@@ -76,11 +87,11 @@ try {
     }
 }
 finally {
-    pktmon stop | Out-Null
-    pktmon filter remove | Out-Null
+    [void](Pkt stop)
+    [void](Pkt filter remove)
 }
 
-pktmon etl2pcap "$etl" --out "$pcap" | Out-Null
+[void](Pkt etl2pcap "$etl" --out "$pcap")
 if (Test-Path $pcap) { Remove-Item $etl } else { Write-Host "Conversion ratée : la capture brute reste dans $etl" -ForegroundColor Red }
 
 $py = Get-Command py, python, python3 -ErrorAction SilentlyContinue | Select-Object -First 1

@@ -46,6 +46,7 @@ pub fn start(hub: Arc<Hub>) {
     if let Ok(mut t) = hub.yamaha_tx.lock() {
         *t = Some(tx);
     }
+    crate::yamaha_meters::start(hub.clone());
     std::thread::Builder::new()
         .name("yamaha".into())
         .spawn(move || run(hub, rx))

@@ -32,6 +32,7 @@ mod simulator_wireless;
 mod ui;
 mod wireless;
 mod yamaha;
+mod yamaha_meters;
 
 use std::path::PathBuf;
 use std::sync::Arc;
