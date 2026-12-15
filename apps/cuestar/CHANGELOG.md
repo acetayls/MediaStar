@@ -44,8 +44,22 @@
 
 ### Améliorations
 
-- **macOS : affichage par couche.** La sortie ne passe plus par la surface OpenGL « à l'ancienne » d'AppKit : l'image est composée dans une IOSurface puis affichée par une sous-couche de la vue, comme le fait IINA. Mesuré avant : `WindowServer` à 20 % de GPU pour un 1080p à 24 i/s (3,7 % avec IINA). `CUESTAR_GL_LEGACY=1` rend l'ancien chemin ; `CUESTAR_GL_FINISH=1` attend la fin du dessin avant de présenter. À confirmer sur Mac.
-- `CUESTAR_DEBUG=1` : les statistiques du moteur de sortie s'affichent dans le terminal.
+- **macOS : affichage par couche, en cours de mise au point.** La sortie ne passe plus par la
+  surface OpenGL « à l'ancienne » d'AppKit : l'image est composée dans une IOSurface (trois en
+  rotation, à l'espace colorimétrique de l'écran) puis affichée par une sous-couche opaque de la
+  vue, comme le fait IINA. Le fil d'affichage attend le rafraîchissement suivant avant de rendre
+  la main, pour que mpv garde de bonnes mesures de l'écran (sans cela, la vidéo se lisait trop
+  vite). Les images perdues ou en retard de la barre du bas disparaissent. Reste à confirmer sur
+  Mac : le coût en GPU de `WindowServer` (40 % à ce stade, 20 % avec l'ancien affichage).
+- **macOS : images répétées sautées.** Le calage sur l'écran donne à mpv une image par
+  rafraîchissement (145 par seconde pour un média à 24 i/s). Quand mpv annonce qu'une image
+  reproduit la précédente, elle n'est plus dessinée ni affichée ; mpv est quand même averti de
+  chaque image, sa vitesse ne change pas. Sans effet pendant une transition, un réglage, le
+  Monitoring (vignette due) ou la sortie NDI. À confirmer sur Mac.
+- Variables d'essai macOS (diagnostic, retirées au dernier build) : `CUESTAR_GL_LEGACY=1`
+  (ancien affichage), `CUESTAR_GL_FINISH=1`, `CUESTAR_MAC_MAIN=1` (contenu de la couche posé par
+  le fil principal), `CUESTAR_MAC_SANS_ESPACE=1`, `CUESTAR_MAC_SANS_SAUT=1`.
+- `CUESTAR_DEBUG=1` : les statistiques du moteur de sortie s'affichent dans le terminal (rendus, images reçues, affichages, images sautées, avance maximale).
 
 - **macOS** : l'image ne se fige plus quand « Interpolation lisse » est décochée (média 24 i/s sur écran 144 Hz) : la vidéo est toujours calée sur l'écran, sans changer sa vitesse quand la cadence tombe juste. À confirmer sur Mac.
 

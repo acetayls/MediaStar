@@ -32,6 +32,8 @@ Une ligne par idée ou travail en attente ; on la retire une fois faite.
 
 ## CueStar
 
+- **Mac : affichage et GPU de CueStar** (en cours, 15/12) : voir `docs/REPRISE-cuestar-mac.md`
+  (état, mesures, ce qui reste à valider sur Mac, dernier build sans diagnostics).
 - **Couche par-dessus l'image** : un logo, un habillage, un PNG ou une vidéo avec transparence,
   posé au-dessus du cue qui passe. Le moteur mélange déjà deux lecteurs pour les transitions.
 - Plus tard, pas urgent : cues de contrôle (attente, OSC/MIDI sortant, groupe), timecode
