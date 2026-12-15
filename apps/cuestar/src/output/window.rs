@@ -96,7 +96,7 @@ impl OutputApp {
             .map(refresh::modes)
             .unwrap_or_default();
         // Diagnostic : la fréquence qui sert au calage des images (60 si l'écran n'en annonce pas).
-        star_core::log::info(&format!(
+        star_core::log::write(&format!(
             "Écran de sortie : {} · annoncé {} · utilisé {:.3} Hz · modes {:?}",
             chosen
                 .as_ref()
