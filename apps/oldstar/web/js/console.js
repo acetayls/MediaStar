@@ -10,7 +10,7 @@
     var ST = 'MIXER:Current/St';
     var MUTE = 'MIXER:Current/MuteGrpCtrl';
 
-    var pane = null, head = null, info = null, strips = null, detail = null;
+    var pane = null, head = null, info = null, strips = null, masterBox = null, detail = null;
     var cfg = null;          /* snap.yamaha */
     var view = 'in';         /* 'in' ou 'mix' */
     var meterEls = { i: [], m: [] };
@@ -122,6 +122,7 @@
     function buildStrips() {
         OS.unwatch('strips');
         U.empty(strips);
+        U.empty(masterBox);
         meterEls = { i: [], m: [] };
         meterVals = { i: [], m: [] };
         if (!cfg || !cfg.enabled) { return; }
@@ -130,8 +131,12 @@
         for (i = 0; i < n; i++) {
             row.appendChild(strip(view === 'in' ? IN : MIX, i, view === 'in'));
         }
-        /* DM3 : fader général (stéréo) au bout de la rangée, hors Sends on Fader. */
-        if (cfg.master && sof < 0) { row.appendChild(strip(ST, 0, false)); }
+        /* DM3 : fader général (stéréo) toujours visible à droite, hors de la zone qui défile ;
+           pas en Sends on Fader. */
+        var hasMaster = !!(cfg.master && sof < 0);
+        if (hasMaster) { masterBox.appendChild(strip(ST, 0, false)); }
+        masterBox.style.display = hasMaster ? 'block' : 'none';
+        strips.style.right = hasMaster ? '92px' : '0';
         strips.appendChild(row);
         buildMute();
         U.setClass(viewButtons['in'], 'on', view === 'in');
@@ -214,6 +219,7 @@
         sofBar.style.top = mh + 'px';
         sofPick.style.top = mh + 'px';
         strips.style.top = top + 'px';
+        masterBox.style.top = top + 'px';
     }
 
     /* ---------- Détail d'une voie ---------- */
@@ -329,6 +335,8 @@
             window.addEventListener('resize', layoutStrips, false);
             strips = U.el('div', 'strips scroll');
             pane.appendChild(strips);
+            masterBox = U.el('div', 'strip-master');
+            pane.appendChild(masterBox);
             detail = U.el('div', 'detail');
             detail.style.display = 'none';
             pane.appendChild(detail);

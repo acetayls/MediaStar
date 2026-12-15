@@ -2021,7 +2021,20 @@ a.companion-open {
     color: #fff;
 }
 
-.strip.master {
-    margin-left: 14px;
+/* Fader général (stéréo) : colonne fixe à droite, toujours visible même quand les voies défilent. */
+.console .strip-master {
+    position: absolute;
+    top: 52px;
+    right: 0;
+    bottom: 0;
+    width: 92px;
+    padding: 0 4px 6px 4px;
+    box-sizing: border-box;
+    background: #1b1b1f;
     border-left: 2px solid #5a5a66;
+    z-index: 2;
+}
+
+.strip.master {
+    margin-right: 0;
 }

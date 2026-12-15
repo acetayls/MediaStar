@@ -11,6 +11,11 @@
   Paramètres d'OldStar : case pour afficher l'onglet (cochée par défaut), adresse de Companion
   (vide : le PC d'OldStar) et port (8000).
 
+### Améliorations et corrections
+
+- **Console : le fader stéréo (ST) reste toujours à droite**, dans une colonne fixe : il ne défile
+  plus avec les voies et reste visible quel que soit l'endroit où on est dans la rangée.
+
 ## 0.0.5 (13 décembre 2026)
 
 ### Nouveautés
