@@ -16,7 +16,7 @@
     var pane = null, head = null, info = null, strips = null, masterBox = null, detail = null;
     var cfg = null;          /* snap.yamaha */
     var view = 'in';         /* 'in' ou 'mix' */
-    var meterEls = { i: [], m: [] };
+    var meterEls = { i: [], m: [], s: null };
     var meterVals = { i: [], m: [] };
     var visible = false;
     var viewButtons = {};
@@ -111,9 +111,12 @@
 
         var body = U.el('div', 'strip-body');
         var meter = U.el('div', 'meter');
+        /* Zones de couleur fixes (vert, orange, rouge en haut) ; `fill` est le cache qui recouvre
+         * la partie au-dessus du niveau. */
         var fill = U.el('div', 'meter-fill');
         meter.appendChild(fill);
-        if (cfg.meters && !master && !dca) { body.appendChild(meter); }
+        var withMeter = cfg.meters && !dca && (!master || cfg.st_meter);
+        if (withMeter) { body.appendChild(meter); }
         /* Sends on Fader : le fader et le ON pilotent l'envoi de la voie vers le mix choisi. */
         var useSend = isInput && sof >= 0;
         var f = useSend ? fader(IN + '/ToMix/Level', ch, sof, true, 'strips') : fader(base + '/Fader/Level', ch, 0, true, 'strips');
@@ -127,7 +130,11 @@
             U.tap(sel, function () { openDetail(ch); });
             st.appendChild(sel);
         }
-        if (!master && !dca) { (isInput ? meterEls.i : meterEls.m)[ch] = fill; }
+        if (master) {
+            if (withMeter) { meterEls.s = fill; }
+        } else if (!dca) {
+            (isInput ? meterEls.i : meterEls.m)[ch] = fill;
+        }
         return st;
     }
 
@@ -135,8 +142,8 @@
         OS.unwatch('strips');
         U.empty(strips);
         U.empty(masterBox);
-        meterEls = { i: [], m: [] };
-        meterVals = { i: [], m: [] };
+        meterEls = { i: [], m: [], s: null };
+        meterVals = { i: [], m: [], s: -1 };
         if (!cfg || !cfg.enabled) { return; }
         var row = U.el('div', 'strip-row');
         var n = view === 'in' ? cfg.channels : view === 'dca' ? cfg.dcas : cfg.mixes, i;
@@ -433,13 +440,16 @@
             var els = view === 'in' ? meterEls.i : meterEls.m;
             var old = view === 'in' ? meterVals.i : meterVals.m;
             var i, v;
+            if (meterEls.s && typeof d.s === 'number' && meterVals.s !== d.s) {
+                meterVals.s = d.s;
+                meterEls.s.style.height = (100 - d.s) + '%';
+            }
             if (!list) { return; }
             for (i = 0; i < els.length && i < list.length; i++) {
                 v = list[i];
                 if (old[i] !== v && els[i]) {
                     old[i] = v;
-                    els[i].style.height = v + '%';
-                    els[i].className = 'meter-fill' + (v >= 90 ? ' hot' : (v >= 70 ? ' mid' : ''));
+                    els[i].style.height = (100 - v) + '%';
                 }
             }
         }

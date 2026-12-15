@@ -5,8 +5,8 @@
 //! consoles.
 //!
 //! - abonnement aux changements : « /xremote » toutes les 8 s (il dure 10 s côté console) ;
-//! - vu-mètres : « /meters /meters/1 », renouvelé toutes les 8 s ; la console envoie un blob
-//!   de flottants (32 voies, 8 entrées aux, 8 retours d'effets, 16 bus…) ;
+//! - vu-mètres : « /meters /meters/1 » (voies 1 à 32) et « /meters /meters/2 » (bus, matrices,
+//!   main L/R), renouvelés toutes les 8 s ; la console envoie un blob de flottants ;
 //! - lecture d'un paramètre : son adresse sans argument, la console répond avec la valeur.
 //!
 //! Faders et niveaux d'envoi : 0 à 1 selon la loi des X32 / M32 (0,75 = 0 dB, 1 = +10 dB),
@@ -250,6 +250,18 @@ fn meter_pct(v: f32) -> u8 {
     (((db + 60.0) / 60.0) * 100.0).clamp(0.0, 100.0) as u8
 }
 
+/// « /meters/2 » (49 valeurs, relevé sur une M32R fw 4.13) : bus 1 à 16 (indices 0 à 15),
+/// matrices 1 à 6 (16 à 21), main gauche et droite (22 et 23), mono (24), puis les réductions
+/// de gain (1.0 = aucune). Renvoie les bus et le stéréo (le plus fort des deux côtés).
+pub fn split_meters2(v: &[f32], buses: usize) -> (Vec<u8>, Option<u8>) {
+    let mix = v.iter().take(buses).map(|x| meter_pct(*x)).collect();
+    let st = match (v.get(22), v.get(23)) {
+        (Some(l), Some(r)) => Some(meter_pct(l.max(*r))),
+        _ => None,
+    };
+    (mix, st)
+}
+
 /// Blob de « /meters/1 » : entier (petit-boutiste) = nombre de flottants, puis les flottants.
 pub fn parse_meters(blob: &[u8]) -> Vec<f32> {
     if blob.len() < 4 {
@@ -396,12 +408,9 @@ fn run(hub: Arc<Hub>, rx: Receiver<Out>) {
                 last_sub = Instant::now();
                 send(&sock, to, "/xremote", vec![]);
                 if cfg.meters {
-                    send(
-                        &sock,
-                        to,
-                        "/meters",
-                        vec![OscType::String("/meters/1".into())],
-                    );
+                    for bank in ["/meters/1", "/meters/2"] {
+                        send(&sock, to, "/meters", vec![OscType::String(bank.into())]);
+                    }
                 }
             }
             if last_info.elapsed() >= Duration::from_secs(4) {
@@ -483,13 +492,23 @@ fn receive(hub: &Hub, cfg: &crate::config::M32Config, m: OscMessage) {
         return;
     }
     if m.addr == "/meters/1" {
+        // 96 valeurs : voies 1 à 32 puis la réduction de gain du gate et du compresseur des
+        // voies (1.0 = aucune réduction) ; les bus ne sont pas ici mais dans /meters/2.
         if let Some(OscType::Blob(b)) = m.args.first() {
             let v = parse_meters(b);
             let ch = cfg.channels.min(32) as usize;
-            let bus = cfg.buses.min(16) as usize;
             let inch: Vec<u8> = v.iter().take(ch).map(|x| meter_pct(*x)).collect();
-            let mix: Vec<u8> = v.iter().skip(48).take(bus).map(|x| meter_pct(*x)).collect();
-            hub.set_meters(Some((0, inch)), Some((0, mix)));
+            hub.set_meters(Some((0, inch)), None);
+        }
+        return;
+    }
+    if m.addr == "/meters/2" {
+        if let Some(OscType::Blob(b)) = m.args.first() {
+            let (mix, st) = split_meters2(&parse_meters(b), cfg.buses.min(16) as usize);
+            hub.set_meters(None, Some((0, mix)));
+            if let Some(st) = st {
+                hub.set_main_meter(st);
+            }
         }
         return;
     }
@@ -558,6 +577,25 @@ mod tests {
             value_from(Kind::Type(3), &OscType::Int(5)),
             Some(Value::from(2))
         );
+    }
+
+    #[test]
+    fn meters_2_bus_et_stereo() {
+        let mut v = vec![0.0f32; 49];
+        v[0] = 1.0;
+        v[15] = 0.1;
+        v[22] = 0.001;
+        v[23] = 0.5;
+        v[24] = 1.0; // mono : pas le stéréo
+        for x in v.iter_mut().skip(25) {
+            *x = 1.0;
+        }
+        let (mix, st) = split_meters2(&v, 16);
+        assert_eq!(mix.len(), 16);
+        assert_eq!(mix[0], 100);
+        assert_eq!(mix[15], meter_pct(0.1));
+        assert_eq!(st, Some(meter_pct(0.5)));
+        assert_eq!(split_meters2(&v[..10], 16).1, None);
     }
 
     #[test]

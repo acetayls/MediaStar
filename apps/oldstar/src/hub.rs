@@ -22,6 +22,8 @@ pub struct Meters {
     /// 0 à 100 par voie d'entrée et par mix.
     pub inch: Vec<u8>,
     pub mix: Vec<u8>,
+    /// Stéréo (main) quand la console l'envoie : 0 à 100, `None` sinon.
+    pub st: Option<u8>,
     /// Augmente à chaque relevé.
     pub seq: u64,
 }
@@ -281,6 +283,15 @@ impl Hub {
         self.changed.notify_all();
     }
 
+    /// Vu-mètre du stéréo (main L/R, le plus fort des deux).
+    pub fn set_main_meter(&self, pct: u8) {
+        if let Ok(mut s) = self.state.lock() {
+            s.meters.st = Some(pct);
+            s.meters.seq += 1;
+        }
+        self.changed.notify_all();
+    }
+
     /// Relevé des vu-mètres (et des micros HF) s'il est plus récent que `seen`.
     pub fn meters_since(&self, seen: u64) -> Option<(u64, Value)> {
         let cfg = self.cfg();
@@ -288,7 +299,7 @@ impl Hub {
         (s.meters.seq > seen).then(|| {
             (
                 s.meters.seq,
-                json!({ "i": s.meters.inch, "m": s.meters.mix, "w": colored(&s.mics, &cfg) }),
+                json!({ "i": s.meters.inch, "m": s.meters.mix, "s": s.meters.st, "w": colored(&s.mics, &cfg) }),
             )
         })
     }
@@ -598,6 +609,8 @@ impl Hub {
                     "master": true,
                     "meters": cfg.meters().0,
                     "meter_fps": cfg.meters().1,
+                    // Le stéréo a son vu-mètre (/meters/2, indices 22 et 23).
+                    "st_meter": cfg.meters().0,
                 }),
             },
             "params": params,

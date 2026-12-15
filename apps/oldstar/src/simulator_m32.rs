@@ -2,7 +2,8 @@
 //!
 //! Elle répond en OSC sur UDP (10023 par défaut) comme une M32 : lecture d'une adresse sans
 //! argument, écriture avec argument (et prévient les autres clients abonnés par /xremote),
-//! /info, vu-mètres « /meters/1 » (blob de 96 flottants) pendant 10 s après « /meters ».
+//! /info, vu-mètres « /meters/1 » (96 flottants) et « /meters/2 » (49 : bus, main L/R) pendant 10 s
+//! après « /meters ».
 //! Un fader bouge de temps en temps « en façade ».
 
 use rosc::{OscMessage, OscPacket, OscType};
@@ -17,6 +18,7 @@ struct Client {
     addr: SocketAddr,
     xremote: Instant,
     meters: Instant,
+    meters2: Instant,
 }
 
 /// Valeur par défaut d'une adresse connue, sinon `None` (adresse inconnue : pas de réponse).
@@ -89,17 +91,18 @@ pub fn run(port: u16) {
                         addr: from,
                         xremote: Instant::now() - Duration::from_secs(20),
                         meters: Instant::now() - Duration::from_secs(20),
+                        meters2: Instant::now() - Duration::from_secs(20),
                     });
                     clients.last_mut().expect("client ajouté")
                 }
             };
             match m.addr.as_str() {
                 "/xremote" => client.xremote = Instant::now(),
-                "/meters" => {
-                    if matches!(m.args.first(), Some(OscType::String(s)) if s == "/meters/1") {
-                        client.meters = Instant::now();
-                    }
-                }
+                "/meters" => match m.args.first() {
+                    Some(OscType::String(s)) if s == "/meters/1" => client.meters = Instant::now(),
+                    Some(OscType::String(s)) if s == "/meters/2" => client.meters2 = Instant::now(),
+                    _ => {}
+                },
                 "/info" => {
                     let args = ["V2.07", "osc-server", "M32", "4.06"]
                         .iter()
@@ -143,7 +146,9 @@ pub fn run(port: u16) {
         // Vu-mètres toutes les 50 ms.
         if last_meters.elapsed() >= Duration::from_millis(50) {
             last_meters = Instant::now();
-            let mut vals = vec![0f32; 96];
+            // /meters/1 : voies 1 à 32, puis les réductions de gain (1.0 = aucune), comme la vraie.
+            let mut vals = vec![1f32; 96];
+            vals[..32].fill(0.0);
             let level = |key: &str, on_key: &str, i: f64| -> f32 {
                 let fader = match state.get(key).cloned().or_else(|| default_value(key)) {
                     Some(OscType::Float(f)) => f,
@@ -166,13 +171,20 @@ pub fn run(port: u16) {
                     c as f64,
                 );
             }
+            // /meters/2 : bus 1 à 16, matrices 1 à 6, main L et R (22, 23), mono (24), puis 1.0.
+            let mut vals2 = vec![1f32; 49];
+            vals2[..25].fill(0.0);
             for b in 0..BUSES {
-                vals[48 + b as usize] = level(
+                vals2[b as usize] = level(
                     &format!("/bus/{:02}/mix/fader", b + 1),
                     &format!("/bus/{:02}/mix/on", b + 1),
                     b as f64 + 0.5,
                 );
             }
+            let st = level("/main/st/mix/fader", "/main/st/mix/on", 7.5);
+            vals2[22] = st;
+            vals2[23] = st * 0.95;
+            vals2[24] = st;
             let mut blob = (vals.len() as u32).to_le_bytes().to_vec();
             for v in &vals {
                 blob.extend_from_slice(&v.to_le_bytes());
@@ -183,6 +195,17 @@ pub fn run(port: u16) {
                 .filter(|c| c.meters.elapsed() < Duration::from_secs(10))
             {
                 let _ = sock.send_to(&msg, c.addr);
+            }
+            let mut blob2 = (vals2.len() as u32).to_le_bytes().to_vec();
+            for v in &vals2 {
+                blob2.extend_from_slice(&v.to_le_bytes());
+            }
+            let msg2 = encode("/meters/2", vec![OscType::Blob(blob2)]);
+            for c in clients
+                .iter()
+                .filter(|c| c.meters2.elapsed() < Duration::from_secs(10))
+            {
+                let _ = sock.send_to(&msg2, c.addr);
             }
         }
     }

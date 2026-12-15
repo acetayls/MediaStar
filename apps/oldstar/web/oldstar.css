@@ -445,26 +445,22 @@ body {
     bottom: 16px;
     left: 2px;
     width: 10px;
-    background: #141416;
+    background: #46c855;
+    /* Zones fixes : rouge au-dessus de 88 %, orange de 70 à 88 %, vert en dessous. */
+    background: -webkit-linear-gradient(top, #e04545 0%, #e04545 12%, #e8c53a 12%, #e8c53a 30%, #46c855 30%, #46c855 100%);
+    background: linear-gradient(to bottom, #e04545 0%, #e04545 12%, #e8c53a 12%, #e8c53a 30%, #46c855 30%, #46c855 100%);
     border: 1px solid #3a3a43;
     overflow: hidden;
 }
 
+/* Cache sombre posé en haut : il recouvre la partie au-dessus du niveau (hauteur = 100 - niveau). */
 .meter-fill {
     position: absolute;
     left: 0;
     right: 0;
-    bottom: 0;
-    height: 0;
-    background: #46c855;
-}
-
-.meter-fill.mid {
-    background: #e8c53a;
-}
-
-.meter-fill.hot {
-    background: #e04545;
+    top: 0;
+    height: 100%;
+    background: #141416;
 }
 
 /* ---------- Console : détail d'une voie ---------- */
@@ -2045,5 +2041,6 @@ a.companion-open {
     margin-right: 0;
     border: 2px solid #d03030;
     border-radius: 6px;
+    -webkit-box-shadow: 0 0 6px rgba(208, 48, 48, 0.5);
     box-shadow: 0 0 6px rgba(208, 48, 48, 0.5);
 }
