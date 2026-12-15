@@ -1,0 +1,82 @@
+name: Build MediaStar Mac (Apple Silicon)
+
+# MediaStar.dmg pour Mac Apple Silicon seulement, sans choix à faire :
+#   - bouton « Run workflow » (aucune entrée à remplir) ;
+#   - ou un tag « mediastar-mac-* » poussé sur le dépôt :
+#       git tag mediastar-mac-$(date +%Y%m%d-%H%M) && git push origin <le tag>
+# Le .dmg est dans les artefacts du run (« mediastar-macos-apple-silicon »), pas dans une release.
+# Les étapes sont celles de la job macOS de build-mediastar.yml (Apple Silicon, Homebrew).
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "mediastar-mac-*"
+
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      TARGET: aarch64-apple-darwin
+      # Signature et notarisation : actives seulement si ces secrets existent (compte Apple Developer).
+      MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+      MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: mediastar-aarch64-apple-darwin
+      - name: libmpv, libmediainfo et dylibbundler (Homebrew)
+        run: brew install mpv libmediainfo dylibbundler
+      - name: Tests
+        run: cargo test -p mediastar
+      - name: Build release
+        run: cargo build --release -p mediastar --target aarch64-apple-darwin
+      - name: Certificat Developer ID
+        if: env.MACOS_CERT_P12 != ''
+        run: |
+          KEYCHAIN="$RUNNER_TEMP/signature.keychain-db"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p ci "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p ci "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERT_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -k ci "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+      - name: Bundle .app et .dmg
+        run: apps/mediastar/packaging/macos/bundle.sh aarch64-apple-darwin dist
+      - name: Vérifier le paquet
+        run: |
+          APP=dist/MediaStar.app
+          test -f "$APP/Contents/Frameworks/libmpv.2.dylib"
+          test -f "$APP/Contents/Frameworks/libmediainfo.0.dylib"
+          lipo -info "$APP/Contents/MacOS/mediastar"
+          # Un paquet par module (nom et icône dans le Dock).
+          for m in JingleStar:jinglestar CueStar:cuestar OldStar:oldstar; do
+            test -x "$APP/Contents/Helpers/${m%%:*}.app/Contents/MacOS/${m##*:}"
+            test -f "$APP/Contents/Helpers/${m%%:*}.app/Contents/Resources/${m%%:*}.icns"
+          done
+          # Plus aucune référence à Homebrew dans les bibliothèques embarquées.
+          ! otool -L "$APP"/Contents/Frameworks/*.dylib | grep -E '/opt/homebrew|/usr/local/(opt|Cellar)|/opt/local'
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          DMG="$(ls dist/*.dmg)"
+          MNT="$(mktemp -d)"
+          hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG"
+          ls -la "$MNT"
+          test -d "$MNT/MediaStar.app"
+          test -L "$MNT/Applications"
+          hdiutil detach "$MNT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mediastar-macos-apple-silicon
+          path: dist/*.dmg
