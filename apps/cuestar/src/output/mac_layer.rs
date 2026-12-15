@@ -17,6 +17,7 @@
 //! synchronisation entre OpenGL et la couche.
 
 use std::ffi::{c_void, CStr};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 type Id = *mut c_void;
@@ -31,8 +32,29 @@ struct CgRect {
     h: f64,
 }
 
+/// Espace colorimétrique de l'écran de la fenêtre (liste de propriétés CF, retenue), posé par
+/// `attach`. Les IOSurface le portent pour que `WindowServer` n'ait aucune conversion de couleur
+/// à faire à chaque image. 0 : pas d'espace connu (ou `CUESTAR_MAC_SANS_ESPACE`).
+static ESPACE: AtomicUsize = AtomicUsize::new(0);
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGColorSpaceCopyPropertyList(space: CfRef) -> CfRef;
+}
+
+#[link(name = "System")]
+extern "C" {
+    static _dispatch_main_q: u8;
+    fn dispatch_async_f(
+        queue: *const c_void,
+        context: *mut c_void,
+        work: extern "C" fn(*mut c_void),
+    );
+}
+
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
+    fn CFRetain(cf: CfRef) -> CfRef;
     fn CFNumberCreate(alloc: CfRef, kind: isize, value: *const c_void) -> CfRef;
     fn CFDictionaryCreate(
         alloc: CfRef,
@@ -51,6 +73,8 @@ extern "C" {
 #[cfg_attr(not(test), allow(dead_code))]
 extern "C" {
     fn IOSurfaceCreate(properties: CfRef) -> CfRef;
+    fn IOSurfaceSetValue(surface: CfRef, key: CfRef, value: CfRef);
+    static kIOSurfaceColorSpace: CfRef;
     fn IOSurfaceLock(surface: CfRef, options: u32, seed: *mut u32) -> i32;
     fn IOSurfaceUnlock(surface: CfRef, options: u32, seed: *mut u32) -> i32;
     fn IOSurfaceGetBaseAddress(surface: CfRef) -> *mut c_void;
@@ -156,6 +180,11 @@ fn next_tick(next: Instant, now: Instant, period: Duration) -> Instant {
     next + Duration::from_nanos((period.as_nanos() * k).min(u64::MAX as u128) as u64)
 }
 
+/// Les IOSurface portent-elles l'espace colorimétrique de l'écran ?
+pub fn tagged() -> bool {
+    ESPACE.load(Ordering::Relaxed) != 0
+}
+
 /// Indice de la prochaine IOSurface à dessiner.
 fn next_index(cur: usize) -> usize {
     (cur + 1) % RING
@@ -198,6 +227,10 @@ pub fn create_surface(w: u32, h: u32) -> Option<CfRef> {
             if !v.is_null() {
                 CFRelease(v);
             }
+        }
+        let cs = ESPACE.load(Ordering::Relaxed);
+        if !surf.is_null() && cs != 0 {
+            IOSurfaceSetValue(surf, kIOSurfaceColorSpace, cs as CfRef);
         }
         (!surf.is_null()).then_some(surf)
     }
@@ -243,6 +276,8 @@ pub struct LayerOut {
     /// Pas de la grille de rafraîchissements (1 / fréquence de l'écran) et prochain instant.
     period: Duration,
     tick: Instant,
+    /// `CUESTAR_MAC_MAIN` : le contenu de la couche est posé par le fil principal.
+    on_main: bool,
 }
 
 // Utilisé par le seul fil d'affichage une fois créé.
@@ -269,7 +304,25 @@ pub unsafe fn attach(view: Id, size: (u32, u32), scale: f64) -> Result<Id, Strin
         }
         msg_rect(layer, c"setFrame:", frame_points(size, scale));
         msg_bool(layer, c"setOpaque:", true);
-        // Image rendue sans fondu ni animation implicite.
+        set_contents_scale(layer, scale);
+        // Toute la chaîne est opaque : `WindowServer` n'a rien à mélanger avec ce qui est dessous.
+        msg_bool(root, c"setOpaque:", true);
+        let window = msg0(view, c"window");
+        if !window.is_null() {
+            msg_bool(window, c"setOpaque:", true);
+            if std::env::var_os("CUESTAR_MAC_SANS_ESPACE").is_none() {
+                let ns_space = msg0(window, c"colorSpace");
+                let cg_space = if ns_space.is_null() {
+                    std::ptr::null_mut()
+                } else {
+                    msg0(ns_space, c"CGColorSpace")
+                };
+                if !cg_space.is_null() {
+                    let plist = CGColorSpaceCopyPropertyList(cg_space as CfRef);
+                    ESPACE.store(plist as usize, Ordering::Relaxed);
+                }
+            }
+        }
         msg_id(root, c"addSublayer:", layer);
         objc_autoreleasePoolPop(pool);
         Ok(layer)
@@ -301,6 +354,7 @@ impl LayerOut {
             finish: std::env::var_os("CUESTAR_GL_FINISH").is_some(),
             period: Duration::from_secs_f64(1.0 / hz),
             tick: Instant::now(),
+            on_main: std::env::var_os("CUESTAR_MAC_MAIN").is_some(),
         };
         unsafe { s.resize(size)? };
         Ok(s)
@@ -403,17 +457,18 @@ impl LayerOut {
                 gl::Flush();
             }
             if !self.layer.is_null() {
-                let pool = objc_autoreleasePoolPush();
-                let tx = objc_getClass(c"CATransaction".as_ptr()) as Id;
-                msg0(tx, c"begin");
-                msg_bool(tx, c"setDisableActions:", true);
-                msg_id(
-                    self.layer,
-                    c"setContents:",
-                    self.bufs[self.cur].surface as Id,
-                );
-                msg0(tx, c"commit");
-                objc_autoreleasePoolPop(pool);
+                let surface = self.bufs[self.cur].surface;
+                if self.on_main {
+                    // Retenues jusqu'à l'exécution sur le fil principal.
+                    let job = Box::new((msg0(self.layer, c"retain"), CFRetain(surface)));
+                    dispatch_async_f(
+                        &_dispatch_main_q as *const u8 as *const c_void,
+                        Box::into_raw(job) as *mut c_void,
+                        set_contents_job,
+                    );
+                } else {
+                    set_contents(self.layer, surface);
+                }
             }
             self.cur = next_index(self.cur);
             // Comme `flushBuffer` le faisait : ne rendre la main qu'au rafraîchissement suivant.
@@ -453,8 +508,30 @@ impl Drop for LayerOut {
     }
 }
 
-/// Facteur d'échelle ignoré par `msg_f64` : gardé pour une couche à `contentsScale` explicite.
-#[allow(dead_code)]
+/// Pose `surface` comme contenu de `layer`, sans animation implicite.
+unsafe fn set_contents(layer: Id, surface: CfRef) {
+    unsafe {
+        let pool = objc_autoreleasePoolPush();
+        let tx = objc_getClass(c"CATransaction".as_ptr()) as Id;
+        msg0(tx, c"begin");
+        msg_bool(tx, c"setDisableActions:", true);
+        msg_id(layer, c"setContents:", surface as Id);
+        msg0(tx, c"commit");
+        objc_autoreleasePoolPop(pool);
+    }
+}
+
+/// Tâche du fil principal : pose le contenu puis rend ce qu'elle avait retenu.
+extern "C" fn set_contents_job(ctx: *mut c_void) {
+    unsafe {
+        let (layer, surface) = *Box::from_raw(ctx as *mut (Id, CfRef));
+        set_contents(layer, surface);
+        CFRelease(surface);
+        msg0(layer, c"release");
+    }
+}
+
+/// Échelle du contenu de la couche : une IOSurface de N pixels sur un écran de facteur `scale`.
 unsafe fn set_contents_scale(layer: Id, scale: f64) {
     unsafe { msg_f64(layer, c"setContentsScale:", scale) }
 }

@@ -576,8 +576,19 @@ unsafe fn setup(
             )
             .map_err(|e| format!("OpenGL : {e}"))?;
             star_core::log::write(&format!(
-                "Affichage macOS : couche et IOSurface ({} × {})",
-                size.0, size.1
+                "Affichage macOS : couche et IOSurface ({} × {}) · {} · présentation sur le fil {}",
+                size.0,
+                size.1,
+                if super::mac_layer::tagged() {
+                    "espace colorimétrique de l'écran"
+                } else {
+                    "sans espace colorimétrique"
+                },
+                if std::env::var_os("CUESTAR_MAC_MAIN").is_some() {
+                    "principal"
+                } else {
+                    "d'affichage"
+                }
             ));
             Some(out)
         } else {
