@@ -22,6 +22,7 @@
   -12 dB et voie 2 à -24 dB).
 - **Console : le fader stéréo (ST) reste toujours à droite**, dans une colonne fixe : il ne défile
   plus avec les voies et reste visible quel que soit l'endroit où on est dans la rangée.
+  Il s'affiche aussi sur les consoles CL/QL (avant, seulement la DM3).
 
 ## 0.0.5 (13 décembre 2026)
 

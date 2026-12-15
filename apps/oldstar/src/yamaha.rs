@@ -185,11 +185,13 @@ fn session(
     }
     // DM3 : elle répond UnknownAddress aux commandes de vu-mètres (et d'EQ) : on ne les envoie pas.
     let dm3 = |hub: &Hub| crate::config::is_dm3(&cfg.model, &hub.yamaha_status().model);
+    // Fader général (stéréo) : toutes les consoles (QL1 : « St/Fader/Level » existe, x = 0).
+    for a in ["Fader/Level", "Fader/On"] {
+        q.get(&format!("{ST}/{a}"), 0, 0);
+    }
     if dm3(hub) {
-        // Fader général et groupes de mute : lecture seule à la connexion.
-        for a in ["Label/Name", "Fader/Level", "Fader/On"] {
-            q.get(&format!("{ST}/{a}"), 0, 0);
-        }
+        // Noms et groupes de mute : DM3 seulement, lecture seule à la connexion.
+        q.get(&format!("{ST}/Label/Name"), 0, 0);
         for g in 0..MUTE_GROUPS {
             q.get(&format!("{MUTE}/On"), g, 0);
             q.get(&format!("{MUTE}/Label/Name"), g, 0);
@@ -509,8 +511,8 @@ pub fn set_allowed(
         "Mix/Fader/On" => x < mixes && y == 0 && onoff(),
         "InCh/ToMix/Level" => x < channels && y < mixes && level(),
         "InCh/ToMix/On" => x < channels && y < mixes && onoff(),
-        "St/Fader/Level" => dm3 && x == 0 && y == 0 && level(),
-        "St/Fader/On" => dm3 && x == 0 && y == 0 && onoff(),
+        "St/Fader/Level" => x == 0 && y == 0 && level(),
+        "St/Fader/On" => x == 0 && y == 0 && onoff(),
         "MuteGrpCtrl/On" => dm3 && x < MUTE_GROUPS && y == 0 && onoff(),
         // EQ et coupe-bas (CL/QL) : adresses connues seulement, 4 bandes, nombres raisonnables.
         "InCh/PEQ/On" | "InCh/HPF/On" => !dm3 && x < channels && y == 0 && onoff(),
@@ -564,9 +566,10 @@ mod tests {
         );
         assert!(ok(true, "MIXER:Current/St/Fader/Level", 0, 0, json!(-500)));
         assert!(
-            !ok(false, "MIXER:Current/St/Fader/Level", 0, 0, json!(-500)),
-            "St est propre à la DM3"
+            ok(false, "MIXER:Current/St/Fader/Level", 0, 0, json!(-500)),
+            "le fader stéréo existe sur les CL/QL aussi"
         );
+        assert!(!ok(true, "MIXER:Current/St/Fader/Level", 1, 0, json!(-500)));
         assert!(ok(true, "MIXER:Current/MuteGrpCtrl/On", 5, 0, json!(1)));
         assert!(!ok(true, "MIXER:Current/MuteGrpCtrl/On", 6, 0, json!(1)));
         assert!(

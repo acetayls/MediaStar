@@ -568,7 +568,7 @@ impl Hub {
                         "meter_fps": cfg.meters().1,
                         "eq": !dm3,
                         "dm3": dm3,
-                        "master": dm3,
+                        "master": true,
                         "mute_groups": if dm3 { crate::yamaha::MUTE_GROUPS } else { 0 },
                     })
                 }
