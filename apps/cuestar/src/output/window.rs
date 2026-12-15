@@ -95,6 +95,21 @@ impl OutputApp {
             .as_deref()
             .map(refresh::modes)
             .unwrap_or_default();
+        // Diagnostic : la fréquence qui sert au calage des images (60 si l'écran n'en annonce pas).
+        star_core::log::info(&format!(
+            "Écran de sortie : {} · annoncé {} · utilisé {:.3} Hz · modes {:?}",
+            chosen
+                .as_ref()
+                .and_then(|m| m.name())
+                .unwrap_or_else(|| "?".into()),
+            chosen
+                .as_ref()
+                .and_then(|m| m.refresh_rate_millihertz())
+                .map(|r| format!("{:.3} Hz", r as f64 / 1000.0))
+                .unwrap_or_else(|| "aucune fréquence".into()),
+            self.refresh_hz,
+            self.modes
+        ));
         self.force_refresh();
 
         let mpv_version = match self.start_output(&window, chosen.as_ref()) {
