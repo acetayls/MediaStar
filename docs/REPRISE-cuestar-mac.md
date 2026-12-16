@@ -38,26 +38,120 @@ plus ; ni la fréquence de l'écran ni le mode fenêtre. Le coût est dans la **
   (calage `display-resample`) et on dessine, compose et présente les 145 : c'est ce qui coûte.
 - Ligne du journal confirmée : « Affichage macOS : couche et IOSurface ».
 
-## Ce qui vient d'être écrit et reste à valider (build 1526)
+## Saut des images répétées (build 1526) : validé au banc
 
-Dans `screen.rs`, si `g.skip_repeats()` (macOS avec couche), qu'aucune transition ni réglage ni
-NDI ni vignette due, et que toutes les images dues sont marquées `FRAME_INFO_REPEAT` (4) par mpv :
-`skip_deck` appelle `mpv_render_context_render` avec `SKIP_RENDERING` (13), puis `wait_vsync`, puis
-`report_swap`, sans composer ni présenter. Statistiques : champ « sautées ».
-**À vérifier sur Mac** : (1) vitesse de lecture toujours normale (c'est ce qui s'est déjà cassé) ;
-(2) « affichages ≈ 24, sautées ≈ 120 » ; (3) `WindowServer` et les deux `cuestar` sous 20 % ;
-(4) images perdues toujours à zéro. Si « sautées » reste à 0, mpv ne marque pas ces images
-`REPEAT` : il faudra une autre approche (voir les pistes). `CUESTAR_MAC_SANS_SAUT=1` désactive.
+Dans `screen.rs`, les images marquées `FRAME_INFO_REPEAT` sont sautées (`SKIP_RENDERING`), sans
+composer ni présenter. Au banc (voir plus bas) : affichages ≈ 30, sautées ≈ 110 par seconde sur un
+média à 30 i/s, `WindowServer` 25 % → 5,5 % de GPU. `CUESTAR_MAC_SANS_SAUT=1` désactive.
 
-## Pistes si ça ne suffit pas
+## Session du 15 au 16/12/2026, sur un Mac de développement (branche `cuestar-mac-metal`)
 
-1. `CVDisplayLink` pour donner à l'attente les vrais instants de rafraîchissement (au lieu de la
-   grille régulière).
-2. Passer la présentation en Metal (`CAMetalLayer`, mpv reste en OpenGL dans les IOSurface).
-   Plusieurs jours ; à garder en dernier recours.
-3. Variables d'essai déjà en place : `CUESTAR_MAC_MAIN=1` (contenu de la couche posé par le fil
-   principal), `CUESTAR_MAC_SANS_ESPACE=1`, `CUESTAR_GL_FINISH=1`, `CUESTAR_GL_LEGACY=1`.
-4. Écartées : quitter mpv (AVFoundation) ; `vo=gpu-next`/MoltenVK ; `CAOpenGLLayer`.
+Mac M1 Max, macOS 26.5, écran externe VG279 1080p 144 Hz. Rust installé en local : on compile
+et on mesure directement sur le Mac (`. ~/.cargo/env; cargo build --release -p cuestar`,
+`target/Frameworks` → lien vers `/Applications/MediaStar.app/Contents/Frameworks`). La cible
+`x86_64-pc-windows-msvc` est installée : `cargo check -p cuestar --target x86_64-pc-windows-msvc`
+vérifie le code Windows (compilation seulement, rien n'a tourné sous Windows).
+
+### Banc de mesure automatique : `tools/banc-mac`
+
+`banc.py` lance l'une après l'autre des variantes (CueStar réel avec ses variables d'essai, et un
+prototype Swift `proto/proto.swift` : CALayer, Metal, AVSampleBufferDisplayLayer, AVPlayer) et
+relève chaque seconde GPU/CPU de `WindowServer`, du lecteur et du décodeur VideoToolbox (`ioreg`
+AGXDeviceUserClient, `ps`). Rapport dans `tools/banc-mac/resultats/<date>/rapport.md`. Voir son
+`README.md`. Mesurer Mac réveillé, **déverrouillé**, sans y toucher : le banc lance `caffeinate`,
+mais l'écran de verrouillage et l'économiseur jouent un fond animé (WallpaperAerialsExtension,
+décodeur VideoToolbox) qui fausse tout (repos à 8 % GPU / 40 % CPU pour `WindowServer`). Les
+mesures de `resultats/20261216-0001` et après sont faussées ainsi.
+
+### Fait dans le code
+
+Mac (mesuré) :
+- **Présentation Metal par défaut** (`mac_layer.rs`) : `CAMetalLayer`, l'IOSurface composée est
+  copiée (blit) dans le drawable puis `presentDrawable`. `CUESTAR_MAC_CALAYER=1` revient à la
+  CALayer. Espace colorimétrique de l'écran posé sur la couche (sans lui, `WindowServer` convertit :
+  2,3 % de GPU au lieu de 0,6 %).
+- **CVDisplayLink** : l'attente se cale sur les vrais rafraîchissements de l'écran de la fenêtre.
+  `CUESTAR_MAC_GRILLE=1` revient à la grille régulière (nettement moins bonne : ~100 retards).
+- **Attente du rafraîchissement corrigée** (`Vsync::wait`) : elle oubliait d'abord les signaux
+  déjà arrivés, donc chaque image qui débordait sur un rafraîchissement en perdait un entier. mpv
+  (`display-resample`) avance d'une image par rafraîchissement annoncé : la lecture ralentissait
+  (vitesse 0,975, ~50 retards en 15 s). Maintenant : vitesse 0,999, 2 à 4 retards, comme le
+  prototype.
+- **Fenêtre de sortie placée par `NSWindow setFrame:`** (`on_top.rs`, `mac_cover`) : elle était
+  décalée de 30 points vers le bas.
+- **Fenêtre nettoyée** (`mac_layer.rs`, `attach`) : pas d'ombre, fond noir, vue winit qui ne
+  dessine rien (`layerContentsRedrawPolicy` jamais, `contents` vidé, fond noir). Gros gain :
+  `WindowServer` 5,7 % → 0,6 % de GPU (ombre seule : 3,3 points). La fenêtre de winit avait une
+  ombre, le fond système et une image plein écran de la vue sous la vidéo : `WindowServer`
+  recomposait tout à chaque image au lieu d'envoyer la surface telle quelle à l'écran.
+- **Plus rien du système sur la sortie** (`on_top.rs`, `mac_cover`) : style sans bord pur (ni
+  redimensionnement par les bords, ni Cmd + M), pas d'animation d'apparition, jamais rangée par le
+  pavage de macOS 15 ni par Stage Manager, visible avec une app en plein écran. Avec un écran
+  dédié (plusieurs écrans), niveau « bouclier » (`CGShieldingWindowLevel`) : notifications, volume,
+  Centre de contrôle ne passent plus devant l'image ; un seul écran : niveau 101 comme avant.
+- **Processus de sortie jamais ralenti** (`on_top::no_throttle`, appelé dans `run`) : ni App Nap
+  ni regroupement des minuteries (`NSProcessInfo beginActivity`, latence critique). La veille
+  reste réglée par l'option de la régie.
+- **Scripts intégrés de mpv coupés** (`window.rs`) : `load-scripts=no` ne vise que ceux de
+  l'utilisateur ; stats, console, select, positioning, commands, context_menu… tournaient dans
+  chaque lecteur (12 fils Lua). ~1 point de CPU en moins.
+- `CUESTAR_MAC_SYNC` (essai de synchro sur le son) retiré : sans effet.
+
+Windows (compilé, **pas essayé**) :
+- `on_top::bare` : DWM sans coins arrondis, bordure, fond Mica/acrylique, ombre ni cadre, ni
+  animations sur la sortie plein écran ; réglages du système rendus en mode fenêtre (touche F).
+  Feature `Win32_Graphics_Dwm` ajoutée dans `apps/cuestar/Cargo.toml`.
+- `on_top::no_throttle` : jamais bridé par EcoQoS, résolution de minuterie respectée.
+
+### Mesures propres (boucle logo Talents71, 30 i/s, écran 144 Hz, 15 s)
+
+| Version | WindowServer GPU | Lecteur CPU | Retards | Vitesse |
+|---|---|---|---|---|
+| Repos | 0,7 à 1,2 % | — | — | — |
+| Build 1526 (CALayer, grille) | 5,5 % | ~15 % | ~160 /20 s | 0,92 |
+| Metal + CVDisplayLink, fenêtre winit telle quelle | 5,7 % | 19 % | 45–120 | 0,95–0,98 |
+| … sans l'ombre seulement | 2,4 % | 20 % | 48 | 0,98 |
+| … fenêtre nettoyée | 0,6 % | 20 % | 45–52 | 0,975 |
+| … + attente corrigée | 0,7 % | 20,5 % | 2–4 | 0,999 |
+| **… + scripts mpv coupés (actuel)** | **1,0 %** (repos 1,0) | **19,3 %** | **3** | **0,999** |
+| Prototype Swift Metal | 0,4–1,7 % | 16–17 % | 2–12 | 0,993–0,998 |
+
+Écart restant avec le prototype (~1,5 point de GPU, ~3 de CPU) : la passe de composition de
+CueStar (mapping, fondus, deux lecteurs) et le second lecteur mpv. C'est le travail de CueStar :
+la contourner dans le cas simple ajouterait un chemin à part pour presque rien. Pas fait.
+
+### Choix faits
+
+- **Garder `display-resample`** (calage sur l'écran) : la synchro sur le son ne gagnerait que ~2
+  points de CPU au prototype, et le calage donne la meilleure fluidité quelle que soit la
+  fréquence de l'écran. Avec l'attente corrigée, la vitesse est juste.
+- **Metal + CVDisplayLink + fenêtre nue** : le chemin par défaut.
+
+## Principe confirmé par l'utilisateur
+
+CueStar est une application plein écran qui fait elle-même toute la composition : **le système ne
+doit en aucun cas avoir d'incidence sur le rendu**. Aucune ombre, aucun fond, aucun effet du
+système sur la fenêtre de sortie, sur toutes les plateformes. Le but est une seule surface opaque
+envoyée telle quelle à l'écran.
+
+## Reste à faire
+
+1. Faire valider par l'utilisateur à l'œil sur le Mac (fluidité, couleurs, fondus, touche F
+   fenêtre/plein écran, notifications cachées par la sortie, clavier toujours actif sur la sortie).
+2. **Windows** (détail dans `docs/REPRISE-cuestar-windows.md`) : essayer la sortie (coins, bordure, animations, touche F) ; vérifier dans PresentMon
+   que la sortie est en « Hardware: Independent Flip ». L'erreur d'attente du Mac n'existe pas
+   dans `screen_d3d11.rs` (DXGI cale sur l'écran par son objet d'attente), mais Windows compose et
+   présente encore les ~144 images/s, répétitions comprises (`skip_repeats` faux) : piste
+   d'économie, à mesurer sur le PC (il faudrait alors une attente du rafraîchissement dans
+   `wait_vsync`, par exemple `IDXGIOutput::WaitForVBlank`).
+3. Puis retirer les variables d'essai : `CUESTAR_MAC_CALAYER`, `CUESTAR_MAC_GRILLE`,
+   `CUESTAR_MAC_SANS_SAUT`, `CUESTAR_MAC_MAIN`, `CUESTAR_MAC_SANS_ESPACE`, `CUESTAR_GL_FINISH`,
+   `CUESTAR_GL_LEGACY` (voir « Dernier build » ci-dessous). Écartées : quitter mpv
+   (AVFoundation) ; `vo=gpu-next`/MoltenVK ; `CAOpenGLLayer` ; AVSampleBufferDisplayLayer
+   (`WindowServer` ~29 % CPU).
+4. Commité sur la branche `cuestar-mac-metal` (pas encore sur `main` ni poussé). Fichiers : `apps/cuestar/`
+   (Cargo.toml, output/mac_layer.rs, on_top.rs, screen_gl.rs, window.rs, mod.rs),
+   `docs/REPRISE-cuestar-mac.md`, `docs/REPRISE-cuestar-windows.md`, `tools/banc-mac/` (sans `resultats/` ni `build/`).
 
 ## Dernier build, sans les diagnostics
 
@@ -70,7 +164,7 @@ GitHub.
 
 ## Pratique
 
-- Le code macOS ne se compile pour de bon que sur GitHub ; depuis Windows :
+- Le code macOS se compile sur GitHub ou sur le Mac de développement ; depuis Windows :
   `cargo check -p cuestar --target aarch64-apple-darwin --tests` (~100 s, à lancer en arrière-plan).
 - Le journal de CueStar est en **UTC** (voulu, ne pas changer) : sur le Mac de l'utilisateur,
   l'heure locale = journal + 1 h en hiver.

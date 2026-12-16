@@ -587,6 +587,7 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
         }
     };
     event_loop.set_control_flow(ControlFlow::Wait);
+    on_top::no_throttle();
     let proxy = event_loop.create_proxy();
 
     // Lecture des commandes de la régie. Fin de flux = régie fermée : on s'arrête aussi.

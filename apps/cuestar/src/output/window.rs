@@ -70,9 +70,10 @@ impl OutputApp {
             el.create_window(attrs)
                 .map_err(|e| format!("fenêtre de sortie : {e}"))?,
         );
-        #[cfg(target_os = "macos")]
         if fullscreen {
+            #[cfg(target_os = "macos")]
             on_top::mac_cover(&window, chosen.as_ref(), true);
+            on_top::bare(&window, true);
         }
         if on_top {
             on_top::install(&window);
@@ -154,6 +155,7 @@ impl OutputApp {
             on_top::mac_cover(&window, self.screen.as_ref(), true);
             #[cfg(not(target_os = "macos"))]
             window.set_fullscreen(Some(Fullscreen::Borderless(self.screen.clone())));
+            on_top::bare(&window, true);
             if self.single {
                 window.set_cursor_visible(false);
             } else if self.on_top_installed {
@@ -171,6 +173,7 @@ impl OutputApp {
             on_top::mac_cover(&window, None, false);
             #[cfg(not(target_os = "macos"))]
             window.set_fullscreen(None);
+            on_top::bare(&window, false);
             window.set_cursor_visible(true);
             let _ = window.request_inner_size(winit::dpi::LogicalSize::new(960.0, 540.0));
             window.focus_window();
@@ -214,6 +217,16 @@ impl OutputApp {
             ("config", "no"),
             ("load-scripts", "no"),
             ("ytdl", "no"),
+            // Scripts intégrés à mpv (un fil Lua chacun, par lecteur) : aucun ne sert ici.
+            // Une option que ce mpv ne connaît pas est simplement refusée.
+            ("load-stats-overlay", "no"),
+            ("load-console", "no"),
+            ("load-select", "no"),
+            ("load-positioning", "no"),
+            ("load-commands", "no"),
+            ("load-context-menu", "no"),
+            ("load-auto-profiles", "no"),
+            ("load-osd-console", "no"),
             ("idle", "yes"),
             ("keep-open", "yes"),
             ("osc", "no"),

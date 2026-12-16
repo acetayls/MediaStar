@@ -11,10 +11,19 @@
 //! d'une sous-couche de la vue, sous `CATransaction`. macOS la présente au prochain
 //! rafraîchissement, sans passer par la surface OpenGL de la fenêtre.
 //!
-//! Écrit sous Windows (vérifié par `cargo check --target aarch64-apple-darwin`), à essayer sur
-//! un vrai Mac. `CUESTAR_GL_LEGACY=1` rend l'ancien chemin ; `CUESTAR_GL_FINISH=1` attend la
-//! fin du dessin avant de présenter (au lieu d'un simple envoi) pour écarter un défaut de
-//! synchronisation entre OpenGL et la couche.
+//! Présentation par Metal (par défaut) : la sous-couche est une `CAMetalLayer` ; chaque image
+//! composée dans une IOSurface est copiée par le GPU dans un « drawable » de la couche, que Metal
+//! présente. Mesuré au banc (tools/banc-mac, 15/12/2026, M1 Max, 1080p 144 Hz) : `WindowServer`
+//! à 0,1 % de GPU, comme AVPlayer, contre 2 à 6 % quand l'IOSurface devient le contenu d'une
+//! `CALayer` (`CUESTAR_MAC_CALAYER=1` rend ce chemin).
+//!
+//! Attente du rafraîchissement : `CVDisplayLink` de l'écran de la fenêtre, qui donne les vrais
+//! instants de rafraîchissement. La grille régulière d'avant (`CUESTAR_MAC_GRILLE=1`) dérivait :
+//! lecture à 0,91 de la vitesse sur un média sans son.
+//!
+//! `CUESTAR_GL_LEGACY=1` rend l'ancien chemin (contexte attaché à la vue) ; `CUESTAR_GL_FINISH=1`
+//! attend la fin du dessin avant de présenter avec la `CALayer` (Metal l'attend toujours : il lit
+//! l'IOSurface que OpenGL vient d'écrire).
 
 use std::ffi::{c_void, CStr};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -42,6 +51,8 @@ extern "C" {
     fn CGColorSpaceCopyPropertyList(space: CfRef) -> CfRef;
 }
 
+/// Écran de la fenêtre (`CGDirectDisplayID` + 1), posé par `attach` ; 0 : inconnu.
+static ECRAN: AtomicUsize = AtomicUsize::new(0);
 #[link(name = "System")]
 extern "C" {
     static _dispatch_main_q: u8;
@@ -50,6 +61,39 @@ extern "C" {
         context: *mut c_void,
         work: extern "C" fn(*mut c_void),
     );
+    fn dispatch_semaphore_create(value: isize) -> *mut c_void;
+    fn dispatch_semaphore_signal(sem: *mut c_void) -> isize;
+    fn dispatch_semaphore_wait(sem: *mut c_void, timeout: u64) -> isize;
+    fn dispatch_time(when: u64, delta: i64) -> u64;
+    fn dispatch_release(obj: *mut c_void);
+}
+
+#[link(name = "Metal", kind = "framework")]
+extern "C" {
+    fn MTLCreateSystemDefaultDevice() -> Id;
+}
+
+type DisplayLinkCallback = extern "C" fn(
+    link: *mut c_void,
+    now: *const c_void,
+    output: *const c_void,
+    flags_in: u64,
+    flags_out: *mut u64,
+    ctx: *mut c_void,
+) -> i32;
+
+#[link(name = "CoreVideo", kind = "framework")]
+extern "C" {
+    fn CVDisplayLinkCreateWithCGDisplay(display: u32, link: *mut *mut c_void) -> i32;
+    fn CVDisplayLinkCreateWithActiveCGDisplays(link: *mut *mut c_void) -> i32;
+    fn CVDisplayLinkSetOutputCallback(
+        link: *mut c_void,
+        callback: DisplayLinkCallback,
+        ctx: *mut c_void,
+    ) -> i32;
+    fn CVDisplayLinkStart(link: *mut c_void) -> i32;
+    fn CVDisplayLinkStop(link: *mut c_void) -> i32;
+    fn CVDisplayLinkRelease(link: *mut c_void);
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -116,6 +160,10 @@ extern "C" {
 
 /// Format de pixel « BGRA » des IOSurface (code de quatre caractères).
 const PIXEL_FORMAT_BGRA: i32 = 0x4247_5241;
+/// `MTLPixelFormatBGRA8Unorm`.
+const MTL_BGRA8: usize = 80;
+/// `MTLTextureUsageShaderRead`.
+const MTL_USAGE_READ: usize = 1;
 /// `kCFNumberSInt32Type`.
 const CF_SINT32: isize = 3;
 /// Nombre d'IOSurface en rotation : une affichée, une en cours de dessin, une de réserve.
@@ -153,6 +201,148 @@ unsafe fn msg_f64(obj: Id, name: &CStr, a: f64) {
     let f: unsafe extern "C" fn(Id, *const c_void, f64) =
         unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
     unsafe { f(obj, sel(name), a) }
+}
+
+unsafe fn msg_usize(obj: Id, name: &CStr, a: usize) {
+    let f: unsafe extern "C" fn(Id, *const c_void, usize) =
+        unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+    unsafe { f(obj, sel(name), a) }
+}
+
+unsafe fn msg_id2(obj: Id, name: &CStr, a: Id, b: Id) -> Id {
+    let f: unsafe extern "C" fn(Id, *const c_void, Id, Id) -> Id =
+        unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+    unsafe { f(obj, sel(name), a, b) }
+}
+
+/// `CGSize` passé par valeur (`setDrawableSize:`).
+unsafe fn msg_size(obj: Id, name: &CStr, w: f64, h: f64) {
+    let f: unsafe extern "C" fn(Id, *const c_void, f64, f64) =
+        unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+    unsafe { f(obj, sel(name), w, h) }
+}
+
+unsafe fn msg_ret_u32(obj: Id, name: &CStr) -> u32 {
+    let f: unsafe extern "C" fn(Id, *const c_void) -> u32 =
+        unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+    unsafe { f(obj, sel(name)) }
+}
+
+/// `respondsToSelector:`.
+unsafe fn responds(obj: Id, name: &CStr) -> bool {
+    let f: unsafe extern "C" fn(Id, *const c_void, *const c_void) -> i8 =
+        unsafe { std::mem::transmute(objc_msgSend as unsafe extern "C" fn()) };
+    !obj.is_null() && unsafe { f(obj, sel(c"respondsToSelector:"), sel(name)) } != 0
+}
+
+/// Texture Metal lisant l'IOSurface `surface` (retenue une fois).
+unsafe fn metal_texture(device: Id, surface: CfRef, w: u32, h: u32) -> Id {
+    unsafe {
+        let class = objc_getClass(c"MTLTextureDescriptor".as_ptr()) as Id;
+        let make: unsafe extern "C" fn(Id, *const c_void, usize, usize, usize, i8) -> Id =
+            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let desc = make(
+            class,
+            sel(c"texture2DDescriptorWithPixelFormat:width:height:mipmapped:"),
+            MTL_BGRA8,
+            w as usize,
+            h as usize,
+            0,
+        );
+        if desc.is_null() {
+            return std::ptr::null_mut();
+        }
+        msg_usize(desc, c"setUsage:", MTL_USAGE_READ);
+        let new: unsafe extern "C" fn(Id, *const c_void, Id, CfRef, usize) -> Id =
+            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        new(
+            device,
+            sel(c"newTextureWithDescriptor:iosurface:plane:"),
+            desc,
+            surface,
+            0,
+        )
+    }
+}
+
+/// Signale chaque rafraîchissement de l'écran au fil d'affichage.
+extern "C" fn on_vsync(
+    _link: *mut c_void,
+    _now: *const c_void,
+    _output: *const c_void,
+    _flags_in: u64,
+    _flags_out: *mut u64,
+    ctx: *mut c_void,
+) -> i32 {
+    unsafe { dispatch_semaphore_signal(ctx) };
+    0
+}
+
+/// Réveil à chaque rafraîchissement de l'écran (CVDisplayLink).
+struct Vsync {
+    link: *mut c_void,
+    sem: *mut c_void,
+}
+
+impl Vsync {
+    /// Lien sur l'écran `display` (ou les écrans actifs si inconnu).
+    fn new(display: Option<u32>) -> Option<Self> {
+        unsafe {
+            let mut link = std::ptr::null_mut();
+            let r = match display {
+                Some(d) => CVDisplayLinkCreateWithCGDisplay(d, &mut link),
+                None => CVDisplayLinkCreateWithActiveCGDisplays(&mut link),
+            };
+            if r != 0 || link.is_null() {
+                return None;
+            }
+            let sem = dispatch_semaphore_create(0);
+            if sem.is_null() {
+                CVDisplayLinkRelease(link);
+                return None;
+            }
+            if CVDisplayLinkSetOutputCallback(link, on_vsync, sem) != 0
+                || CVDisplayLinkStart(link) != 0
+            {
+                CVDisplayLinkRelease(link);
+                dispatch_release(sem);
+                return None;
+            }
+            Some(Self { link, sem })
+        }
+    }
+
+    /// Attend le rafraîchissement qui suit la dernière attente : déjà passé pendant le travail
+    /// (image longue à préparer), on repart aussitôt au lieu de perdre une période entière ; les
+    /// suivants, s'il y en a, sont oubliés. Faux si aucun n'est venu dans `limit`.
+    ///
+    /// Les oublier d'abord faisait perdre un rafraîchissement à chaque image qui débordait : mpv
+    /// avance d'une image par rafraîchissement annoncé (`display-resample`), la lecture prenait
+    /// donc du retard (vitesse 0,975 et ~50 images en retard en 15 s au banc, contre 0,998 et 2).
+    fn wait(&self, limit: Duration) -> bool {
+        unsafe {
+            let deadline = dispatch_time(0, limit.as_nanos().min(i64::MAX as u128) as i64);
+            let ok = dispatch_semaphore_wait(self.sem, deadline) == 0;
+            while dispatch_semaphore_wait(self.sem, 0) == 0 {}
+            ok
+        }
+    }
+}
+
+impl Drop for Vsync {
+    fn drop(&mut self) {
+        unsafe {
+            CVDisplayLinkStop(self.link);
+            CVDisplayLinkRelease(self.link);
+            dispatch_release(self.sem);
+        }
+    }
+}
+
+/// Présentation par Metal : file de commandes du GPU de la couche.
+struct Metal {
+    device: Id,
+    queue: Id,
 }
 
 /// Rectangle en points d'une image de `size` pixels sur un écran de facteur `scale`.
@@ -260,12 +450,19 @@ struct Buf {
     surface: CfRef,
     tex: u32,
     fbo: u32,
+    /// Texture Metal de la même IOSurface (nulle sans Metal).
+    mtl: Id,
 }
 
 /// Sortie par couche : IOSurface en rotation, dessinées par OpenGL, affichées par `layer`.
 pub struct LayerOut {
-    /// Sous-couche de la vue (nulle dans les essais sans fenêtre).
+    /// Sous-couche de la vue (nulle dans les essais sans fenêtre) : `CAMetalLayer`, ou `CALayer`
+    /// avec `CUESTAR_MAC_CALAYER`.
     layer: Id,
+    /// Présentation par Metal (None : l'IOSurface devient le contenu de la `CALayer`).
+    metal: Option<Metal>,
+    /// Rafraîchissements de l'écran (None : grille régulière).
+    vsync: Option<Vsync>,
     /// Contexte CGL qui dessine (pour lier les IOSurface aux textures).
     cgl: *mut c_void,
     size: (u32, u32),
@@ -290,46 +487,156 @@ pub unsafe fn attach(view: Id, size: (u32, u32), scale: f64) -> Result<Id, Strin
         if view.is_null() {
             return Err("vue de la fenêtre introuvable".into());
         }
-        let class = objc_getClass(c"CALayer".as_ptr()) as Id;
-        if class.is_null() {
-            return Err("classe CALayer introuvable".into());
-        }
         let pool = objc_autoreleasePoolPush();
         msg_bool(view, c"setWantsLayer:", true);
         let root = msg0(view, c"layer");
-        let layer = msg0(msg0(class, c"alloc"), c"init");
-        if root.is_null() || layer.is_null() {
+        if root.is_null() {
+            objc_autoreleasePoolPop(pool);
+            return Err("couche de la vue introuvable".into());
+        }
+        // Toute la chaîne est opaque : `WindowServer` n'a rien à mélanger avec ce qui est dessous.
+        msg_bool(root, c"setOpaque:", true);
+        let window = msg0(view, c"window");
+        let mut cg_space: Id = std::ptr::null_mut();
+        if !window.is_null() {
+            msg_bool(window, c"setOpaque:", true);
+            if std::env::var_os("CUESTAR_MAC_SANS_ESPACE").is_none() {
+                let ns_space = msg0(window, c"colorSpace");
+                if !ns_space.is_null() {
+                    cg_space = msg0(ns_space, c"CGColorSpace");
+                }
+                if !cg_space.is_null() {
+                    let plist = CGColorSpaceCopyPropertyList(cg_space as CfRef);
+                    ESPACE.store(plist as usize, Ordering::Relaxed);
+                }
+            }
+            // Écran de la fenêtre, pour se caler sur ses rafraîchissements.
+            let screen = msg0(window, c"screen");
+            let desc = if screen.is_null() {
+                std::ptr::null_mut()
+            } else {
+                msg0(screen, c"deviceDescription")
+            };
+            if !desc.is_null() {
+                let nsstring = objc_getClass(c"NSString".as_ptr()) as Id;
+                let make: unsafe extern "C" fn(Id, *const c_void, *const std::ffi::c_char) -> Id =
+                    std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+                let key = make(
+                    nsstring,
+                    sel(c"stringWithUTF8String:"),
+                    c"NSScreenNumber".as_ptr(),
+                );
+                let num = msg_id(desc, c"objectForKey:", key);
+                if !num.is_null() {
+                    let id = msg_ret_u32(num, c"unsignedIntValue");
+                    ECRAN.store(id as usize + 1, Ordering::Relaxed);
+                }
+            }
+        }
+        let layer = match metal_layer(size, cg_space) {
+            Some(l) => l,
+            None => {
+                let class = objc_getClass(c"CALayer".as_ptr()) as Id;
+                if class.is_null() {
+                    objc_autoreleasePoolPop(pool);
+                    return Err("classe CALayer introuvable".into());
+                }
+                msg0(msg0(class, c"alloc"), c"init")
+            }
+        };
+        if layer.is_null() {
             objc_autoreleasePoolPop(pool);
             return Err("couche de la vue introuvable".into());
         }
         msg_rect(layer, c"setFrame:", frame_points(size, scale));
         msg_bool(layer, c"setOpaque:", true);
         set_contents_scale(layer, scale);
-        // Toute la chaîne est opaque : `WindowServer` n'a rien à mélanger avec ce qui est dessous.
-        msg_bool(root, c"setOpaque:", true);
-        let window = msg0(view, c"window");
+        // Rien d'autre que la vidéo à composer pour `WindowServer` : l'ombre de la fenêtre, son fond
+        // système et l'image de la vue winit sous la couche lui coûtaient ~5 % de GPU à 144 Hz
+        // (relevé au banc, tools/banc-mac : 5,7 % avant, 0,7 % après, autant qu'au repos).
+        let black = msg0(objc_getClass(c"NSColor".as_ptr()) as Id, c"blackColor");
         if !window.is_null() {
-            msg_bool(window, c"setOpaque:", true);
-            if std::env::var_os("CUESTAR_MAC_SANS_ESPACE").is_none() {
-                let ns_space = msg0(window, c"colorSpace");
-                let cg_space = if ns_space.is_null() {
-                    std::ptr::null_mut()
-                } else {
-                    msg0(ns_space, c"CGColorSpace")
-                };
-                if !cg_space.is_null() {
-                    let plist = CGColorSpaceCopyPropertyList(cg_space as CfRef);
-                    ESPACE.store(plist as usize, Ordering::Relaxed);
-                }
-            }
+            msg_id(window, c"setBackgroundColor:", black);
+            msg_bool(window, c"setHasShadow:", false);
         }
+        msg_usize(view, c"setLayerContentsRedrawPolicy:", 0); // jamais : la vue ne dessine rien
+        msg_id(root, c"setContents:", std::ptr::null_mut());
+        msg_id(root, c"setBackgroundColor:", msg0(black, c"CGColor"));
         msg_id(root, c"addSublayer:", layer);
+        if std::env::var_os("CUESTAR_DEBUG").is_some() {
+            let rect = |obj: Id, name: &CStr| -> CgRect {
+                let f: unsafe extern "C" fn(Id, *const c_void) -> CgRect =
+                    std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+                f(obj, sel(name))
+            };
+            let n = msg0(root, c"sublayers");
+            let count: unsafe extern "C" fn(Id, *const c_void) -> usize =
+                std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+            eprintln!(
+                "couche : vue {:?} · couche racine {:?} ({} sous-couches) · couche {:?} · fenêtre {:?} · échelle {scale} · taille {size:?}",
+                rect(view, c"bounds"),
+                rect(root, c"bounds"),
+                if n.is_null() { 0 } else { count(n, sel(c"count")) },
+                rect(layer, c"frame"),
+                if window.is_null() { CgRect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 } } else { rect(window, c"frame") },
+            );
+        }
         objc_autoreleasePoolPop(pool);
         Ok(layer)
     }
 }
 
+/// `CAMetalLayer` prête à présenter des images BGRA de `size` pixels (retenue une fois), ou None
+/// si Metal manque ou que `CUESTAR_MAC_CALAYER` est posé. À appeler sur le fil principal.
+unsafe fn metal_layer(size: (u32, u32), cg_space: Id) -> Option<Id> {
+    if std::env::var_os("CUESTAR_MAC_CALAYER").is_some() {
+        return None;
+    }
+    unsafe {
+        let class = objc_getClass(c"CAMetalLayer".as_ptr()) as Id;
+        if class.is_null() {
+            return None;
+        }
+        let device = MTLCreateSystemDefaultDevice();
+        if device.is_null() {
+            return None;
+        }
+        let layer = msg0(msg0(class, c"alloc"), c"init");
+        if layer.is_null() {
+            msg0(device, c"release");
+            return None;
+        }
+        msg_id(layer, c"setDevice:", device);
+        msg0(device, c"release");
+        msg_usize(layer, c"setPixelFormat:", MTL_BGRA8);
+        // Le drawable reçoit une copie (blit) : il ne peut pas être réservé à l'affichage.
+        msg_bool(layer, c"setFramebufferOnly:", false);
+        msg_size(
+            layer,
+            c"setDrawableSize:",
+            size.0.max(1) as f64,
+            size.1.max(1) as f64,
+        );
+        msg_bool(layer, c"setDisplaySyncEnabled:", true);
+        msg_usize(layer, c"setMaximumDrawableCount:", 3);
+        if !cg_space.is_null() {
+            msg_id(layer, c"setColorspace:", cg_space);
+        }
+        Some(layer)
+    }
+}
+
 impl LayerOut {
+    /// Présentation par Metal ?
+    pub fn is_metal(&self) -> bool {
+        self.metal.is_some()
+    }
+
+    /// Calé sur les rafraîchissements réels de l'écran (CVDisplayLink) ?
+    pub fn has_vsync(&self) -> bool {
+        self.vsync.is_some()
+    }
+
     /// Prépare les IOSurface. `ctx` : NSOpenGLContext (ou nul dans les essais, avec `cgl`).
     /// Le contexte OpenGL doit être courant sur ce fil.
     pub unsafe fn new(
@@ -344,8 +651,32 @@ impl LayerOut {
         } else {
             60.0
         };
+        let metal = unsafe {
+            if responds(layer, c"nextDrawable") {
+                let device = msg0(layer, c"device");
+                let queue = if device.is_null() {
+                    std::ptr::null_mut()
+                } else {
+                    msg0(device, c"newCommandQueue")
+                };
+                (!queue.is_null()).then_some(Metal { device, queue })
+            } else {
+                None
+            }
+        };
+        let vsync = if layer.is_null() || std::env::var_os("CUESTAR_MAC_GRILLE").is_some() {
+            None
+        } else {
+            let display = match ECRAN.load(Ordering::Relaxed) {
+                0 => None,
+                n => Some((n - 1) as u32),
+            };
+            Vsync::new(display)
+        };
         let mut s = Self {
             layer,
+            metal,
+            vsync,
             cgl,
             size: (0, 0),
             scale,
@@ -410,7 +741,25 @@ impl LayerOut {
                 gl::ClearColor(0.0, 0.0, 0.0, 1.0);
                 gl::Clear(gl::COLOR_BUFFER_BIT);
                 gl::BindFramebuffer(gl::FRAMEBUFFER, 0);
-                self.bufs.push(Buf { surface, tex, fbo });
+                let mtl = match &self.metal {
+                    Some(m) => {
+                        let t = metal_texture(m.device, surface, w, h);
+                        if t.is_null() {
+                            gl::DeleteFramebuffers(1, &fbo);
+                            gl::DeleteTextures(1, &tex);
+                            CFRelease(surface);
+                            return Err("texture Metal de l'IOSurface non créée".into());
+                        }
+                        t
+                    }
+                    None => std::ptr::null_mut(),
+                };
+                self.bufs.push(Buf {
+                    surface,
+                    tex,
+                    fbo,
+                    mtl,
+                });
             }
             gl::BindTexture(gl::TEXTURE_RECTANGLE, 0);
             gl::Flush();
@@ -422,6 +771,9 @@ impl LayerOut {
                 msg0(tx, c"begin");
                 msg_bool(tx, c"setDisableActions:", true);
                 msg_rect(self.layer, c"setFrame:", frame_points(size, self.scale));
+                if self.metal.is_some() {
+                    msg_size(self.layer, c"setDrawableSize:", w as f64, h as f64);
+                }
                 msg0(tx, c"commit");
                 objc_autoreleasePoolPop(pool);
             }
@@ -449,6 +801,33 @@ impl LayerOut {
     pub unsafe fn present(&mut self) {
         unsafe {
             if self.bufs.is_empty() {
+                return;
+            }
+            if let Some(m) = &self.metal {
+                // Metal lit l'IOSurface : le dessin OpenGL doit être fini.
+                gl::Finish();
+                if !self.layer.is_null() {
+                    let pool = objc_autoreleasePoolPush();
+                    let drawable = msg0(self.layer, c"nextDrawable");
+                    let cb = msg0(m.queue, c"commandBuffer");
+                    if !drawable.is_null() && !cb.is_null() {
+                        let enc = msg0(cb, c"blitCommandEncoder");
+                        if !enc.is_null() {
+                            msg_id2(
+                                enc,
+                                c"copyFromTexture:toTexture:",
+                                self.bufs[self.cur].mtl,
+                                msg0(drawable, c"texture"),
+                            );
+                            msg0(enc, c"endEncoding");
+                            msg_id(cb, c"presentDrawable:", drawable);
+                            msg0(cb, c"commit");
+                        }
+                    }
+                    objc_autoreleasePoolPop(pool);
+                }
+                self.cur = next_index(self.cur);
+                self.wait_tick();
                 return;
             }
             if self.finish {
@@ -479,6 +858,13 @@ impl LayerOut {
     /// mpv date chaque image à cet instant (`report_swap`) : sans attente, ses mesures de
     /// l'écran sont fausses et il accélère ou ralentit la vidéo pour les rattraper.
     pub fn wait_tick(&mut self) {
+        if let Some(v) = &self.vsync {
+            // Écran éteint ou débranché : plus de réveil, on retombe sur la grille.
+            if v.wait(self.period * 4) {
+                self.tick = Instant::now();
+                return;
+            }
+        }
         let now = Instant::now();
         self.tick = next_tick(self.tick, now, self.period);
         if let Some(wait) = self.tick.checked_duration_since(now) {
@@ -491,6 +877,9 @@ impl LayerOut {
             for b in self.bufs.drain(..) {
                 gl::DeleteFramebuffers(1, &b.fbo);
                 gl::DeleteTextures(1, &b.tex);
+                if !b.mtl.is_null() {
+                    msg0(b.mtl, c"release");
+                }
                 CFRelease(b.surface);
             }
         }
@@ -499,7 +888,13 @@ impl LayerOut {
 
 impl Drop for LayerOut {
     fn drop(&mut self) {
+        // Plus de réveils avant de défaire le reste.
+        self.vsync = None;
         unsafe {
+            self.free_bufs();
+            if let Some(m) = self.metal.take() {
+                msg0(m.queue, c"release");
+            }
             if !self.layer.is_null() {
                 let pool = objc_autoreleasePoolPush();
                 msg0(self.layer, c"removeFromSuperlayer");

@@ -576,9 +576,19 @@ unsafe fn setup(
             )
             .map_err(|e| format!("OpenGL : {e}"))?;
             star_core::log::write(&format!(
-                "Affichage macOS : couche et IOSurface ({} × {}) · {} · présentation sur le fil {}",
+                "Affichage macOS : {} et IOSurface ({} × {}) · {} · {} · présentation sur le fil {}",
+                if out.is_metal() {
+                    "Metal"
+                } else {
+                    "couche (CALayer)"
+                },
                 size.0,
                 size.1,
+                if out.has_vsync() {
+                    "calé sur l'écran (CVDisplayLink)"
+                } else {
+                    "grille régulière"
+                },
                 if super::mac_layer::tagged() {
                     "espace colorimétrique de l'écran"
                 } else {
