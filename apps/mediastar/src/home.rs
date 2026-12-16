@@ -181,7 +181,19 @@ struct Home {
     error: Option<String>,
     settings: Settings,
     updater: Updater,
+    /// Fenêtre « À propos » ouverte.
+    about_open: bool,
+    /// Où elle s'ouvre : près du coin de la fenêtre MediaStar (point fixé à l'ouverture).
+    about_pos: Option<egui::Pos2>,
 }
+
+/// Liens de la fenêtre « À propos ».
+const URL_REPO: &str = "https://github.com/acetayls/MediaStar";
+const URL_SITE: &str = "https://acetayls.github.io/MediaStar/";
+const URL_RELEASES: &str = "https://github.com/acetayls/MediaStar/releases";
+const URL_ISSUES: &str = "https://github.com/acetayls/MediaStar/issues";
+const URL_DISCUSSIONS: &str = "https://github.com/acetayls/MediaStar/discussions";
+const URL_CHANGELOG: &str = "https://github.com/acetayls/MediaStar/blob/main/CHANGELOG.md";
 
 impl Home {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
@@ -199,6 +211,39 @@ impl Home {
             error: None,
             settings,
             updater,
+            about_open: false,
+            about_pos: None,
+        }
+    }
+
+    /// Fenêtre « À propos » : une vraie fenêtre du système, que l'on peut déplacer hors de
+    /// l'accueil (autre écran, par exemple). Elle se rouvre là où elle a été fermée.
+    fn about_window(&mut self, ctx: &egui::Context) {
+        if !self.about_open {
+            return;
+        }
+        let key = "a-propos";
+        let mut vp = egui::ViewportBuilder::default()
+            .with_title(tr("À propos de MediaStar", "About MediaStar"))
+            .with_inner_size([520.0, 650.0])
+            .with_min_inner_size([360.0, 320.0]);
+        if let Some(pos) = self.about_pos {
+            vp = vp.with_position(pos);
+        }
+        let id = egui::ViewportId::from_hash_of(key);
+        let mut open = true;
+        ctx.show_viewport_immediate(id, vp, |ui, _| {
+            if ui.ctx().input(|i| i.viewport().close_requested()) {
+                open = false;
+            }
+            egui::CentralPanel::default()
+                .frame(egui::Frame::new().fill(theme::BG).inner_margin(18))
+                .show(ui, |ui| {
+                    egui::ScrollArea::vertical().show(ui, about_body);
+                });
+        });
+        if !open {
+            self.about_open = false;
         }
     }
 
@@ -276,6 +321,23 @@ impl eframe::App for Home {
                     if ui.add(app_bar::text_button(&label, on)).clicked() {
                         self.updater.open = !self.updater.open;
                     }
+                    // À gauche de « Mise à jour » : le projet, son auteur, ses liens.
+                    if ui
+                        .add(app_bar::text_button(
+                            tr("À propos", "About"),
+                            self.about_open,
+                        ))
+                        .clicked()
+                    {
+                        self.about_open = !self.about_open;
+                        if self.about_open {
+                            // Ouverture près du coin de la fenêtre MediaStar, pas là où Windows la met.
+                            self.about_pos = ui
+                                .ctx()
+                                .input(|i| i.viewport().outer_rect)
+                                .map(|r| r.min + vec2(40.0, 40.0));
+                        }
+                    }
                 });
             });
         });
@@ -285,6 +347,7 @@ impl eframe::App for Home {
                 && ["JingleStar", "CueStar"]
                     .iter()
                     .any(|n| star_core::app::App::new(n).is_running()));
+        self.about_window(&ctx);
         let out = self
             .updater
             .ui(&ctx, &mut self.settings.check_updates, modules_open);
@@ -358,11 +421,9 @@ impl eframe::App for Home {
                     },
                 );
 
-                // Pied : erreur éventuelle, puis version de MediaStar et version de build, discrètement.
-                let painter = ui.painter();
-                let y = full.max.y - footer / 2.0 - 4.0;
+                // Pied : erreur éventuelle. La version est dans la fenêtre « À propos ».
                 if let Some(e) = &self.error {
-                    painter.text(
+                    ui.painter().text(
                         pos2(full.center().x, area.max.y + 4.0),
                         egui::Align2::CENTER_TOP,
                         e,
@@ -370,17 +431,6 @@ impl eframe::App for Home {
                         theme::STOP,
                     );
                 }
-                painter.text(
-                    pos2(full.center().x, y),
-                    egui::Align2::CENTER_CENTER,
-                    format!(
-                        "MediaStar v{VERSION} · {} · {}",
-                        env!("STAR_GIT"),
-                        env!("STAR_BUILD_DATE")
-                    ),
-                    font(11.0),
-                    theme::TEXT_DIM,
-                );
             });
         if let Some((name, arg)) = clicked {
             // Module parti : l'accueil se ferme si demandé (le module tourne dans son propre processus).
@@ -393,6 +443,176 @@ impl eframe::App for Home {
             ctx.request_repaint_after(std::time::Duration::from_secs(2));
         }
     }
+}
+
+/// Contenu de la fenêtre « À propos ».
+fn about_body(ui: &mut egui::Ui) {
+    use egui::RichText;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.label(RichText::new("Media").size(30.0).strong());
+        ui.label(
+            RichText::new("Star")
+                .size(30.0)
+                .strong()
+                .color(theme::ACCENT),
+        );
+    });
+    ui.label(
+        RichText::new(format!(
+            "{} {VERSION} · {} · {} · {}",
+            tr("Version", "Version"),
+            env!("STAR_GIT"),
+            env!("STAR_BUILD_DATE"),
+            tr("licence MIT", "MIT licence"),
+        ))
+        .small()
+        .color(theme::TEXT_DIM),
+    );
+    ui.add_space(10.0);
+    ui.label(tr(
+        "Trois applis simples et légères pour Windows, macOS et Linux.",
+        "Three simple, light apps for Windows, macOS and Linux.",
+    ));
+    ui.add_space(8.0);
+
+    // Les trois applis : nom en pastille, phrase d'accroche de la page du projet, liseret de
+    // couleur à gauche.
+    let taglines = [
+        tr(
+            "Tous les sons du show, sous la main",
+            "All the sounds of the show, at your fingertips",
+        ),
+        tr(
+            "Une régie vidéo légère, solide comme un roc",
+            "A lightweight video control room, rock solid",
+        ),
+        tr(
+            "Ressuscitez votre vieille tablette",
+            "Bring your old tablet back to life",
+        ),
+    ];
+    for (m, line) in MODULES.iter().zip(taglines) {
+        let inner = egui::Frame::new()
+            .fill(theme::PANEL)
+            .corner_radius(8)
+            .inner_margin(egui::Margin {
+                left: 14,
+                right: 12,
+                top: 9,
+                bottom: 9,
+            })
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal(|ui| {
+                    egui::Frame::new()
+                        .fill(m.color)
+                        .corner_radius(5)
+                        .inner_margin(egui::Margin::symmetric(8, 2))
+                        .show(ui, |ui| {
+                            ui.set_width(76.0);
+                            ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
+                                ui.label(
+                                    RichText::new(m.name).strong().small().color(Color32::BLACK),
+                                );
+                            });
+                        });
+                    ui.label(RichText::new(line).size(15.0).strong());
+                });
+            });
+        let r = inner.response.rect;
+        ui.painter().rect_filled(
+            Rect::from_min_size(r.min, vec2(4.0, r.height())),
+            CornerRadius {
+                nw: 8,
+                sw: 8,
+                ne: 0,
+                se: 0,
+            },
+            m.color,
+        );
+        ui.add_space(4.0);
+    }
+
+    ui.add_space(8.0);
+    ui.label(
+        RichText::new(tr("Développé par", "Developed by"))
+            .size(11.0)
+            .color(theme::TEXT_DIM),
+    );
+    ui.label(RichText::new("Pierrick SAILLANT").size(14.0).strong());
+    ui.add_space(6.0);
+    for (role, who) in [
+        (tr("Conseillé par", "Advised by"), "Gaël"),
+        (
+            tr("Déminé par", "Defused by"),
+            tr(
+                "Emeric, Charly, Antoine et les autres",
+                "Emeric, Charly, Antoine and the others",
+            ),
+        ),
+        (tr("Supporté par", "Supported by"), "Matthieu - Adequa'son"),
+    ] {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 5.0;
+            ui.label(RichText::new(role).small().color(theme::TEXT_DIM));
+            ui.label(who);
+        });
+    }
+    ui.add_space(10.0);
+
+    egui::Grid::new("a-propos-liens")
+        .num_columns(2)
+        .spacing([14.0, 6.0])
+        .show(ui, |ui| {
+            let rows = [
+                (
+                    tr("Page du projet", "Project page"),
+                    URL_SITE,
+                    "acetayls.github.io/MediaStar",
+                ),
+                (
+                    tr("Téléchargements", "Downloads"),
+                    URL_RELEASES,
+                    "github.com/acetayls/MediaStar/releases",
+                ),
+                (
+                    tr("Nouveautés", "What's new"),
+                    URL_CHANGELOG,
+                    "CHANGELOG.md",
+                ),
+                (
+                    tr("Code source", "Source code"),
+                    URL_REPO,
+                    "github.com/acetayls/MediaStar",
+                ),
+                (
+                    tr("Signaler un problème", "Report a problem"),
+                    URL_ISSUES,
+                    "github.com/acetayls/MediaStar/issues",
+                ),
+                (
+                    tr("Contact", "Contact"),
+                    URL_DISCUSSIONS,
+                    tr("Discussions GitHub", "GitHub Discussions"),
+                ),
+            ];
+            for (label, url, shown) in rows {
+                ui.label(RichText::new(label).small().color(theme::TEXT_DIM));
+                ui.hyperlink_to(shown, url);
+                ui.end_row();
+            }
+        });
+    ui.add_space(10.0);
+    ui.separator();
+    ui.label(
+        RichText::new(tr(
+            "Logiciel libre sous licence MIT. Construit avec Rust, egui et mpv ; module Bitfocus Companion pour le Stream Deck.",
+            "Free software under the MIT licence. Built with Rust, egui and mpv; Bitfocus Companion module for the Stream Deck.",
+        ))
+        .small()
+        .color(theme::TEXT_DIM),
+    );
 }
 
 fn font(size: f32) -> egui::FontId {

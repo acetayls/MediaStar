@@ -4,14 +4,19 @@
 
 ### Nouveautés
 
+- **Fenêtre « À propos »** : bouton à côté de « Mise à jour ». C'est une vraie fenêtre du système,
+  qui s'ouvre près de l'accueil et que l'on peut déplacer ailleurs (autre écran). Elle présente les
+  trois applis (nom et phrase d'accroche de la page du projet), l'auteur et les remerciements, puis
+  les liens : page du projet, téléchargements, nouveautés, code source, signaler un problème,
+  contact (Discussions GitHub). Elle donne aussi la version, le numéro de build et la licence.
 - **Plugins VST3 dans JingleStar** : 4 par module et 2 par jingle ou par cue, dans un processus
   à part (voir le journal de JingleStar). Les plugins tournent aussi depuis MediaStar.
 
 ### Améliorations et corrections
 
 - **Démarrage de l'accueil** : les erreurs de création de fenêtre sont consignées dans le journal.
-- **Accueil** : seule la version de MediaStar est affichée, en bas de l'accueil ; la version de
-  chaque appli n'apparaît plus sous sa tuile.
+- **Accueil** : la version de chaque appli n'apparaît plus sous sa tuile, ni celle de MediaStar en
+  bas de l'accueil : la version et le numéro de build sont dans la fenêtre « À propos ».
 - **Licences** : le dossier licences du paquet contient maintenant le texte complet de la licence de chaque bibliothèque et des polices ; le code source de libmpv, FFmpeg et de leurs dépendances (GPL) est publié à côté du paquet, sur la page de téléchargement.
 
 ## 0.0.5 (13 décembre 2026)
