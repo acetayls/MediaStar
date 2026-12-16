@@ -15,6 +15,7 @@ macro_rules! trf {
 mod display_names;
 mod link;
 mod media_info;
+mod mires;
 mod osc;
 mod output;
 mod prefs;

@@ -340,7 +340,11 @@ Mapping 4 coins):
   The other choices: **Automatic, no blending**, **On the sound**, **On the screen (speed
   adjusted)**. **Interpolation** forces blending in every case.
 - **Audio output**: sound card, HDMI of the output screen, Dante interface… and its volume.
-- **Test patterns**: SMPTE bars, moving pattern, grid, white, grey.
+- **Test patterns**: SMPTE bars, moving pattern, sync 25, 50 and 60 fps (a dial with one mark per
+  frame, a hand that turns once per second, a red flash and a 1 kHz beep at −12 dBFS on the first
+  frame of every second, timecode and frame counter), stereo (a French voice announces left,
+  right, then both sides, then music plays on that side; the speaker concerned lights up on
+  screen), grid, white, grey.
 - **4-corner mapping**: move the picture's corners to fit a surface; arrows = 1 pixel,
   Shift + arrows = 10 pixels on the chosen handle. While the tab is open, the output shows the
   numbered handles, the picture outline and, as an option, a grid that follows the warp; all of

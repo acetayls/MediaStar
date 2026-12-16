@@ -352,7 +352,11 @@ test, Mapping 4 coins) :
   pas fausser la mesure). Les autres choix : **Automatique, sans mélange**, **Sur le son**,
   **Sur l'écran (vitesse ajustée)**. **Interpolation** force le mélange dans tous les cas.
 - **Sortie audio** : carte son, HDMI de l'écran de sortie, interface Dante… et son volume.
-- **Mires de test** : barres SMPTE, mire animée, grille, blanc, gris.
+- **Mires de test** : barres SMPTE, mire animée, synchro 25, 50 et 60 i/s (cadran gradué d'une
+  marque par image, aiguille qui fait un tour par seconde, flash rouge et bip de 1 kHz à −12 dBFS
+  sur la première image de chaque seconde, timecode et compteur d'images), stéréo (une voix annonce
+  « son à gauche », « son à droite », « son à gauche et à droite », puis une musique joue de ce
+  côté ; l'enceinte concernée s'allume à l'écran), grille, blanc, gris.
 - **Mapping 4 coins** : déplacez les coins de l'image pour la caler sur une surface ; flèches
   = 1 pixel, Maj + flèches = 10 pixels sur la poignée choisie. Tant que l'onglet est ouvert, la
   sortie montre les poignées numérotées, le contour de l'image et, en option, une grille qui suit

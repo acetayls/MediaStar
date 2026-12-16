@@ -537,12 +537,14 @@ impl Direction {
 pub enum PatternKind {
     Bars,
     Moving,
-    /// Mire de synchro (timecode, mouvement, images perdues, bip son / image) à 25 i/s.
+    /// Mire de synchro (cadran, flash et bip à chaque seconde, timecode) à 25 i/s.
     Sync25,
     /// Même mire à 50 i/s (équivalent progressif du 1080i50).
     Sync50,
     /// Même mire à 60 i/s.
     Sync60,
+    /// Enceinte gauche, droite, les deux, puis les basses.
+    Stereo,
     Grid,
     White,
     Grey,
@@ -553,12 +555,13 @@ pub enum PatternKind {
 }
 
 impl PatternKind {
-    pub const ALL: [PatternKind; 12] = [
+    pub const ALL: [PatternKind; 13] = [
         PatternKind::Bars,
         PatternKind::Moving,
         PatternKind::Sync25,
         PatternKind::Sync50,
         PatternKind::Sync60,
+        PatternKind::Stereo,
         PatternKind::Grid,
         PatternKind::White,
         PatternKind::Grey,
@@ -574,6 +577,7 @@ impl PatternKind {
             PatternKind::Sync25 => tr("Synchro 25 i/s", "Sync 25 fps"),
             PatternKind::Sync50 => tr("Synchro 50 i/s", "Sync 50 fps"),
             PatternKind::Sync60 => tr("Synchro 60 i/s", "Sync 60 fps"),
+            PatternKind::Stereo => tr("Stéréo G / D", "Stereo L / R"),
             PatternKind::Grid => tr("Grille", "Grid"),
             PatternKind::White => tr("Blanc", "White"),
             PatternKind::Grey => tr("Gris 50 %", "Grey 50 %"),
@@ -589,9 +593,10 @@ impl PatternKind {
         match self {
             PatternKind::Bars => format!("av://lavfi:smptehdbars=size={w}x{h}:rate=25"),
             PatternKind::Moving => format!("av://lavfi:testsrc2=size={w}x{h}:rate=60"),
-            PatternKind::Sync25 => format!("av://lavfi:{}", sync_graph(w, h, 25)),
-            PatternKind::Sync50 => format!("av://lavfi:{}", sync_graph(w, h, 50)),
-            PatternKind::Sync60 => format!("av://lavfi:{}", sync_graph(w, h, 60)),
+            PatternKind::Sync25 => format!("av://lavfi:{}", crate::mires::sync_graph(w, h, 25)),
+            PatternKind::Sync50 => format!("av://lavfi:{}", crate::mires::sync_graph(w, h, 50)),
+            PatternKind::Sync60 => format!("av://lavfi:{}", crate::mires::sync_graph(w, h, 60)),
+            PatternKind::Stereo => format!("av://lavfi:{}", crate::mires::stereo_graph(w, h)),
             PatternKind::Grid => format!(
                 "av://lavfi:color=c=black:size={w}x{h}:rate=25,drawgrid=w={}:h={}:t=2:c=white,drawbox=x=0:y=0:w={w}:h={h}:t=4:c=white",
                 (w / 16).max(1),
@@ -605,146 +610,6 @@ impl PatternKind {
             PatternKind::Blue => solid("blue"),
         }
     }
-}
-
-/// Mire de synchro, en graphe lavfi (image `out0`, son `out1`) :
-/// - barres de couleur, zones de sécurité 93 % et 90 %, repères au milieu des bords (recadrage),
-///   carré en bas à gauche (proportions) ;
-/// - petites barres qui vont et viennent (fluidité du mouvement) et timecode ;
-/// - carrés allumés une image sur 2, 3, 4 et 5 (images perdues ou doublées) ;
-/// - carré « bip » allumé une image par seconde, en même temps qu'un bip de 1 kHz à −18 dBFS ;
-///   le reste du temps, un son continu de 440 Hz à −20 dBFS (coupures du son).
-pub fn sync_graph(w: u32, h: u32, fps: u32) -> String {
-    let s = h as f64 / 1080.0;
-    let px = |v: f64| (v * s).round().max(1.0) as i64;
-    let (w, h) = (w as i64, h as i64);
-    let (q, fs) = (px(80.0), px(36.0));
-    let rh = px(130.0);
-    let rw = (rh as f64 * 16.0 / 9.0).round() as i64;
-    let band_y = (h as f64 * 0.20).round() as i64;
-    let band_h = (h as f64 * 0.44).round() as i64;
-    let line = px(3.0).max(2);
-    let pct = |v: i64, p: f64| (v as f64 * p).round() as i64;
-    let mut g = vec![
-        format!("smptehdbars=size={w}x{h}:rate={fps}[b]"),
-        format!("smptebars=size={rw}x{rh}:rate={fps}[r]"),
-    ];
-    for k in 0..5 {
-        g.push(format!("color=c=white:size={q}x{q}:rate={fps}[c{k}]"));
-    }
-    let (m, t) = (px(60.0), px(12.0));
-    let sq = pct(h, 0.16);
-    g.push(format!(
-        "[b]drawbox=x=0:y={band_y}:w={w}:h={band_h}:c=black:t=fill,\
-         drawbox=x={}:y={}:w={}:h={}:c=yellow:t={line},\
-         drawbox=x={}:y={}:w={}:h={}:c=cyan:t={line},\
-         drawbox=x={}:y=0:w={t}:h={m}:c=white:t=fill,drawbox=x={}:y={}:w={t}:h={m}:c=white:t=fill,\
-         drawbox=x=0:y={}:w={m}:h={t}:c=white:t=fill,drawbox=x={}:y={}:w={m}:h={t}:c=white:t=fill,\
-         drawbox=x={}:y={}:w={sq}:h={sq}:c=white:t={}[v0]",
-        pct(w, 0.035),
-        pct(h, 0.035),
-        pct(w, 0.93),
-        pct(h, 0.93),
-        pct(w, 0.05),
-        pct(h, 0.05),
-        pct(w, 0.9),
-        pct(h, 0.9),
-        (w - t) / 2,
-        (w - t) / 2,
-        h - m,
-        (h - t) / 2,
-        w - m,
-        (h - t) / 2,
-        pct(h, 0.07),
-        h - pct(h, 0.07) - sq,
-        px(6.0).max(2),
-    ));
-    let rect_y = band_y + px(60.0);
-    g.push(format!(
-        "[v0][r]overlay=x='(W-w)*(0.5+0.45*sin(2*PI*t/4))':y={rect_y}[v1]"
-    ));
-    let gap = px(30.0);
-    let x0 = (w - (5 * q + 4 * gap)) / 2;
-    let y0 = band_y + band_h - q - px(25.0);
-    let mut last = "v1".to_string();
-    for (k, every) in [2, 3, 4, 5, fps].into_iter().enumerate() {
-        g.push(format!(
-            "[{last}][c{k}]overlay=x={}:y={y0}:enable='eq(mod(n,{every}),0)'[w{k}]",
-            x0 + k as i64 * (q + gap)
-        ));
-        last = format!("w{k}");
-    }
-    // Textes (timecode, légendes) seulement si le FFmpeg livré a drawtext : celui de Homebrew,
-    // embarqué dans le paquet macOS, est compilé sans libfreetype depuis FFmpeg 9 et refuserait
-    // tout le graphe (« Filter not found »). Sur Mac, la mire garde donc ses motifs, sans texte.
-    if DRAWTEXT {
-        let font = mire_font();
-        let mut txt = format!(
-            "[{last}]drawtext={font}timecode='00\\:00\\:00\\:00':rate={fps}:fontsize={}:fontcolor=white:x=(w-tw)/2:y={}",
-            px(64.0),
-            rect_y + rh + px(10.0)
-        );
-        for (k, label) in ["1/2", "1/3", "1/4", "1/5", "bip"].iter().enumerate() {
-            txt += &format!(
-                ",drawtext={font}text='{label}':fontsize={fs}:fontcolor=white:x={}+({q}-tw)/2:y={}",
-                x0 + k as i64 * (q + gap),
-                y0 - fs - px(6.0)
-            );
-        }
-        txt += &format!(",drawtext={font}text='CueStar  {fps} i/s':fontsize={fs}:fontcolor=white:x=(w-tw)/2:y={}[out0]", band_y + px(10.0));
-        g.push(txt);
-    } else {
-        g.push(format!("[{last}]null[out0]"));
-    }
-    g.push(format!(
-        "aevalsrc='if(lt(mod(t\\,1)\\,1/{fps})\\,0.126*sin(2*PI*1000*t)\\,0.1*sin(2*PI*440*t))':s=48000:c=stereo[out1]"
-    ));
-    g.join(";")
-}
-
-/// drawtext présent dans le FFmpeg livré avec CueStar (voir `sync_graph`).
-const DRAWTEXT: bool = !cfg!(target_os = "macos");
-
-/// Option `fontfile` des textes de la mire, à placer devant les autres options de drawtext.
-/// Sans elle, ffmpeg cherche la police « Sans » par fontconfig, absent de la libmpv Windows :
-/// tout le graphe est alors refusé et la mire ne s'affiche pas. On donne donc à drawtext une
-/// police embarquée (Hack, à chasse fixe pour que le timecode ne bouge pas), écrite une fois dans
-/// le cache de CueStar (ou le dossier temporaire). Vide si aucun dossier ne convient.
-#[cfg_attr(target_os = "macos", allow(dead_code))]
-fn mire_font() -> &'static str {
-    static FONT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    FONT.get_or_init(|| {
-        let defs = egui::FontDefinitions::default();
-        let bytes: &[u8] = match defs.font_data.get("Hack") {
-            Some(f) => (*f.font).as_ref(),
-            None => {
-                include_bytes!("../../../crates/star-ui/assets/fonts/BarlowCondensed-SemiBold.ttf")
-            }
-        };
-        // Un chemin avec une apostrophe (nom d'utilisateur « O'Brien ») ne passe pas dans le
-        // graphe : on essaie alors un autre dossier.
-        let candidates = [
-            crate::project::APP.cache_file("mire.ttf"),
-            Some(std::env::temp_dir().join("cuestar-mire.ttf")),
-            std::env::var_os("PUBLIC")
-                .map(|d| std::path::PathBuf::from(d).join("cuestar-mire.ttf")),
-        ];
-        for path in candidates.into_iter().flatten() {
-            // Chemin entre apostrophes, deux-points échappés (« C\:/… ») : forme admise par le graphe lavfi.
-            let p = path.to_string_lossy().replace('\\', "/");
-            if p.contains('\'') {
-                continue;
-            }
-            if let Some(dir) = path.parent() {
-                let _ = std::fs::create_dir_all(dir);
-            }
-            let fresh = std::fs::read(&path).map(|b| b == bytes).unwrap_or(false);
-            if fresh || std::fs::write(&path, bytes).is_ok() {
-                return format!("fontfile='{}':", p.replace(':', "\\:"));
-            }
-        }
-        String::new()
-    })
 }
 
 /// Ajustement d'une image à l'écran.
@@ -933,11 +798,12 @@ pub enum RemoteKey {
 
 #[cfg(test)]
 mod tests_mire {
-    /// Le graphe de la mire de synchro passe dans ffmpeg (test sauté sans ffmpeg).
+    /// Les graphes des mires de synchro et de stéréo passent dans ffmpeg (test sauté sans ffmpeg).
     #[test]
     fn sync_graph_runs() {
-        for (w, h, fps) in [(1920, 1080, 25), (1920, 1080, 50), (1280, 720, 60)] {
-            let g = super::sync_graph(w, h, fps);
+        let graphs = [(1920, 1080, 25), (1920, 1080, 50), (1280, 720, 60)]
+            .map(|(w, h, fps)| crate::mires::sync_graph(w, h, fps));
+        for g in graphs.iter().chain([&crate::mires::stereo_graph(1920, 1080)]) {
             let Ok(out) = std::process::Command::new("ffmpeg")
                 .args([
                     "-hide_banner",
@@ -946,7 +812,7 @@ mod tests_mire {
                     "-f",
                     "lavfi",
                     "-i",
-                    &g,
+                    g,
                     "-map",
                     "0:v",
                     "-map",

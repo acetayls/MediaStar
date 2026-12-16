@@ -41,6 +41,10 @@
 - **Égaliseur : grave et aigu en shelf ou en cloche** (comme dans JingleStar). Une ligne
   **Type** sous les réglages fait passer chacune des deux bandes extrêmes du plateau (shelf) à
   une cloche paramétrique. Les projets existants restent en shelf.
+- **Mire stéréo** (Préférences → Mires de test) : une voix annonce « Son à gauche », « Son à
+  droite », « Son à gauche et à droite », puis une musique joue du côté annoncé, par étapes de
+  8 s ; l'enceinte qui doit sonner s'allume à l'écran. Voix de synthèse libre (Piper, voix
+  « gilles », CC0) et musique composée pour CueStar, embarquées en boucles légères.
 
 ### Améliorations
 
@@ -55,6 +59,14 @@
   fermeture de sa fenêtre), le bouton Plein écran de la pastille Sortie devient « Ouvrir » et la
   rouvre en plein écran, avec le cue en cours remis à l'écran. Avant, il restait grisé et il fallait
   « Relancer la sortie » dans la barre du bas.
+- **Mires de synchro redessinées** : cadran gradué d'une marque par image et aiguille qui en
+  fait le tour en une seconde, flash rouge et bip de 1 kHz à −12 dBFS ensemble sur la première
+  image de chaque seconde (silence le reste du temps), timecode et compteur d'images, triangles
+  au milieu des bords pour voir un recadrage. Plus de police à fournir : les chiffres sont
+  dessinés en segments, la mire est donc complète aussi sur Mac (le FFmpeg embarqué n'a pas de
+  texte). Calculée sur place à la taille et à la cadence de la sortie, elle reste légère : le
+  décor est dessiné une fois, seules l'aiguille et les chiffres bougent.
+
 - **Windows : images répétées sautées.** Quand la vidéo est calée sur l'écran (« Sur l'écran »,
   mélange ou interpolation), mpv livre une image par rafraîchissement, même pour un média à
   30 i/s sur 60 Hz. CueStar ne dessine, ne compose ni ne présente plus les images répétées : il
