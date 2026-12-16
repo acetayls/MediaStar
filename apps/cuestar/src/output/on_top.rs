@@ -149,10 +149,17 @@ pub fn no_throttle() {
         }
         let get: unsafe extern "C" fn(*const c_void, *const c_void) -> *const c_void =
             std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-        let make: unsafe extern "C" fn(*const c_void, *const c_void, *const c_char) -> *const c_void =
-            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
-        let begin: unsafe extern "C" fn(*const c_void, *const c_void, u64, *const c_void) -> *const c_void =
-            std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let make: unsafe extern "C" fn(
+            *const c_void,
+            *const c_void,
+            *const c_char,
+        ) -> *const c_void = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
+        let begin: unsafe extern "C" fn(
+            *const c_void,
+            *const c_void,
+            u64,
+            *const c_void,
+        ) -> *const c_void = std::mem::transmute(objc_msgSend as unsafe extern "C" fn());
         let info = get(
             objc_getClass(c"NSProcessInfo".as_ptr()),
             sel_registerName(c"processInfo".as_ptr()),
@@ -214,8 +221,12 @@ pub fn bare(window: &Window, on: bool) {
             DWMWA_TRANSITIONS_FORCEDISABLED, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_DEFAULT,
             DWMWCP_DONOTROUND,
         };
-        let Ok(h) = window.window_handle() else { return };
-        let RawWindowHandle::Win32(h) = h.as_raw() else { return };
+        let Ok(h) = window.window_handle() else {
+            return;
+        };
+        let RawWindowHandle::Win32(h) = h.as_raw() else {
+            return;
+        };
         let hw = HWND(h.hwnd.get() as *mut std::ffi::c_void);
         // Chaque réglage est ignoré par les Windows qui ne le connaissent pas (Windows 10).
         fn set<T>(hw: HWND, attr: windows::Win32::Graphics::Dwm::DWMWINDOWATTRIBUTE, v: T) {
@@ -304,8 +315,7 @@ pub fn mac_cover(window: &Window, monitor: Option<&winit::monitor::MonitorHandle
     };
     // Tous les Spaces, immobile, hors du cycle des fenêtres (Cmd + `), visible avec une app en
     // plein écran, jamais rangée par le système (pavage de macOS 15) ni par Stage Manager.
-    const BEHAVIOR_COVER: usize =
-        (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8) | (1 << 12) | (1 << 17);
+    const BEHAVIOR_COVER: usize = (1 << 0) | (1 << 4) | (1 << 6) | (1 << 8) | (1 << 12) | (1 << 17);
     let set_level = |level: isize, behavior: usize| {
         if let Some(w) = ns_window() {
             let f: unsafe extern "C" fn(*const c_void, *const c_void, isize) =
@@ -359,8 +369,7 @@ pub fn mac_cover(window: &Window, monitor: Option<&winit::monitor::MonitorHandle
                     }
                     None => {
                         window.set_outer_position(winit::dpi::LogicalPosition::new(b.x, b.y));
-                        let _ =
-                            window.request_inner_size(winit::dpi::LogicalSize::new(b.w, b.h));
+                        let _ = window.request_inner_size(winit::dpi::LogicalSize::new(b.w, b.h));
                     }
                 }
             }

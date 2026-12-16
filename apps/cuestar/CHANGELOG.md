@@ -44,6 +44,17 @@
 
 ### Améliorations
 
+- **Barre du haut** : les onglets Cuelist, Diaporama et Présentation sont collés au projet, à
+  gauche, au lieu d'être centrés ; le regroupement des fenêtres dans un menu n'arrive plus qu'en
+  dessous de 1 200 px de large (avant 1 300). Fenêtre étroite, les onglets ne disparaissent plus :
+  leur place est réservée, c'est le nom du projet qui se raccourcit (puis le bouton Enregistrer
+  qui est coupé) en premier.
+- **Nouveau projet et Présentation** : un PDF encore en attente de réouverture n'est plus rouvert
+  après « Nouveau projet » ; la Présentation repart vide.
+- **Bouton « Ouvrir » après une fermeture de la sortie** : quand la sortie a été fermée (Échap puis
+  fermeture de sa fenêtre), le bouton Plein écran de la pastille Sortie devient « Ouvrir » et la
+  rouvre en plein écran, avec le cue en cours remis à l'écran. Avant, il restait grisé et il fallait
+  « Relancer la sortie » dans la barre du bas.
 - **Windows : images répétées sautées.** Quand la vidéo est calée sur l'écran (« Sur l'écran »,
   mélange ou interpolation), mpv livre une image par rafraîchissement, même pour un média à
   30 i/s sur 60 Hz. CueStar ne dessine, ne compose ni ne présente plus les images répétées : il
@@ -51,24 +62,26 @@
   à 30 i/s : 30 présentations par seconde au lieu de 60, CPU du lecteur divisé par deux environ,
   aucune image perdue ni en retard, sortie toujours en « Independent Flip ». Les minuteries du
   processus de sortie passent à 1 ms (fondus et attentes de la boucle d'affichage).
-- **macOS : affichage par couche, en cours de mise au point.** La sortie ne passe plus par la
-  surface OpenGL « à l'ancienne » d'AppKit : l'image est composée dans une IOSurface (trois en
-  rotation, à l'espace colorimétrique de l'écran) puis affichée par une sous-couche opaque de la
-  vue, comme le fait IINA. Le fil d'affichage attend le rafraîchissement suivant avant de rendre
-  la main, pour que mpv garde de bonnes mesures de l'écran (sans cela, la vidéo se lisait trop
-  vite). Les images perdues ou en retard de la barre du bas disparaissent. Reste à confirmer sur
-  Mac : le coût en GPU de `WindowServer` (40 % à ce stade, 20 % avec l'ancien affichage).
+- **macOS : sortie en Metal, fenêtre nue.** La sortie ne passe plus par la surface OpenGL
+  « à l'ancienne » d'AppKit : l'image est composée dans une IOSurface, puis présentée par une couche
+  Metal (`CAMetalLayer`) calée sur les rafraîchissements réels de l'écran (CVDisplayLink), dans une
+  fenêtre sans ombre ni fond système, que le pavage de macOS, Stage Manager et les notifications ne
+  touchent pas. Mesuré sur un Mac M1 Max (écran 144 Hz, média à 30 i/s) : `WindowServer` de 20 % à
+  1 % de GPU, lecture à la bonne vitesse (0,999) et 2 à 4 images en retard en 15 s au lieu d'environ
+  160. Validé à l'œil le 16 décembre (fluidité, couleurs, fondus, touche F, clavier).
 - **macOS : images répétées sautées.** Le calage sur l'écran donne à mpv une image par
   rafraîchissement (145 par seconde pour un média à 24 i/s). Quand mpv annonce qu'une image
   reproduit la précédente, elle n'est plus dessinée ni affichée ; mpv est quand même averti de
   chaque image, sa vitesse ne change pas. Sans effet pendant une transition, un réglage, le
-  Monitoring (vignette due) ou la sortie NDI. À confirmer sur Mac.
-- Variables d'essai macOS (diagnostic, retirées au dernier build) : `CUESTAR_GL_LEGACY=1`
-  (ancien affichage), `CUESTAR_GL_FINISH=1`, `CUESTAR_MAC_MAIN=1` (contenu de la couche posé par
-  le fil principal), `CUESTAR_MAC_SANS_ESPACE=1`, `CUESTAR_MAC_SANS_SAUT=1`.
+  Monitoring (vignette due) ou la sortie NDI. Au banc : environ 30 images affichées et 110 sautées
+  par seconde pour un média à 30 i/s.
+- Variables d'essai macOS (diagnostic, gardées pour cette version) : `CUESTAR_MAC_CALAYER=1`
+  (couche CALayer au lieu de Metal), `CUESTAR_MAC_GRILLE=1` (grille régulière au lieu de
+  CVDisplayLink), `CUESTAR_MAC_SANS_SAUT=1`, `CUESTAR_MAC_MAIN=1`, `CUESTAR_MAC_SANS_ESPACE=1`,
+  `CUESTAR_GL_LEGACY=1` (ancien affichage) et `CUESTAR_GL_FINISH=1`.
 - `CUESTAR_DEBUG=1` : les statistiques du moteur de sortie s'affichent dans le terminal (rendus, images reçues, affichages, images sautées, avance maximale).
 
-- **macOS** : l'image ne se fige plus quand « Interpolation lisse » est décochée (média 24 i/s sur écran 144 Hz) : la vidéo est toujours calée sur l'écran, sans changer sa vitesse quand la cadence tombe juste. À confirmer sur Mac.
+- **macOS** : l'image ne se fige plus quand « Interpolation lisse » est décochée (média 24 i/s sur écran 144 Hz) : la vidéo est toujours calée sur l'écran, sans changer sa vitesse quand la cadence tombe juste.
 
 - **Diagnostic de la sortie** : une configuration JSON absente ou invalide est signalée dans le
   journal au lieu de démarrer silencieusement avec une configuration par défaut.

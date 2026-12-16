@@ -84,14 +84,14 @@ impl CueStarApp {
         let w = ui.available_width();
         // Trois largeurs : tout en clair ; puis Enregistrer en icône, la pastille sans le nom de
         // l'écran et des onglets plus courts ; enfin les quatre fenêtres regroupées dans un menu.
-        let compact = w < 1500.0;
-        let grouped = w < 1300.0;
+        // Onglets collés au projet (plus centrés) : la place gagnée repousse le regroupement en menu.
+        let compact = w < 1400.0;
+        let grouped = w < 1200.0;
         let tab_w = if compact {
             app_bar::TAB_WIDTH_COMPACT
         } else {
             app_bar::TAB_WIDTH
         };
-        let center_x = ui.max_rect().center().x;
         ui.horizontal_centered(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -180,20 +180,23 @@ impl CueStarApp {
                     // Barre commune : logo, nom et version (le logo seul en fenêtre étroite), puis le projet.
                     app_bar::identity(ui, app_bar::Logo::Cue, "CueStar", grouped);
                     ui.add_space(4.0);
+                    // Les onglets passent avant tout : on leur réserve leur place (largeur des trois onglets,
+                    // un peu de marge car « Présentation » peut déborder de son minimum, et l'espace avant),
+                    // le projet et Enregistrer se partagent le reste, et le titre se tronque en premier.
+                    let tabs_room = app_bar::tabs_width(3, tab_w) + 4.0 + 20.0 + 12.0 + 8.0;
+                    let left_room = (ui.available_width() - tabs_room).max(0.0);
+                    let save_w = if compact { 40.0 } else { 120.0 };
                     ui.scope(|ui| {
-                        ui.set_max_width(if grouped { 150.0 } else { 220.0 });
-                        self.project_title(ui);
+                        ui.set_max_width(left_room);
+                        ui.scope(|ui| {
+                            ui.set_max_width((if grouped { 150.0_f32 } else { 220.0 }).min((left_room - save_w - 8.0).max(0.0)));
+                            self.project_title(ui);
+                        });
+                        self.save_button_ui(ui, compact);
                     });
-                    let file = self.project_path.as_ref().and_then(|p| p.file_stem()).map(|n| n.to_string_lossy().into_owned());
-                    let tip = match &file {
-                        Some(n) if self.modified => trf!("Enregistrer le projet « {n} » (Ctrl+S) : modifications non enregistrées", "Save the project “{n}” (Ctrl+S): unsaved changes"),
-                        Some(n) => trf!("Enregistrer le projet « {n} » (Ctrl+S)", "Save the project “{n}” (Ctrl+S)"),
-                        None => tr("Enregistrer : aucun projet ouvert, choisir où l'enregistrer (Ctrl+S)", "Save: no project open, choose where to save it (Ctrl+S)").to_string(),
-                    };
-                    // Icône et nom, en couleur quand il y a des modifications.
-                    if app_bar::save_button(ui, tr("Enregistrer", "Save"), self.modified, compact, &tip).clicked() {
-                        self.save(ui.ctx());
-                    }
+                    // Onglets juste après le projet, à gauche : les icônes de droite gardent la place.
+                    ui.add_space(12.0);
+                    app_bar::tabs(ui, &mut self.tab, &[(Tab::Cuelist, "Cuelist"), (Tab::Diaporama, tr("Diaporama", "Slideshow")), (Tab::Presentation, tr("Présentation", "Presentation"))], tab_w);
                     if self.confirm_new {
                         if ui.add(egui::Button::new(RichText::new(tr("Remplacer le projet ?", "Replace the project?")).color(Color32::WHITE)).fill(STOP)).clicked() {
                             self.confirm_new = false;
@@ -203,12 +206,39 @@ impl CueStarApp {
                             self.confirm_new = false;
                         }
                     }
-                    // Onglets centrés dans la barre quand la place le permet, sinon juste après le projet.
-                    app_bar::space_to_center(ui, center_x, app_bar::tabs_width(3, tab_w), 0.0);
-                    app_bar::tabs(ui, &mut self.tab, &[(Tab::Cuelist, "Cuelist"), (Tab::Diaporama, tr("Diaporama", "Slideshow")), (Tab::Presentation, tr("Présentation", "Presentation"))], tab_w);
                 });
             });
         });
+    }
+
+    /// Bouton Enregistrer de la barre du haut (icône seule si `compact`).
+    fn save_button_ui(&mut self, ui: &mut egui::Ui, compact: bool) {
+        let file = self
+            .project_path
+            .as_ref()
+            .and_then(|p| p.file_stem())
+            .map(|n| n.to_string_lossy().into_owned());
+        let tip = match &file {
+            Some(n) if self.modified => trf!(
+                "Enregistrer le projet « {n} » (Ctrl+S) : modifications non enregistrées",
+                "Save the project “{n}” (Ctrl+S): unsaved changes"
+            ),
+            Some(n) => trf!(
+                "Enregistrer le projet « {n} » (Ctrl+S)",
+                "Save the project “{n}” (Ctrl+S)"
+            ),
+            None => tr(
+                "Enregistrer : aucun projet ouvert, choisir où l'enregistrer (Ctrl+S)",
+                "Save: no project open, choose where to save it (Ctrl+S)",
+            )
+            .to_string(),
+        };
+        // Icône et nom, en couleur quand il y a des modifications.
+        if app_bar::save_button(ui, tr("Enregistrer", "Save"), self.modified, compact, &tip)
+            .clicked()
+        {
+            self.save(ui.ctx());
+        }
     }
 
     /// Pastille « Sortie » : verte quand la sortie tourne (avec le nom de son écran), rouge sinon,
@@ -276,7 +306,14 @@ impl CueStarApp {
         let s = &self.out.state;
         let on = s.ready && s.fullscreen;
         let waiting = !self.output_started;
-        let tip = if waiting {
+        // Sortie fermée (Échap puis fermeture de sa fenêtre) : le bouton la rouvre.
+        let closed = self.output_started && !s.running;
+        let tip = if closed {
+            tr(
+                "Sortie fermée. Clic : la rouvrir en plein écran sur son écran",
+                "Output closed. Click: reopen it full screen on its screen",
+            )
+        } else if waiting {
             tr(
                 "Sortie pas encore ouverte. Clic : l'ouvrir en plein écran sur son écran",
                 "Output not open yet. Click: open it full screen on its screen",
@@ -293,21 +330,26 @@ impl CueStarApp {
         };
         // Plein quand la sortie est en plein écran, seulement cadré quand elle est dans une fenêtre.
         let button = egui::Button::new(
-            RichText::new(tr("Plein écran", "Full screen"))
-                .size(12.0)
-                .color(Color32::from_rgb(0xea, 0xfb, 0xee)),
+            RichText::new(if closed {
+                tr("Ouvrir", "Open")
+            } else {
+                tr("Plein écran", "Full screen")
+            })
+            .size(12.0)
+            .color(Color32::from_rgb(0xea, 0xfb, 0xee)),
         )
         .fill(if on { line } else { Color32::TRANSPARENT })
         .stroke(egui::Stroke::new(1.0, line))
         .corner_radius(6.0)
         .min_size(egui::vec2(0.0, 28.0));
         let resp = ui
-            .add_enabled(s.ready || waiting, button)
+            .add_enabled(s.ready || waiting || closed, button)
             .on_hover_text(tip)
             .on_disabled_hover_text(tip);
         if resp.clicked() {
-            if waiting {
-                // Première ouverture (nouveau projet) : directement en plein écran.
+            if waiting || closed {
+                // Première ouverture (nouveau projet) ou réouverture après fermeture : directement
+                // en plein écran.
                 if self.prefs.windowed_if_single {
                     self.prefs.windowed_if_single = false;
                     self.prefs.save();

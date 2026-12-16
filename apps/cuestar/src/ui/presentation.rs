@@ -485,6 +485,9 @@ impl Presentation {
     /// Projet ouvert : réglages remplacés, PDF du projet rouvert sur sa diapositive.
     pub fn load_data(&mut self, d: &PresentationData) {
         self.s = d.clone();
+        // Un PDF en attente de réouverture est remplacé par celui du projet, ou abandonné (nouveau
+        // projet sans présentation) : sans cela il s'ouvrait quand même au tick suivant.
+        self.reopen = None;
         if d.pdf != self.path {
             self.reopen = d.pdf.clone();
             if d.pdf.is_none() {
@@ -516,6 +519,8 @@ impl Presentation {
         self.rendered.clear();
         self.requested.clear();
         self.want = None;
+        self.shown = None;
+        self.restore_page = None;
         self.selected = 0;
     }
 
@@ -1707,6 +1712,30 @@ impl Presentation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn nouveau_projet_ferme_le_pdf_et_abandonne_la_reouverture() {
+        let mut p = Presentation::default();
+        p.path = Some(PathBuf::from("a.pdf"));
+        p.slides = vec![];
+        p.load_data(&PresentationData::default());
+        assert!(p.path.is_none(), "path restée: {:?}", p.path);
+        assert!(p.reopen.is_none(), "reopen restée: {:?}", p.reopen);
+        assert!(
+            p.to_data().pdf.is_none(),
+            "to_data garde: {:?}",
+            p.to_data().pdf
+        );
+        // PDF en attente de réouverture (path vide, reopen plein)
+        let mut q = Presentation::default();
+        q.reopen = Some(PathBuf::from("b.pdf"));
+        q.load_data(&PresentationData::default());
+        assert!(
+            q.reopen.is_none(),
+            "reopen en attente non effacée: {:?}",
+            q.reopen
+        );
+    }
+
     use std::time::{Duration, Instant};
 
     fn wait(w: &Worker, mut f: impl FnMut(Done) -> bool) {
