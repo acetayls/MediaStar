@@ -48,11 +48,10 @@ Une ligne par idée ou travail en attente ; on la retire une fois faite.
   seul) » dans Préférences > Sortie. Environ 1 jour ; essai réel sur les 3 OS (fenêtre cachée
   sur macOS/Linux) et recette moteur.
 
-- **Piloter un deuxième ordinateur avec PowerPoint** (15/12, idée de Pierrick) : réfléchir à la
-  façon de contrôler PowerPoint depuis CueStar quand il tourne sur un autre PC. Pistes à comparer :
-  petit agent installé sur le 2e PC qui reçoit de l'OSC et pilote PowerPoint (COM/AppleScript :
-  diapo suivante, précédente, aller à N, lancer/arrêter) ; ou simulation de touches ; image du 2e PC
-  récupérée en NDI (cue « Source NDI », voir docs/EVOLUTIONS.md). À trancher avant de coder.
+- **pptStar : piloter PowerPoint sur un deuxième ordinateur** (15/12, étudié le 16/12) : appli de
+  la suite qui pilote PowerPoint par COM (Windows) et envoie l'image du diaporama en NDI à CueStar ;
+  COM n'existe pas sur Mac. Description et ordre des étapes : docs/EVOLUTIONS.md. À trancher avant
+  de coder : appli de la suite ou mode « agent » de CueStar, port par défaut.
 
 - **Intégration DMX** (15/12, idée de Pierrick) : réfléchir à du DMX piloté par les cues, par
   exemple un mode « salle de cinéma » : lumières éteintes puis vidéo lancée, et inversement à la

@@ -22,6 +22,18 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 - **JingleStar et CueStar : égaliseur.** Grave et aigu en shelf ou en cloche (ligne **Type**) ;
   boutons des bandes en symboles ; dans JingleStar, l'égaliseur du module s'ouvre aussi hors mode
   édition.
+- **OldStar : onglet Companion** sur la tablette (émulateur web de Bitfocus Companion) et
+  **consoles** : vu-mètres des voies et des mix des Yamaha CL/QL, vu-mètres des bus et du stéréo
+  de la M32 corrigés, onglet DCA, groupes de mute et touche CUE des CL/QL, fader stéréo fixe à
+  droite, changement de console sans relancer.
+- **JingleStar : 2 modules au départ.** Un nouveau projet, comme le premier lancement, s'ouvre
+  avec une Playlist (module 1) et des Jingles (module 2). Avant : Jingles et Playlist pour
+  « Nouveau », un seul module au premier lancement.
+- **MediaStar : fenêtre « À propos »** (bouton à côté de « Mise à jour »). Une vraie fenêtre, que
+  l'on peut sortir de l'accueil : les trois applis avec leur phrase d'accroche, l'auteur et les
+  remerciements, puis les liens (page du projet, téléchargements, nouveautés, code source,
+  signaler un problème, contact par les Discussions GitHub). La version n'est plus affichée en
+  bas de l'accueil : elle est dans cette fenêtre.
 
 ### Améliorations
 
@@ -33,6 +45,16 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
   silencieusement par les valeurs par défaut.
 - **Égaliseur** : le coupe-bas actif fait plonger la courbe sous sa fréquence (JingleStar, CueStar).
 - **Licences** : chaque paquet livre le texte complet des licences des bibliothèques et des polices utilisées ; JingleStar seul pour Windows est livré en zip (programme et dossier licences) ; le code source de libmpv, FFmpeg et de leurs dépendances (GPL) est publié à côté des paquets CueStar et MediaStar. Fichier LICENSE (MIT) à la racine du dépôt.
+- **CueStar sous Windows : affichage plus économe.** Avec le calage sur l'écran, les images que
+  mpv annonce répétées ne sont plus dessinées ni présentées (30 présentations par seconde au lieu
+  de 60 pour un média à 30 i/s sur 60 Hz, CPU du lecteur divisé par deux environ, aucune image
+  en retard). La sortie reste en « Independent Flip » (aucune recomposition par Windows), et les
+  minuteries du processus de sortie passent à 1 ms. Le banc `tools/banc-windows` mesure tout cela.
+- **CueStar sous macOS : sortie en Metal**, fenêtre nue (ni ombre ni fond système), attente du
+  rafraîchissement corrigée : le GPU de `WindowServer` passe de 20 à 1 % et la lecture ne perd
+  plus d'image. Validé à l'œil sur un Mac le 16 décembre.
+- **JingleStar : boutons Assign de la M32.** Un appui sur un bouton Assign compte comme un appui
+  de télécommande.
 
 ## 0.0.5 (13 décembre 2026)
 
