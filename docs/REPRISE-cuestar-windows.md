@@ -137,3 +137,31 @@ Selon le principe, rien ne doit modifier l'image de CueStar. À vérifier sur le
 - présentation : PresentMon en CSV.
 
 Le pilotage de `cuestar --output` par stdin/stdout reste le même.
+
+## Fait le 16/12/2026 (mesuré avec `tools/banc-windows/banc.py`)
+
+Média : bbb_sunflower 1080p 30 i/s ; écran de sortie 1080p à 60 Hz ; RTX 4070 ; 15 s par essai.
+
+- **Point 1** : la sortie est déjà en « Hardware Composed: Independent Flip » pour 100 % des
+  images (PresentMon 2.6.1), avant comme après. `dwm.exe` reste à moins de 1 % de GPU.
+- **Point 2** : `skip_repeats`, `skip_deck` et `wait_vsync` (`WaitForVBlank`) dans
+  `screen_d3d11.rs`. Deux pièges rencontrés :
+  - l'objet d'attente de la chaîne DXGI est un sémaphore : attendre sans présenter (image
+    sautée) vide le jeton et chaque image suivante attend 100 ms. `wait_ready` est donc appelé
+    seulement quand une image sera présentée (`screen.rs`) ;
+  - après une image présentée, la boucle signalait à mpv un rafraîchissement qui n'avait pas
+    eu lieu (170 images en retard en 15 s). `pace_after_present` attend aussi le rafraîchissement
+    dans ce cas, seulement sous Direct3D et seulement quand mpv annonce des images répétées.
+- **Résultat** (calage sur l'écran) : présentations 59,7 → 29,8 par seconde, retards 1 → 0,
+  vitesse 1,000, CPU du lecteur 13,7 % → 3 à 6 %. Sans calage sur l'écran (synchro sur le son,
+  le cas par défaut), il n'y a pas d'image répétée : rien ne change.
+- **Point 4** : `timeBeginPeriod(1)` dans `no_throttle`. Effet pendant les fondus non mesuré.
+- **Comparaison avec mpv 0.42** (GPU de l'appli + `dwm.exe`) : CueStar 10,7 % ; mpv décodage
+  GPU 13,7 % ; mpv rendu léger 16,1 % ; mpv calé sur l'écran 29,8 % (CueStar 11,1 %). mpv est
+  en « Composed: Flip » (recomposé par `dwm.exe`), CueStar en Independent Flip.
+- **Point 5** : filtres de couleur non configurés, aucune préférence GPU imposée à CueStar.
+  Auto HDR, gestion automatique des couleurs, Night Light et notifications restent à contrôler
+  sur le PC de spectacle.
+
+**Reste** : essai à 144 Hz (le gain y sera plus grand), essai avec des fondus, compilation sur
+Mac et Linux du code partagé de `screen.rs` (la méthode ajoutée a une valeur par défaut).

@@ -194,6 +194,9 @@ pub fn no_throttle() {
             &state as *const _ as *const std::ffi::c_void,
             std::mem::size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
         );
+        // Minuteries à 1 ms au lieu de ~15,6 ms : les attentes de la boucle d'affichage et les
+        // réveils des fondus (toutes les 8 ms) ne tombent plus sur la granularité du système.
+        windows::Win32::Media::timeBeginPeriod(1);
     }
 }
 

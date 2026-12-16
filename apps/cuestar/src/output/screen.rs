@@ -140,6 +140,12 @@ pub(super) trait Backend {
     fn skip_deck(&mut self, _i: usize, _d: &DeckRc) {}
     /// Attend le prochain rafraîchissement de l'écran, comme le fait `present`.
     fn wait_vsync(&mut self) {}
+    /// `present` rend la main avant l'affichage de l'image (Direct3D) : en calage sur l'écran, la
+    /// boucle attend alors le rafraîchissement avant de le signaler à mpv, comme pour une image
+    /// sautée. Sinon mpv compterait deux rafraîchissements d'un seul. Faux par défaut.
+    fn pace_after_present(&self) -> bool {
+        false
+    }
     /// Même composition, en petit, mise de côté pour être lue plus tard. Faux si elle n'a pas
     /// pu l'être (lectures précédentes encore en cours) : il faudra la refaire.
     fn compose_thumb(&mut self, p: &Params) -> bool;
@@ -364,6 +370,8 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
         [0i64; DECKS],
         0u32,
     );
+    // Dernière image que mpv a annoncée répétée : il cale ses images sur l'écran.
+    let mut last_repeat: Option<Instant> = None;
     let mut monitor: Option<(MonitorFeed, Duration)> = None;
     let mut next_thumb = Instant::now();
     // Une composition est partie à l'écran sans sa vignette (cadence du retour image dépassée).
@@ -483,6 +491,9 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 };
                 d.target = (ok && info.flags & mpv::FRAME_INFO_PRESENT != 0 && t > 0).then_some(t);
                 d.repeat = ok && info.flags & mpv::FRAME_INFO_REPEAT != 0;
+                if d.repeat {
+                    last_repeat = Some(Instant::now());
+                }
             }
         }
         // Une image est due si son heure tombe avant le prochain rafraîchissement.
@@ -555,7 +566,6 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
             continue;
         }
 
-        g.wait_ready();
         // Image répétée et rien d'autre à refaire : on ne dessine, ne compose ni n'affiche rien.
         // Le calage sur l'écran donne une image par rafraîchissement (144 par seconde pour un
         // média à 24) ; les redessiner coûte du GPU à la carte et à `WindowServer`.
@@ -569,6 +579,12 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
             && monitor_idle
             && due.iter().any(|x| *x)
             && decks.iter().zip(&due).all(|(d, &u)| !u || d.repeat);
+        // Direct3D : l'objet d'attente de la chaîne est un sémaphore, dont chaque attente prend un
+        // jeton que seule une présentation rend. Attendre sans présenter (image sautée) le
+        // viderait, et chaque image suivante attendrait 100 ms.
+        if !skip {
+            g.wait_ready();
+        }
         let mut revealed = [false; DECKS];
         for (i, d) in decks.iter_mut().enumerate() {
             if skip && due[i] {
@@ -637,6 +653,11 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
             }
             g.present();
             stat.3 += 1;
+            if g.pace_after_present()
+                && last_repeat.is_some_and(|t| t.elapsed() < Duration::from_millis(500))
+            {
+                g.wait_vsync();
+            }
             // Première image d'un média lancé : elle est partie vers l'écran (lecteur visible et mélangé).
             if let Ok(mut s) = shared.st.lock() {
                 for i in 0..DECKS {

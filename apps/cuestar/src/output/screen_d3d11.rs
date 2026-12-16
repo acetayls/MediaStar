@@ -206,6 +206,9 @@ struct D3d {
     swap: IDXGISwapChain1,
     /// Objet d'attente de la chaîne (nul sans lui : l'attente passe par Present).
     waitable: HANDLE,
+    /// Écran qui affiche la chaîne : sert à attendre un rafraîchissement sans rien présenter
+    /// (images répétées sautées). None : on présente toutes les images, comme avant.
+    output: Option<IDXGIOutput>,
     swap_flags: i32,
     size: (u32, u32),
     targets: Vec<Target>,
@@ -376,6 +379,7 @@ unsafe fn setup(
             }
             HANDLE::default()
         };
+        let output = swap.GetContainingOutput().ok();
         let swap_flags = if waitable_on {
             DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT.0
         } else {
@@ -453,6 +457,7 @@ unsafe fn setup(
             ctx,
             swap,
             waitable,
+            output,
             swap_flags,
             size,
             targets: Vec::new(),
@@ -632,6 +637,47 @@ impl Backend for D3d {
             ];
             (d.api.render)(d.rc, rp.as_mut_ptr());
         }
+    }
+
+    /// Avec le calage sur l'écran (`display-resample`, interpolation), mpv livre une image par
+    /// rafraîchissement, même pour une vidéo à 25 i/s : les répétées ne sont ni dessinées, ni
+    /// composées, ni présentées. L'écran garde l'image précédente.
+    fn skip_repeats(&self) -> bool {
+        self.output.is_some()
+    }
+
+    fn skip_deck(&mut self, _i: usize, d: &DeckRc) {
+        let mut skip: c_int = 1;
+        let mut block: c_int = 0;
+        let mut rp = [
+            RenderParam {
+                kind: mpv::RENDER_PARAM_SKIP_RENDERING,
+                data: &mut skip as *mut c_int as *mut c_void,
+            },
+            RenderParam {
+                kind: mpv::RENDER_PARAM_BLOCK_FOR_TARGET_TIME,
+                data: &mut block as *mut c_int as *mut c_void,
+            },
+            RenderParam::END,
+        ];
+        unsafe { (d.api.render)(d.rc, rp.as_mut_ptr()) };
+    }
+
+    /// Rien n'est présenté : on attend le rafraîchissement suivant, que mpv compte comme une
+    /// présentation (`report_swap`). Si un rafraîchissement est déjà passé pendant le travail, la
+    /// boucle est repartie aussitôt après sans en avoir attendu un second.
+    fn wait_vsync(&mut self) {
+        if let Some(o) = &self.output {
+            let r = unsafe { o.WaitForVBlank() };
+            if r.is_err() {
+                // L'écran ne répond plus (rebranché, carte réinitialisée) : on ne tourne pas à vide.
+                std::thread::sleep(std::time::Duration::from_millis(4));
+            }
+        }
+    }
+
+    fn pace_after_present(&self) -> bool {
+        self.output.is_some()
     }
 
     fn compose(&mut self, p: &Params) {

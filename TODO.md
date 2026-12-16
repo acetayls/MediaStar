@@ -34,6 +34,10 @@ Une ligne par idée ou travail en attente ; on la retire une fois faite.
 
 - **Mac : affichage et GPU de CueStar** (en cours, 15/12) : voir `docs/REPRISE-cuestar-mac.md`
   (état, mesures, ce qui reste à valider sur Mac, dernier build sans diagnostics).
+- **Windows : affichage de CueStar** (16/12, fait en grande partie) : images répétées sautées,
+  mesures avant/après dans `docs/REPRISE-cuestar-windows.md`, banc `tools/banc-windows/`. Reste :
+  essai sur un écran à 144 Hz et avec des fondus ; sur le PC de spectacle, contrôler Auto HDR, la
+  gestion automatique des couleurs, Night Light et les notifications.
 - **Couche par-dessus l'image** : un logo, un habillage, un PNG ou une vidéo avec transparence,
   posé au-dessus du cue qui passe. Le moteur mélange déjà deux lecteurs pour les transitions.
 - Plus tard, pas urgent : cues de contrôle (attente, OSC/MIDI sortant, groupe), timecode

@@ -44,6 +44,13 @@
 
 ### Améliorations
 
+- **Windows : images répétées sautées.** Quand la vidéo est calée sur l'écran (« Sur l'écran »,
+  mélange ou interpolation), mpv livre une image par rafraîchissement, même pour un média à
+  30 i/s sur 60 Hz. CueStar ne dessine, ne compose ni ne présente plus les images répétées : il
+  attend le rafraîchissement suivant (`WaitForVBlank`) et garde l'image à l'écran. Sur un média
+  à 30 i/s : 30 présentations par seconde au lieu de 60, CPU du lecteur divisé par deux environ,
+  aucune image perdue ni en retard, sortie toujours en « Independent Flip ». Les minuteries du
+  processus de sortie passent à 1 ms (fondus et attentes de la boucle d'affichage).
 - **macOS : affichage par couche, en cours de mise au point.** La sortie ne passe plus par la
   surface OpenGL « à l'ancienne » d'AppKit : l'image est composée dans une IOSurface (trois en
   rotation, à l'espace colorimétrique de l'écran) puis affichée par une sous-couche opaque de la
