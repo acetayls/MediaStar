@@ -44,7 +44,7 @@ Dans `screen.rs`, les images marquées `FRAME_INFO_REPEAT` sont sautées (`SKIP_
 composer ni présenter. Au banc (voir plus bas) : affichages ≈ 30, sautées ≈ 110 par seconde sur un
 média à 30 i/s, `WindowServer` 25 % → 5,5 % de GPU. `CUESTAR_MAC_SANS_SAUT=1` désactive.
 
-## Session du 15 au 16/12/2026, sur un Mac de développement (branche `cuestar-mac-metal`)
+## Session du 15 au 16/12/2026, sur un Mac de développement (fusionné dans `main`)
 
 Mac M1 Max, macOS 26.5, écran externe VG279 1080p 144 Hz. Rust installé en local : on compile
 et on mesure directement sur le Mac (`. ~/.cargo/env; cargo build --release -p cuestar`,
@@ -136,8 +136,8 @@ envoyée telle quelle à l'écran.
 
 ## Reste à faire
 
-1. Faire valider par l'utilisateur à l'œil sur le Mac (fluidité, couleurs, fondus, touche F
-   fenêtre/plein écran, notifications cachées par la sortie, clavier toujours actif sur la sortie).
+1. ~~Validation à l'œil sur le Mac~~ : **validée par l'utilisateur le 16/12/2026** (fluidité,
+   couleurs, fondus, touche F, clavier sur la sortie).
 2. **Windows** (détail dans `docs/REPRISE-cuestar-windows.md`) : essayer la sortie (coins, bordure, animations, touche F) ; vérifier dans PresentMon
    que la sortie est en « Hardware: Independent Flip ». L'erreur d'attente du Mac n'existe pas
    dans `screen_d3d11.rs` (DXGI cale sur l'écran par son objet d'attente), mais Windows compose et
@@ -149,7 +149,8 @@ envoyée telle quelle à l'écran.
    `CUESTAR_GL_LEGACY` (voir « Dernier build » ci-dessous). Écartées : quitter mpv
    (AVFoundation) ; `vo=gpu-next`/MoltenVK ; `CAOpenGLLayer` ; AVSampleBufferDisplayLayer
    (`WindowServer` ~29 % CPU).
-4. Commité sur la branche `cuestar-mac-metal` (pas encore sur `main` ni poussé). Fichiers : `apps/cuestar/`
+4. Fusionné dans `main` et poussé le 16/12/2026 (branche `cuestar-mac-metal`). Pas encore de
+   build `.dmg` (tag `mediastar-mac-AAAAMMJJ-HHMM`). Fichiers : `apps/cuestar/`
    (Cargo.toml, output/mac_layer.rs, on_top.rs, screen_gl.rs, window.rs, mod.rs),
    `docs/REPRISE-cuestar-mac.md`, `docs/REPRISE-cuestar-windows.md`, `tools/banc-mac/` (sans `resultats/` ni `build/`).
 
