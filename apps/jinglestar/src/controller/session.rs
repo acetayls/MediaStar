@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use crate::audio::mixer::PLAYLIST_SLOTS;
-use crate::project::{ModuleMode, Project};
+use crate::project::Project;
 use star_core::i18n::{set_lang, tr};
 
 use super::{machine_path, Controller, MachinePrefs};
@@ -59,15 +59,11 @@ impl Controller {
     }
 
     fn blank_project(&self) -> Project {
-        let mut p = Project {
+        Project {
             audio: self.project.audio.clone(),
             preferences: self.project.preferences.clone(),
-            ..Project::default()
-        };
-        p.module_count = 2;
-        p.modules[0].mode = ModuleMode::Jingle;
-        p.modules[1].mode = ModuleMode::Playlist;
-        p
+            ..Project::starter()
+        }
     }
 
     /// Écran d'accueil : nom du dernier projet ouvert ou enregistré, et si la session restaurée a

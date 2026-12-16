@@ -54,6 +54,10 @@
 
 ### Améliorations
 
+- **Deux modules au départ** : un nouveau projet, comme le premier lancement, s'ouvre avec une
+  **Playlist** (module 1) et des **Jingles** (module 2). Avant : Jingles puis Playlist pour
+  « Nouveau », un seul module au premier lancement. Les projets et sessions existants ne changent
+  pas.
 - **Type du module** : en mode édition, le choix Jingle, Playlist, Cuelist ou Texte se fait dans l'en-tête du module, juste à droite du crayon, au lieu d'une ligne en dessous.
 - **Licences** : JingleStar est livré avec ses licences (MIT, texte complet des licences des bibliothèques et des polices) ; sous Windows, le téléchargement devient un zip (programme et dossier licences).
 - **Égaliseur en symboles** : les boutons des bandes dessinent leur forme (coupe-bas, plateau,

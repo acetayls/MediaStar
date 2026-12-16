@@ -209,155 +209,25 @@ impl JingleStarApp {
         self.edit_mode[MAX_MODULES - 1] = false;
     }
 
+    /// En-tête d'un module. Assez large : tout sur une ligne (nom à gauche, réglages à droite) ;
+    /// trop étroit : les réglages passent sur une seconde ligne, au lieu de se superposer au nom.
     fn module_header(&mut self, ui: &mut egui::Ui, m: usize) {
-        ui.horizontal(|ui| {
-            let badge = RichText::new(format!(" {} ", m + 1))
-                .strong()
-                .color(Color32::BLACK)
-                .background_color(ACCENT);
-            ui.label(badge);
-            let editing = self.edit_mode[m];
-            if editing {
-                let mut name = self.ctrl.project.modules[m].name.clone();
-                if ui
-                    .add(egui::TextEdit::singleline(&mut name).desired_width(110.0))
-                    .changed()
-                {
-                    self.ctrl.rename_module(m, name);
-                }
-            } else if let Some((_, buf)) = self.renaming.as_mut().filter(|(rm, _)| *rm == m) {
-                // Entrée valide, Échap ou un clic ailleurs annule.
-                let id = ui.make_persistent_id(("rename", m));
-                let resp = ui.add(egui::TextEdit::singleline(buf).id(id).desired_width(130.0));
-                if !resp.has_focus() && !resp.lost_focus() {
-                    resp.request_focus();
-                }
-                if resp.lost_focus() {
-                    let enter = ui.input(|i| i.key_pressed(Key::Enter));
-                    let name = buf.trim().to_string();
-                    self.renaming = None;
-                    if enter && !name.is_empty() {
-                        self.ctrl.rename_module(m, name);
-                    }
-                }
-            } else {
-                let name = self.ctrl.project.modules[m].name.clone();
-                let resp = ui
-                    .add(
-                        egui::Label::new(RichText::new(&name).strong()).sense(egui::Sense::click()),
-                    )
-                    .on_hover_text(tr("Double-clic pour renommer", "Double-click to rename"));
-                if resp.double_clicked() && !star_core::show::is_on() {
-                    self.renaming = Some((m, name));
-                }
-            }
-            if !editing {
-                let mode = self.ctrl.project.modules[m].mode;
-                ui.label(
-                    RichText::new(mode_label(mode).to_uppercase())
-                        .small()
-                        .strong()
-                        .color(TEXT_DIM),
-                )
-                .on_hover_text(tr(
-                    "Type du module : se change en mode édition (✏)",
-                    "Module type: change it in edit mode (✏)",
-                ));
-            }
-            // Crayon juste à droite du type : on voit tout de suite ce qu'il modifie.
-            // Mode Show : pas de mode édition, le crayon laisse place au cadenas.
-            if star_core::show::is_on() {
-                icons::icon_only(ui, Icon::Lock, TEXT_DIM)
-                    .on_hover_text(star_ui::show_mode::locked_tip());
-            } else if ui
-                .selectable_label(editing, icons::atom(Icon::Pencil))
-                .on_hover_text(tr("Mode édition", "Edit mode"))
-                .clicked()
-            {
-                self.edit_mode[m] = !editing;
-                self.confirm_delete = None;
-                self.mode_draft = None;
-                if editing && self.selected.map(|(sm, _)| sm == m).unwrap_or(false) {
-                    self.selected = None;
-                }
-            }
-            // Type du module juste à droite du crayon, en mode édition seulement.
-            if self.edit_mode[m] {
-                self.module_type_picker(ui, m);
-            }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if editing && self.ctrl.project.module_count > 1 {
-                    if self.confirm_delete == Some(m) {
-                        if ui
-                            .add(
-                                egui::Button::new(
-                                    RichText::new(tr("Supprimer ?", "Delete?"))
-                                        .color(Color32::WHITE),
-                                )
-                                .fill(STOP),
-                            )
-                            .clicked()
-                        {
-                            self.remove_module(m);
-                            return;
-                        }
-                    } else if ui
-                        .button(icons::atom(Icon::Trash))
-                        .on_hover_text(tr("Supprimer le module", "Delete module"))
-                        .clicked()
-                    {
-                        self.confirm_delete = Some(m);
-                    }
-                }
-                if self.ctrl.project.modules[m].mode == ModuleMode::Text {
-                    return;
-                }
-                let eq_on = !self.ctrl.project.modules[m].eq.is_flat();
-                // L'égaliseur du module se règle aussi hors mode édition (comme un fader de console).
-                let eq_text = RichText::new("EQ")
-                    .color(if eq_on { ACCENT } else { TEXT_DIM })
-                    .strong();
-                let open = self.module_eq == Some(m);
-                let hint = if eq_on {
-                    tr("Égaliseur du module (actif)", "Module equalizer (on)")
-                } else {
-                    tr("Égaliseur du module", "Module equalizer")
-                };
-                if ui
-                    .selectable_label(open, eq_text)
-                    .on_hover_text(hint)
-                    .clicked()
-                {
-                    self.module_eq = if open { None } else { Some(m) };
-                }
-                // Plugins VST3 : toujours visibles et réglables, comme l'égaliseur (en mode Show,
-                // la liste est verrouillée ; contournement et fenêtres restent accessibles).
-                let has_fx = self.module_has_plugins(m);
-                let fx_open = self.module_plugins == Some(m);
-                let fx_color = if self.ctrl.plugins.suspended[m].is_some() {
-                    STOP
-                } else if has_fx {
-                    ACCENT
-                } else {
-                    TEXT_DIM
-                };
-                let fx_text = RichText::new("FX").color(fx_color).strong();
-                let fx_hint = if has_fx {
-                    tr("Plugins VST3 du module (actifs)", "Module VST3 plugins (on)")
-                } else {
-                    tr("Plugins VST3 du module", "Module VST3 plugins")
-                };
-                if ui
-                    .selectable_label(fx_open, fx_text)
-                    .on_hover_text(fx_hint)
-                    .clicked()
-                {
-                    self.module_plugins = if fx_open { None } else { Some(m) };
-                    self.plugin_pick = None;
-                }
-                ui.add_enabled_ui(!star_core::show::is_on(), |ui| self.output_combo(ui, m));
+        let needed = if self.edit_mode[m] { 520.0 } else { 400.0 };
+        if ui.available_width() < needed {
+            ui.horizontal(|ui| self.module_header_left(ui, m));
+            ui.horizontal(|ui| {
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    self.module_header_right(ui, m)
+                });
             });
-        });
+        } else {
+            ui.horizontal(|ui| {
+                self.module_header_left(ui, m);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    self.module_header_right(ui, m)
+                });
+            });
+        }
         // Le type du module ne se change qu'en mode édition, et après validation :
         // en spectacle, rien ne peut le basculer par erreur.
         if self.edit_mode[m] {
@@ -389,6 +259,160 @@ impl JingleStarApp {
                 }
             }
         }
+    }
+
+    /// Partie gauche de l'en-tête : numéro, nom, type, crayon et choix du type (mode édition).
+    fn module_header_left(&mut self, ui: &mut egui::Ui, m: usize) {
+        let badge = RichText::new(format!(" {} ", m + 1))
+            .strong()
+            .color(Color32::BLACK)
+            .background_color(ACCENT);
+        ui.label(badge);
+        let editing = self.edit_mode[m];
+        if editing {
+            let mut name = self.ctrl.project.modules[m].name.clone();
+            if ui
+                .add(egui::TextEdit::singleline(&mut name).desired_width(110.0))
+                .changed()
+            {
+                self.ctrl.rename_module(m, name);
+            }
+        } else if let Some((_, buf)) = self.renaming.as_mut().filter(|(rm, _)| *rm == m) {
+            // Entrée valide, Échap ou un clic ailleurs annule.
+            let id = ui.make_persistent_id(("rename", m));
+            let resp = ui.add(egui::TextEdit::singleline(buf).id(id).desired_width(130.0));
+            if !resp.has_focus() && !resp.lost_focus() {
+                resp.request_focus();
+            }
+            if resp.lost_focus() {
+                let enter = ui.input(|i| i.key_pressed(Key::Enter));
+                let name = buf.trim().to_string();
+                self.renaming = None;
+                if enter && !name.is_empty() {
+                    self.ctrl.rename_module(m, name);
+                }
+            }
+        } else {
+            let name = self.ctrl.project.modules[m].name.clone();
+            let resp = ui
+                .add(egui::Label::new(RichText::new(&name).strong()).sense(egui::Sense::click()))
+                .on_hover_text(tr("Double-clic pour renommer", "Double-click to rename"));
+            if resp.double_clicked() && !star_core::show::is_on() {
+                self.renaming = Some((m, name));
+            }
+        }
+        if !editing {
+            let mode = self.ctrl.project.modules[m].mode;
+            ui.label(
+                RichText::new(mode_label(mode).to_uppercase())
+                    .small()
+                    .strong()
+                    .color(TEXT_DIM),
+            )
+            .on_hover_text(tr(
+                "Type du module : se change en mode édition (✏)",
+                "Module type: change it in edit mode (✏)",
+            ));
+        }
+        // Crayon juste à droite du type : on voit tout de suite ce qu'il modifie.
+        // Mode Show : pas de mode édition, le crayon laisse place au cadenas.
+        if star_core::show::is_on() {
+            icons::icon_only(ui, Icon::Lock, TEXT_DIM)
+                .on_hover_text(star_ui::show_mode::locked_tip());
+        } else if ui
+            .selectable_label(editing, icons::atom(Icon::Pencil))
+            .on_hover_text(tr("Mode édition", "Edit mode"))
+            .clicked()
+        {
+            self.edit_mode[m] = !editing;
+            self.confirm_delete = None;
+            self.mode_draft = None;
+            if editing && self.selected.map(|(sm, _)| sm == m).unwrap_or(false) {
+                self.selected = None;
+            }
+        }
+        // Type du module juste à droite du crayon, en mode édition seulement.
+        if self.edit_mode[m] {
+            self.module_type_picker(ui, m);
+        }
+    }
+
+    /// Partie droite de l'en-tête, à poser dans une mise en page de droite à gauche : suppression,
+    /// égaliseur, plugins et sortie audio.
+    fn module_header_right(&mut self, ui: &mut egui::Ui, m: usize) {
+        let editing = self.edit_mode[m];
+        if editing && self.ctrl.project.module_count > 1 {
+            if self.confirm_delete == Some(m) {
+                if ui
+                    .add(
+                        egui::Button::new(
+                            RichText::new(tr("Supprimer ?", "Delete?")).color(Color32::WHITE),
+                        )
+                        .fill(STOP),
+                    )
+                    .clicked()
+                {
+                    self.remove_module(m);
+                    return;
+                }
+            } else if ui
+                .button(icons::atom(Icon::Trash))
+                .on_hover_text(tr("Supprimer le module", "Delete module"))
+                .clicked()
+            {
+                self.confirm_delete = Some(m);
+            }
+        }
+        if self.ctrl.project.modules[m].mode == ModuleMode::Text {
+            return;
+        }
+        let eq_on = !self.ctrl.project.modules[m].eq.is_flat();
+        // L'égaliseur du module se règle aussi hors mode édition (comme un fader de console).
+        let eq_text = RichText::new("EQ")
+            .color(if eq_on { ACCENT } else { TEXT_DIM })
+            .strong();
+        let open = self.module_eq == Some(m);
+        let hint = if eq_on {
+            tr("Égaliseur du module (actif)", "Module equalizer (on)")
+        } else {
+            tr("Égaliseur du module", "Module equalizer")
+        };
+        if ui
+            .selectable_label(open, eq_text)
+            .on_hover_text(hint)
+            .clicked()
+        {
+            self.module_eq = if open { None } else { Some(m) };
+        }
+        // Plugins VST3 : toujours visibles et réglables, comme l'égaliseur (en mode Show,
+        // la liste est verrouillée ; contournement et fenêtres restent accessibles).
+        let has_fx = self.module_has_plugins(m);
+        let fx_open = self.module_plugins == Some(m);
+        let fx_color = if self.ctrl.plugins.suspended[m].is_some() {
+            STOP
+        } else if has_fx {
+            ACCENT
+        } else {
+            TEXT_DIM
+        };
+        let fx_text = RichText::new("FX").color(fx_color).strong();
+        let fx_hint = if has_fx {
+            tr(
+                "Plugins VST3 du module (actifs)",
+                "Module VST3 plugins (on)",
+            )
+        } else {
+            tr("Plugins VST3 du module", "Module VST3 plugins")
+        };
+        if ui
+            .selectable_label(fx_open, fx_text)
+            .on_hover_text(fx_hint)
+            .clicked()
+        {
+            self.module_plugins = if fx_open { None } else { Some(m) };
+            self.plugin_pick = None;
+        }
+        ui.add_enabled_ui(!star_core::show::is_on(), |ui| self.output_combo(ui, m));
     }
 
     /// Sélecteur du type du module (en-tête, mode édition) : le changement ne

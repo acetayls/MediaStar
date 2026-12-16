@@ -263,13 +263,16 @@ impl Controller {
         let autosave = autosave_path();
         let (project, alert) = match autosave.as_deref() {
             Some(p) => {
+                // Premier lancement (ni session ni copie) : Playlist, Jingles.
+                let first = !p.exists() && !star_core::document::with_suffix(p, ".bak").exists();
                 let s = load_session(p);
                 if s.alert.is_none() {
                     snapshot_session(p);
                 }
-                (s.project, s.alert)
+                let project = if first { Project::starter() } else { s.project };
+                (project, s.alert)
             }
-            None => (Project::default(), None),
+            None => (Project::starter(), None),
         };
         let mut project = project;
         // Préférences de la machine (carte son, télécommandes…) et dernier projet enregistré.

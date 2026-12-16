@@ -394,6 +394,17 @@ impl Default for Project {
 }
 
 impl Project {
+    /// Projet de départ (premier lancement, « Nouveau ») : 1 Playlist, 2 Jingles.
+    pub fn starter() -> Self {
+        let mut p = Project {
+            module_count: 2,
+            ..Project::default()
+        };
+        p.modules[0].mode = ModuleMode::Playlist;
+        p.modules[1].mode = ModuleMode::Jingle;
+        p
+    }
+
     /// Garantit 4 modules de 12 jingles, quel que soit le fichier lu.
     fn normalize(&mut self) {
         while self.modules.len() < MAX_MODULES {
