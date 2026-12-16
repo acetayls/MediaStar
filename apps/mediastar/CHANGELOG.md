@@ -14,6 +14,8 @@
 
 ### Améliorations et corrections
 
+- **macOS, Dock** : rouvrir JingleStar, CueStar ou OldStar depuis son icône gardée dans le Dock
+  (ou depuis le Finder) ouvre bien ce module, et non plus l'accueil de MediaStar.
 - **Démarrage de l'accueil** : les erreurs de création de fenêtre sont consignées dans le journal.
 - **Accueil** : la version de chaque appli n'apparaît plus sous sa tuile, ni celle de MediaStar en
   bas de l'accueil : la version et le numéro de build sont dans la fenêtre « À propos ».
