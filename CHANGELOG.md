@@ -6,6 +6,12 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 
 ### Nouveautés
 
+- **JingleStar : plugins VST3** (Windows, macOS, Linux). 4 plugins par module (bouton **FX**) et
+  2 par jingle ou par cue (dans son éditeur, sous l'égaliseur), choisis dans un menu (Récents,
+  Par type, Par éditeur, Rechercher). Ils tournent dans un processus à part : si l'un d'eux
+  plante, le son continue sans effets et les plugins sont relancés avec leurs réglages. Retard
+  ajouté d'environ 10 ms, seulement sur les modules qui ont des plugins. Barre du bas : charge
+  audio avec son pic, plugins actifs et CPU des plugins.
 - **JingleStar et CueStar : mode Show.** Bouton **🔒 SHOW** dans la barre du haut : l'édition est
   verrouillée pendant le spectacle, GO, arrêts, volumes, textes et télécommandes restent actifs ;
   sortie du mode avec confirmation ; adresses OSC `/jinglestar/show` et `/cuestar/show`. Option
@@ -13,22 +19,7 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 - **JingleStar et CueStar : GO BACK.** Annule un GO parti trop tôt : ce qu'il a lancé s'arrête
   avec un court fondu et son cue revient en attente. Bouton à côté du GO, touche Retour arrière,
   adresses OSC `goback`, action pour le MIDI, les consoles et Companion.
-- **JingleStar : plugins VST3** (Windows, macOS, Linux). 4 plugins par module (bouton **FX**) et
-  2 par jingle ou par cue (dans son éditeur, sous l'égaliseur), choisis dans un menu (Récents,
-  Par type, Par éditeur, Rechercher). Ils tournent dans un processus à part : si l'un d'eux
-  plante, le son continue sans effets et les plugins sont relancés avec leurs réglages. Retard
-  ajouté d'environ 10 ms, seulement sur les modules qui ont des plugins. Barre du bas : charge
-  audio avec son pic, plugins actifs et CPU des plugins.
-- **JingleStar et CueStar : égaliseur.** Grave et aigu en shelf ou en cloche (ligne **Type**) ;
-  boutons des bandes en symboles ; dans JingleStar, l'égaliseur du module s'ouvre aussi hors mode
-  édition.
-- **OldStar : onglet Companion** sur la tablette (émulateur web de Bitfocus Companion) et
-  **consoles** : vu-mètres des voies et des mix des Yamaha CL/QL, vu-mètres des bus et du stéréo
-  de la M32 corrigés, onglet DCA, groupes de mute et touche CUE des CL/QL, fader stéréo fixe à
-  droite, changement de console sans relancer.
-- **JingleStar : 2 modules au départ.** Un nouveau projet, comme le premier lancement, s'ouvre
-  avec une Playlist (module 1) et des Jingles (module 2). Avant : Jingles et Playlist pour
-  « Nouveau », un seul module au premier lancement.
+- **OldStar : onglet Companion** sur la tablette (émulateur web de Bitfocus Companion).
 - **MediaStar : fenêtre « À propos »** (bouton à côté de « Mise à jour »). Une vraie fenêtre, que
   l'on peut sortir de l'accueil : les trois applis avec leur phrase d'accroche, l'auteur et les
   remerciements, puis les liens (page du projet, téléchargements, nouveautés, code source,
@@ -57,6 +48,15 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
   de télécommande.
 - **JingleStar : réglages de l'audit.** Échap arrête les playlists par défaut (nouveaux réglages), le fondu enchaîné ne dépasse plus la durée des morceaux, noms de jingles et libellés adaptés aux petites tailles de fenêtre.
 - **CueStar : média illisible** signalé dans la barre d'état au lieu d'être sauté en silence ; mires de synchro 24 et 30 i/s, mire stéréo avec la moitié active en vert.
+- **JingleStar : 2 modules au départ.** Un nouveau projet, comme le premier lancement, s'ouvre
+  avec une Playlist (module 1) et des Jingles (module 2). Avant : Jingles et Playlist pour
+  « Nouveau », un seul module au premier lancement.
+- **OldStar : consoles** : vu-mètres des voies et des mix des Yamaha CL/QL, vu-mètres des bus et du stéréo
+  de la M32 corrigés, onglet DCA, groupes de mute et touche CUE des CL/QL, fader stéréo fixe à
+  droite, changement de console sans relancer.
+- **JingleStar et CueStar : égaliseur.** Grave et aigu en shelf ou en cloche (ligne **Type**) ;
+  boutons des bandes en symboles ; dans JingleStar, l'égaliseur du module s'ouvre aussi hors mode
+  édition.
 
 ## 0.0.5 (13 décembre 2026)
 
