@@ -551,7 +551,7 @@ fn about_body(ui: &mut egui::Ui) {
                 "Emeric, Charly, Antoine and the others",
             ),
         ),
-        (tr("Supporté par", "Supported by"), "Matthieu - Adequa'son"),
+        (tr("Supporté par", "Supported by"), "Adequa'son"),
     ] {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 5.0;
