@@ -158,7 +158,6 @@ jobs:
           - os: macos-15
             target: aarch64-apple-darwin
             arch: apple-silicon
-            deps: homebrew
     if: >-
       inputs.cible == 'tout' || inputs.cible == 'macos' || inputs.cible == 'macos-apple-silicon'
     runs-on: ${{ matrix.os }}
@@ -194,7 +193,7 @@ jobs:
         with:
           key: mediastar-${{ matrix.target }}
       - name: libmpv, libmediainfo et dylibbundler (Homebrew)
-        if: env.ACTIVE == 'true' && matrix.deps == 'homebrew'
+        if: env.ACTIVE == 'true'
         run: brew install mpv libmediainfo dylibbundler
       - name: Tests
         if: env.ACTIVE == 'true'
@@ -259,7 +258,7 @@ jobs:
         if: inputs.release != '' && env.ACTIVE == 'true'
         run: |
           VERSION="$(grep -m1 '^version' apps/mediastar/Cargo.toml | cut -d'"' -f2)"
-          bash apps/cuestar/packaging/sources-tiers.sh macos ${{ matrix.deps }} "dist/sources/MediaStar-$VERSION-sources-tiers-macos-${{ matrix.arch }}.tar.xz"
+          bash apps/cuestar/packaging/sources-tiers.sh macos homebrew "dist/sources/MediaStar-$VERSION-sources-tiers-macos-${{ matrix.arch }}.tar.xz"
       - name: Publier dans la release
         if: env.ACTIVE == 'true' && inputs.release != ''
         uses: softprops/action-gh-release@v3

@@ -151,7 +151,6 @@ jobs:
           - os: macos-15
             target: aarch64-apple-darwin
             arch: apple-silicon
-            deps: homebrew
     runs-on: ${{ matrix.os }}
     env:
       # Signature et notarisation : actives seulement si ces secrets existent (compte Apple Developer).
@@ -176,7 +175,6 @@ jobs:
         with:
           key: ${{ matrix.target }}
       - name: libmpv, libmediainfo et dylibbundler (Homebrew)
-        if: matrix.deps == 'homebrew'
         run: brew install mpv libmediainfo dylibbundler
       - name: Tests
         run: cargo test -p cuestar -p star-core -p star-ui -p star-remote -p star-build -p star-pdf -p star-text
@@ -213,7 +211,7 @@ jobs:
         if: inputs.release != ''
         run: |
           VERSION="$(grep -m1 '^version' apps/cuestar/Cargo.toml | cut -d'"' -f2)"
-          bash apps/cuestar/packaging/sources-tiers.sh macos ${{ matrix.deps }} "dist/sources/CueStar-$VERSION-sources-tiers-macos-${{ matrix.arch }}.tar.xz"
+          bash apps/cuestar/packaging/sources-tiers.sh macos homebrew "dist/sources/CueStar-$VERSION-sources-tiers-macos-${{ matrix.arch }}.tar.xz"
       - name: Publier dans la release
         if: inputs.release != ''
         uses: softprops/action-gh-release@v3

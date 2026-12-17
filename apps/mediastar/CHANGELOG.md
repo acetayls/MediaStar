@@ -14,6 +14,10 @@
 
 ### Améliorations et corrections
 
+- **macOS : version minimale et Mac Intel.** Les paquets Apple Silicon demandent macOS 15 minimum
+  (leurs bibliothèques viennent de Homebrew sur un runner macOS 15). Le Mac Intel n'est plus
+  construit par GitHub : le `.dmg` Intel se fait à la main sur un Mac sous macOS 13
+  (`docs/BUILD-MAC-INTEL-MANUEL.md`).
 - **macOS, taille du paquet** : le code de MediaStar n'est plus copié quatre fois (une par module
   pour les icônes du Dock). Il tient dans `libmediastar.dylib`, et chaque paquet de module n'a
   qu'un lanceur de quelques Ko. Le .dmg passe d'environ 93 Mo à environ 49 Mo ; les

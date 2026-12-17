@@ -55,7 +55,7 @@ Les trois applis dans un seul programme. JingleStar et CueStar existent aussi se
 | Système | Versions |
 | --- | --- |
 | Windows | 10 et 11, 64 bits |
-| macOS | 11 Big Sur et plus récent, Mac Intel et Apple Silicon (M1, M2…) : **non testé** |
+| macOS | Apple Silicon (M1, M2…) : macOS 15 Sequoia et plus récent. Mac Intel : construit à la main, macOS 13 et plus récent. **Non testé** |
 | Linux | 64 bits (x86_64), Ubuntu 22.04 ou équivalent et plus récent |
 | Tablette OldStar | iOS 9 et plus, Android 4.4 et plus |
 
