@@ -625,7 +625,10 @@ ui.horizontal(|ui| {
             use PatternKind as P;
             let groups: [(&str, &[PatternKind]); 4] = [
                 (
-                    tr("Barres SMPTE et mire animée", "SMPTE bars and moving pattern"),
+                    tr(
+                        "Barres SMPTE et mire animée",
+                        "SMPTE bars and moving pattern",
+                    ),
                     &[P::Bars, P::Moving, P::Grid],
                 ),
                 (

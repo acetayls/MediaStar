@@ -6,8 +6,8 @@
 
 /// Segments a b c d e f g allumés pour chaque chiffre (bit 0 = a).
 const DIGITS: [u8; 10] = [
-    0b011_1111, 0b000_0110, 0b101_1011, 0b100_1111, 0b110_0110, 0b110_1101, 0b111_1101,
-    0b000_0111, 0b111_1111, 0b110_1111,
+    0b011_1111, 0b000_0110, 0b101_1011, 0b100_1111, 0b110_0110, 0b110_1101, 0b111_1101, 0b000_0111,
+    0b111_1111, 0b110_1111,
 ];
 /// Lettre « p » (de 25p).
 const LETTER_P: u8 = 0b111_0011;
@@ -18,13 +18,13 @@ fn segments(x: i64, y: i64, ch: i64) -> [(i64, i64, i64, i64); 7] {
     let th = (ch / 7).max(1);
     let ym = (ch - th) / 2;
     [
-        (x, y, cw, th),                         // a
-        (x + cw - th, y, th, ym + th),          // b
-        (x + cw - th, y + ym, th, ch - ym),     // c
-        (x, y + ch - th, cw, th),               // d
-        (x, y + ym, th, ch - ym),               // e
-        (x, y, th, ym + th),                    // f
-        (x, y + ym, cw, th),                    // g
+        (x, y, cw, th),                     // a
+        (x + cw - th, y, th, ym + th),      // b
+        (x + cw - th, y + ym, th, ch - ym), // c
+        (x, y + ch - th, cw, th),           // d
+        (x, y + ym, th, ch - ym),           // e
+        (x, y, th, ym + th),                // f
+        (x, y + ym, cw, th),                // g
     ]
 }
 
@@ -124,9 +124,15 @@ pub fn sync_graph(w: u32, h: u32, fps: u32) -> String {
          lt(X,{tri_h})*lt(abs(Y-{cy})*{tri_h},X*{tri_w})+gt(X,W-1-{tri_h})*lt(abs(Y-{cy})*{tri_h},(W-1-X)*{tri_w})"
     );
     // Classe de chaque pixel : 3 triangle, 2 graduation, 1 anneau, 0 noir.
-    let class = format!("if(gt({tri},0),3,if(lt(abs({d}-{r}),{ring}),1,if(lt({d},{r}),2*{tick},0)))");
+    let class =
+        format!("if(gt({tri},0),3,if(lt(abs({d}-{r}),{ring}),1,if(lt({d},{r}),2*{tick},0)))");
     // Un seul plan calculé (la classe, en gris), mis en couleurs par une table.
-    let color = |c: [u8; 4]| format!("'if(eq(val,3),{},if(eq(val,2),{},if(eq(val,1),{},{})))'", c[3], c[2], c[1], c[0]);
+    let color = |c: [u8; 4]| {
+        format!(
+            "'if(eq(val,3),{},if(eq(val,2),{},if(eq(val,1),{},{})))'",
+            c[3], c[2], c[1], c[0]
+        )
+    };
     let mut fixed = vec![format!(
         "color=c=black:size={w}x{h}:rate={fps},format=gray,trim=end_frame=1,geq=lum='{class}',\
          format=rgb24,lutrgb=r={}:g={}:b={}",
@@ -150,7 +156,9 @@ pub fn sync_graph(w: u32, h: u32, fps: u32) -> String {
     let fh = px(90.0);
     let fw = advance(fh) * fl.len() as i64 - fh / 4;
     text(&mut fixed, &fl, cx - fw / 2, cy + r / 3, fh, "0xb0b0b0");
-    fixed.push(format!("format=yuv420p,loop=loop=-1:size=1,setpts=N/({fps}*TB)"));
+    fixed.push(format!(
+        "format=yuv420p,loop=loop=-1:size=1,setpts=N/({fps}*TB)"
+    ));
 
     // Flash : rouge dans la zone 4/3 autour du cadran, calculé une fois, posé seulement sur
     // l'image 0 de chaque seconde (overlay désactivé le reste du temps : rien à calculer).
@@ -261,7 +269,11 @@ pub fn stereo_graph(w: u32, h: u32) -> String {
     let inside = |x: f64, y: f64, r: f64| format!("lte(hypot(X-{x},Y-{y}),{r})");
     let rim = |x: f64, y: f64, r: f64, t: f64| format!("lte(abs(hypot(X-{x},Y-{y})-{r}),{t})");
     let (woofer, tweeter) = ((cx, cy + p(80.0), p(105.0)), (cx, cy - p(130.0), p(42.0)));
-    let body = format!("lte(abs(X-{cx}),{})*lte(abs(Y-{cy}),{})", p(150.0), p(230.0));
+    let body = format!(
+        "lte(abs(X-{cx}),{})*lte(abs(Y-{cy}),{})",
+        p(150.0),
+        p(230.0)
+    );
     let holes = format!(
         "{}+{}",
         inside(woofer.0, woofer.1, woofer.2),
@@ -276,11 +288,13 @@ pub fn stereo_graph(w: u32, h: u32) -> String {
     // Classe : 1 enceinte et cerclages, 2 trous des haut-parleurs, 0 fond.
     let class = format!("if(gt({rims},0),1,if(gt({holes},0),2,if(gt({body},0),1,0)))");
     let lut = |c: [[u8; 3]; 3], k: usize| {
-        format!("'if(eq(val,2),{},if(eq(val,1),{},{}))'", c[2][k], c[1][k], c[0][k])
+        format!(
+            "'if(eq(val,2),{},if(eq(val,1),{},{}))'",
+            c[2][k], c[1][k], c[0][k]
+        )
     };
-    let colors = |c: [[u8; 3]; 3]| {
-        format!("lutrgb=r={}:g={}:b={}", lut(c, 0), lut(c, 1), lut(c, 2))
-    };
+    let colors =
+        |c: [[u8; 3]; 3]| format!("lutrgb=r={}:g={}:b={}", lut(c, 0), lut(c, 1), lut(c, 2));
     let (green, white) = ([25, 110, 45], [240, 240, 240]);
     let lit = colors([green, white, green]);
     let dark = colors([[18, 18, 18], [60, 60, 60], [18, 18, 18]]);
@@ -301,13 +315,17 @@ pub fn stereo_graph(w: u32, h: u32) -> String {
     let mut last = "v2".to_string();
     for (k, r) in [260.0, 320.0, 380.0].into_iter().enumerate() {
         let r = p(r);
-        let (aw, ah) = ((0.2 * r + 2.0 * t) as i64 + 2, (1.2 * (r + t) + 2.0 * t) as i64 + 2);
+        let (aw, ah) = (
+            (0.2 * r + 2.0 * t) as i64 + 2,
+            (1.2 * (r + t) + 2.0 * t) as i64 + 2,
+        );
         let (lx, ly) = ((r + t) as i64 + 1, ah as f64 / 2.0);
         let (x0, y0) = (cx as i64 - lx, cy as i64 - ah / 2);
         let alpha = format!(
             "255*lte(abs(hypot(X-{lx},Y-{ly})-{r}),{t})*lt(X,{lx})*lt(abs(Y-{ly}),0.75*({lx}-X))"
         );
-        let when = |sides: &[u32]| format!("({})*gte(mod(t,1),{})", on(sides), (k + 1) as f64 / 4.0);
+        let when =
+            |sides: &[u32]| format!("({})*gte(mod(t,1),{})", on(sides), (k + 1) as f64 / 4.0);
         g += &format!(
             "color=c=black:size={aw}x{ah}:rate={fps},format=rgba,trim=end_frame=1,\
              geq=r={}:g={}:b={}:a='{alpha}',format=yuva420p,split[al{k}][ar{k}];\
@@ -331,7 +349,9 @@ pub fn stereo_graph(w: u32, h: u32) -> String {
     let cy0 = h - px(110.0);
     for k in 0..3 {
         let x = cx0 + k * (cw + cg);
-        top.push(format!("drawbox=x={x}:y={cy0}:w={cw}:h={chh}:c=0x404040:t=fill"));
+        top.push(format!(
+            "drawbox=x={x}:y={cy0}:w={cw}:h={chh}:c=0x404040:t=fill"
+        ));
         let piece = cw / 8;
         for j in 0..8 {
             top.push(format!(
@@ -354,9 +374,9 @@ pub fn stereo_graph(w: u32, h: u32) -> String {
     let source = |name: &str, bytes: &[u8]| match asset_path(name, bytes) {
         // asetpts : temps continus d'une boucle à l'autre (amovie repart de 0, ce qui figeait
         // l'image, mpv attendant que le son la rattrape).
-        Some(p) => format!(
-            "amovie=filename={p}:loop=0,asetpts=N/SR/TB,aresample=48000,pan=mono|c0=c0"
-        ),
+        Some(p) => {
+            format!("amovie=filename={p}:loop=0,asetpts=N/SR/TB,aresample=48000,pan=mono|c0=c0")
+        }
         None => "anullsrc=r=48000:cl=mono".to_string(),
     };
     format!(
@@ -430,9 +450,8 @@ fn music() -> String {
     let bn = format!("if(eq({part},3),{bass_b},{bass_a})");
     let bf = hz(&format!("{root}+{bn}"), 65.41);
     let t16 = "mod(t,0.25)";
-    let bass = format!(
-        "0.24*min(1,{t16}*300)*exp(-5*{t16})*(sin(2*PI*{bf}*t)+0.3*sin(4*PI*{bf}*t))"
-    );
+    let bass =
+        format!("0.24*min(1,{t16}*300)*exp(-5*{t16})*(sin(2*PI*{bf}*t)+0.3*sin(4*PI*{bf}*t))");
     // Accords piqués sur les contretemps.
     let stab_tones: Vec<String> = ["0", &third, "7"]
         .iter()
@@ -512,13 +531,18 @@ mod tests {
     #[test]
     #[ignore]
     fn regenerer_musique() {
-        let out = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/mires/musique-stereo.m4a");
+        let out = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/mires/musique-stereo.m4a"
+        );
         let src = format!(
             "aevalsrc='{}':s=48000:c=mono:d=32,alimiter=limit=0.8",
             super::music().replace(',', "\\,")
         );
         let ok = std::process::Command::new("ffmpeg")
-            .args(["-y", "-f", "lavfi", "-i", &src, "-c:a", "aac", "-b:a", "128k", out])
+            .args([
+                "-y", "-f", "lavfi", "-i", &src, "-c:a", "aac", "-b:a", "128k", out,
+            ])
             .status()
             .expect("ffmpeg introuvable");
         assert!(ok.success());

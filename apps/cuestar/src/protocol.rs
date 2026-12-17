@@ -795,8 +795,14 @@ mod tests_mire {
     /// Les graphes des mires de synchro et de stéréo passent dans ffmpeg (test sauté sans ffmpeg).
     #[test]
     fn sync_graph_runs() {
-        let graphs = [(1920, 1080, 24), (1920, 1080, 25), (1920, 1080, 30), (1920, 1080, 50), (1280, 720, 60)]
-            .map(|(w, h, fps)| crate::mires::sync_graph(w, h, fps));
+        let graphs = [
+            (1920, 1080, 24),
+            (1920, 1080, 25),
+            (1920, 1080, 30),
+            (1920, 1080, 50),
+            (1280, 720, 60),
+        ]
+        .map(|(w, h, fps)| crate::mires::sync_graph(w, h, fps));
         for g in graphs
             .iter()
             .chain([&crate::mires::stereo_graph(1920, 1080)])
