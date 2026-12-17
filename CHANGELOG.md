@@ -55,6 +55,8 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
   plus d'image. Validé à l'œil sur un Mac le 16 décembre.
 - **JingleStar : boutons Assign de la M32.** Un appui sur un bouton Assign compte comme un appui
   de télécommande.
+- **JingleStar : réglages de l'audit.** Échap arrête les playlists par défaut (nouveaux réglages), le fondu enchaîné ne dépasse plus la durée des morceaux, noms de jingles et libellés adaptés aux petites tailles de fenêtre.
+- **CueStar : média illisible** signalé dans la barre d'état au lieu d'être sauté en silence ; mires de synchro 24 et 30 i/s, mire stéréo avec la moitié active en vert.
 
 ## 0.0.5 (13 décembre 2026)
 
