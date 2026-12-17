@@ -14,6 +14,9 @@
 
 ### Améliorations et corrections
 
+- **macOS : l'accueil ne plante plus en se fermant** après le lancement de JingleStar ou CueStar
+  sur les Mac à Touch Bar (« MediaStar a quitté de manière imprévue »). La fenêtre est d'abord
+  masquée, puis fermée un instant après.
 - **macOS : version minimale et Mac Intel.** Les paquets Apple Silicon demandent macOS 15 minimum
   (leurs bibliothèques viennent de Homebrew sur un runner macOS 15). Le Mac Intel n'est plus
   construit par GitHub : le `.dmg` Intel se fait à la main sur un Mac sous macOS 13

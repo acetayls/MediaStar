@@ -28,6 +28,9 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
 
 ### Améliorations et corrections
 
+- **MediaStar, macOS : l'accueil ne plante plus en se fermant** après le lancement de JingleStar
+  ou CueStar sur les Mac à Touch Bar (« MediaStar a quitté de manière imprévue »). La fenêtre est
+  d'abord masquée, puis fermée un instant après.
 - **Développement** : CI sur push et pull request pour le formatage, les tests du workspace et
   Clippy ; suppression de la crate PowerPoint autonome, qui n'était plus utilisée. Les outils de
   release synchronisent maintenant les versions et vérifient tags, `Cargo.lock` et changelogs.

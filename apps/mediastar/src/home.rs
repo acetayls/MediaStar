@@ -185,6 +185,8 @@ struct Home {
     about_open: bool,
     /// Où elle s'ouvre : près du coin de la fenêtre MediaStar (point fixé à l'ouverture).
     about_pos: Option<egui::Pos2>,
+    /// Fermeture différée (macOS) : la fenêtre est d'abord masquée, puis fermée à cet instant.
+    close_at: Option<std::time::Instant>,
 }
 
 /// Liens de la fenêtre « À propos ».
@@ -213,6 +215,7 @@ impl Home {
             updater,
             about_open: false,
             about_pos: None,
+            close_at: None,
         }
     }
 
@@ -287,7 +290,38 @@ impl Home {
     }
 }
 
+impl Home {
+    /// Ferme l'accueil. Sur macOS, la fenêtre est d'abord masquée puis fermée un peu plus tard :
+    /// fermée d'un coup, AppKit plante sur les Mac à Touch Bar (« Cannot remove an observer
+    /// <_NSTouchBarFinderObservation> for the key path "nextResponder" from <WinitView> ») en
+    /// mettant la Touch Bar à jour après la libération de la vue.
+    fn close_home(&mut self, ctx: &egui::Context) {
+        if cfg!(target_os = "macos") {
+            if self.close_at.is_none() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+                let delay = std::time::Duration::from_millis(500);
+                self.close_at = Some(std::time::Instant::now() + delay);
+                ctx.request_repaint_after(delay);
+            }
+        } else {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+}
+
 impl eframe::App for Home {
+    // Appelé même fenêtre masquée (contrairement à `ui`) : termine la fermeture différée.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        if let Some(at) = self.close_at {
+            let now = std::time::Instant::now();
+            if now >= at {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            } else {
+                ctx.request_repaint_after(at - now);
+            }
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         self.children
@@ -358,7 +392,7 @@ impl eframe::App for Home {
             self.save_settings();
         }
         if out.quit {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            self.close_home(&ctx);
         }
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
@@ -435,7 +469,7 @@ impl eframe::App for Home {
         if let Some((name, arg)) = clicked {
             // Module parti : l'accueil se ferme si demandé (le module tourne dans son propre processus).
             if self.launch(name, arg) && self.settings.close_after_launch {
-                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                self.close_home(&ctx);
             }
         }
         // Relevé régulier de la fin des modules lancés.

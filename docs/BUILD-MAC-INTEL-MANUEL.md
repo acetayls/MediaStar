@@ -9,7 +9,11 @@ mise à jour intégrée à MediaStar le trouve). À refaire à chaque version.
 
 ## 0. Une fois pour toutes sur le Mac
 
-1. **Outils Xcode** : `xcode-select --install`.
+1. **Xcode 15.2 complet** (le port `mpv` de MacPorts refuse les seuls outils en ligne de commande,
+   et Xcode 13 est trop ancien pour macOS 13) : télécharger `Xcode_15.2.xip` sur
+   https://developer.apple.com/download/all/ (compte Apple gratuit), le mettre dans Applications,
+   puis `sudo xcode-select -s /Applications/Xcode.app` et `sudo xcodebuild -license accept`.
+   Xcode 15.2 est le plus récent qui tourne sous macOS 13.
 2. **Rust** : `curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`, puis ouvrir un
    nouveau terminal. Vérifier `rustc -vV` : `host: x86_64-apple-darwin`.
 3. **MacPorts** (pas Homebrew : sur Ventura il n'a plus de paquets précompilés, tout se
@@ -45,7 +49,8 @@ et comparer avec le commit du workflow `Build MediaStar`.
 ```sh
 export MACOSX_DEPLOYMENT_TARGET=13.0
 export PATH=/opt/local/bin:/opt/local/sbin:$PATH
-cargo build --release -p mediastar --target x86_64-apple-darwin
+# libmediastar.dylib : tout le code, partagé par MediaStar et ses trois modules (comme le CI)
+cargo rustc --release -p mediastar --lib --crate-type cdylib --target x86_64-apple-darwin
 ```
 
 ## 3. Fabriquer l'app et le `.dmg`
