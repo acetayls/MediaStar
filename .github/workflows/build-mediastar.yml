@@ -5,7 +5,6 @@ name: Build MediaStar
 # Comme CueStar, chaque paquet embarque libmpv et MediaInfo (module CueStar) :
 #   Windows                : installeur (Inno Setup) et zip portable, libmpv-2.dll (shinchiro)
 #                            et MediaInfo.dll (mediaarea.net) à côté de mediastar.exe
-#   macOS Intel            : MediaStar-<version>-macos-intel.dmg (x86_64-apple-darwin)
 #   macOS Apple Silicon    : MediaStar-<version>-macos-apple-silicon.dmg (aarch64-apple-darwin)
 #   Les .dmg contiennent MediaStar.app (libmpv et libmediainfo Homebrew dans Contents/Frameworks)
 #   et, tant que l'app n'est pas notarisée, « LISEZ-MOI - Ouvrir MediaStar.txt » (Gatekeeper).
@@ -25,7 +24,6 @@ on:
           - tout
           - windows
           - macos
-          - macos-intel
           - macos-apple-silicon
           - linux
           - companion
@@ -152,7 +150,7 @@ jobs:
             dist/sources/*
 
   macos:
-    # Un runner par architecture : Homebrew (MacPorts sur Intel) ne fournit libmpv que pour celle de la machine.
+    # Apple Silicon seulement : le Mac Intel se construit à la main (docs/BUILD-MAC-INTEL-MANUEL.md).
     strategy:
       fail-fast: false
       matrix:
@@ -161,13 +159,8 @@ jobs:
             target: aarch64-apple-darwin
             arch: apple-silicon
             deps: homebrew
-          - os: macos-15-intel
-            target: x86_64-apple-darwin
-            arch: intel
-            deps: macports
     if: >-
-      inputs.cible == 'tout' || inputs.cible == 'macos' ||
-      inputs.cible == 'macos-intel' || inputs.cible == 'macos-apple-silicon'
+      inputs.cible == 'tout' || inputs.cible == 'macos' || inputs.cible == 'macos-apple-silicon'
     runs-on: ${{ matrix.os }}
     env:
       # Choix d'une seule architecture : l'autre entrée de la matrice s'arrête tout de suite.
@@ -203,26 +196,6 @@ jobs:
       - name: libmpv, libmediainfo et dylibbundler (Homebrew)
         if: env.ACTIVE == 'true' && matrix.deps == 'homebrew'
         run: brew install mpv libmediainfo dylibbundler
-      # Mac Intel : Homebrew n'y fournit plus de paquets compilés (tout se recompilait, plus
-      # de 2 h, puis échec). MacPorts fournit encore mpv, MediaInfo et dylibbundler compilés.
-      - name: libmpv, libmediainfo et dylibbundler (MacPorts, Mac Intel)
-        if: env.ACTIVE == 'true' && matrix.deps == 'macports'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          MAJOR="$(sw_vers -productVersion | cut -d. -f1)"
-          URL="$(gh api repos/macports/macports-base/releases/latest \
-            --jq ".assets[].browser_download_url | select(endswith(\".pkg\") and contains(\"-$MAJOR-\"))" | head -1)"
-          [ -n "$URL" ] || { echo "Paquet MacPorts introuvable pour macOS $MAJOR"; exit 1; }
-          echo "MacPorts : $URL"
-          curl -fsSL -o "$RUNNER_TEMP/macports.pkg" "$URL"
-          sudo installer -pkg "$RUNNER_TEMP/macports.pkg" -target /
-          echo /opt/local/bin >> "$GITHUB_PATH"
-          echo /opt/local/sbin >> "$GITHUB_PATH"
-          sudo /opt/local/bin/port -N selfupdate
-          sudo /opt/local/bin/port -N install mpv mediainfolib dylibbundler
-          /opt/local/bin/port installed mpv mediainfolib
-          echo "DEPS_PREFIX=/opt/local" >> "$GITHUB_ENV"
       - name: Tests
         if: env.ACTIVE == 'true'
         run: cargo test -p mediastar
