@@ -6,8 +6,8 @@
 
 /// Segments a b c d e f g allumés pour chaque chiffre (bit 0 = a).
 const DIGITS: [u8; 10] = [
-    0b011_1111, 0b000_0110, 0b101_1011, 0b100_1111, 0b110_0110, 0b110_1101, 0b111_1101, 0b000_0111,
-    0b111_1111, 0b110_1111,
+    0b011_1111, 0b000_0110, 0b101_1011, 0b100_1111, 0b110_0110, 0b110_1101, 0b111_1101,
+    0b000_0111, 0b111_1111, 0b110_1111,
 ];
 /// Lettre « p » (de 25p).
 const LETTER_P: u8 = 0b111_0011;
@@ -18,13 +18,13 @@ fn segments(x: i64, y: i64, ch: i64) -> [(i64, i64, i64, i64); 7] {
     let th = (ch / 7).max(1);
     let ym = (ch - th) / 2;
     [
-        (x, y, cw, th),                     // a
-        (x + cw - th, y, th, ym + th),      // b
-        (x + cw - th, y + ym, th, ch - ym), // c
-        (x, y + ch - th, cw, th),           // d
-        (x, y + ym, th, ch - ym),           // e
-        (x, y, th, ym + th),                // f
-        (x, y + ym, cw, th),                // g
+        (x, y, cw, th),                         // a
+        (x + cw - th, y, th, ym + th),          // b
+        (x + cw - th, y + ym, th, ch - ym),     // c
+        (x, y + ch - th, cw, th),               // d
+        (x, y + ym, th, ch - ym),               // e
+        (x, y, th, ym + th),                    // f
+        (x, y + ym, cw, th),                    // g
     ]
 }
 
@@ -124,15 +124,9 @@ pub fn sync_graph(w: u32, h: u32, fps: u32) -> String {
          lt(X,{tri_h})*lt(abs(Y-{cy})*{tri_h},X*{tri_w})+gt(X,W-1-{tri_h})*lt(abs(Y-{cy})*{tri_h},(W-1-X)*{tri_w})"
     );
     // Classe de chaque pixel : 3 triangle, 2 graduation, 1 anneau, 0 noir.
-    let class =
-        format!("if(gt({tri},0),3,if(lt(abs({d}-{r}),{ring}),1,if(lt({d},{r}),2*{tick},0)))");
+    let class = format!("if(gt({tri},0),3,if(lt(abs({d}-{r}),{ring}),1,if(lt({d},{r}),2*{tick},0)))");
     // Un seul plan calculé (la classe, en gris), mis en couleurs par une table.
-    let color = |c: [u8; 4]| {
-        format!(
-            "'if(eq(val,3),{},if(eq(val,2),{},if(eq(val,1),{},{})))'",
-            c[3], c[2], c[1], c[0]
-        )
-    };
+    let color = |c: [u8; 4]| format!("'if(eq(val,3),{},if(eq(val,2),{},if(eq(val,1),{},{})))'", c[3], c[2], c[1], c[0]);
     let mut fixed = vec![format!(
         "color=c=black:size={w}x{h}:rate={fps},format=gray,trim=end_frame=1,geq=lum='{class}',\
          format=rgb24,lutrgb=r={}:g={}:b={}",
@@ -156,9 +150,7 @@ pub fn sync_graph(w: u32, h: u32, fps: u32) -> String {
     let fh = px(90.0);
     let fw = advance(fh) * fl.len() as i64 - fh / 4;
     text(&mut fixed, &fl, cx - fw / 2, cy + r / 3, fh, "0xb0b0b0");
-    fixed.push(format!(
-        "format=yuv420p,loop=loop=-1:size=1,setpts=N/({fps}*TB)"
-    ));
+    fixed.push(format!("format=yuv420p,loop=loop=-1:size=1,setpts=N/({fps}*TB)"));
 
     // Flash : rouge dans la zone 4/3 autour du cadran, calculé une fois, posé seulement sur
     // l'image 0 de chaque seconde (overlay désactivé le reste du temps : rien à calculer).
@@ -243,7 +235,8 @@ const MUSIC: &[u8] = include_bytes!("../assets/mires/musique-stereo.m4a");
 
 /// Mire stéréo, cycle de 24 s : à gauche seule, à droite seule, puis des deux côtés (le son
 /// doit venir du centre). Chaque étape commence par son annonce, puis la musique continue du
-/// même côté. À l'écran, l'enceinte qui doit sonner s'allume ; une barre suit l'étape.
+/// même côté. À l'écran, la moitié qui doit sonner s'allume en vert, son enceinte émet des ondes ;
+/// une barre suit l'étape.
 pub fn stereo_graph(w: u32, h: u32) -> String {
     let fps = 25;
     let s = h as f64 / 1080.0;
@@ -257,58 +250,98 @@ pub fn stereo_graph(w: u32, h: u32) -> String {
             .collect::<Vec<_>>()
             .join("+")
     };
-    let (bw, bh) = (px(420.0), px(560.0));
-    let y = px(170.0);
-    let gap = px(160.0);
-    let (lx, rx) = (w / 2 - gap / 2 - bw, w / 2 + gap / 2);
-    let line = px(8.0);
-    let mut g = vec![format!("color=c=black:size={w}x{h}:rate={fps}")];
-    // Enceintes : contour toujours, intérieur allumé à leur étape.
-    for (x, steps) in [(lx, [0u32, 2]), (rx, [1, 2])] {
-        g.push(format!(
-            "drawbox=x={x}:y={y}:w={bw}:h={bh}:c=0x606060:t={line}"
-        ));
-        g.push(format!(
-            "{}:enable='{}'",
-            rect(
-                x + line * 2,
-                y + line * 2,
-                bw - line * 4,
-                bh - line * 4,
-                "0x30c030"
-            ),
-            on(&steps)
-        ));
-        // Haut-parleurs (boomer et tweeter) : noirs, cerclés de gris, visibles allumés ou non.
-        let cone = bw / 2;
-        let tw = bw / 5;
-        for (size, top) in [(cone, y + bh - cone - px(70.0)), (tw, y + px(80.0))] {
-            let left = x + (bw - size) / 2;
-            g.push(rect(left, top, size, size, "black"));
-            g.push(format!(
-                "drawbox=x={left}:y={top}:w={size}:h={size}:c=0x606060:t={line}"
-            ));
-        }
+    // Écran coupé en deux : la moitié qui joue devient un aplat vert, son enceinte blanche émet
+    // des ondes vers l'extérieur ; l'autre reste presque noire. La moitié gauche est calculée une
+    // fois (classe de chaque pixel en gris), en deux couleurs (allumée, éteinte) ; la droite en
+    // est le miroir.
+    let hw = (w + 1) / 2;
+    let rw = w - hw;
+    let (cx, cy) = ((hw / 2 + px(60.0)) as f64, (h / 2) as f64);
+    let p = |v: f64| v * s;
+    let inside = |x: f64, y: f64, r: f64| format!("lte(hypot(X-{x},Y-{y}),{r})");
+    let rim = |x: f64, y: f64, r: f64, t: f64| format!("lte(abs(hypot(X-{x},Y-{y})-{r}),{t})");
+    let (woofer, tweeter) = ((cx, cy + p(80.0), p(105.0)), (cx, cy - p(130.0), p(42.0)));
+    let body = format!("lte(abs(X-{cx}),{})*lte(abs(Y-{cy}),{})", p(150.0), p(230.0));
+    let holes = format!(
+        "{}+{}",
+        inside(woofer.0, woofer.1, woofer.2),
+        inside(tweeter.0, tweeter.1, tweeter.2)
+    );
+    let rims = format!(
+        "{}+{}+{}",
+        rim(woofer.0, woofer.1, woofer.2, p(8.0)),
+        rim(tweeter.0, tweeter.1, tweeter.2, p(6.0)),
+        inside(woofer.0, woofer.1, p(30.0))
+    );
+    // Classe : 1 enceinte et cerclages, 2 trous des haut-parleurs, 0 fond.
+    let class = format!("if(gt({rims},0),1,if(gt({holes},0),2,if(gt({body},0),1,0)))");
+    let lut = |c: [[u8; 3]; 3], k: usize| {
+        format!("'if(eq(val,2),{},if(eq(val,1),{},{}))'", c[2][k], c[1][k], c[0][k])
+    };
+    let colors = |c: [[u8; 3]; 3]| {
+        format!("lutrgb=r={}:g={}:b={}", lut(c, 0), lut(c, 1), lut(c, 2))
+    };
+    let (green, white) = ([25, 110, 45], [240, 240, 240]);
+    let lit = colors([green, white, green]);
+    let dark = colors([[18, 18, 18], [60, 60, 60], [18, 18, 18]]);
+    let still = format!("format=yuv420p,loop=loop=-1:size=1,setpts=N/({fps}*TB)");
+    let mut g = format!(
+        "color=c=black:size={hw}x{h}:rate={fps},format=gray,trim=end_frame=1,geq=lum='{class}',\
+         format=rgb24,split[c1][c2];\
+         [c1]{dark},split[offl][offr];[offr]hflip,crop={rw}:{h}:0:0[offr2];\
+         [offl][offr2]hstack,{still}[v0];\
+         [c2]{lit},split[onl][onr];[onl]{still}[onl2];[onr]hflip,crop={rw}:{h}:0:0,{still}[onr2];\
+         [v0][onl2]overlay=x=0:y=0:enable='{}'[v1];[v1][onr2]overlay=x={hw}:y=0:enable='{}'[v2];",
+        on(&[0, 2]),
+        on(&[1, 2])
+    );
+    // Ondes : trois arcs, chacun une petite image calculée une fois ; à chaque seconde ils
+    // apparaissent l'un après l'autre, du plus proche au plus lointain.
+    let t = p(14.0);
+    let mut last = "v2".to_string();
+    for (k, r) in [260.0, 320.0, 380.0].into_iter().enumerate() {
+        let r = p(r);
+        let (aw, ah) = ((0.2 * r + 2.0 * t) as i64 + 2, (1.2 * (r + t) + 2.0 * t) as i64 + 2);
+        let (lx, ly) = ((r + t) as i64 + 1, ah as f64 / 2.0);
+        let (x0, y0) = (cx as i64 - lx, cy as i64 - ah / 2);
+        let alpha = format!(
+            "255*lte(abs(hypot(X-{lx},Y-{ly})-{r}),{t})*lt(X,{lx})*lt(abs(Y-{ly}),0.75*({lx}-X))"
+        );
+        let when = |sides: &[u32]| format!("({})*gte(mod(t,1),{})", on(sides), (k + 1) as f64 / 4.0);
+        g += &format!(
+            "color=c=black:size={aw}x{ah}:rate={fps},format=rgba,trim=end_frame=1,\
+             geq=r={}:g={}:b={}:a='{alpha}',format=yuva420p,split[al{k}][ar{k}];\
+             [ar{k}]hflip[ar{k}f];\
+             [{last}][al{k}]overlay=eof_action=repeat:x={x0}:y={y0}:enable='{}'[w{k}];\
+             [w{k}][ar{k}f]overlay=eof_action=repeat:x={}:y={y0}:enable='{}'[x{k}];",
+            white[0],
+            white[1],
+            white[2],
+            when(&[0, 2]),
+            w - x0 - aw,
+            when(&[1, 2])
+        );
+        last = format!("x{k}");
     }
-    // Avancée : trois cases (gauche, droite, les deux), celle en cours se remplit.
+    // Séparation au milieu, puis avancée : trois cases (gauche, droite, les deux), celle en
+    // cours se remplit.
+    let mut top = vec![rect(hw - px(2.0), 0, px(4.0), h, "0x5a5a5a")];
     let (cw, chh, cg) = (px(120.0), px(16.0), px(24.0));
     let cx0 = (w - (3 * cw + 2 * cg)) / 2;
-    let cy0 = y + bh + px(90.0);
+    let cy0 = h - px(110.0);
     for k in 0..3 {
         let x = cx0 + k * (cw + cg);
-        g.push(format!(
-            "drawbox=x={x}:y={cy0}:w={cw}:h={chh}:c=0x404040:t=fill"
-        ));
+        top.push(format!("drawbox=x={x}:y={cy0}:w={cw}:h={chh}:c=0x404040:t=fill"));
         let piece = cw / 8;
         for j in 0..8 {
-            g.push(format!(
+            top.push(format!(
                 "{}:enable='eq({step},{k})*gte(mod(t,{STEP}),{})'",
                 rect(x + j * piece, cy0, piece, chh, "white"),
                 j as f64 * STEP as f64 / 8.0
             ));
         }
     }
-    let video = g.join(",");
+    let video = format!("{g}[{last}]{}", top.join(","));
 
     // Son : la voix et la musique (deux boucles embarquées, mono) passent ensemble dans aeval,
     // qui les envoie à gauche, à droite ou aux deux selon l'étape. La musique baisse pendant
@@ -319,7 +352,11 @@ pub fn stereo_graph(w: u32, h: u32) -> String {
     let duck = format!("(1-0.75*lt(mod(t,{STEP}),2))");
     let mix = format!("(0.8*val(0)+{duck}*val(1))");
     let source = |name: &str, bytes: &[u8]| match asset_path(name, bytes) {
-        Some(p) => format!("amovie=filename={p}:loop=0,aresample=48000,pan=mono|c0=c0"),
+        // asetpts : temps continus d'une boucle à l'autre (amovie repart de 0, ce qui figeait
+        // l'image, mpv attendant que le son la rattrape).
+        Some(p) => format!(
+            "amovie=filename={p}:loop=0,asetpts=N/SR/TB,aresample=48000,pan=mono|c0=c0"
+        ),
         None => "anullsrc=r=48000:cl=mono".to_string(),
     };
     format!(
@@ -393,8 +430,9 @@ fn music() -> String {
     let bn = format!("if(eq({part},3),{bass_b},{bass_a})");
     let bf = hz(&format!("{root}+{bn}"), 65.41);
     let t16 = "mod(t,0.25)";
-    let bass =
-        format!("0.24*min(1,{t16}*300)*exp(-5*{t16})*(sin(2*PI*{bf}*t)+0.3*sin(4*PI*{bf}*t))");
+    let bass = format!(
+        "0.24*min(1,{t16}*300)*exp(-5*{t16})*(sin(2*PI*{bf}*t)+0.3*sin(4*PI*{bf}*t))"
+    );
     // Accords piqués sur les contretemps.
     let stab_tones: Vec<String> = ["0", &third, "7"]
         .iter()
@@ -474,18 +512,13 @@ mod tests {
     #[test]
     #[ignore]
     fn regenerer_musique() {
-        let out = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/assets/mires/musique-stereo.m4a"
-        );
+        let out = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/mires/musique-stereo.m4a");
         let src = format!(
             "aevalsrc='{}':s=48000:c=mono:d=32,alimiter=limit=0.8",
             super::music().replace(',', "\\,")
         );
         let ok = std::process::Command::new("ffmpeg")
-            .args([
-                "-y", "-f", "lavfi", "-i", &src, "-c:a", "aac", "-b:a", "128k", out,
-            ])
+            .args(["-y", "-f", "lavfi", "-i", &src, "-c:a", "aac", "-b:a", "128k", out])
             .status()
             .expect("ffmpeg introuvable");
         assert!(ok.success());

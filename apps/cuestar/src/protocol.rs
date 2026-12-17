@@ -537,13 +537,17 @@ impl Direction {
 pub enum PatternKind {
     Bars,
     Moving,
-    /// Mire de synchro (cadran, flash et bip à chaque seconde, timecode) à 25 i/s.
+    /// Mire de synchro (cadran, flash et bip à chaque seconde, timecode) à 24 i/s (cinéma).
+    Sync24,
+    /// Même mire à 25 i/s.
     Sync25,
+    /// Même mire à 30 i/s.
+    Sync30,
     /// Même mire à 50 i/s (équivalent progressif du 1080i50).
     Sync50,
     /// Même mire à 60 i/s.
     Sync60,
-    /// Enceinte gauche, droite, les deux, puis les basses.
+    /// Son à gauche, à droite, puis des deux côtés.
     Stereo,
     Grid,
     White,
@@ -555,26 +559,13 @@ pub enum PatternKind {
 }
 
 impl PatternKind {
-    pub const ALL: [PatternKind; 13] = [
-        PatternKind::Bars,
-        PatternKind::Moving,
-        PatternKind::Sync25,
-        PatternKind::Sync50,
-        PatternKind::Sync60,
-        PatternKind::Stereo,
-        PatternKind::Grid,
-        PatternKind::White,
-        PatternKind::Grey,
-        PatternKind::Black,
-        PatternKind::Red,
-        PatternKind::Green,
-        PatternKind::Blue,
-    ];
     pub fn label(self) -> &'static str {
         match self {
             PatternKind::Bars => tr("Barres SMPTE", "SMPTE bars"),
             PatternKind::Moving => tr("Mire animée", "Moving pattern"),
+            PatternKind::Sync24 => tr("Synchro 24 i/s", "Sync 24 fps"),
             PatternKind::Sync25 => tr("Synchro 25 i/s", "Sync 25 fps"),
+            PatternKind::Sync30 => tr("Synchro 30 i/s", "Sync 30 fps"),
             PatternKind::Sync50 => tr("Synchro 50 i/s", "Sync 50 fps"),
             PatternKind::Sync60 => tr("Synchro 60 i/s", "Sync 60 fps"),
             PatternKind::Stereo => tr("Stéréo G / D", "Stereo L / R"),
@@ -590,12 +581,15 @@ impl PatternKind {
     /// Source mpv (filtre lavfi) à la taille de la sortie.
     pub fn lavfi(self, w: u32, h: u32) -> String {
         let solid = |c: &str| format!("av://lavfi:color=c={c}:size={w}x{h}:rate=25");
+        let sync = |fps| format!("av://lavfi:{}", crate::mires::sync_graph(w, h, fps));
         match self {
             PatternKind::Bars => format!("av://lavfi:smptehdbars=size={w}x{h}:rate=25"),
             PatternKind::Moving => format!("av://lavfi:testsrc2=size={w}x{h}:rate=60"),
-            PatternKind::Sync25 => format!("av://lavfi:{}", crate::mires::sync_graph(w, h, 25)),
-            PatternKind::Sync50 => format!("av://lavfi:{}", crate::mires::sync_graph(w, h, 50)),
-            PatternKind::Sync60 => format!("av://lavfi:{}", crate::mires::sync_graph(w, h, 60)),
+            PatternKind::Sync24 => sync(24),
+            PatternKind::Sync25 => sync(25),
+            PatternKind::Sync30 => sync(30),
+            PatternKind::Sync50 => sync(50),
+            PatternKind::Sync60 => sync(60),
             PatternKind::Stereo => format!("av://lavfi:{}", crate::mires::stereo_graph(w, h)),
             PatternKind::Grid => format!(
                 "av://lavfi:color=c=black:size={w}x{h}:rate=25,drawgrid=w={}:h={}:t=2:c=white,drawbox=x=0:y=0:w={w}:h={h}:t=4:c=white",
@@ -801,7 +795,7 @@ mod tests_mire {
     /// Les graphes des mires de synchro et de stéréo passent dans ffmpeg (test sauté sans ffmpeg).
     #[test]
     fn sync_graph_runs() {
-        let graphs = [(1920, 1080, 25), (1920, 1080, 50), (1280, 720, 60)]
+        let graphs = [(1920, 1080, 24), (1920, 1080, 25), (1920, 1080, 30), (1920, 1080, 50), (1280, 720, 60)]
             .map(|(w, h, fps)| crate::mires::sync_graph(w, h, fps));
         for g in graphs
             .iter()

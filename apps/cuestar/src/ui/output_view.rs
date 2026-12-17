@@ -621,22 +621,43 @@ ui.horizontal(|ui| {
             self.six25.ui(ui, out, pattern)
         });
         section(ui, tr("Mires générées", "Generated patterns"), |ui| {
-            ui.horizontal_wrapped(|ui| {
-                for k in PatternKind::ALL {
-                    let sel = *pattern == Some(k);
-                    let b = egui::Button::new(RichText::new(k.label()).color(if sel {
-                        PLAYING_INK
-                    } else {
-                        TEXT
-                    }))
-                    .fill(if sel { ACCENT } else { PANEL_HI })
-                    .min_size(vec2(110.0, 30.0));
-                    if ui.add(b).clicked() {
-                        *pattern = if sel { None } else { Some(k) };
-                        out.send(Command::Pattern { kind: *pattern });
+            // Mires rangées par usage, une ligne par famille.
+            use PatternKind as P;
+            let groups: [(&str, &[PatternKind]); 4] = [
+                (
+                    tr("Barres SMPTE et mire animée", "SMPTE bars and moving pattern"),
+                    &[P::Bars, P::Moving, P::Grid],
+                ),
+                (
+                    tr("Synchro", "Sync"),
+                    &[P::Sync24, P::Sync25, P::Sync30, P::Sync50, P::Sync60],
+                ),
+                (tr("Stéréo", "Stereo"), &[P::Stereo]),
+                (
+                    tr("Couleur", "Colour"),
+                    &[P::White, P::Grey, P::Black, P::Red, P::Green, P::Blue],
+                ),
+            ];
+            for (title, kinds) in groups {
+                ui.label(RichText::new(title).color(TEXT));
+                ui.horizontal_wrapped(|ui| {
+                    for &k in kinds {
+                        let sel = *pattern == Some(k);
+                        let b = egui::Button::new(RichText::new(k.label()).color(if sel {
+                            PLAYING_INK
+                        } else {
+                            TEXT
+                        }))
+                        .fill(if sel { ACCENT } else { PANEL_HI })
+                        .min_size(vec2(110.0, 30.0));
+                        if ui.add(b).clicked() {
+                            *pattern = if sel { None } else { Some(k) };
+                            out.send(Command::Pattern { kind: *pattern });
+                        }
                     }
-                }
-            });
+                });
+                ui.add_space(2.0);
+            }
             ui.add_space(4.0);
             if ui
                 .add_enabled(
