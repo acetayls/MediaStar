@@ -18,13 +18,23 @@ mod update;
 
 /// Options qui choisissent déjà ce que lance l'exécutable.
 const OPTIONS: [&str; 9] = [
-    "--jingle", "--cue", "--old", "--output", "--preview", "--info", "--thumb", "--vst3-host",
+    "--jingle",
+    "--cue",
+    "--old",
+    "--output",
+    "--preview",
+    "--info",
+    "--thumb",
+    "--vst3-host",
     "--vst3-scan",
 ];
 
 /// Option du module dont l'exécutable porte le nom (copie de MediaStar dans le paquet d'un module).
 fn module_option(exe: &str) -> Option<&'static str> {
-    let stem = std::path::Path::new(exe).file_stem()?.to_str()?.to_ascii_lowercase();
+    let stem = std::path::Path::new(exe)
+        .file_stem()?
+        .to_str()?
+        .to_ascii_lowercase();
     match stem.as_str() {
         "jinglestar" => Some("--jingle"),
         "cuestar" => Some("--cue"),
@@ -35,7 +45,9 @@ fn module_option(exe: &str) -> Option<&'static str> {
 
 fn main() {
     // `-psn_…` : numéro de processus que d'anciens macOS ajoutent au lancement par le Finder.
-    let mut args: Vec<String> = std::env::args().filter(|a| !a.starts_with("-psn_")).collect();
+    let mut args: Vec<String> = std::env::args()
+        .filter(|a| !a.starts_with("-psn_"))
+        .collect();
     // Le Dock, le Finder ou `open` relancent le paquet d'un module (Helpers/CueStar.app…) sans
     // argument : son exécutable `cuestar` doit ouvrir CueStar, pas l'accueil de MediaStar.
     if let Some(opt) = args.first().and_then(|a| module_option(a)) {

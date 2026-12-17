@@ -803,7 +803,10 @@ mod tests_mire {
     fn sync_graph_runs() {
         let graphs = [(1920, 1080, 25), (1920, 1080, 50), (1280, 720, 60)]
             .map(|(w, h, fps)| crate::mires::sync_graph(w, h, fps));
-        for g in graphs.iter().chain([&crate::mires::stereo_graph(1920, 1080)]) {
+        for g in graphs
+            .iter()
+            .chain([&crate::mires::stereo_graph(1920, 1080)])
+        {
             let Ok(out) = std::process::Command::new("ffmpeg")
                 .args([
                     "-hide_banner",

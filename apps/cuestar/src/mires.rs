@@ -6,8 +6,8 @@
 
 /// Segments a b c d e f g allumés pour chaque chiffre (bit 0 = a).
 const DIGITS: [u8; 10] = [
-    0b011_1111, 0b000_0110, 0b101_1011, 0b100_1111, 0b110_0110, 0b110_1101, 0b111_1101,
-    0b000_0111, 0b111_1111, 0b110_1111,
+    0b011_1111, 0b000_0110, 0b101_1011, 0b100_1111, 0b110_0110, 0b110_1101, 0b111_1101, 0b000_0111,
+    0b111_1111, 0b110_1111,
 ];
 /// Lettre « p » (de 25p).
 const LETTER_P: u8 = 0b111_0011;
@@ -18,13 +18,13 @@ fn segments(x: i64, y: i64, ch: i64) -> [(i64, i64, i64, i64); 7] {
     let th = (ch / 7).max(1);
     let ym = (ch - th) / 2;
     [
-        (x, y, cw, th),                         // a
-        (x + cw - th, y, th, ym + th),          // b
-        (x + cw - th, y + ym, th, ch - ym),     // c
-        (x, y + ch - th, cw, th),               // d
-        (x, y + ym, th, ch - ym),               // e
-        (x, y, th, ym + th),                    // f
-        (x, y + ym, cw, th),                    // g
+        (x, y, cw, th),                     // a
+        (x + cw - th, y, th, ym + th),      // b
+        (x + cw - th, y + ym, th, ch - ym), // c
+        (x, y + ch - th, cw, th),           // d
+        (x, y + ym, th, ch - ym),           // e
+        (x, y, th, ym + th),                // f
+        (x, y + ym, cw, th),                // g
     ]
 }
 
@@ -124,9 +124,15 @@ pub fn sync_graph(w: u32, h: u32, fps: u32) -> String {
          lt(X,{tri_h})*lt(abs(Y-{cy})*{tri_h},X*{tri_w})+gt(X,W-1-{tri_h})*lt(abs(Y-{cy})*{tri_h},(W-1-X)*{tri_w})"
     );
     // Classe de chaque pixel : 3 triangle, 2 graduation, 1 anneau, 0 noir.
-    let class = format!("if(gt({tri},0),3,if(lt(abs({d}-{r}),{ring}),1,if(lt({d},{r}),2*{tick},0)))");
+    let class =
+        format!("if(gt({tri},0),3,if(lt(abs({d}-{r}),{ring}),1,if(lt({d},{r}),2*{tick},0)))");
     // Un seul plan calculé (la classe, en gris), mis en couleurs par une table.
-    let color = |c: [u8; 4]| format!("'if(eq(val,3),{},if(eq(val,2),{},if(eq(val,1),{},{})))'", c[3], c[2], c[1], c[0]);
+    let color = |c: [u8; 4]| {
+        format!(
+            "'if(eq(val,3),{},if(eq(val,2),{},if(eq(val,1),{},{})))'",
+            c[3], c[2], c[1], c[0]
+        )
+    };
     let mut fixed = vec![format!(
         "color=c=black:size={w}x{h}:rate={fps},format=gray,trim=end_frame=1,geq=lum='{class}',\
          format=rgb24,lutrgb=r={}:g={}:b={}",
@@ -150,7 +156,9 @@ pub fn sync_graph(w: u32, h: u32, fps: u32) -> String {
     let fh = px(90.0);
     let fw = advance(fh) * fl.len() as i64 - fh / 4;
     text(&mut fixed, &fl, cx - fw / 2, cy + r / 3, fh, "0xb0b0b0");
-    fixed.push(format!("format=yuv420p,loop=loop=-1:size=1,setpts=N/({fps}*TB)"));
+    fixed.push(format!(
+        "format=yuv420p,loop=loop=-1:size=1,setpts=N/({fps}*TB)"
+    ));
 
     // Flash : rouge dans la zone 4/3 autour du cadran, calculé une fois, posé seulement sur
     // l'image 0 de chaque seconde (overlay désactivé le reste du temps : rien à calculer).
@@ -257,10 +265,18 @@ pub fn stereo_graph(w: u32, h: u32) -> String {
     let mut g = vec![format!("color=c=black:size={w}x{h}:rate={fps}")];
     // Enceintes : contour toujours, intérieur allumé à leur étape.
     for (x, steps) in [(lx, [0u32, 2]), (rx, [1, 2])] {
-        g.push(format!("drawbox=x={x}:y={y}:w={bw}:h={bh}:c=0x606060:t={line}"));
+        g.push(format!(
+            "drawbox=x={x}:y={y}:w={bw}:h={bh}:c=0x606060:t={line}"
+        ));
         g.push(format!(
             "{}:enable='{}'",
-            rect(x + line * 2, y + line * 2, bw - line * 4, bh - line * 4, "0x30c030"),
+            rect(
+                x + line * 2,
+                y + line * 2,
+                bw - line * 4,
+                bh - line * 4,
+                "0x30c030"
+            ),
             on(&steps)
         ));
         // Haut-parleurs (boomer et tweeter) : noirs, cerclés de gris, visibles allumés ou non.
@@ -269,7 +285,9 @@ pub fn stereo_graph(w: u32, h: u32) -> String {
         for (size, top) in [(cone, y + bh - cone - px(70.0)), (tw, y + px(80.0))] {
             let left = x + (bw - size) / 2;
             g.push(rect(left, top, size, size, "black"));
-            g.push(format!("drawbox=x={left}:y={top}:w={size}:h={size}:c=0x606060:t={line}"));
+            g.push(format!(
+                "drawbox=x={left}:y={top}:w={size}:h={size}:c=0x606060:t={line}"
+            ));
         }
     }
     // Avancée : trois cases (gauche, droite, les deux), celle en cours se remplit.
@@ -278,7 +296,9 @@ pub fn stereo_graph(w: u32, h: u32) -> String {
     let cy0 = y + bh + px(90.0);
     for k in 0..3 {
         let x = cx0 + k * (cw + cg);
-        g.push(format!("drawbox=x={x}:y={cy0}:w={cw}:h={chh}:c=0x404040:t=fill"));
+        g.push(format!(
+            "drawbox=x={x}:y={cy0}:w={cw}:h={chh}:c=0x404040:t=fill"
+        ));
         let piece = cw / 8;
         for j in 0..8 {
             g.push(format!(
@@ -373,9 +393,8 @@ fn music() -> String {
     let bn = format!("if(eq({part},3),{bass_b},{bass_a})");
     let bf = hz(&format!("{root}+{bn}"), 65.41);
     let t16 = "mod(t,0.25)";
-    let bass = format!(
-        "0.24*min(1,{t16}*300)*exp(-5*{t16})*(sin(2*PI*{bf}*t)+0.3*sin(4*PI*{bf}*t))"
-    );
+    let bass =
+        format!("0.24*min(1,{t16}*300)*exp(-5*{t16})*(sin(2*PI*{bf}*t)+0.3*sin(4*PI*{bf}*t))");
     // Accords piqués sur les contretemps.
     let stab_tones: Vec<String> = ["0", &third, "7"]
         .iter()
@@ -455,13 +474,18 @@ mod tests {
     #[test]
     #[ignore]
     fn regenerer_musique() {
-        let out = concat!(env!("CARGO_MANIFEST_DIR"), "/assets/mires/musique-stereo.m4a");
+        let out = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/assets/mires/musique-stereo.m4a"
+        );
         let src = format!(
             "aevalsrc='{}':s=48000:c=mono:d=32,alimiter=limit=0.8",
             super::music().replace(',', "\\,")
         );
         let ok = std::process::Command::new("ffmpeg")
-            .args(["-y", "-f", "lavfi", "-i", &src, "-c:a", "aac", "-b:a", "128k", out])
+            .args([
+                "-y", "-f", "lavfi", "-i", &src, "-c:a", "aac", "-b:a", "128k", out,
+            ])
             .status()
             .expect("ffmpeg introuvable");
         assert!(ok.success());
