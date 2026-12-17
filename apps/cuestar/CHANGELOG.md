@@ -46,7 +46,7 @@
   8 s ; l'enceinte qui doit sonner s'allume à l'écran. Voix de synthèse libre (Piper, voix
   « gilles », CC0) et musique composée pour CueStar, embarquées en boucles légères.
 
-### Améliorations
+### Améliorations et corrections
 
 - **Média illisible signalé dans la barre d'état** : un fichier abîmé ou d'un format non pris en
   charge n'est plus sauté en silence au GO, le message s'affiche aussi dans la barre du bas.
@@ -84,7 +84,8 @@
   fenêtre sans ombre ni fond système, que le pavage de macOS, Stage Manager et les notifications ne
   touchent pas. Mesuré sur un Mac M1 Max (écran 144 Hz, média à 30 i/s) : `WindowServer` de 20 % à
   1 % de GPU, lecture à la bonne vitesse (0,999) et 2 à 4 images en retard en 15 s au lieu d'environ
-  160. Validé à l'œil le 16 décembre (fluidité, couleurs, fondus, touche F, clavier).
+  160. Validé à l'œil le 16 décembre (fluidité, couleurs, fondus, touche F, clavier). Les
+  réglages d'essai de l'affichage, qui servaient aux comparaisons, ont été retirés.
 - **macOS : images répétées sautées.** Le calage sur l'écran donne à mpv une image par
   rafraîchissement (145 par seconde pour un média à 24 i/s). Quand mpv annonce qu'une image
   reproduit la précédente, elle n'est plus dessinée ni affichée ; mpv est quand même averti de

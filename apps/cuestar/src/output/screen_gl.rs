@@ -14,7 +14,9 @@ use glutin::context::{
     PossiblyCurrentContext, Version,
 };
 use glutin::display::{Display, DisplayApiPreference, GlDisplay};
-use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, SwapInterval, WindowSurface};
+#[cfg(not(target_os = "macos"))]
+use glutin::surface::SwapInterval;
+use glutin::surface::{GlSurface, Surface, SurfaceAttributesBuilder, WindowSurface};
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle};
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::num::NonZeroU32;
@@ -46,9 +48,6 @@ pub fn open(
 ) -> Result<Screen, String> {
     let raw_display = window.display_handle().map_err(|e| e.to_string())?.as_raw();
     let raw_window = window.window_handle().map_err(|e| e.to_string())?.as_raw();
-    // macOS : `CUESTAR_GL_LEGACY=1` garde l'ancien affichage (contexte attaché à la vue).
-    #[cfg(target_os = "macos")]
-    let legacy = std::env::var_os("CUESTAR_GL_LEGACY").is_some();
     #[cfg(target_os = "macos")]
     let pref = DisplayApiPreference::Cgl;
     #[cfg(not(target_os = "macos"))]
@@ -86,32 +85,11 @@ pub fn open(
     // d'affichage pendant que le fil principal attend la fin de son démarrage ou de son arrêt,
     // tout se bloquait : écrans noirs, CueStar figé, arrêt forcé obligatoire.
     //
-    // Chemin par défaut : le contexte n'est attaché à aucune vue ; l'image est composée dans des
+    // Le contexte n'est attaché à aucune vue ; l'image est composée dans des
     // IOSurface et affichée par une sous-couche de la vue (voir `mac_layer`). Le fil
     // d'affichage active seulement le contexte.
-    //
-    // Chemin d'avant (`CUESTAR_GL_LEGACY=1`) : le contexte est attaché à la vue ici, sur le fil
-    // principal ; la surface y reste et n'est détruite qu'après l'arrêt du fil d'affichage. Ce
-    // fil ne fait plus qu'activer le contexte, afficher et demander les mises à jour sans
-    // attendre (`mac`).
     #[cfg(target_os = "macos")]
-    let (context, keep, layer): (
-        NotCurrentContext,
-        Option<Box<dyn std::any::Any>>,
-        (usize, f64, f64),
-    ) = if legacy {
-        use glutin::context::PossiblyCurrentGlContext;
-        let cur = context
-            .make_current(&surface)
-            .map_err(|e| format!("OpenGL : {e}"))?;
-        let _ = surface.set_swap_interval(&cur, SwapInterval::Wait(NonZeroU32::new(1).unwrap()));
-        (
-            cur.make_not_current()
-                .map_err(|e| format!("OpenGL : {e}"))?,
-            Some(Box::new(surface)),
-            (0, 1.0, refresh_hz),
-        )
-    } else {
+    let (context, layer): (NotCurrentContext, (usize, f64, f64)) = {
         use raw_window_handle::RawWindowHandle;
         drop(surface);
         let RawWindowHandle::AppKit(h) = raw_window else {
@@ -120,7 +98,7 @@ pub fn open(
         let scale = window.scale_factor();
         let layer = unsafe { super::mac_layer::attach(h.ns_view.as_ptr(), size, scale) }
             .map_err(|e| format!("OpenGL : {e}"))?;
-        (context, None, (layer as usize, scale, refresh_hz))
+        (context, (layer as usize, scale, refresh_hz))
     };
     #[cfg(target_os = "macos")]
     let surface = None;
@@ -143,16 +121,10 @@ pub fn open(
         #[cfg(target_os = "macos")]
         layer,
     };
-    #[allow(unused_mut)]
-    let mut screen = Screen::start(size, refresh_hz, decks, move |shared, links| {
+    Screen::start(size, refresh_hz, decks, move |shared, links| {
         let parts = parts;
         unsafe { setup(shared, parts, links) }
-    })?;
-    #[cfg(target_os = "macos")]
-    {
-        screen.keep = keep;
-    }
-    Ok(screen)
+    })
 }
 
 /// macOS : le contexte OpenGL (NSOpenGLContext) piloté sans passer par le fil principal.
@@ -576,7 +548,7 @@ unsafe fn setup(
             )
             .map_err(|e| format!("OpenGL : {e}"))?;
             star_core::log::write(&format!(
-                "Affichage macOS : {} et IOSurface ({} × {}) · {} · {} · présentation sur le fil {}",
+                "Affichage macOS : {} et IOSurface ({} × {}) · {} · {}",
                 if out.is_metal() {
                     "Metal"
                 } else {
@@ -593,16 +565,11 @@ unsafe fn setup(
                     "espace colorimétrique de l'écran"
                 } else {
                     "sans espace colorimétrique"
-                },
-                if std::env::var_os("CUESTAR_MAC_MAIN").is_some() {
-                    "principal"
-                } else {
-                    "d'affichage"
                 }
             ));
             Some(out)
         } else {
-            star_core::log::write("Affichage macOS : ancien chemin (CUESTAR_GL_LEGACY)");
+            star_core::log::write("Affichage macOS : sans couche");
             None
         };
         let mut g = Gl {
@@ -764,7 +731,7 @@ impl Backend for Gl {
 
     #[cfg(target_os = "macos")]
     fn skip_repeats(&self) -> bool {
-        self.layer.is_some() && std::env::var_os("CUESTAR_MAC_SANS_SAUT").is_none()
+        self.layer.is_some()
     }
 
     #[cfg(target_os = "macos")]

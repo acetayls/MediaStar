@@ -52,7 +52,7 @@
   est toujours là (orange quand l'égaliseur est actif) et ouvre l'égaliseur sans passer en mode
   édition, aussi en mode Show.
 
-### Améliorations
+### Améliorations et corrections
 
 - **Échap arrête les playlists par défaut** : l'option des Préférences est maintenant cochée pour
   un nouveau réglage (les préférences déjà enregistrées ne changent pas).

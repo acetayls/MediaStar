@@ -156,12 +156,11 @@ envoyée telle quelle à l'écran.
 
 ## Dernier build, sans les diagnostics
 
-Quand l'affichage est validé : retirer l'ancien chemin (`CUESTAR_GL_LEGACY` et tout ce qui va
-avec dans `screen_gl.rs`), les variables d'essai ci-dessus, l'étape « Tests de l'affichage
-macOS » et l'artefact de diagnostic du workflow ; garder `CUESTAR_DEBUG` si l'utilisateur le veut.
-Puis `cargo check -p cuestar --target aarch64-apple-darwin --tests`, tag
-`mediastar-mac-AAAAMMJJ-HHMM`, et l'utilisateur télécharge le `.dmg` sur la page Actions de
-GitHub.
+**Fait le 17/12/2026** : variables d'essai (`CUESTAR_MAC_*`, `CUESTAR_GL_LEGACY`,
+`CUESTAR_GL_FINISH`) et étape de diagnostic du workflow retirées ; Windows validé aussi. Restent
+en secours, sans réglage : `CALayer` si Metal manque, grille régulière si l'écran ne donne aucun
+réveil, présentation OpenGL directe si la couche manque. `CUESTAR_DEBUG` et `CUESTAR_SECOURS`
+sont gardés.
 
 ## Pratique
 

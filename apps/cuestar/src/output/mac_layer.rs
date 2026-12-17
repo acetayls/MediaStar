@@ -15,15 +15,11 @@
 //! composée dans une IOSurface est copiée par le GPU dans un « drawable » de la couche, que Metal
 //! présente. Mesuré au banc (tools/banc-mac, 15/12/2026, M1 Max, 1080p 144 Hz) : `WindowServer`
 //! à 0,1 % de GPU, comme AVPlayer, contre 2 à 6 % quand l'IOSurface devient le contenu d'une
-//! `CALayer` (`CUESTAR_MAC_CALAYER=1` rend ce chemin).
+//! `CALayer` (chemin gardé si Metal manque).
 //!
 //! Attente du rafraîchissement : `CVDisplayLink` de l'écran de la fenêtre, qui donne les vrais
-//! instants de rafraîchissement. La grille régulière d'avant (`CUESTAR_MAC_GRILLE=1`) dérivait :
-//! lecture à 0,91 de la vitesse sur un média sans son.
-//!
-//! `CUESTAR_GL_LEGACY=1` rend l'ancien chemin (contexte attaché à la vue) ; `CUESTAR_GL_FINISH=1`
-//! attend la fin du dessin avant de présenter avec la `CALayer` (Metal l'attend toujours : il lit
-//! l'IOSurface que OpenGL vient d'écrire).
+//! instants de rafraîchissement. Une grille régulière seule dérivait (lecture à 0,91 de la
+//! vitesse sur un média sans son) : elle ne sert plus que si l'écran ne donne aucun réveil.
 
 use std::ffi::{c_void, CStr};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -43,7 +39,7 @@ struct CgRect {
 
 /// Espace colorimétrique de l'écran de la fenêtre (liste de propriétés CF, retenue), posé par
 /// `attach`. Les IOSurface le portent pour que `WindowServer` n'ait aucune conversion de couleur
-/// à faire à chaque image. 0 : pas d'espace connu (ou `CUESTAR_MAC_SANS_ESPACE`).
+/// à faire à chaque image. 0 : pas d'espace connu.
 static ESPACE: AtomicUsize = AtomicUsize::new(0);
 
 #[link(name = "CoreGraphics", kind = "framework")]
@@ -55,12 +51,6 @@ extern "C" {
 static ECRAN: AtomicUsize = AtomicUsize::new(0);
 #[link(name = "System")]
 extern "C" {
-    static _dispatch_main_q: u8;
-    fn dispatch_async_f(
-        queue: *const c_void,
-        context: *mut c_void,
-        work: extern "C" fn(*mut c_void),
-    );
     fn dispatch_semaphore_create(value: isize) -> *mut c_void;
     fn dispatch_semaphore_signal(sem: *mut c_void) -> isize;
     fn dispatch_semaphore_wait(sem: *mut c_void, timeout: u64) -> isize;
@@ -98,7 +88,6 @@ extern "C" {
 
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
-    fn CFRetain(cf: CfRef) -> CfRef;
     fn CFNumberCreate(alloc: CfRef, kind: isize, value: *const c_void) -> CfRef;
     fn CFDictionaryCreate(
         alloc: CfRef,
@@ -457,7 +446,7 @@ struct Buf {
 /// Sortie par couche : IOSurface en rotation, dessinées par OpenGL, affichées par `layer`.
 pub struct LayerOut {
     /// Sous-couche de la vue (nulle dans les essais sans fenêtre) : `CAMetalLayer`, ou `CALayer`
-    /// avec `CUESTAR_MAC_CALAYER`.
+    /// si Metal manque.
     layer: Id,
     /// Présentation par Metal (None : l'IOSurface devient le contenu de la `CALayer`).
     metal: Option<Metal>,
@@ -469,12 +458,9 @@ pub struct LayerOut {
     scale: f64,
     bufs: Vec<Buf>,
     cur: usize,
-    finish: bool,
     /// Pas de la grille de rafraîchissements (1 / fréquence de l'écran) et prochain instant.
     period: Duration,
     tick: Instant,
-    /// `CUESTAR_MAC_MAIN` : le contenu de la couche est posé par le fil principal.
-    on_main: bool,
 }
 
 // Utilisé par le seul fil d'affichage une fois créé.
@@ -500,15 +486,13 @@ pub unsafe fn attach(view: Id, size: (u32, u32), scale: f64) -> Result<Id, Strin
         let mut cg_space: Id = std::ptr::null_mut();
         if !window.is_null() {
             msg_bool(window, c"setOpaque:", true);
-            if std::env::var_os("CUESTAR_MAC_SANS_ESPACE").is_none() {
-                let ns_space = msg0(window, c"colorSpace");
-                if !ns_space.is_null() {
-                    cg_space = msg0(ns_space, c"CGColorSpace");
-                }
-                if !cg_space.is_null() {
-                    let plist = CGColorSpaceCopyPropertyList(cg_space as CfRef);
-                    ESPACE.store(plist as usize, Ordering::Relaxed);
-                }
+            let ns_space = msg0(window, c"colorSpace");
+            if !ns_space.is_null() {
+                cg_space = msg0(ns_space, c"CGColorSpace");
+            }
+            if !cg_space.is_null() {
+                let plist = CGColorSpaceCopyPropertyList(cg_space as CfRef);
+                ESPACE.store(plist as usize, Ordering::Relaxed);
             }
             // Écran de la fenêtre, pour se caler sur ses rafraîchissements.
             let screen = msg0(window, c"screen");
@@ -587,11 +571,8 @@ pub unsafe fn attach(view: Id, size: (u32, u32), scale: f64) -> Result<Id, Strin
 }
 
 /// `CAMetalLayer` prête à présenter des images BGRA de `size` pixels (retenue une fois), ou None
-/// si Metal manque ou que `CUESTAR_MAC_CALAYER` est posé. À appeler sur le fil principal.
+/// si Metal manque. À appeler sur le fil principal.
 unsafe fn metal_layer(size: (u32, u32), cg_space: Id) -> Option<Id> {
-    if std::env::var_os("CUESTAR_MAC_CALAYER").is_some() {
-        return None;
-    }
     unsafe {
         let class = objc_getClass(c"CAMetalLayer".as_ptr()) as Id;
         if class.is_null() {
@@ -664,7 +645,7 @@ impl LayerOut {
                 None
             }
         };
-        let vsync = if layer.is_null() || std::env::var_os("CUESTAR_MAC_GRILLE").is_some() {
+        let vsync = if layer.is_null() {
             None
         } else {
             let display = match ECRAN.load(Ordering::Relaxed) {
@@ -682,10 +663,8 @@ impl LayerOut {
             scale,
             bufs: Vec::new(),
             cur: 0,
-            finish: std::env::var_os("CUESTAR_GL_FINISH").is_some(),
             period: Duration::from_secs_f64(1.0 / hz),
             tick: Instant::now(),
-            on_main: std::env::var_os("CUESTAR_MAC_MAIN").is_some(),
         };
         unsafe { s.resize(size)? };
         Ok(s)
@@ -830,24 +809,9 @@ impl LayerOut {
                 self.wait_tick();
                 return;
             }
-            if self.finish {
-                gl::Finish();
-            } else {
-                gl::Flush();
-            }
+            gl::Flush();
             if !self.layer.is_null() {
-                let surface = self.bufs[self.cur].surface;
-                if self.on_main {
-                    // Retenues jusqu'à l'exécution sur le fil principal.
-                    let job = Box::new((msg0(self.layer, c"retain"), CFRetain(surface)));
-                    dispatch_async_f(
-                        &_dispatch_main_q as *const u8 as *const c_void,
-                        Box::into_raw(job) as *mut c_void,
-                        set_contents_job,
-                    );
-                } else {
-                    set_contents(self.layer, surface);
-                }
+                set_contents(self.layer, self.bufs[self.cur].surface);
             }
             self.cur = next_index(self.cur);
             self.wait_tick();
@@ -917,16 +881,6 @@ unsafe fn set_contents(layer: Id, surface: CfRef) {
         msg_id(layer, c"setContents:", surface as Id);
         msg0(tx, c"commit");
         objc_autoreleasePoolPop(pool);
-    }
-}
-
-/// Tâche du fil principal : pose le contenu puis rend ce qu'elle avait retenu.
-extern "C" fn set_contents_job(ctx: *mut c_void) {
-    unsafe {
-        let (layer, surface) = *Box::from_raw(ctx as *mut (Id, CfRef));
-        set_contents(layer, surface);
-        CFRelease(surface);
-        msg0(layer, c"release");
     }
 }
 

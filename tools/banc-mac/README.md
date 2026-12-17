@@ -8,8 +8,8 @@ reste juste. Il sert à décider du chemin d'affichage de CueStar sur Mac (voir
 Deux familles de variantes :
 
 - **`cs-…` : CueStar réel** (`cuestar --output`, le moteur de sortie piloté comme par la régie),
-  avec ses variables d'essai : ancien chemin, couche avec ou sans saut des images répétées, fil
-  principal, `glFinish`, espace colorimétrique, synchro sur le son, interpolation, secours.
+  tel qu'il est livré (Metal), avec interpolation ou en affichage de secours. Les variables
+  d'essai des comparaisons du 15/12/2026 (ancien chemin, `CALayer`, grille…) ont été retirées.
 - **`p-…` : prototype** `proto/proto.swift`. mpv y rend en OpenGL dans une IOSurface, comme
   dans CueStar, sans la passe de composition. Seule change la présentation : `CALayer` (chemin
   actuel), `CAMetalLayer` (Metal) ou `AVSampleBufferDisplayLayer`, chacune calée sur l'écran
@@ -29,7 +29,7 @@ tools/banc-mac/build.sh                                                      # p
 ```sh
 python3 tools/banc-mac/banc.py                     # toutes les variantes, 2 médias, ~20 min
 python3 tools/banc-mac/banc.py --liste
-python3 tools/banc-mac/banc.py --variantes repos,cs-couche,p-metal --duree 30 --repetitions 3
+python3 tools/banc-mac/banc.py --variantes repos,cs-metal,p-metal --duree 30 --repetitions 3
 python3 tools/banc-mac/banc.py --medias "~/Desktop/TestCuestar/MEDIAS/TROPHEES/*fhd*.mp4"
 ```
 

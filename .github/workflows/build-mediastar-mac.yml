@@ -40,20 +40,6 @@ jobs:
         run: brew install mpv libmediainfo dylibbundler
       - name: Tests
         run: cargo test -p mediastar
-      - name: Tests de l'affichage macOS (diagnostic, ne bloque pas le build)
-        continue-on-error: true
-        run: |
-          mkdir -p diagnostic
-          system_profiler SPDisplaysDataType 2>&1 | tee diagnostic/gpu.txt || true
-          cargo test -p cuestar --lib mac_layer -- --nocapture --test-threads=1 2>&1 | tee diagnostic/tests-affichage.txt
-          exit ${PIPESTATUS[0]}
-      - name: Journal du diagnostic
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: diagnostic-affichage-macos
-          path: diagnostic
-          if-no-files-found: ignore
       - name: Build release
         # libmediastar.dylib : tout le code, partagé par MediaStar et ses trois modules (launcher.c).
         run: cargo rustc --release -p mediastar --lib --crate-type cdylib --target aarch64-apple-darwin

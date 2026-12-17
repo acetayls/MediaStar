@@ -48,29 +48,16 @@ MEDIAS_DEFAUT = [
 # (nom, genre, réglages, description)
 VARIANTES = [
     ("repos", "repos", {}, "Rien ne tourne : WindowServer au repos (référence)"),
-    # --- CueStar tel quel, avec ses variables d'essai ---
-    ("cs-ancien", "cuestar", {"env": {"CUESTAR_GL_LEGACY": "1"}},
-     "CueStar, ancien chemin (NSOpenGLContext, flushBuffer)"),
-    ("cs-couche", "cuestar",
-     {"env": {"CUESTAR_MAC_CALAYER": "1", "CUESTAR_MAC_GRILLE": "1", "CUESTAR_MAC_SANS_SAUT": "1"}},
-     "CueStar, couche CALayer + IOSurface, toutes les images (builds avant 1526)"),
-    ("cs-1526", "cuestar", {"env": {"CUESTAR_MAC_CALAYER": "1", "CUESTAR_MAC_GRILLE": "1"}},
-     "CueStar build 1526 : CALayer, grille régulière, images répétées sautées"),
-    ("cs-calayer-vsync", "cuestar", {"env": {"CUESTAR_MAC_CALAYER": "1"}},
-     "CueStar, CALayer, calé sur l'écran (CVDisplayLink), images répétées sautées"),
-    ("cs-metal-grille", "cuestar", {"env": {"CUESTAR_MAC_GRILLE": "1"}},
-     "CueStar, Metal, grille régulière, images répétées sautées"),
+    # --- CueStar tel quel ---
     ("cs-metal", "cuestar", {},
      "CueStar actuel : Metal, calé sur l'écran (CVDisplayLink), images répétées sautées"),
-    ("cs-metal-sans-espace", "cuestar", {"env": {"CUESTAR_MAC_SANS_ESPACE": "1"}},
-     "CueStar, Metal, couche sans espace colorimétrique"),
     ("cs-interpolation", "cuestar", {"prefs": {"interpolation": True}},
      "CueStar actuel, interpolation cochée"),
     ("cs-secours", "cuestar", {"env": {"CUESTAR_SECOURS": "1"}},
      "CueStar, affichage de secours (mpv seul dans la fenêtre)"),
     # --- Prototype : même rendu mpv (OpenGL -> IOSurface), présentation différente ---
     ("p-calayer", "proto", {"args": ["--mode=calayer", "--skip=0"]},
-     "Proto CALayer, calé sur l'écran, toutes les images (= cs-couche sans composition)"),
+     "Proto CALayer, calé sur l'écran, toutes les images (sans composition)"),
     ("p-calayer-saut", "proto", {"args": ["--mode=calayer", "--skip=1"]},
      "Proto CALayer, calé sur l'écran (CVDisplayLink), images répétées sautées"),
     ("p-calayer-son", "proto", {"args": ["--mode=calayer", "--sync=audio"]},

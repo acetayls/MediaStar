@@ -26,7 +26,7 @@ Chaque application garde aussi son propre journal (apps/jinglestar, apps/cuestar
   signaler un problème, contact par les Discussions GitHub). La version n'est plus affichée en
   bas de l'accueil : elle est dans cette fenêtre.
 
-### Améliorations
+### Améliorations et corrections
 
 - **Développement** : CI sur push et pull request pour le formatage, les tests du workspace et
   Clippy ; suppression de la crate PowerPoint autonome, qui n'était plus utilisée. Les outils de
