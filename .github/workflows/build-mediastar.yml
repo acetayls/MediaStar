@@ -228,7 +228,8 @@ jobs:
         run: cargo test -p mediastar
       - name: Build release
         if: env.ACTIVE == 'true'
-        run: cargo build --release -p mediastar --target ${{ matrix.target }}
+        # libmediastar.dylib : tout le code, partagé par MediaStar et ses trois modules (launcher.c).
+        run: cargo rustc --release -p mediastar --lib --crate-type cdylib --target ${{ matrix.target }}
       - name: Certificat Developer ID
         if: env.ACTIVE == 'true' && env.MACOS_CERT_P12 != ''
         run: |
@@ -249,7 +250,10 @@ jobs:
           APP=dist/MediaStar.app
           test -f "$APP/Contents/Frameworks/libmpv.2.dylib"
           test -f "$APP/Contents/Frameworks/libmediainfo.0.dylib"
+          test -f "$APP/Contents/Frameworks/libmediastar.dylib"
           lipo -info "$APP/Contents/MacOS/mediastar"
+          # Les lanceurs sont minuscules : le code n'est présent qu'une fois, dans libmediastar.dylib.
+          test "$(stat -f%z "$APP/Contents/MacOS/mediastar")" -lt 200000
           # Un paquet par module (nom et icône dans le Dock), signés avec l'appli.
           for m in JingleStar:jinglestar CueStar:cuestar OldStar:oldstar; do
             test -x "$APP/Contents/Helpers/${m%%:*}.app/Contents/MacOS/${m##*:}"
@@ -258,8 +262,8 @@ jobs:
           # Plus aucune référence à Homebrew ni à MacPorts dans les bibliothèques embarquées.
           ! otool -L "$APP"/Contents/Frameworks/*.dylib | grep -E '/opt/homebrew|/usr/local/(opt|Cellar)|/opt/local'
           # ScreenCaptureKit lié en faible (OldStar) : MediaStar démarre aussi avant macOS 12.3.
-          otool -l "$APP/Contents/MacOS/mediastar" | grep -B2 -A3 ScreenCaptureKit | grep -q LC_LOAD_WEAK_DYLIB \
-            || ! otool -L "$APP/Contents/MacOS/mediastar" | grep -q ScreenCaptureKit
+          otool -l "$APP/Contents/Frameworks/libmediastar.dylib" | grep -B2 -A3 ScreenCaptureKit | grep -q LC_LOAD_WEAK_DYLIB \
+            || ! otool -L "$APP/Contents/Frameworks/libmediastar.dylib" | grep -q ScreenCaptureKit
           # Contenu du .dmg : l'app, le raccourci Applications et, sans notarisation, le LISEZ-MOI.
           DMG="$(ls dist/*.dmg)"
           MNT="$(mktemp -d)"

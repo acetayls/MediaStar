@@ -16,5 +16,9 @@ fn main() {
     // Un build.rs ne règle que l'édition de liens de son propre paquet : à répéter ici.
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rustc-link-arg-bins=-Wl,-weak_framework,ScreenCaptureKit");
+        // Le paquet macOS publié charge libmediastar.dylib (cdylib) : même réglage pour elle,
+        // et nom d'installation relatif au @rpath des lanceurs (voir packaging/macos/launcher.c).
+        println!("cargo:rustc-link-arg-cdylib=-Wl,-weak_framework,ScreenCaptureKit");
+        println!("cargo:rustc-link-arg-cdylib=-Wl,-install_name,@rpath/libmediastar.dylib");
     }
 }

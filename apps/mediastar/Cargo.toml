@@ -6,6 +6,10 @@ authors = ["Pierrick"]
 edition.workspace = true
 license.workspace = true
 
+[lib]
+name = "mediastar"
+path = "src/lib.rs"
+
 [dependencies]
 # Les modules, chacun avec sa propre version (jinglestar::VERSION, cuestar::VERSION, oldstar::VERSION).
 jinglestar = { path = "../jinglestar" }

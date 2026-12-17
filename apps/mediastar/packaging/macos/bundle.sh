@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Construit MediaStar.app (avec libmpv et ses dépendances) et MediaStar-<version>-macos-<arch>.dmg.
-# À lancer sur macOS, depuis n'importe où, après `cargo build --release -p mediastar --target <cible>` :
+# À lancer sur macOS, depuis n'importe où, après
+#   cargo rustc --release -p mediastar --lib --crate-type cdylib --target <cible>
+# (libmediastar.dylib : tout le code, partagé par MediaStar et les trois modules ; chaque paquet
+# n'a qu'un lanceur de quelques Ko, voir launcher.c) :
 #   apps/mediastar/packaging/macos/bundle.sh aarch64-apple-darwin dist
 #
 # libmpv et libmediainfo viennent de Homebrew (`brew install mpv libmediainfo dylibbundler`),
@@ -29,9 +32,9 @@ case "$TARGET" in
   *) ARCH="$TARGET" ;;
 esac
 
-BIN="$WORKSPACE/target/$TARGET/release/mediastar"
-[ -x "$BIN" ] || BIN="$WORKSPACE/target/release/mediastar"
-[ -x "$BIN" ] || { echo "Binaire introuvable (lancer cargo build --release -p mediastar --target $TARGET)"; exit 1; }
+BIN="$WORKSPACE/target/$TARGET/release/libmediastar.dylib"
+[ -f "$BIN" ] || BIN="$WORKSPACE/target/release/libmediastar.dylib"
+[ -f "$BIN" ] || { echo "libmediastar.dylib introuvable (lancer cargo rustc --release -p mediastar --lib --crate-type cdylib --target $TARGET)"; exit 1; }
 
 if [ -n "${DEPS_PREFIX:-}" ]; then
   # Homebrew ne fournit plus de paquets compilés pour les Mac Intel : MacPorts, par exemple.
@@ -57,15 +60,17 @@ OUT="$(cd "$OUT" && pwd)"
 APP="$OUT/MediaStar.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Frameworks"
-cp "$BIN" "$APP/Contents/MacOS/mediastar"
 cp "$ROOT/assets/icons/mediastar.icns" "$APP/Contents/Resources/MediaStar.icns"
 printf 'APPL????' > "$APP/Contents/PkgInfo"
 mkdir -p "$APP/Contents/Resources/licences"
 cp "$WORKSPACE/apps/cuestar/packaging/licences/"* "$APP/Contents/Resources/licences/"
 cp "$HERE/../LICENCES.txt" "$APP/Contents/Resources/licences/"
 
-# libmpv, libmediainfo et leurs dépendances dans Contents/Frameworks
+# libmediastar, libmpv, libmediainfo et leurs dépendances dans Contents/Frameworks
 FW="$APP/Contents/Frameworks"
+cp "$BIN" "$FW/libmediastar.dylib"
+chmod u+w "$FW/libmediastar.dylib"
+install_name_tool -id "@rpath/libmediastar.dylib" "$FW/libmediastar.dylib"
 for f in "$LIBMPV" "$LIBMI"; do
   n="$(basename "$f")"
   cp "$f" "$FW/$n"
@@ -91,14 +96,18 @@ done
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@MINOS@/$MINOS/g" "$HERE/Info.plist" > "$APP/Contents/Info.plist"
 echo "macOS minimum : $MINOS"
 
-# Un paquet par module dans Contents/Helpers : sans lui, JingleStar, CueStar et OldStar
-# s'appelleraient tous « MediaStar » dans le Dock. L'exécutable est une copie de celui de
-# MediaStar (il trouve ses bibliothèques dans Contents/Frameworks du paquet principal).
+# Lanceurs (launcher.c) : MediaStar et un paquet par module dans Contents/Helpers. Sans ces
+# paquets, JingleStar, CueStar et OldStar s'appelleraient tous « MediaStar » dans le Dock.
+# Chaque lanceur charge libmediastar.dylib de Contents/Frameworks du paquet principal.
+LAUNCH=(clang -Os -target "${TARGET%%-*}-apple-macos$MINOS" "$HERE/launcher.c" -L "$FW" -lmediastar)
+"${LAUNCH[@]}" -Wl,-rpath,@executable_path/../Frameworks -o "$APP/Contents/MacOS/mediastar"
+strip -x "$APP/Contents/MacOS/mediastar"
 for m in "JingleStar:jinglestar" "CueStar:cuestar" "OldStar:oldstar"; do
   NAME="${m%%:*}"; EXE="${m##*:}"
   MAPP="$APP/Contents/Helpers/$NAME.app"
   mkdir -p "$MAPP/Contents/MacOS" "$MAPP/Contents/Resources"
-  cp "$BIN" "$MAPP/Contents/MacOS/$EXE"
+  "${LAUNCH[@]}" -Wl,-rpath,@executable_path/../../../../Frameworks -o "$MAPP/Contents/MacOS/$EXE"
+  strip -x "$MAPP/Contents/MacOS/$EXE"
   cp "$WORKSPACE/apps/$EXE/assets/icons/$EXE.icns" "$MAPP/Contents/Resources/$NAME.icns"
   printf 'APPL????' > "$MAPP/Contents/PkgInfo"
   sed -e "s/@NAME@/$NAME/g" -e "s/@EXE@/$EXE/g" -e "s/@VERSION@/$VERSION/g" -e "s/@MINOS@/$MINOS/g"     "$HERE/Module-Info.plist" > "$MAPP/Contents/Info.plist"

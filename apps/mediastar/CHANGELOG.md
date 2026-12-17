@@ -14,6 +14,10 @@
 
 ### Améliorations et corrections
 
+- **macOS, taille du paquet** : le code de MediaStar n'est plus copié quatre fois (une par module
+  pour les icônes du Dock). Il tient dans `libmediastar.dylib`, et chaque paquet de module n'a
+  qu'un lanceur de quelques Ko. Le .dmg passe d'environ 93 Mo à environ 49 Mo ; les
+  trois icônes restent dans le Dock. Windows et Linux ne changent pas.
 - **macOS, Dock** : rouvrir JingleStar, CueStar ou OldStar depuis son icône gardée dans le Dock
   (ou depuis le Finder) ouvre bien ce module, et non plus l'accueil de MediaStar.
 - **Démarrage de l'accueil** : les erreurs de création de fenêtre sont consignées dans le journal.

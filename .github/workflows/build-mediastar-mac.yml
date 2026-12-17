@@ -55,7 +55,8 @@ jobs:
           path: diagnostic
           if-no-files-found: ignore
       - name: Build release
-        run: cargo build --release -p mediastar --target aarch64-apple-darwin
+        # libmediastar.dylib : tout le code, partagé par MediaStar et ses trois modules (launcher.c).
+        run: cargo rustc --release -p mediastar --lib --crate-type cdylib --target aarch64-apple-darwin
       - name: Certificat Developer ID
         if: env.MACOS_CERT_P12 != ''
         run: |
@@ -74,7 +75,10 @@ jobs:
           APP=dist/MediaStar.app
           test -f "$APP/Contents/Frameworks/libmpv.2.dylib"
           test -f "$APP/Contents/Frameworks/libmediainfo.0.dylib"
+          test -f "$APP/Contents/Frameworks/libmediastar.dylib"
           lipo -info "$APP/Contents/MacOS/mediastar"
+          # Les lanceurs sont minuscules : le code n'est présent qu'une fois, dans libmediastar.dylib.
+          test "$(stat -f%z "$APP/Contents/MacOS/mediastar")" -lt 200000
           # Un paquet par module (nom et icône dans le Dock).
           for m in JingleStar:jinglestar CueStar:cuestar OldStar:oldstar; do
             test -x "$APP/Contents/Helpers/${m%%:*}.app/Contents/MacOS/${m##*:}"
