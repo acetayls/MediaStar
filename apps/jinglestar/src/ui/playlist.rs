@@ -271,7 +271,8 @@ impl JingleStarApp {
             go_r,
             ("pl-go", m),
             TransportIcon::Play,
-            Some("GO"),
+            // Bouton trop étroit : l'icône seule, le mot « GO » serait coupé.
+            (go_r.width() >= 64.0).then_some("GO"),
             GO,
             Color32::from_rgb(0x0c, 0x1a, 0x0e),
         )
@@ -352,7 +353,11 @@ impl JingleStarApp {
             shuffle_r,
             ("pl-shuffle", m),
             pl.shuffle,
-            tr("Aléatoire", "Shuffle"),
+            if half >= 100.0 {
+                tr("Aléatoire", "Shuffle")
+            } else {
+                tr("Alé.", "Shuf.")
+            },
         )
         .on_hover_text(tr(
             "Enchaîner les morceaux au hasard",
@@ -367,7 +372,11 @@ impl JingleStarApp {
             loop_r,
             ("pl-loop", m),
             pl.looping,
-            tr("Tout boucler", "Loop all"),
+            if half >= 100.0 {
+                tr("Tout boucler", "Loop all")
+            } else {
+                tr("Boucle", "Loop")
+            },
         )
         .on_hover_text(tr(
             "Reprendre au début à la fin de la liste",

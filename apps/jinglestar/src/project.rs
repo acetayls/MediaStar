@@ -328,7 +328,7 @@ impl Default for Preferences {
             console: ConsoleSettings::default(),
             m32: M32Settings::default(),
             mappings: Vec::new(),
-            escape_stops_playlist: false,
+            escape_stops_playlist: true,
             double_go_ms: 300,
             memory_warn_mb: 4000,
             meter_fall: MeterFall::Fast,

@@ -475,10 +475,13 @@ impl OutputLink {
                 }
                 Event::Error { message } => s.last_error = Some(message),
                 Event::Unreadable { path, restored } => {
-                    star_core::log::warn(&trf!(
+                    let msg = trf!(
                         "Média illisible (fichier abîmé ou format non pris en charge) : {path}",
                         "Unreadable media (damaged file or unsupported format): {path}"
-                    ));
+                    );
+                    star_core::log::warn(&msg);
+                    // Visible dans la barre d'état : sans cela le GO sautait le cue en silence.
+                    s.last_error = Some(msg);
                     crate::ui::missing::set_unreadable(std::path::Path::new(&path), true);
                     // Le média précédent est resté à l'antenne : c'est lui qui joue, pas l'illisible.
                     if let Some(p) = restored {

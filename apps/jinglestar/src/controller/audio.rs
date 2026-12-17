@@ -734,11 +734,19 @@ impl Controller {
                     let id = self.voice_id();
                     let rt = &mut self.playlists[module];
                     rt.queued = Some((index, id));
+                    let current_secs = rt.duration;
                     let pl = &self.project.modules[module].playlist;
                     let crossfade = match pl.transition {
                         Transition::Gapless => 0,
                         Transition::Crossfade => {
-                            (pl.crossfade_secs.max(0.0) as f64 * buf.sample_rate as f64) as usize
+                            // Le fondu ne dépasse jamais la durée du morceau qui finit ni celle du
+                            // suivant : sinon plusieurs morceaux courts se chevauchent.
+                            let mut secs = pl.crossfade_secs.max(0.0) as f64;
+                            secs = secs.min(buf.duration_secs());
+                            if let Some(d) = current_secs {
+                                secs = secs.min(d.max(0.0));
+                            }
+                            (secs * buf.sample_rate as f64) as usize
                         }
                     };
                     let next = Queued {

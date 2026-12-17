@@ -75,12 +75,19 @@ pub fn jingle_button(ui: &mut Ui, rect: Rect, v: &SlotView) -> Response {
         let ink = if v.playing { PLAYING_INK } else { TEXT };
 
         let name = v.name.unwrap_or_default();
-        let galley = p.layout(
+        // Nom trop long : coupé avec « … » pour rester entre le haut du bouton et la barre.
+        let size = if v.playing { 15.0 } else { 14.0 };
+        let rows = (((rect.height() - 54.0) / (size * 1.25)).floor() as usize).max(1);
+        let mut job = egui::text::LayoutJob::simple(
             name.to_owned(),
-            FontId::proportional(if v.playing { 15.0 } else { 14.0 }),
+            FontId::proportional(size),
             ink,
-            rect.width() - 12.0,
+            (rect.width() - 12.0).max(8.0),
         );
+        job.wrap.max_rows = rows;
+        job.wrap.break_anywhere = true;
+        job.wrap.overflow_character = Some('…');
+        let galley = p.layout_job(job);
         let gpos = rect.center() - galley.size() / 2.0 - vec2(0.0, 8.0);
         p.galley(gpos, galley, ink);
 
@@ -279,6 +286,10 @@ pub fn jingle_volume(
     volume_db: f32,
     playing: bool,
 ) -> Option<f32> {
+    // Bouton très étroit : le « 0.0 dB » par défaut cacherait le numéro, on le retire.
+    if rect.width() < 78.0 && volume_db.abs() < 0.05 {
+        return None;
+    }
     let col = if playing {
         PLAYING_INK
     } else if volume_db.abs() < 0.05 {
