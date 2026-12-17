@@ -54,6 +54,13 @@
 
 ### Améliorations
 
+- **Échap arrête les playlists par défaut** : l'option des Préférences est maintenant cochée pour
+  un nouveau réglage (les préférences déjà enregistrées ne changent pas).
+- **Fondu enchaîné limité à la durée des morceaux** : il ne dépasse plus celle du morceau qui
+  finit ni du suivant, les morceaux très courts ne se chevauchent plus.
+- **Petites tailles de fenêtre** : noms de jingles trop longs coupés avec « … » au lieu de
+  déborder, « 0.0 dB » masqué sur les pads très étroits, libellés Aléatoire / Tout boucler
+  abrégés et mot « GO » retiré quand le bouton de la playlist est trop étroit.
 - **Deux modules au départ** : un nouveau projet, comme le premier lancement, s'ouvre avec une
   **Playlist** (module 1) et des **Jingles** (module 2). Avant : Jingles puis Playlist pour
   « Nouveau », un seul module au premier lancement. Les projets et sessions existants ne changent

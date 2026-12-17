@@ -48,6 +48,10 @@
 
 ### Améliorations
 
+- **Média illisible signalé dans la barre d'état** : un fichier abîmé ou d'un format non pris en
+  charge n'est plus sauté en silence au GO, le message s'affiche aussi dans la barre du bas.
+- **Mires de synchro 24 et 30 i/s** en plus de 25, 50 et 60 ; mire stéréo : la moitié concernée
+  s'allume en vert à l'écran et son enceinte émet des ondes.
 - **Barre du haut** : les onglets Cuelist, Diaporama et Présentation sont collés au projet, à
   gauche, au lieu d'être centrés ; le regroupement des fenêtres dans un menu n'arrive plus qu'en
   dessous de 1 200 px de large (avant 1 300). Fenêtre étroite, les onglets ne disparaissent plus :
