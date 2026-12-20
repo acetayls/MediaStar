@@ -379,6 +379,14 @@ impl Cuelist {
             ndi_picker(&mut self.ndi_finder, ui, i, c);
             ui.label(RichText::new(tr("Un changement de source prend effet au prochain lancement du cue.", "A new source applies the next time the cue starts.")).small().color(TEXT_DIM));
         }
+        let ppt = c.actions.iter().find_map(|a| match &a.kind {
+            crate::ext::action::ActionKind::Ppt { host, port, .. } => Some((host.clone(), *port)),
+            _ => None,
+        });
+        if let Some((host, port)) = ppt {
+            ui.add_space(4.0);
+            crate::ui::extended::ppt_remote(ui, &host, port);
+        }
         ui.add_space(4.0);
         ui.label(RichText::new(tr("À la fin", "At the end")).small().color(TEXT_DIM));
         ui.radio_value(&mut c.follow, CueFollow::Stop, tr("Arrêter (attendre le GO)", "Stop (wait for GO)"));

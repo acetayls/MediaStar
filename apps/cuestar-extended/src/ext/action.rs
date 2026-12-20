@@ -42,6 +42,65 @@ pub enum ActionKind {
     /// Montre ou masque une couche d'habillage (fondu : celui de la couche si `None`).
     Layer { layer: usize, show: bool, fade: Option<f32> },
     Timer { timer: usize, op: TimerOp },
+    /// Commande envoyée à pptStar (OSC) : lancer, avancer, reculer, aller à une diapo.
+    Ppt { op: PptOp, host: String, port: u16 },
+}
+
+/// Ce qu'on demande à pptStar.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum PptOp {
+    /// Lance le diaporama à la diapo n (0 : depuis le début).
+    Start(u32),
+    Stop,
+    Next,
+    Prev,
+    First,
+    Last,
+    Goto(u32),
+    Open(String),
+}
+
+pub const PPT_PORT: u16 = 9100;
+
+impl PptOp {
+    pub fn label(&self) -> String {
+        match self {
+            PptOp::Start(0) => "lancer le diaporama".into(),
+            PptOp::Start(n) => format!("lancer à la diapo {n}"),
+            PptOp::Stop => "arrêter le diaporama".into(),
+            PptOp::Next => "diapo suivante".into(),
+            PptOp::Prev => "diapo précédente".into(),
+            PptOp::First => "première diapo".into(),
+            PptOp::Last => "dernière diapo".into(),
+            PptOp::Goto(n) => format!("aller à la diapo {n}"),
+            PptOp::Open(p) => format!("ouvrir {p}"),
+        }
+    }
+
+    /// Message OSC pour pptStar.
+    pub fn message(&self) -> rosc::OscMessage {
+        use rosc::OscType;
+        let (leaf, args): (&str, Vec<OscType>) = match self {
+            PptOp::Start(0) => ("start", vec![]),
+            PptOp::Start(n) => ("start", vec![OscType::Int(*n as i32)]),
+            PptOp::Stop => ("stop", vec![]),
+            PptOp::Next => ("next", vec![]),
+            PptOp::Prev => ("prev", vec![]),
+            PptOp::First => ("first", vec![]),
+            PptOp::Last => ("last", vec![]),
+            PptOp::Goto(n) => ("goto", vec![OscType::Int(*n as i32)]),
+            PptOp::Open(p) => ("open", vec![OscType::String(p.clone())]),
+        };
+        rosc::OscMessage { addr: format!("/pptstar/{leaf}"), args }
+    }
+}
+
+/// Envoie une commande à pptStar (UDP, sans attendre de réponse).
+pub fn send_ppt(host: &str, port: u16, op: &PptOp) {
+    let Ok(bytes) = rosc::encoder::encode(&rosc::OscPacket::Message(op.message())) else { return };
+    if let Ok(sock) = std::net::UdpSocket::bind(("0.0.0.0", 0)) {
+        let _ = sock.send_to(&bytes, (host, port));
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -72,6 +131,7 @@ impl ActionKind {
                 format!("Couche {} : {}", layer + 1, if *show { "montrer" } else { "masquer" })
             }
             ActionKind::Timer { timer, op } => format!("Timer {} : {op:?}", timer + 1),
+            ActionKind::Ppt { op, host, port } => format!("pptStar ({host}:{port}) : {}", op.label()),
         }
     }
 
@@ -142,6 +202,7 @@ impl Host {
                 self.command(if *show { Cmd::Show { layer: *layer, fade: *fade } } else { Cmd::Hide { layer: *layer, fade: *fade } }, now);
             }
             ActionKind::Timer { timer, op } => self.command(Cmd::Timer { timer: *timer, op: *op }, now),
+            ActionKind::Ppt { op, host, port } => send_ppt(host, *port, op),
             ActionKind::DmxBlackout { fade } => {
                 if let Some(d) = &self.dmx {
                     d.blackout(*fade);
@@ -265,5 +326,23 @@ mod tests {
         assert_eq!(serde_json::from_str::<Action>(&s).unwrap(), a);
         // Un champ inconnu ou absent ne casse pas la relecture.
         assert_eq!(serde_json::from_str::<Action>("{}").unwrap(), Action::default());
+    }
+
+    #[test]
+    fn ppt_messages_match_what_pptstar_parses() {
+        let m = PptOp::Goto(7).message();
+        assert_eq!(m.addr, "/pptstar/goto");
+        assert_eq!(m.args, vec![rosc::OscType::Int(7)]);
+        assert_eq!(PptOp::Next.message().addr, "/pptstar/next");
+        assert!(PptOp::Start(0).message().args.is_empty());
+        assert_eq!(PptOp::Start(3).message().args, vec![rosc::OscType::Int(3)]);
+        // Un paquet réellement envoyé en local arrive intact.
+        let rx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_read_timeout(Some(std::time::Duration::from_secs(2))).unwrap();
+        send_ppt("127.0.0.1", rx.local_addr().unwrap().port(), &PptOp::Goto(5));
+        let mut buf = [0u8; 256];
+        let n = rx.recv(&mut buf).unwrap();
+        let (_, pkt) = rosc::decoder::decode_udp(&buf[..n]).unwrap();
+        assert!(matches!(pkt, rosc::OscPacket::Message(m) if m.addr == "/pptstar/goto"));
     }
 }

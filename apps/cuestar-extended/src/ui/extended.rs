@@ -544,6 +544,7 @@ pub fn actions_editor(ui: &mut egui::Ui, id: usize, actions: &mut Vec<Action>, e
         add(ui, tr("+ Noir DMX", "+ DMX blackout"), ActionKind::DmxBlackout { fade: 0.0 }, actions);
         add(ui, tr("+ Couche", "+ Layer"), ActionKind::Layer { layer: 0, show: true, fade: None }, actions);
         add(ui, "+ Timer", ActionKind::Timer { timer: 0, op: TimerOp::Start }, actions);
+        add(ui, "+ PowerPoint", ActionKind::Ppt { op: crate::ext::action::PptOp::Next, host: "127.0.0.1".into(), port: crate::ext::action::PPT_PORT }, actions);
     });
 }
 
@@ -597,6 +598,7 @@ fn action_fields(ui: &mut egui::Ui, id: (usize, usize), k: &mut ActionKind, ext:
                 ui.add(egui::DragValue::new(fade).range(0.0..=600.0).speed(0.1));
             });
         }
+        ActionKind::Ppt { op, host, port } => ppt_fields(ui, id, op, host, port),
         ActionKind::DmxBlackout { fade } => {
             ui.horizontal(|ui| {
                 ui.label(tr("Fondu (s)", "Fade (s)"));
@@ -654,4 +656,72 @@ fn action_fields(ui: &mut egui::Ui, id: (usize, usize), k: &mut ActionKind, ext:
             });
         }
     }
+}
+
+/// Réglages d'une commande pptStar : l'opération, la diapo ou le fichier, et l'adresse de pptStar.
+fn ppt_fields(ui: &mut egui::Ui, id: (usize, usize), op: &mut crate::ext::action::PptOp, host: &mut String, port: &mut u16) {
+    use crate::ext::action::PptOp;
+    ui.horizontal(|ui| {
+        let kinds: [(&str, PptOp); 8] = [
+            (tr("Lancer", "Start"), PptOp::Start(0)),
+            (tr("Arrêter", "Stop"), PptOp::Stop),
+            (tr("Suivante", "Next"), PptOp::Next),
+            (tr("Précédente", "Previous"), PptOp::Prev),
+            (tr("Première", "First"), PptOp::First),
+            (tr("Dernière", "Last"), PptOp::Last),
+            (tr("Aller à…", "Go to…"), PptOp::Goto(1)),
+            (tr("Ouvrir…", "Open…"), PptOp::Open(String::new())),
+        ];
+        let same = |a: &PptOp, b: &PptOp| std::mem::discriminant(a) == std::mem::discriminant(b);
+        let cur = kinds.iter().find(|(_, k)| same(k, op)).map(|(l, _)| *l).unwrap_or("");
+        egui::ComboBox::from_id_salt(("appt", id)).selected_text(cur).show_ui(ui, |ui| {
+            for (l, k) in &kinds {
+                if ui.selectable_label(same(k, op), *l).clicked() && !same(k, op) {
+                    *op = k.clone();
+                }
+            }
+        });
+        match op {
+            PptOp::Start(n) => {
+                ui.label(tr("à la diapo", "at slide"));
+                ui.add(egui::DragValue::new(n).range(0..=9999));
+                ui.label(tr("(0 : début)", "(0: start)"));
+            }
+            PptOp::Goto(n) => {
+                ui.add(egui::DragValue::new(n).range(1..=9999));
+            }
+            PptOp::Open(p) => {
+                ui.add(egui::TextEdit::singleline(p).desired_width(260.0).hint_text(tr("chemin du .pptx sur l'ordinateur de pptStar", ".pptx path on the pptStar computer")));
+            }
+            _ => {}
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label(tr("pptStar sur", "pptStar at"));
+        ui.add(egui::TextEdit::singleline(host).desired_width(120.0));
+        ui.add(egui::DragValue::new(port).range(1..=65535));
+    });
+}
+
+/// Boutons de pilotage du diaporama, pour un cue qui porte une action pptStar.
+pub fn ppt_remote(ui: &mut egui::Ui, host: &str, port: u16) {
+    use crate::ext::action::{send_ppt, PptOp};
+    ui.label(egui::RichText::new(tr("Diaporama PowerPoint", "PowerPoint slideshow")).small().weak());
+    ui.horizontal_wrapped(|ui| {
+        for (l, op) in [("⏮", PptOp::First), ("◀", PptOp::Prev), ("▶", PptOp::Next), ("⏭", PptOp::Last), ("■", PptOp::Stop)] {
+            if ui.button(l).clicked() {
+                send_ppt(host, port, &op);
+            }
+        }
+    });
+    let id = ui.make_persistent_id("ppt-goto");
+    let mut n = ui.data(|d| d.get_temp::<u32>(id)).unwrap_or(1);
+    ui.horizontal(|ui| {
+        ui.label(tr("Aller à la diapo", "Go to slide"));
+        ui.add(egui::DragValue::new(&mut n).range(1..=9999));
+        if ui.button(tr("Aller", "Go")).clicked() {
+            send_ppt(host, port, &PptOp::Goto(n));
+        }
+    });
+    ui.data_mut(|d| d.insert_temp(id, n));
 }

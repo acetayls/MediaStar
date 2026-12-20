@@ -104,6 +104,45 @@ impl Cuelist {
                         // La liste se met à jour toute seule pendant que le menu est ouvert.
                         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
                     });
+                    ui.menu_button(tr("Un cue PowerPoint (pptStar)", "A PowerPoint cue (pptStar)"), |ui| {
+                        if self.ndi_finder.is_none() {
+                            self.ndi_finder = star_ndi::Finder::new(true).ok();
+                        }
+                        let sources = self.ndi_finder.as_ref().map(|f| f.sources()).unwrap_or_default();
+                        if sources.is_empty() {
+                            ui.label(tr("Aucune source NDI : lancez pptStar (sa sortie s'appelle « pptStar »)", "No NDI source: start pptStar (its output is called \"pptStar\")"));
+                        }
+                        let mut chosen = None;
+                        for s in &sources {
+                            let ppt = s.name.to_lowercase().contains("pptstar");
+                            let label = if ppt { format!("★ {}", s.name) } else { s.name.clone() };
+                            if ui.button(label).clicked() {
+                                chosen = Some(s.name.clone());
+                            }
+                        }
+                        if let Some(name) = chosen {
+                            ui.close();
+                            let mut c = CueData::new(std::path::PathBuf::from(crate::output::ndi_in::path_for(&name)));
+                            c.name = "PowerPoint".into();
+                            c.actions = vec![crate::ext::action::Action {
+                                delay: 0.0,
+                                kind: crate::ext::action::ActionKind::Ppt { op: crate::ext::action::PptOp::Start(0), host: "127.0.0.1".into(), port: crate::ext::action::PPT_PORT },
+                            }];
+                            self.cues.push(c);
+                        }
+                        ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+                    });
+                    if ui.button(tr("Un cue de commande PowerPoint", "A PowerPoint command cue")).on_hover_text(tr("Cue de contrôle : diapo suivante, précédente, aller à… (sans changer l'image)", "Control cue: next, previous, go to… (picture unchanged)")).clicked() {
+                        ui.close();
+                        let mut c = CueData::default();
+                        c.name = tr("Diapo suivante", "Next slide").into();
+                        c.control = true;
+                        c.actions = vec![crate::ext::action::Action {
+                            delay: 0.0,
+                            kind: crate::ext::action::ActionKind::Ppt { op: crate::ext::action::PptOp::Next, host: "127.0.0.1".into(), port: crate::ext::action::PPT_PORT },
+                        }];
+                        self.cues.push(c);
+                    }
                     ui.separator();
                     if ui.button(tr("Un cue Noir", "A Black cue")).on_hover_text(tr("Coupe l'image (avec la transition du cue)", "Cuts the picture (with the cue's transition)")).clicked() {
                         ui.close();
