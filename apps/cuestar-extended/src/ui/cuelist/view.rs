@@ -38,6 +38,7 @@ impl Cuelist {
             ui.horizontal(|ui| {
                 let add = add_button(ui, tr("Ajouter un cue", "Add a cue"), !star_core::show::is_on());
                 egui::Popup::menu(&add).show(|ui| {
+                    ui.set_min_width(240.0);
                     let free = self.dialogs.open.is_none();
                     if ui.add_enabled(free, egui::Button::new(tr("Fichiers…", "Files…"))).clicked() {
                         ui.close();
@@ -48,13 +49,23 @@ impl Cuelist {
                         self.dialogs.show(ui.ctx(), FilePick::AddFolder, star_ui::dialogs::Kind::Folder);
                     }
                     ui.separator();
-                    if ui.add_enabled(free, egui::Button::new(tr("Vidéo…", "Video…"))).clicked() {
-                        ui.close();
-                        self.dialogs.show(ui.ctx(), FilePick::AddFiles, star_ui::dialogs::Kind::OpenMany(star_ui::dialogs::Filter::new(tr("Vidéos", "Videos"), &["mp4", "mov", "mkv", "avi", "webm", "m4v", "mxf", "mpg", "mpeg", "ts", "wmv"])));
-                    }
-                    if ui.add_enabled(free, egui::Button::new(tr("Image…", "Image…"))).clicked() {
-                        ui.close();
-                        self.dialogs.show(ui.ctx(), FilePick::AddFiles, star_ui::dialogs::Kind::OpenMany(star_ui::dialogs::Filter::new(tr("Images", "Images"), &["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp"])));
+                    for (label, empty, filter, exts) in [
+                        (tr("Vidéo", "Video"), tr("Vidéo (sans fichier)", "Video (no file)"), tr("Vidéos", "Videos"), &["mp4", "mov", "mkv", "avi", "webm", "m4v", "mxf", "mpg", "mpeg", "ts", "wmv"][..]),
+                        (tr("Image", "Image"), tr("Image (sans fichier)", "Image (no file)"), tr("Images", "Images"), &["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp"][..]),
+                    ] {
+                        ui.menu_button(label, |ui| {
+                            ui.set_min_width(190.0);
+                            if ui.add_enabled(free, egui::Button::new(tr("Fichiers…", "Files…"))).clicked() {
+                                ui.close();
+                                self.dialogs.show(ui.ctx(), FilePick::AddFiles, star_ui::dialogs::Kind::OpenMany(star_ui::dialogs::Filter::new(filter, exts)));
+                            }
+                            if ui.button(tr("Cue vide (choisir le fichier plus tard)", "Empty cue (pick the file later)")).clicked() {
+                                ui.close();
+                                let mut c = CueData::black();
+                                c.name = empty.into();
+                                self.cues.push(c);
+                            }
+                        });
                     }
                     ui.separator();
                     if ui.button(tr("Noir", "Black")).on_hover_text(tr("Coupe l'image (avec la transition du cue)", "Cuts the picture (with the cue's transition)")).clicked() {
@@ -69,6 +80,7 @@ impl Cuelist {
                     }
                     ui.separator();
                     ui.menu_button(tr("NDI", "NDI"), |ui| {
+                        ui.set_min_width(260.0);
                         if self.ndi_finder.is_none() {
                             self.ndi_finder = star_ndi::Finder::new(true).ok();
                         }
@@ -99,6 +111,7 @@ impl Cuelist {
                         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
                     });
                     ui.menu_button(tr("pptStar", "pptStar"), |ui| {
+                        ui.set_min_width(260.0);
                         if self.ndi_finder.is_none() {
                             self.ndi_finder = star_ndi::Finder::new(true).ok();
                         }
@@ -157,10 +170,19 @@ impl Cuelist {
                         }];
                         self.cues.push(c);
                     }
-                    if ui.add_enabled(free, egui::Button::new(tr("Audio…", "Audio…"))).clicked() {
-                        ui.close();
-                        self.dialogs.show(ui.ctx(), FilePick::AddFiles, star_ui::dialogs::Kind::OpenMany(star_ui::dialogs::Filter::new(tr("Sons", "Sounds"), &["mp3", "wav", "flac", "aac", "m4a", "ogg"])));
-                    }
+                    ui.menu_button(tr("Audio", "Audio"), |ui| {
+                        ui.set_min_width(190.0);
+                        if ui.add_enabled(free, egui::Button::new(tr("Fichiers…", "Files…"))).clicked() {
+                            ui.close();
+                            self.dialogs.show(ui.ctx(), FilePick::AddFiles, star_ui::dialogs::Kind::OpenMany(star_ui::dialogs::Filter::new(tr("Sons", "Sounds"), &["mp3", "wav", "flac", "aac", "m4a", "ogg"])));
+                        }
+                        if ui.button(tr("Cue vide (choisir le fichier plus tard)", "Empty cue (pick the file later)")).clicked() {
+                            ui.close();
+                            let mut c = CueData::black();
+                            c.name = tr("Son (sans fichier)", "Sound (no file)").into();
+                            self.cues.push(c);
+                        }
+                    });
                     ui.separator();
                     if ui.button(tr("Groupe", "Group")).on_hover_text(tr("Glissez des cues sous l'en-tête, réglez en même temps ou en séquence dans RÉGLAGE", "Drag cues under the header, set simultaneous or sequence in SETTINGS")).clicked() {
                         ui.close();

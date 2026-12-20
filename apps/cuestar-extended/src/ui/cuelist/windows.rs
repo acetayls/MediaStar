@@ -233,7 +233,7 @@ impl Cuelist {
                     let ndi_now: Option<String> = c.path.as_deref().and_then(|p| crate::output::ndi_in::source_of(&p.to_string_lossy()).map(str::to_string));
                     if ndi_now.is_some() {
                         ndi_picker(&mut self.ndi_finder, ui, i, c);
-                    } else if ui.add_enabled(self.dialogs.open.is_none(), egui::Button::new(tr("Changer…", "Change…"))).clicked() {
+                    } else if ui.add_enabled(self.dialogs.open.is_none(), egui::Button::new(if c.path.is_some() { tr("Changer…", "Change…") } else { tr("Choisir un fichier…", "Pick a file…") })).clicked() {
                         self.dialogs.show(ui.ctx(), FilePick::Change(i), star_ui::dialogs::Kind::Open(media_filter()));
                     }
                 });
