@@ -10,8 +10,10 @@ members = [
     "crates/star-pdf",
     "crates/star-text",
     "crates/star-vst3",
+    "crates/star-ndi",
     "apps/jinglestar",
     "apps/cuestar",
+    "apps/pptstar",
     "apps/mediastar",
     "apps/oldstar",
 ]
@@ -34,6 +36,7 @@ star-build = { path = "crates/star-build" }
 star-pdf = { path = "crates/star-pdf" }
 star-text = { path = "crates/star-text" }
 star-vst3 = { path = "crates/star-vst3" }
+star-ndi = { path = "crates/star-ndi" }
 
 # Build de développement plus rapide à l'exécution : dépendances optimisées pour toutes les
 # applications, et CueStar lui-même en opt-level 1 (lecture vidéo, vignettes, régie).

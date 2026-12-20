@@ -1,0 +1,11 @@
+[package]
+name = "star-ndi"
+version = "0.1.0"
+description = "NDI pour les applis Star étendues : envoi d'une image, recherche et réception de sources (bibliothèque NDI chargée à l'exécution)"
+authors.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+libloading = "0.8"
