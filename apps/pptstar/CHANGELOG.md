@@ -13,8 +13,7 @@ Première version, indépendante de MediaStar (branche `extended`).
   pilote ; sans pilote, « Installer l'écran virtuel… » le met en place (autorisation
   administrateur). En ligne de commande : `pptstar --idd install|remove|status`. Le moniteur
   reste présent dans Windows une fois le pilote installé (1920×1080, réglable dans
-  `C:\VirtualDisplayDriver\vdd_settings.xml`). **Jamais essayé sur une machine** : l'installation
-  du pilote, la détection du moniteur et la capture restent à vérifier.
+  `C:\VirtualDisplayDriver\vdd_settings.xml`). Essayé sur un PC Windows 11 : installation, détection du moniteur (nom de la carte « Virtual Display Driver ») et capture 1920×1080 à 57 images/s ; PowerPoint dessus pas encore essayé.
 - **Windows, comme sur Mac** : PowerPoint déjà ouvert est repéré tout de suite (« PowerPoint
   répond » avant toute commande) ; « Lancer » rouvre la dernière présentation ouverte par pptStar
   si PowerPoint n'en a plus ; **le son de PowerPoint part en NDI** avec l'image (capture WASAPI

@@ -105,7 +105,7 @@ pub fn run(argv: &[String]) {
     let monitors = capture::monitors();
     if args.list {
         for (i, m) in monitors.iter().enumerate() {
-            println!("{i} : {}x{} en ({}, {}){} {}", m.w, m.h, m.x, m.y, if m.primary { " principal" } else { "" }, m.name);
+            println!("{i} : {}x{} en ({}, {}){} {} [{}]{}", m.w, m.h, m.x, m.y, if m.primary { " principal" } else { "" }, m.name, m.desc, if m.looks_virtual() { " (virtuel)" } else { "" });
         }
         return;
     }
