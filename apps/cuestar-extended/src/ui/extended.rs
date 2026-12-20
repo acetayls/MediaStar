@@ -330,7 +330,6 @@ impl CueStarApp {
                 d.blackout(0.0);
             }
             let st = d.status();
-            ui.label(format!("{} {}", st.packets, tr("paquets envoyés", "packets sent")));
             for e in &st.errors {
                 if !e.is_empty() {
                     ui.colored_label(Color32::LIGHT_RED, e);
