@@ -51,6 +51,7 @@ pub struct Cuelist {
     pub ext_toggle: bool,
     /// Diapo où en est le diaporama du cue pptStar à l'antenne (pour le GO).
     pub slide: u32,
+    slide_at: Option<std::time::Instant>,
     /// Cues dont le lancement attend leur « attente » : (heure, cue, avec média).
     delayed: Vec<(std::time::Instant, usize, bool)>,
     pending_play: Option<usize>,
@@ -565,21 +566,33 @@ impl Cuelist {
         }
     }
 
-    /// Cue pptStar à l'antenne : le GO fait avancer le diaporama (tant qu'il reste des diapos).
+    /// Cue pptStar à l'antenne : le GO fait avancer le diaporama d'une diapo ; après la dernière,
+    /// un dernier GO montre l'écran noir de fin de diaporama, puis le suivant passe au cue d'après.
+    /// Le nombre de diapos vient de pptStar (retour d'état) ou, à défaut, du réglage du cue ;
+    /// inconnu, le GO ne quitte jamais le cue.
     fn slide_go(&mut self) -> bool {
-        use crate::ext::action::{send_ppt, ActionKind, PptOp};
+        use crate::ext::action::{ppt_live, send_ppt, ActionKind, PptOp};
         let Some(c) = self.running.and_then(|i| self.cues.get(i)).filter(|c| c.go_slides) else { return false };
-        if c.slides != 0 && self.slide >= c.slides {
-            return false;
-        }
         let Some((host, port)) = c.actions.iter().find_map(|a| match &a.kind {
             ActionKind::Ppt { host, port, .. } => Some((host.clone(), *port)),
             _ => None,
         }) else {
             return false;
         };
+        let live = ppt_live(&host, port);
+        let total = live.map(|l| l.total).filter(|t| *t > 0).map(|t| t as u32).unwrap_or(c.slides);
+        // Un GO plus ancien d'une seconde et demie : la diapo réelle de PowerPoint fait foi.
+        if let Some(l) = live.filter(|l| l.running && l.slide > 0) {
+            if self.slide_at.map_or(true, |t| t.elapsed() > std::time::Duration::from_millis(1500)) && l.slide as u32 <= total.max(1) {
+                self.slide = l.slide as u32;
+            }
+        }
+        if total == 0 || self.slide > total {
+            return false;
+        }
         send_ppt(&host, port, &PptOp::Next);
         self.slide += 1;
+        self.slide_at = Some(std::time::Instant::now());
         true
     }
 
@@ -1591,11 +1604,23 @@ mod tests {
         assert!(l.slide_go());
         assert!(l.slide_go());
         assert_eq!(l.slide, 3);
-        // Dernière diapo : le GO suivant passe au cue d'après.
+        // Dernière diapo : un GO montre l'écran noir de fin de diaporama…
+        assert!(l.slide_go());
+        assert_eq!(l.slide, 4);
+        // …et le suivant passe au cue d'après.
         assert!(!l.slide_go());
-        let mut buf = [0u8; 128];
-        let n = rx.recv(&mut buf).unwrap();
-        let (_, pkt) = rosc::decoder::decode_udp(&buf[..n]).unwrap();
-        assert!(matches!(pkt, rosc::OscPacket::Message(m) if m.addr == "/pptstar/next"));
+        // L'abonnement au retour d'état envoie aussi ses messages : on cherche le « next ».
+        let mut buf = [0u8; 256];
+        let mut got = false;
+        for _ in 0..10 {
+            let Ok(n) = rx.recv(&mut buf) else { break };
+            if let Ok((_, rosc::OscPacket::Message(m))) = rosc::decoder::decode_udp(&buf[..n]) {
+                if m.addr == "/pptstar/next" {
+                    got = true;
+                    break;
+                }
+            }
+        }
+        assert!(got, "aucun /pptstar/next reçu");
     }
 }

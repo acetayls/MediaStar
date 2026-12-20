@@ -125,6 +125,101 @@ pub fn ppt_reachable(host: &str, port: u16) -> Option<bool> {
     known
 }
 
+/// Retour d'état de pptStar (abonnement OSC) : où en est PowerPoint.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PptLive {
+    /// PowerPoint répond à pptStar.
+    pub connected: bool,
+    pub running: bool,
+    pub slide: i32,
+    pub total: i32,
+}
+
+type LiveMap = std::collections::HashMap<(String, u16), (Instant, Instant, PptLive)>;
+static LIVE: std::sync::Mutex<Option<LiveMap>> = std::sync::Mutex::new(None);
+
+/// État de pptStar à `host:port`, tenu à jour par un abonnement OSC (renouvelé toutes les 2 s)
+/// qui démarre au premier appel et s'arrête quand plus personne ne le demande. `None` : pas
+/// (ou plus) de nouvelles de pptStar.
+pub fn ppt_live(host: &str, port: u16) -> Option<PptLive> {
+    let key = (host.to_string(), port);
+    let mut g = LIVE.lock().ok()?;
+    let map = g.get_or_insert_with(Default::default);
+    let now = Instant::now();
+    if let Some(e) = map.get_mut(&key) {
+        e.0 = now; // dernière demande
+        return (now.duration_since(e.1) < Duration::from_secs(6)).then_some(e.2);
+    }
+    map.insert(key.clone(), (now, now - Duration::from_secs(60), PptLive::default()));
+    drop(g);
+    let _ = std::thread::Builder::new().name("abonnement-pptstar".into()).spawn(move || live_loop(key));
+    None
+}
+
+fn live_loop(key: (String, u16)) {
+    use rosc::{OscPacket, OscType};
+    let Ok(sock) = std::net::UdpSocket::bind(("0.0.0.0", 0)) else { return };
+    let Ok(local) = sock.local_addr() else { return };
+    let _ = sock.set_read_timeout(Some(Duration::from_millis(400)));
+    let sub = rosc::encoder::encode(&OscPacket::Message(rosc::OscMessage {
+        addr: "/pptstar/subscribe".into(),
+        args: vec![OscType::Int(local.port() as i32)],
+    }))
+    .unwrap_or_default();
+    let mut next_sub = Instant::now();
+    let mut buf = [0u8; 2048];
+    let mut cur = PptLive::default();
+    fn apply(cur: &mut PptLive, p: &OscPacket) {
+        match p {
+            OscPacket::Message(m) => {
+                let leaf = m.addr.rsplit('/').next().unwrap_or("");
+                match (leaf, m.args.first()) {
+                    ("connected", Some(OscType::Bool(b))) => cur.connected = *b,
+                    ("running", Some(OscType::Int(v))) => cur.running = *v != 0,
+                    ("slide", Some(OscType::Int(v))) => cur.slide = *v,
+                    ("total", Some(OscType::Int(v))) => cur.total = *v,
+                    _ => {}
+                }
+            }
+            OscPacket::Bundle(b) => b.content.iter().for_each(|c| apply(cur, c)),
+        }
+    }
+    loop {
+        // Plus personne ne demande l'état depuis une minute : on arrête.
+        let stale = LIVE
+            .lock()
+            .ok()
+            .and_then(|g| g.as_ref().and_then(|m| m.get(&key).map(|e| e.0.elapsed() > Duration::from_secs(60))))
+            .unwrap_or(true);
+        if stale {
+            if let Ok(mut g) = LIVE.lock() {
+                if let Some(m) = g.as_mut() {
+                    m.remove(&key);
+                }
+            }
+            return;
+        }
+        if Instant::now() >= next_sub {
+            use std::net::ToSocketAddrs;
+            if let Some(a) = (key.0.as_str(), key.1).to_socket_addrs().ok().and_then(|mut a| a.next()) {
+                let _ = sock.send_to(&sub, a);
+            }
+            next_sub = Instant::now() + Duration::from_secs(2);
+        }
+        if let Ok(n) = sock.recv(&mut buf) {
+            if let Ok((_, p)) = rosc::decoder::decode_udp(&buf[..n]) {
+                apply(&mut cur, &p);
+                if let Ok(mut g) = LIVE.lock() {
+                    if let Some(e) = g.as_mut().and_then(|m| m.get_mut(&key)) {
+                        e.1 = Instant::now();
+                        e.2 = cur;
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Envoie une commande à pptStar (UDP, sans attendre de réponse).
 pub fn send_ppt(host: &str, port: u16, op: &PptOp) {
     let Ok(bytes) = rosc::encoder::encode(&rosc::OscPacket::Message(op.message())) else { return };

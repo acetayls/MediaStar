@@ -409,12 +409,20 @@ impl Cuelist {
             ui.checkbox(&mut c.go_slides, tr("Le GO fait avancer les diapos", "GO advances the slides"));
             if c.go_slides {
                 ui.horizontal(|ui| {
-                    ui.label(tr("Nombre de diapos", "Slide count"));
+                    ui.label(tr("Nombre de diapos (si pptStar ne le dit pas)", "Slide count (if pptStar does not tell)"));
                     ui.add(egui::DragValue::new(&mut c.slides).range(0..=9999));
                     ui.label(RichText::new(tr("(0 : le GO ne quitte jamais le cue)", "(0: GO never leaves the cue)")).small().color(TEXT_DIM));
                 });
+                let live = crate::ext::action::ppt_live(&host, port);
+                if let Some(l) = live {
+                    let (txt, col) = if l.connected { (tr("PowerPoint répond", "PowerPoint answers"), GO) } else { (tr("PowerPoint pas lancé sur cette machine", "PowerPoint not running on that machine"), STOP) };
+                    ui.label(RichText::new(txt).small().color(col));
+                }
+                let total = live.map(|l| l.total).filter(|t| *t > 0).map(|t| t.to_string()).unwrap_or_else(|| if c.slides == 0 { "?".to_string() } else { c.slides.to_string() });
                 if on_air {
-                    ui.label(RichText::new(trf!("Diapo {} / {}", "Slide {} / {}", slide, if c.slides == 0 { "?".to_string() } else { c.slides.to_string() })).strong());
+                    ui.label(RichText::new(trf!("Diapo {} / {}", "Slide {} / {}", slide, total)).strong());
+                } else if live.is_some() {
+                    ui.label(RichText::new(trf!("{} diapos", "{} slides", total)).small().color(TEXT_DIM));
                 }
                 ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
             }
