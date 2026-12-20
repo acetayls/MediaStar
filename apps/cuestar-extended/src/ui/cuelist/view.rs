@@ -47,6 +47,7 @@ impl Cuelist {
                         ui.close();
                         self.dialogs.show(ui.ctx(), FilePick::AddFolder, star_ui::dialogs::Kind::Folder);
                     }
+                    ui.separator();
                     if ui.button(tr("Un cue DMX", "A DMX cue")).clicked() {
                         ui.close();
                         let mut c = CueData::default();
