@@ -60,7 +60,6 @@ impl CueStarApp {
     }
 
     pub(super) fn extended_window(&mut self, ctx: &egui::Context) {
-        console_window(ctx);
         self.return_window(ctx);
         if !self.ext_view.open {
             return;
@@ -593,47 +592,45 @@ pub fn actions_editor(ui: &mut egui::Ui, id: usize, actions: &mut Vec<Action>, e
 fn action_fields(ui: &mut egui::Ui, id: (usize, usize), k: &mut ActionKind, ext: &crate::ext::layers::ExtProject) {
     match k {
         ActionKind::Dmx { look, fade } => {
-            {
-                // Console DMX reliée à cette action : ses faders et la liste restent d'accord.
-                let mut c = crate::ext::console::console();
-                if c.target == Some(id) {
-                    if c.dirty {
-                        *look = c.look();
-                        c.dirty = false;
-                    } else if c.look() != *look {
-                        let u = crate::ext::prefs::dmx_universe();
-                        c.faders = look.iter().map(|k| crate::ext::console::Fader { universe: u, channel: k.channel, value: k.value }).collect();
-                    }
-                }
-            }
+            // Faders : un canal et un niveau chacun ; l'univers est celui des préférences.
+            let universe = crate::ext::prefs::dmx_universe();
             let mut remove = None;
-            for (j, c) in look.iter_mut().enumerate() {
-                ui.horizontal(|ui| {
-                    ui.label(tr("Univers", "Universe"));
-                    ui.add(egui::DragValue::new(&mut c.universe).range(1..=64));
-                    ui.label(tr("Canal", "Channel"));
-                    ui.add(egui::DragValue::new(&mut c.channel).range(1..=512));
-                    ui.label(tr("Valeur", "Value"));
-                    ui.add(egui::DragValue::new(&mut c.value).range(0..=255));
-                    if ui.small_button("✕").clicked() {
-                        remove = Some(j);
+            let mut sent = false;
+            egui::ScrollArea::horizontal().id_salt(("dmx-faders", id)).show(ui, |ui| {
+                ui.horizontal_top(|ui| {
+                    for (j, c) in look.iter_mut().enumerate() {
+                        ui.vertical(|ui| {
+                            ui.set_width(52.0);
+                            c.universe = universe;
+                            ui.add(egui::DragValue::new(&mut c.channel).range(1..=512).prefix("C"));
+                            sent |= ui.add(egui::Slider::new(&mut c.value, 0..=255).vertical().show_value(false)).changed();
+                            sent |= ui.add(egui::DragValue::new(&mut c.value).range(0..=255)).changed();
+                            if ui.small_button("✕").on_hover_text(tr("Retirer ce fader", "Remove this fader")).clicked() {
+                                remove = Some(j);
+                            }
+                        });
                     }
                 });
-            }
+            });
             if let Some(j) = remove {
                 look.remove(j);
             }
             ui.horizontal(|ui| {
-                if ui.small_button(tr("🎚 Console", "🎚 Console")).on_hover_text(tr("Ouvre une petite console avec des faders pour régler et envoyer ces valeurs", "Opens a small fader console to set and send these values")).clicked() {
-                    crate::ext::console::console().open_for(id, look);
+                if ui.small_button(tr("+ fader", "+ fader")).clicked() {
+                    let last = look.last().copied().unwrap_or(DmxChan { universe, channel: 0, value: 0 });
+                    look.push(DmxChan { universe, channel: (last.channel + 1).min(512), value: 0 });
                 }
-                if ui.small_button(tr("+ canal", "+ channel")).clicked() {
-                    let last = look.last().copied().unwrap_or(DmxChan { universe: 1, channel: 0, value: 255 });
-                    look.push(DmxChan { channel: (last.channel + 1).min(512), ..last });
+                if ui.small_button(tr("Envoyer", "Send")).on_hover_text(tr("Envoie ces valeurs maintenant", "Sends these values now")).clicked() {
+                    sent = true;
                 }
                 ui.label(tr("Fondu (s)", "Fade (s)"));
                 ui.add(egui::DragValue::new(fade).range(0.0..=600.0).speed(0.1));
             });
+            // Un fader qui bouge part tout de suite sur la sortie DMX.
+            if sent {
+                let l = look.clone();
+                crate::ext::host().run(&ActionKind::Dmx { look: l, fade: 0.0 }, Instant::now());
+            }
         }
         ActionKind::DmxColor { universe, channel, mode, rgb, fade } => {
             ui.horizontal(|ui| {
@@ -782,84 +779,4 @@ pub fn ppt_remote(ui: &mut egui::Ui, host: &str, port: u16) {
         }
     });
     ui.data_mut(|d| d.insert_temp(id, n));
-}
-
-/// Petite console DMX : des faders qu'on ajoute ou retire, envoyés en direct et repris par l'action du cue.
-fn console_window(ctx: &egui::Context) {
-    let mut c = crate::ext::console::console();
-    if !c.open {
-        return;
-    }
-    let mut open = true;
-    let mut changed: Vec<usize> = Vec::new();
-    let mut remove = None;
-    let mut add = false;
-    let mut black = false;
-    let target = c.target;
-    egui::Window::new(tr("Console DMX", "DMX console")).open(&mut open).resizable(true).default_width(420.0).show(ctx, |ui| {
-        ui.horizontal(|ui| {
-            ui.checkbox(&mut c.live, tr("Envoi en direct", "Send live"));
-            if ui.button(tr("+ Fader", "+ Fader")).clicked() {
-                add = true;
-            }
-            if ui.button(tr("Noir général", "Blackout")).clicked() {
-                black = true;
-            }
-        });
-        match target {
-            Some((cue, _)) => ui.label(egui::RichText::new(trf!("Relié à l'action DMX du cue {}", "Linked to the DMX action of cue {}", cue + 1)).small().weak()),
-            None => ui.label(egui::RichText::new(tr("Non relié à un cue", "Not linked to a cue")).small().weak()),
-        };
-        ui.separator();
-        egui::ScrollArea::horizontal().show(ui, |ui| {
-            ui.horizontal_top(|ui| {
-                for (i, f) in c.faders.iter_mut().enumerate() {
-                    ui.vertical(|ui| {
-                        ui.set_width(64.0);
-                        ui.add(egui::DragValue::new(&mut f.channel).range(1..=512).prefix("C"));
-                        if ui.add(egui::Slider::new(&mut f.value, 0..=255).vertical().show_value(false)).changed() {
-                            changed.push(i);
-                        }
-                        let mut v = f.value;
-                        if ui.add(egui::DragValue::new(&mut v).range(0..=255)).changed() {
-                            f.value = v;
-                            changed.push(i);
-                        }
-                        if ui.small_button("✕").on_hover_text(tr("Retirer ce fader", "Remove this fader")).clicked() {
-                            remove = Some(i);
-                        }
-                    });
-                    ui.separator();
-                }
-            });
-        });
-    });
-    if add {
-        let ch = c.faders.last().map(|f| (f.channel + 1).min(512)).unwrap_or(1);
-        c.faders.push(crate::ext::console::Fader { universe: crate::ext::prefs::dmx_universe(), channel: ch, value: 0 });
-        c.dirty = c.target.is_some();
-    }
-    if let Some(i) = remove {
-        c.faders.remove(i);
-        c.dirty = c.target.is_some();
-    }
-    if !changed.is_empty() {
-        c.dirty = c.target.is_some();
-        if c.live {
-            let look = c.look();
-            let mut h = crate::ext::host();
-            h.run(&ActionKind::Dmx { look, fade: 0.0 }, Instant::now());
-        }
-    }
-    if black {
-        for f in &mut c.faders {
-            f.value = 0;
-        }
-        c.dirty = c.target.is_some();
-        let mut h = crate::ext::host();
-        h.run(&ActionKind::DmxBlackout { fade: 0.0 }, Instant::now());
-    }
-    if !open {
-        c.open = false;
-    }
 }

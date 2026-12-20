@@ -60,8 +60,6 @@ impl Cuelist {
                                 fade: 1.0,
                             },
                         }];
-                        // La console à faders s'ouvre sur ce cue.
-                        crate::ext::console::console().open_for((self.cues.len(), 0), &[crate::ext::action::DmxChan { universe: 1, channel: 1, value: 255 }]);
                         self.cues.push(c);
                     }
                     if ui.button(tr("Un groupe", "A group")).on_hover_text(tr("Glissez des cues sous l'en-tête : ils partent ensemble au même GO", "Drag cues under the header: they all start on the same GO")).clicked() {
