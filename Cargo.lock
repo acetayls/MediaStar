@@ -3484,6 +3484,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "74b7c5390f477482f001bc354d6571a70db7e4f8d5288e860c45521fbce11394"
 dependencies = [
  "block2 0.6.2",
+ "dispatch2",
  "objc2 0.6.5",
  "objc2-core-graphics",
  "objc2-core-media",
@@ -3956,12 +3957,23 @@ checksum = "4a6394b9e965e73d0a289ee54f589087e2c676aedf60885baf52c76b771e4958"
 name = "pptstar"
 version = "0.0.1"
 dependencies = [
+ "block2 0.6.2",
  "crossbeam-channel",
+ "dispatch2",
+ "eframe",
+ "egui",
+ "objc2 0.6.5",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-media",
+ "objc2-foundation 0.3.2",
+ "objc2-screen-capture-kit",
  "rosc",
  "serde_json",
  "star-core",
  "star-ndi",
  "star-remote",
+ "star-ui",
  "windows",
 ]
 
