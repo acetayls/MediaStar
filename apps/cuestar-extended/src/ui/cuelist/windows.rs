@@ -223,27 +223,8 @@ impl Cuelist {
                     let txt = c.path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| tr("Noir (pas de média)", "Black (no media)").into());
                     ui.label(RichText::new(txt).color(TEXT_DIM).small());
                     let ndi_now: Option<String> = c.path.as_deref().and_then(|p| crate::output::ndi_in::source_of(&p.to_string_lossy()).map(str::to_string));
-                    if let Some(current) = ndi_now {
-                        // Cue NDI : on change de source parmi celles vues sur le réseau.
-                        if self.ndi_finder.is_none() {
-                            self.ndi_finder = star_ndi::Finder::new(true).ok();
-                        }
-                        let sources: Vec<String> = self.ndi_finder.as_ref().map(|f| f.sources().into_iter().map(|s| s.name).collect()).unwrap_or_default();
-                        egui::ComboBox::from_id_salt(("cl-ndi", i)).selected_text(tr("Changer de source NDI", "Change NDI source")).show_ui(ui, |ui| {
-                            if sources.is_empty() {
-                                ui.label(tr("Aucune source NDI vue sur le réseau", "No NDI source on the network"));
-                            }
-                            for s in &sources {
-                                if ui.selectable_label(*s == current, s).clicked() {
-                                    // Le nom du cue suit la source tant qu'il portait son nom.
-                                    if c.name == current || c.name.is_empty() {
-                                        c.name = s.clone();
-                                    }
-                                    c.path = Some(std::path::PathBuf::from(crate::output::ndi_in::path_for(s)));
-                                }
-                            }
-                        });
-                        ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+                    if ndi_now.is_some() {
+                        ndi_picker(&mut self.ndi_finder, ui, i, c);
                     } else if ui.add_enabled(self.dialogs.open.is_none(), egui::Button::new(tr("Changer…", "Change…"))).clicked() {
                         self.dialogs.show(ui.ctx(), FilePick::Change(i), star_ui::dialogs::Kind::Open(media_filter()));
                     }
@@ -338,5 +319,68 @@ impl Cuelist {
         if !open || done {
             self.editor = None;
         }
+    }
+}
+
+/// Choix de la source NDI d'un cue NDI, parmi celles vues sur le réseau.
+fn ndi_picker(finder: &mut Option<star_ndi::Finder>, ui: &mut egui::Ui, i: usize, c: &mut crate::project::CueData) {
+    let Some(current) = c
+        .path
+        .as_deref()
+        .and_then(|p| crate::output::ndi_in::source_of(&p.to_string_lossy()).map(str::to_string))
+    else {
+        return;
+    };
+    if finder.is_none() {
+        *finder = star_ndi::Finder::new(true).ok();
+    }
+    let sources: Vec<String> = finder.as_ref().map(|f| f.sources().into_iter().map(|s| s.name).collect()).unwrap_or_default();
+    egui::ComboBox::from_id_salt(("cl-ndi", i))
+        .selected_text(current.clone())
+        .width(220.0)
+        .show_ui(ui, |ui| {
+            if sources.is_empty() {
+                ui.label(tr("Aucune source NDI vue sur le réseau", "No NDI source on the network"));
+            }
+            for s in &sources {
+                if ui.selectable_label(*s == current, s).clicked() {
+                    // Le nom du cue suit la source tant qu'il portait son nom.
+                    if c.name == current || c.name.is_empty() {
+                        c.name = s.clone();
+                    }
+                    c.path = Some(std::path::PathBuf::from(crate::output::ndi_in::path_for(s)));
+                }
+            }
+        });
+    ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+}
+
+impl Cuelist {
+    /// Panneau latéral « CUE » : réglages d'Extended du cue ouvert dans l'éditeur, sinon du cue
+    /// en attente (source NDI, groupe, cue de contrôle, actions DMX / couches / timers).
+    pub fn inspector(&mut self, ui: &mut egui::Ui) {
+        let n = self.cues.len();
+        let Some(i) = self.editor.filter(|e| *e < n).or(Some(self.standby).filter(|s| *s < n)) else {
+            ui.label(RichText::new(tr("Aucun cue.", "No cue.")).color(TEXT_DIM));
+            return;
+        };
+        let ext = crate::ext::host().rt.project().clone();
+        let c = &mut self.cues[i];
+        ui.label(RichText::new(format!("{}. {}", i + 1, c.name)).strong());
+        if c.path.as_deref().is_some_and(|p| crate::output::ndi_in::source_of(&p.to_string_lossy()).is_some()) {
+            ui.label(RichText::new(tr("Source NDI", "NDI source")).small().color(TEXT_DIM));
+            ndi_picker(&mut self.ndi_finder, ui, i, c);
+            ui.label(RichText::new(tr("Un changement de source prend effet au prochain lancement du cue.", "A new source applies the next time the cue starts.")).small().color(TEXT_DIM));
+        }
+        ui.add_space(4.0);
+        ui.label(RichText::new(tr("À la fin", "At the end")).small().color(TEXT_DIM));
+        ui.radio_value(&mut c.follow, CueFollow::Stop, tr("Arrêter (attendre le GO)", "Stop (wait for GO)"));
+        ui.radio_value(&mut c.follow, CueFollow::Continue, tr("Enchaîner sur le cue suivant", "Chain to the next cue"));
+        ui.radio_value(&mut c.follow, CueFollow::WithNext, tr("Groupe : avec le cue suivant", "Group: with the next cue"));
+        ui.add_space(4.0);
+        ui.checkbox(&mut c.control, tr("Cue de contrôle (l'image ne change pas)", "Control cue (picture unchanged)"));
+        ui.separator();
+        ui.label(RichText::new(tr("Actions : DMX, couches, timers", "Actions: DMX, layers, timers")).small().color(TEXT_DIM));
+        crate::ui::extended::actions_editor(ui, i, &mut c.actions, &ext);
     }
 }

@@ -160,6 +160,8 @@ pub struct CueStarApp {
     /// Couches d'habillage et timers du projet (CueStar Extended).
     ext: crate::ext::layers::ExtProject,
     ext_view: extended::ExtView,
+    /// Panneau latéral « CUE » (réglages Extended du cue) affiché.
+    show_cue_panel: bool,
     show_notes: bool,
     // ---- mode Show
     /// « Quitter le mode Show ? » affiché.
@@ -243,6 +245,7 @@ impl CueStarApp {
             notes: Default::default(),
             ext: Default::default(),
             ext_view: Default::default(),
+            show_cue_panel: true,
             show_notes: true,
             show_exit: false,
             show_file,
@@ -494,7 +497,7 @@ impl CueStarApp {
         }
         // Barre latérale à droite : Aperçu (CURRENT, NEXT) puis Texte tout à droite. Un panneau
         // fermé laisse une languette dans une bande au bord droit, qui le rouvre.
-        if self.cuelist.hide_preview || !self.show_notes {
+        if self.cuelist.hide_preview || !self.show_notes || (!self.show_cue_panel && self.tab == Tab::Cuelist) {
             egui::Panel::right("languettes")
                 .resizable(false)
                 .exact_size(30.0)
@@ -526,6 +529,12 @@ impl CueStarApp {
                     {
                         self.cuelist.hide_preview = false;
                     }
+                    if !self.show_cue_panel
+                        && self.tab == Tab::Cuelist
+                        && tab(ui, tr("◀ CUE", "◀ CUE"), tr("Afficher les réglages du cue (source NDI, groupe, actions DMX…)", "Show the cue settings (NDI source, group, DMX actions…)"))
+                    {
+                        self.show_cue_panel = true;
+                    }
                     if !self.show_notes
                         && tab(
                             ui,
@@ -538,6 +547,24 @@ impl CueStarApp {
                     {
                         self.show_notes = true;
                     }
+                });
+        }
+        if self.show_cue_panel && self.tab == Tab::Cuelist {
+            egui::Panel::right("cue-reglages")
+                .resizable(true)
+                .default_size(300.0)
+                .min_size(220.0)
+                .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("CUE").strong().color(ACCENT));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui.small_button("✕").on_hover_text(tr("Masquer (languette « CUE » à droite pour le réafficher)", "Hide (“CUE” tab on the right to show it again)")).clicked() {
+                                self.show_cue_panel = false;
+                            }
+                        });
+                    });
+                    egui::ScrollArea::vertical().id_salt("cue-reglages-defile").auto_shrink([false, false]).show(ui, |ui| self.cuelist.inspector(ui));
                 });
         }
         if self.show_notes {
