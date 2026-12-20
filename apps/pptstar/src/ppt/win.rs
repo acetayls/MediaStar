@@ -25,11 +25,16 @@ pub fn spawn(rx: Receiver<Cmd>, state: Shared, rect: Place) {
 fn run(rx: Receiver<Cmd>, state: Shared, place: Place) {
     init_thread();
     let mut app: Option<Disp> = None;
+    // Dernière présentation ouverte par pptStar : « Lancer » la rouvre si PowerPoint n'en a plus.
+    let mut last_open: Option<String> = None;
     loop {
         match rx.recv_timeout(Duration::from_millis(250)) {
             Ok(cmd) => {
                 let rect = place.lock().ok().and_then(|g| *g);
-                let r = connect(&mut app).and_then(|a| apply(a, &cmd, rect));
+                if let Cmd::Open(p) = &cmd {
+                    last_open = Some(p.clone());
+                }
+                let r = connect(&mut app).and_then(|a| apply(a, &cmd, rect, last_open.as_deref()));
                 if let Err(e) = r {
                     // Connexion perdue (PowerPoint fermé) : on se reconnectera à la commande suivante.
                     app = None;
@@ -61,7 +66,7 @@ fn connect(app: &mut Option<Disp>) -> Result<&Disp, String> {
     Ok(app.as_ref().expect("connecté"))
 }
 
-fn apply(app: &Disp, cmd: &Cmd, rect: Option<(i32, i32, i32, i32)>) -> Result<(), String> {
+fn apply(app: &Disp, cmd: &Cmd, rect: Option<(i32, i32, i32, i32)>, last_open: Option<&str>) -> Result<(), String> {
     match cmd {
         Cmd::Open(path) => {
             // FileName, ReadOnly, Untitled, WithWindow
@@ -75,7 +80,7 @@ fn apply(app: &Disp, cmd: &Cmd, rect: Option<(i32, i32, i32, i32)>) -> Result<()
                 ],
             )?;
         }
-        Cmd::Start(from) => start(app, *from, rect)?,
+        Cmd::Start(from) => start(app, *from, rect, last_open)?,
         Cmd::Stop => {
             if let Some(w) = show_window(app) {
                 w.get_obj("View")?.call("Exit", &[])?;
@@ -97,7 +102,19 @@ fn apply(app: &Disp, cmd: &Cmd, rect: Option<(i32, i32, i32, i32)>) -> Result<()
     Ok(())
 }
 
-fn start(app: &Disp, from: Option<i32>, rect: Option<(i32, i32, i32, i32)>) -> Result<(), String> {
+fn start(app: &Disp, from: Option<i32>, rect: Option<(i32, i32, i32, i32)>, last_open: Option<&str>) -> Result<(), String> {
+    // Aucune présentation ouverte (PowerPoint vient d'être lancé, ou tout a été fermé) : on
+    // rouvre la dernière, comme sur Mac.
+    let none = app.get_obj("Presentations").and_then(|p| to_i32(&p.get("Count")?)).unwrap_or(0) < 1;
+    if none {
+        let Some(path) = last_open else {
+            return Err("aucune présentation ouverte : choisissez-en une (Ouvrir une présentation)".into());
+        };
+        app.get_obj("Presentations")?.call(
+            "Open",
+            &[VARIANT::from(path), VARIANT::from(0i32), VARIANT::from(0i32), VARIANT::from(-1i32)],
+        )?;
+    }
     let pres = app.get_obj("ActivePresentation").map_err(|_| "aucune présentation ouverte".to_string())?;
     if show_window(app).is_none() {
         let settings = pres.get_obj("SlideShowSettings")?;
@@ -139,6 +156,11 @@ fn show_window(app: &Disp) -> Option<Disp> {
 
 fn poll(app: &mut Option<Disp>, state: &Shared) {
     let mut s = State::default();
+    // PowerPoint déjà lancé par l'utilisateur : on s'y connecte sans le lancer nous-mêmes, pour
+    // que « PowerPoint répond » s'affiche avant toute commande (comme sur Mac).
+    if app.is_none() {
+        *app = Disp::attach(PROGID).ok();
+    }
     if let Some(a) = app.as_ref() {
         match read(a) {
             Ok(r) => {

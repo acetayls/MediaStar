@@ -6,6 +6,13 @@ Première version, indépendante de MediaStar (branche `extended`).
 
 ### Nouveautés
 
+- **Windows, comme sur Mac** : PowerPoint déjà ouvert est repéré tout de suite (« PowerPoint
+  répond » avant toute commande) ; « Lancer » rouvre la dernière présentation ouverte par pptStar
+  si PowerPoint n'en a plus ; **le son de PowerPoint part en NDI** avec l'image (capture WASAPI
+  limitée au processus POWERPNT.EXE, Windows 10 2004 minimum : ouverture et fermeture essayées,
+  son réel pas encore essayé avec PowerPoint).
+- **Icône** au format MediaStar : un écran sur son pied sur la tuile orange PowerPoint
+  (générée par `tools/icones/pptstar_icone.py`).
 - **Pilotage de PowerPoint en OSC** (préfixe `/pptstar`, port 9100, OSCQuery 9101, mDNS) :
   `open`, `start [n]`, `stop`, `next` (étape d'animation puis diapo), `prev`, `first`, `last`,
   `goto n`. Retour d'état aux abonnés (`/pptstar/subscribe`) : `connected`, `running`, `slide`,

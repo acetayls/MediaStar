@@ -3970,11 +3970,13 @@ dependencies = [
  "objc2-screen-capture-kit",
  "rosc",
  "serde_json",
+ "star-build",
  "star-core",
  "star-ndi",
  "star-remote",
  "star-ui",
  "windows",
+ "windows-core",
 ]
 
 [[package]]

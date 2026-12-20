@@ -37,7 +37,11 @@ pub fn run(core: Arc<Core>) {
         viewport: egui::ViewportBuilder::default()
             .with_title("pptStar")
             .with_inner_size([460.0, 940.0])
-            .with_min_inner_size([400.0, 640.0]),
+            .with_min_inner_size([400.0, 640.0])
+            .with_icon(
+                eframe::icon_data::from_png_bytes(include_bytes!("../assets/icons/pptstar-fenetre-256.png"))
+                    .expect("icône PNG valide"),
+            ),
         ..Default::default()
     };
     let c = core.clone();

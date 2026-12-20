@@ -18,6 +18,7 @@ serde_json = "1"
 crossbeam-channel = "0.5"
 
 [target."cfg(windows)".dependencies]
+windows-core = "0.62"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -27,6 +28,9 @@ windows = { version = "0.62", features = [
     "Win32_System_Variant",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_HiDpi",
+    "Win32_Media_Audio",
+    "Win32_System_Threading",
+    "Win32_System_Diagnostics_ToolHelp",
 ] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -41,3 +45,7 @@ objc2-screen-capture-kit = { version = "0.3", default-features = false, features
 # Son de PowerPoint : flux ScreenCaptureKit (audio seul), reçu par une classe Objective-C.
 dispatch2 = "0.3"
 objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer"] }
+
+[build-dependencies]
+# Icône et métadonnées de l'exécutable Windows, version de build.
+star-build.workspace = true

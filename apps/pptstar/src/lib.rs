@@ -13,6 +13,9 @@ pub mod ppt;
 mod ui;
 #[cfg(target_os = "macos")]
 mod audio;
+#[cfg(windows)]
+#[path = "audio_win.rs"]
+mod audio;
 #[cfg(target_os = "macos")]
 mod sck;
 #[cfg(target_os = "macos")]
@@ -509,10 +512,10 @@ fn ndi_run(core: &Core, sender: &Arc<star_ndi::Sender>, name: &str) {
 }
 
 /// Son de PowerPoint vers NDI : démarre quand quelqu'un regarde et que PowerPoint répond,
-/// s'arrête sinon (macOS ; ailleurs, rien).
+/// s'arrête sinon (macOS et Windows ; ailleurs, rien).
 #[derive(Default)]
 struct AudioLink {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     capture: Option<audio::AudioCapture>,
     last_try: Option<Instant>,
     said: bool,
@@ -521,7 +524,7 @@ struct AudioLink {
 }
 
 impl AudioLink {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     fn update(&mut self, core: &Core, sender: &Arc<star_ndi::Sender>, watched: bool) {
         let connected = core.state.lock().map(|s| s.connected).unwrap_or(false);
         if connected {
@@ -558,7 +561,7 @@ impl AudioLink {
         }
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     fn update(&mut self, _: &Core, _: &Arc<star_ndi::Sender>, _: bool) {}
 }
 
