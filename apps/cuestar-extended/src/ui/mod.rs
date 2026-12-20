@@ -625,31 +625,33 @@ enum Side {
     Text,
 }
 
-/// Poignée de déplacement d'un panneau latéral : se glisse sur l'en-tête d'un autre panneau pour
-/// échanger leurs places.
-fn side_grip(ui: &mut egui::Ui, side: Side, moved: &mut Option<(Side, Side)>) {
+/// Poignée de déplacement d'un panneau latéral : toute la ligne d'en-tête se saisit et se glisse
+/// sur un autre panneau pour échanger leurs places.
+fn side_grip(ui: &mut egui::Ui, side: Side) {
+    let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), 22.0));
     let r = ui
-        .add(egui::Label::new(RichText::new("⠿").color(TEXT_DIM)).sense(egui::Sense::drag()))
+        .interact(rect, ui.make_persistent_id(("poignee", side as u8)), egui::Sense::drag())
         .on_hover_cursor(egui::CursorIcon::Grab)
         .on_hover_text(tr("Glisser sur un autre panneau pour changer l'ordre", "Drag onto another panel to change the order"));
     r.dnd_set_drag_payload(side);
-    if let Some(from) = egui::DragAndDrop::payload::<Side>(ui.ctx()) {
-        if *from != side {
-            // Cible possible : l'en-tête survolé s'entoure.
-            let row = ui.max_rect();
-            if ui.ctx().pointer_latest_pos().is_some_and(|p| row.contains(p)) {
-                ui.painter().rect_stroke(row, 3.0, egui::Stroke::new(2.0, ACCENT), egui::StrokeKind::Inside);
-                if ui.input(|i| i.pointer.any_released()) {
-                    *moved = Some((*from, side));
-                }
-            }
-        }
+    ui.label(RichText::new("⠿").color(TEXT_DIM));
+}
+
+/// Pendant un glissement, le panneau survolé s'entoure ; au relâchement les deux échangent leurs places.
+fn side_drop(ui: &egui::Ui, side: Side, rect: egui::Rect, moved: &mut Option<(Side, Side)>) {
+    let Some(from) = egui::DragAndDrop::payload::<Side>(ui.ctx()) else { return };
+    if *from == side || !ui.ctx().pointer_latest_pos().is_some_and(|p| rect.contains(p)) {
+        return;
+    }
+    ui.painter().rect_stroke(rect, 3.0, egui::Stroke::new(2.0, ACCENT), egui::StrokeKind::Inside);
+    if ui.input(|i| i.pointer.any_released()) {
+        *moved = Some((*from, side));
     }
 }
 
 impl CueStarApp {
     fn side_panel(&mut self, ui: &mut egui::Ui, side: Side, moved: &mut Option<(Side, Side)>) {
-        match side {
+        let rect = match side {
             Side::Settings => {
             egui::Panel::right("cue-reglages")
                 .resizable(true)
@@ -658,7 +660,7 @@ impl CueStarApp {
                 .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        side_grip(ui, Side::Settings, moved);
+                        side_grip(ui, Side::Settings);
                         ui.label(RichText::new(tr("RÉGLAGE", "SETTINGS")).strong().color(ACCENT));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                             if ui.small_button("✕").on_hover_text(tr("Masquer (languette « RÉGLAGE » à droite pour le réafficher)", "Hide (“SETTINGS” tab on the right to show it again)")).clicked() {
@@ -667,10 +669,12 @@ impl CueStarApp {
                         });
                     });
                     egui::ScrollArea::vertical().id_salt("cue-reglages-defile").auto_shrink([false, false]).show(ui, |ui| self.cuelist.inspector(ui));
-                });
+                })
+                .response
+                .rect
             }
             Side::Text => {
-            egui::Panel::right("texte")
+            let rect = egui::Panel::right("texte")
                 .resizable(true)
                 .default_size(340.0)
                 .min_size(220.0)
@@ -682,7 +686,7 @@ impl CueStarApp {
                         Tab::Presentation => 2,
                     };
                     ui.horizontal(|ui| {
-                        side_grip(ui, Side::Text, moved);
+                        side_grip(ui, Side::Text);
                         ui.label(RichText::new(tr("TEXTE", "TEXT")).strong().color(ACCENT));
                         ui.label(RichText::new(notes::tabs()[self.notes.current]).small().color(TEXT_DIM))
                             .on_hover_text(tr("Chaque onglet (Cuelist, Diaporama, Présentation) a son propre texte, enregistré avec le projet", "Each tab (Cuelist, Slideshow, Presentation) has its own text, saved with the project"));
@@ -694,10 +698,13 @@ impl CueStarApp {
                     });
                     let area = ui.available_rect_before_wrap();
                     self.notes.ui(ui, area);
-                });
+                })
+                .response
+                .rect;
             if std::mem::take(&mut self.notes.import_requested) {
                 self.dialogs.show(&ui.ctx().clone(), Pick::NotesImport, Kind::Text);
             }
+            rect
             }
             Side::Preview => {
             egui::Panel::right("apercu")
@@ -707,16 +714,19 @@ impl CueStarApp {
                 .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        side_grip(ui, Side::Preview, moved);
+                        side_grip(ui, Side::Preview);
                         ui.label(RichText::new(tr("APERÇU", "PREVIEW")).strong().color(ACCENT));
                     });
                     egui::ScrollArea::vertical()
                         .id_salt("apercu-defile")
                         .auto_shrink([false, false])
                         .show(ui, |ui| self.side_column(ui))
-                });
+                })
+                .response
+                .rect
             }
-        }
+        };
+        side_drop(ui, side, rect, moved);
     }
 }
 
