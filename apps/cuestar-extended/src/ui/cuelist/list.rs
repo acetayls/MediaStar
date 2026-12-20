@@ -19,7 +19,7 @@ impl Cuelist {
     ) {
         let standby = self.standby;
         let len = self.cues.len();
-        let mut moved: Option<(usize, usize)> = None;
+        let mut moved: Option<(usize, usize, Option<usize>)> = None;
         let mut action: Option<(usize, CueAction)> = None;
         // Cadence des vidéos (lue avec la vignette, quelques-unes à la fois) : affichée quand
         // elle ne tombe pas juste sur la fréquence de l'écran de sortie (saccades possibles).
@@ -79,6 +79,7 @@ impl Cuelist {
                 )
             })
             .collect();
+        let grp: Vec<bool> = (0..len).map(|k| self.in_group(k)).collect();
         egui::ScrollArea::vertical().id_salt("cl-list").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             let mut rows: Vec<Rect> = Vec::with_capacity(len);
@@ -97,6 +98,9 @@ impl Cuelist {
                 let tip = [lack.as_deref().unwrap_or(""), c.comment.trim()].iter().filter(|t| !t.is_empty()).copied().collect::<Vec<_>>().join("\n\n");
                 let resp = if tip.is_empty() { resp } else { resp.on_hover_text(tip) };
                 let p = ui.painter_at(rect);
+                if grp.get(i).copied().unwrap_or(false) {
+                    p.rect_filled(Rect::from_min_max(rect.min, pos2(rect.left() + 3.0, rect.bottom())), CornerRadius::ZERO, ACCENT);
+                }
                 let is_standby = i == standby;
                 let is_running = running == Some(i);
                 if is_standby {
@@ -277,15 +281,24 @@ impl Cuelist {
             if egui::DragAndDrop::has_payload_of_type::<CuePayload>(ui.ctx()) {
                 if let Some(pt) = ui.ctx().pointer_latest_pos().filter(|p| view.contains(*p)) {
                     let at = rows.iter().filter(|r| r.center().y < pt.y).count();
-                    let y = match (rows.get(at), rows.last()) {
-                        (Some(r), _) => r.top() - 0.5,
-                        (None, Some(r)) => r.bottom() + 0.5,
-                        (None, None) => rest.top(),
-                    };
-                    ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(2.0, EDIT));
+                    // Milieu d'une ligne d'un groupe : le cue est ajouté à la fin de ce groupe.
+                    let join = rows
+                        .iter()
+                        .position(|r| r.contains(pt) && (pt.y - r.center().y).abs() < r.height() * 0.25)
+                        .filter(|k| grp.get(*k).copied().unwrap_or(false));
+                    if let Some(k) = join {
+                        ui.painter().rect_stroke(rows[k], CornerRadius::same(3), Stroke::new(2.0, EDIT), egui::StrokeKind::Inside);
+                    } else {
+                        let y = match (rows.get(at), rows.last()) {
+                            (Some(r), _) => r.top() - 0.5,
+                            (None, Some(r)) => r.bottom() + 0.5,
+                            (None, None) => rest.top(),
+                        };
+                        ui.painter().hline(ui.max_rect().x_range(), y, Stroke::new(2.0, EDIT));
+                    }
                     if ui.input(|i| i.pointer.any_released()) {
                         if let Some(pl) = egui::DragAndDrop::take_payload::<CuePayload>(ui.ctx()) {
-                            moved = Some((pl.index, at));
+                            moved = Some((pl.index, at, join));
                         }
                     }
                 }
@@ -322,40 +335,8 @@ impl Cuelist {
                 || (matches!(a, CueAction::Edit)
                     && self.cues.get(*i).is_some_and(|c| c.text.is_some()))
         });
-        if let Some((from, to)) = moved.filter(|_| !locked) {
-            if from < self.cues.len() {
-                // Sorti d'un groupe : le cue le quitte, et le cue d'avant ferme le groupe s'il en était le dernier.
-                let was_last = self.cues[from].follow == CueFollow::Stop && from > 0 && self.cues[from - 1].follow == CueFollow::WithNext;
-                if was_last {
-                    self.cues[from - 1].follow = CueFollow::Stop;
-                }
-                let mut c = self.cues.remove(from);
-                if c.follow == CueFollow::WithNext {
-                    c.follow = CueFollow::Stop;
-                }
-                let to = if to > from { to - 1 } else { to }.min(self.cues.len());
-                // Posé juste après un cue « avec le suivant » : il entre dans le groupe (dernier membre : il le ferme).
-                let joins = to > 0 && self.cues[to - 1].follow == CueFollow::WithNext;
-                if joins {
-                    c.follow = if to < self.cues.len() { CueFollow::WithNext } else { CueFollow::Stop };
-                }
-                self.cues.insert(to, c);
-                // Le cue en attente et celui en cours suivent leur cue.
-                let fix = |k: usize| {
-                    if k == from {
-                        to
-                    } else if from < k && k <= to {
-                        k - 1
-                    } else if to <= k && k < from {
-                        k + 1
-                    } else {
-                        k
-                    }
-                };
-                self.standby = fix(self.standby).min(self.cues.len());
-                self.running = self.running.map(fix);
-                self.before_go = self.before_go.map(|(k, e)| (fix(k), e));
-            }
+        if let Some((from, to, join)) = moved.filter(|_| !locked) {
+            self.move_cue(from, to, join);
         }
         match action {
             Some((i, CueAction::Standby)) => self.standby = i,
@@ -395,5 +376,63 @@ fn cue_media(c: &crate::project::CueData) -> Option<&std::path::Path> {
     match &c.text {
         Some(t) => t.background.as_deref(),
         None => c.path.as_deref(),
+    }
+}
+
+impl Cuelist {
+    /// Le cue `k` fait partie d'un groupe (« avec le suivant » lui-même ou son précédent).
+    pub(crate) fn in_group(&self, k: usize) -> bool {
+        self.cues.get(k).is_some_and(|c| c.follow == CueFollow::WithNext) || (k > 0 && self.cues.get(k - 1).is_some_and(|c| c.follow == CueFollow::WithNext))
+    }
+
+    /// Déplace le cue `from` devant la position `to` (comptée avant le retrait). Posé au milieu
+    /// d'un groupe, ou juste sous son en-tête, il y entre ; `join` : ajouté à la fin du groupe de
+    /// cette ligne. Sorti d'un groupe, il le quitte sans le casser.
+    pub(crate) fn move_cue(&mut self, from: usize, to: usize, join: Option<usize>) {
+        if from >= self.cues.len() {
+            return;
+        }
+        let join = join.filter(|k| *k != from);
+        // Le cue d'avant ferme le groupe si le cue qui part en était le dernier membre.
+        if self.cues[from].follow == CueFollow::Stop && from > 0 && self.cues[from - 1].follow == CueFollow::WithNext {
+            self.cues[from - 1].follow = CueFollow::Stop;
+        }
+        let mut c = self.cues.remove(from);
+        if c.follow == CueFollow::WithNext {
+            c.follow = CueFollow::Stop;
+        }
+        let join = join.map(|k| if k > from { k - 1 } else { k }).filter(|k| self.in_group(*k));
+        let to = if let Some(k) = join {
+            // Fin du groupe de la ligne k : le dernier membre est celui qui n'est plus « avec le suivant ».
+            let mut e = k;
+            while self.cues[e].follow == CueFollow::WithNext && e + 1 < self.cues.len() {
+                e += 1;
+            }
+            self.cues[e].follow = CueFollow::WithNext;
+            c.follow = CueFollow::Stop;
+            e + 1
+        } else {
+            let to = if to > from { to - 1 } else { to }.min(self.cues.len());
+            if to > 0 && self.cues[to - 1].follow == CueFollow::WithNext {
+                c.follow = if to < self.cues.len() { CueFollow::WithNext } else { CueFollow::Stop };
+            }
+            to
+        };
+        self.cues.insert(to, c);
+        // Le cue en attente et celui en cours suivent leur cue.
+        let fix = |k: usize| {
+            if k == from {
+                to
+            } else if from < k && k <= to {
+                k - 1
+            } else if to <= k && k < from {
+                k + 1
+            } else {
+                k
+            }
+        };
+        self.standby = fix(self.standby).min(self.cues.len());
+        self.running = self.running.map(fix);
+        self.before_go = self.before_go.map(|(k, e)| (fix(k), e));
     }
 }

@@ -95,6 +95,36 @@ impl PptOp {
     }
 }
 
+static REACH: std::sync::Mutex<Option<std::collections::HashMap<(String, u16), (Instant, Option<bool>)>>> = std::sync::Mutex::new(None);
+
+/// pptStar répond-il ? Teste son port OSCQuery (port OSC + 1) en tâche de fond, toutes les 3 s.
+/// `None` : pas encore su.
+pub fn ppt_reachable(host: &str, port: u16) -> Option<bool> {
+    let key = (host.to_string(), port);
+    let mut g = REACH.lock().ok()?;
+    let map = g.get_or_insert_with(Default::default);
+    let now = Instant::now();
+    match map.get(&key) {
+        Some((t, r)) if now.duration_since(*t) < Duration::from_secs(3) => return *r,
+        _ => {}
+    }
+    let known = map.get(&key).and_then(|(_, r)| *r);
+    map.insert(key.clone(), (now, known));
+    drop(g);
+    let _ = std::thread::Builder::new().name("sonde-pptstar".into()).spawn(move || {
+        use std::net::ToSocketAddrs;
+        let ok = (key.0.as_str(), key.1.saturating_add(1))
+            .to_socket_addrs()
+            .ok()
+            .and_then(|mut a| a.next())
+            .is_some_and(|a| std::net::TcpStream::connect_timeout(&a, Duration::from_millis(700)).is_ok());
+        if let Ok(mut g) = REACH.lock() {
+            g.get_or_insert_with(Default::default).insert(key, (Instant::now(), Some(ok)));
+        }
+    });
+    known
+}
+
 /// Envoie une commande à pptStar (UDP, sans attendre de réponse).
 pub fn send_ppt(host: &str, port: u16, op: &PptOp) {
     let Ok(bytes) = rosc::encoder::encode(&rosc::OscPacket::Message(op.message())) else { return };

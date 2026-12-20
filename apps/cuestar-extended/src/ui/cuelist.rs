@@ -49,6 +49,8 @@ pub struct Cuelist {
     /// Extended : état de la fenêtre (copié par l'application) et clic sur le bouton « Extended ».
     pub ext_open: bool,
     pub ext_toggle: bool,
+    /// Diapo où en est le diaporama du cue pptStar à l'antenne (pour le GO).
+    pub slide: u32,
     pending_play: Option<usize>,
     pending_go: bool,
     /// Aperçu muet de l'éditeur de cue (processus lancé à la première ouverture).
@@ -406,6 +408,20 @@ impl Cuelist {
             .filter(|_| out.state.current.is_some())
             .map(|r| (r, self.at_end));
         self.running = Some(i);
+        self.slide = self
+            .cues
+            .get(i)
+            .filter(|c| c.go_slides)
+            .map(|c| {
+                c.actions
+                    .iter()
+                    .find_map(|a| match &a.kind {
+                        crate::ext::action::ActionKind::Ppt { op: crate::ext::action::PptOp::Start(n), .. } => Some((*n).max(1)),
+                        _ => None,
+                    })
+                    .unwrap_or(1)
+            })
+            .unwrap_or(0);
         self.at_end = false;
         self.seen_end = out.state.ended;
     }
@@ -491,9 +507,30 @@ impl Cuelist {
 
     /// GO accepté : le cue lancé est celui que le GO BACK remettra en attente.
     fn go_now(&mut self, out: &mut OutputLink) {
+        if self.slide_go() {
+            return;
+        }
         if let Some(i) = self.advance(out) {
             self.go_mark = Some((i, self.cues[i].path.clone(), self.cues[i].name.clone()));
         }
+    }
+
+    /// Cue pptStar à l'antenne : le GO fait avancer le diaporama (tant qu'il reste des diapos).
+    fn slide_go(&mut self) -> bool {
+        use crate::ext::action::{send_ppt, ActionKind, PptOp};
+        let Some(c) = self.running.and_then(|i| self.cues.get(i)).filter(|c| c.go_slides) else { return false };
+        if c.slides != 0 && self.slide >= c.slides {
+            return false;
+        }
+        let Some((host, port)) = c.actions.iter().find_map(|a| match &a.kind {
+            ActionKind::Ppt { host, port, .. } => Some((host.clone(), *port)),
+            _ => None,
+        }) else {
+            return false;
+        };
+        send_ppt(&host, port, &PptOp::Next);
+        self.slide += 1;
+        true
     }
 
     /// GO sans la protection contre le double appui (enchaînement automatique).
@@ -1394,5 +1431,51 @@ mod tests {
                     .any(|c| matches!(c, Command::FadeStop { .. }))
         );
         assert_eq!(l.standby, 0);
+    }
+
+    fn follows(l: &Cuelist) -> Vec<(String, CueFollow)> {
+        l.cues.iter().map(|c| (c.name.clone(), c.follow)).collect()
+    }
+
+    #[test]
+    fn dragging_cues_into_and_out_of_a_group() {
+        use CueFollow::{Stop, WithNext};
+        // En-tête de groupe seul, suivi de deux cues libres.
+        let mut l = list(vec![cue("g", WithNext, true), cue("a", Stop, false), cue("b", Stop, false)], false);
+        // Le groupe « g + a » existe déjà (g est lié au suivant) ; on y ajoute b par le milieu de la ligne de g.
+        l.move_cue(2, 3, Some(0));
+        assert_eq!(follows(&l), vec![("g".into(), WithNext), ("a".into(), WithNext), ("b".into(), Stop)]);
+        // Un cue posé entre deux membres entre dans le groupe.
+        let mut l = list(vec![cue("g", WithNext, true), cue("a", Stop, false), cue("x", Stop, false)], false);
+        l.move_cue(2, 1, None);
+        assert_eq!(follows(&l), vec![("g".into(), WithNext), ("x".into(), WithNext), ("a".into(), Stop)]);
+        // Sorti du groupe : celui d'avant le ferme.
+        l.move_cue(2, 0, None);
+        assert_eq!(l.cues[0].name, "a");
+        assert_eq!(follows(&l)[1..].to_vec(), vec![("g".into(), WithNext), ("x".into(), Stop)]);
+    }
+
+    #[test]
+    fn go_advances_the_slides_of_a_pptstar_cue_then_leaves() {
+        use crate::ext::action::{Action, ActionKind, PptOp};
+        let rx = std::net::UdpSocket::bind("127.0.0.1:0").unwrap();
+        rx.set_read_timeout(Some(std::time::Duration::from_secs(2))).unwrap();
+        let port = rx.local_addr().unwrap().port();
+        let mut c = cue("ppt", CueFollow::Stop, false);
+        c.go_slides = true;
+        c.slides = 3;
+        c.actions = vec![Action { delay: 0.0, kind: ActionKind::Ppt { op: PptOp::Start(0), host: "127.0.0.1".into(), port } }];
+        let mut l = list(vec![c, cue("suite", CueFollow::Stop, false)], false);
+        l.running = Some(0);
+        l.slide = 1;
+        assert!(l.slide_go());
+        assert!(l.slide_go());
+        assert_eq!(l.slide, 3);
+        // Dernière diapo : le GO suivant passe au cue d'après.
+        assert!(!l.slide_go());
+        let mut buf = [0u8; 128];
+        let n = rx.recv(&mut buf).unwrap();
+        let (_, pkt) = rosc::decoder::decode_udp(&buf[..n]).unwrap();
+        assert!(matches!(pkt, rosc::OscPacket::Message(m) if m.addr == "/pptstar/next"));
     }
 }

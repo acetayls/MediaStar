@@ -75,6 +75,16 @@ pub struct CueData {
     /// Cue de contrôle : ne touche pas à l'image à l'écran, ne lance que ses actions.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub control: bool,
+    /// Cue pptStar : tant qu'il est à l'antenne, le GO fait avancer le diaporama d'une diapo.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub go_slides: bool,
+    /// Nombre de diapos du diaporama (0 : inconnu, le GO ne quitte jamais le cue).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub slides: u32,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 /// Texte d'un cue Texte, sa mise en forme et son image de fond facultative.
@@ -461,6 +471,8 @@ mod golden {
                         text: None,
                         actions: Vec::new(),
                         control: false,
+                        go_slides: false,
+                        slides: 0,
                     },
                     CueData {
                         name: "Noir".into(),
@@ -473,6 +485,8 @@ mod golden {
                         text: None,
                         actions: Vec::new(),
                         control: false,
+                        go_slides: false,
+                        slides: 0,
                     },
                 ],
                 loop_all: false,

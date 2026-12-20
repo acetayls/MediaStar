@@ -352,12 +352,15 @@ fn ndi_picker(finder: &mut Option<star_ndi::Finder>, ui: &mut egui::Ui, i: usize
                 }
             }
         });
+    let seen = sources.iter().any(|n| *n == current);
     let now = c.path.as_deref().and_then(|p| crate::output::ndi_in::source_of(&p.to_string_lossy()).map(str::to_string)).unwrap_or(current);
     let (txt, col) = match crate::output::ndi_in::probe(&now) {
         crate::output::ndi_in::Probe::Found(f) => (f, TEXT),
         crate::output::ndi_in::Probe::Pending => (tr("Résolution : mesure en cours…", "Resolution: measuring…").to_string(), TEXT_DIM),
         crate::output::ndi_in::Probe::Failed => (tr("Résolution inconnue (source muette ou absente)", "Resolution unknown (source silent or missing)").to_string(), TEXT_DIM),
     };
+    let (dot, dcol) = if seen { (tr("● source NDI vue sur le réseau", "● NDI source seen on the network"), GO) } else { (tr("○ source NDI absente du réseau", "○ NDI source not on the network"), STOP) };
+    ui.label(RichText::new(dot).small().color(dcol));
     ui.label(RichText::new(txt).small().color(col));
     ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
 }
@@ -372,6 +375,7 @@ impl Cuelist {
             return;
         };
         let ext = crate::ext::host().rt.project().clone();
+        let (on_air, slide) = (self.running == Some(i), self.slide);
         let c = &mut self.cues[i];
         ui.label(RichText::new(format!("{}. {}", i + 1, c.name)).strong());
         if c.path.as_deref().is_some_and(|p| crate::output::ndi_in::source_of(&p.to_string_lossy()).is_some()) {
@@ -386,6 +390,23 @@ impl Cuelist {
         if let Some((host, port)) = ppt {
             ui.add_space(4.0);
             crate::ui::extended::ppt_remote(ui, &host, port);
+            match crate::ext::action::ppt_reachable(&host, port) {
+                Some(true) => ui.label(RichText::new(trf!("● pptStar répond ({}:{})", "● pptStar answers ({}:{})", host, port + 1)).small().color(GO)),
+                Some(false) => ui.label(RichText::new(trf!("○ pptStar ne répond pas ({}:{}) : lancé ? adresse ?", "○ pptStar does not answer ({}:{}): running? address?", host, port + 1)).small().color(STOP)),
+                None => ui.label(RichText::new(tr("… recherche de pptStar", "… looking for pptStar")).small().color(TEXT_DIM)),
+            };
+            ui.checkbox(&mut c.go_slides, tr("Le GO fait avancer les diapos", "GO advances the slides"));
+            if c.go_slides {
+                ui.horizontal(|ui| {
+                    ui.label(tr("Nombre de diapos", "Slide count"));
+                    ui.add(egui::DragValue::new(&mut c.slides).range(0..=9999));
+                    ui.label(RichText::new(tr("(0 : le GO ne quitte jamais le cue)", "(0: GO never leaves the cue)")).small().color(TEXT_DIM));
+                });
+                if on_air {
+                    ui.label(RichText::new(trf!("Diapo {} / {}", "Slide {} / {}", slide, if c.slides == 0 { "?".to_string() } else { c.slides.to_string() })).strong());
+                }
+                ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+            }
         }
         ui.add_space(4.0);
         ui.label(RichText::new(tr("À la fin", "At the end")).small().color(TEXT_DIM));
