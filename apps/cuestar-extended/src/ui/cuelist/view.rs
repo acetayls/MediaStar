@@ -47,6 +47,24 @@ impl Cuelist {
                         ui.close();
                         self.dialogs.show(ui.ctx(), FilePick::AddFolder, star_ui::dialogs::Kind::Folder);
                     }
+                    if ui.button(tr("Un cue DMX", "A DMX cue")).clicked() {
+                        ui.close();
+                        let mut c = CueData::default();
+                        c.name = "DMX".into();
+                        c.control = true;
+                        c.actions = vec![crate::ext::action::Action {
+                            delay: 0.0,
+                            kind: crate::ext::action::ActionKind::DmxColor { universe: 1, channel: 1, mode: crate::ext::action::ColorMode::Rgb, rgb: [255, 255, 255], fade: 1.0 },
+                        }];
+                        self.cues.push(c);
+                    }
+                    if ui.button(tr("Un cue de contrôle (couches, timers)", "A control cue (layers, timers)")).clicked() {
+                        ui.close();
+                        let mut c = CueData::default();
+                        c.name = tr("Contrôle", "Control").into();
+                        c.control = true;
+                        self.cues.push(c);
+                    }
                     ui.menu_button(tr("Une source NDI", "An NDI source"), |ui| {
                         if self.ndi_finder.is_none() {
                             self.ndi_finder = star_ndi::Finder::new(true).ok();

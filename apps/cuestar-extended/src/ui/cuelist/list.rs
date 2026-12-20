@@ -156,6 +156,28 @@ impl Cuelist {
                     p.galley(pos2(right - g.size().x, rect.center().y - g.size().y / 2.0), g.clone(), TEXT_DIM);
                     right -= g.size().x + 8.0;
                 }
+                // CueStar Extended : repères de groupe, de cue de contrôle et d'actions.
+                {
+                    use crate::ext::action::ActionKind;
+                    let mut tags: Vec<String> = Vec::new();
+                    if c.follow == CueFollow::WithNext {
+                        tags.push("⛓ groupe".into());
+                    }
+                    if c.control {
+                        tags.push("contrôle".into());
+                    }
+                    if c.actions.iter().any(|a| matches!(a.kind, ActionKind::Dmx { .. } | ActionKind::DmxColor { .. } | ActionKind::DmxBlackout { .. })) {
+                        tags.push("DMX".into());
+                    }
+                    if c.actions.iter().any(|a| matches!(a.kind, ActionKind::Layer { .. } | ActionKind::Timer { .. })) {
+                        tags.push("couche/timer".into());
+                    }
+                    if !tags.is_empty() {
+                        let g = p.layout_no_wrap(tags.join(" · "), FontId::proportional(11.0), ACCENT);
+                        p.galley(pos2(right - g.size().x, rect.center().y - g.size().y / 2.0), g.clone(), ACCENT);
+                        right -= g.size().x + 8.0;
+                    }
+                }
                 if let (Some((f, nearly)), Some(hz)) = (odd_fps.get(i).copied().flatten(), hz) {
                     let txt = trf!("{} i/s", "{} fps", fmt_fps(f));
                     let col = if nearly { TEXT_DIM } else { METER_MID };
