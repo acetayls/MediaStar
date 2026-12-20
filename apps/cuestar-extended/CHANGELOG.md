@@ -7,6 +7,20 @@ sa propre identité, pour y ajouter des fonctions sans toucher à CueStar.
 
 ### Nouveautés
 
+- **Interface** : bouton « Extended » à côté de « Ajouter un cue » ; panneau latéral « Réglage »
+  (source NDI, groupe, cue de contrôle, actions) comme Aperçu et Texte ; repères de groupe, de
+  contrôle et d'actions dans la liste ; résolution et cadence affichées pour un cue NDI ; cadre
+  (fond) et contour réglables sur les textes et les timers.
+- **Groupes** : « Un groupe » dans le menu ; on glisse des cues sous l'en-tête, entre deux membres
+  ou au milieu d'une ligne du groupe (ajout en fin de groupe) ; trait coloré à gauche des membres.
+- **Cue pptStar** : source NDI de pptStar + lancement du diaporama (adresse prise de la source NDI),
+  le GO fait avancer les diapos (nombre de diapos réglable, puis le GO passe au cue suivant),
+  télécommande ⏮ ◀ ▶ ⏭ ■ dans le panneau, voyants de connexion (pptStar répond sur son port
+  OSCQuery, source NDI vue, résolution mesurée), cue de commande « Diapo suivante » et actions
+  « + PowerPoint ».
+- **2ème sortie** (ex-« Retour ») : son écran se choisit dans les préférences vidéo.
+- **DMX** : réglages aussi dans les préférences ; console à faders (ajout et retrait de faders,
+  envoi en direct) ouverte depuis un cue DMX.
 - **Peut tourner en même temps que CueStar** : dossier de réglages et de session propres
   (`CueStarExtended`), verrou d'instance propre, OSC sur les ports 9010 (UDP) et 9011
   (OSCQuery) avec les mêmes adresses `/cuestar/…` que CueStar (le module Companion fonctionne),
