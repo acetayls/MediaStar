@@ -237,3 +237,41 @@ mod tests {
         assert_eq!(path_for("PC (x)"), "ndi://PC (x)");
     }
 }
+
+/// Résolution d'une source NDI, mesurée en tâche de fond (une connexion brève par source).
+#[derive(Clone, Debug)]
+pub enum Probe {
+    Pending,
+    Found(String),
+    Failed,
+}
+
+static PROBES: std::sync::Mutex<Option<std::collections::HashMap<String, Probe>>> = std::sync::Mutex::new(None);
+
+/// Résolution et cadence de la source : lance la mesure au premier appel, puis rend le résultat.
+pub fn probe(source: &str) -> Probe {
+    let Ok(mut g) = PROBES.lock() else { return Probe::Failed };
+    let map = g.get_or_insert_with(Default::default);
+    if let Some(p) = map.get(source) {
+        return p.clone();
+    }
+    map.insert(source.to_string(), Probe::Pending);
+    let name = source.to_string();
+    let _ = std::thread::Builder::new().name("sonde-ndi".into()).spawn(move || {
+        let result = (|| {
+            let rx = star_ndi::Receiver::connect(&name, "CueStar Extended (sonde)").ok()?;
+            let t0 = Instant::now();
+            while t0.elapsed() < Duration::from_secs(6) {
+                if let Some(f) = rx.capture(200) {
+                    let fps = f.fps.0 as f64 / f.fps.1.max(1) as f64;
+                    return Some(format!("{}×{} · {:.2} i/s{}", f.width, f.height, fps, if f.has_alpha { " · alpha" } else { "" }));
+                }
+            }
+            None
+        })();
+        if let Ok(mut g) = PROBES.lock() {
+            g.get_or_insert_with(Default::default).insert(name, result.map(Probe::Found).unwrap_or(Probe::Failed));
+        }
+    });
+    Probe::Pending
+}

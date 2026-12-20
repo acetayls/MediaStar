@@ -352,6 +352,13 @@ fn ndi_picker(finder: &mut Option<star_ndi::Finder>, ui: &mut egui::Ui, i: usize
                 }
             }
         });
+    let now = c.path.as_deref().and_then(|p| crate::output::ndi_in::source_of(&p.to_string_lossy()).map(str::to_string)).unwrap_or(current);
+    let (txt, col) = match crate::output::ndi_in::probe(&now) {
+        crate::output::ndi_in::Probe::Found(f) => (f, TEXT),
+        crate::output::ndi_in::Probe::Pending => (tr("Résolution : mesure en cours…", "Resolution: measuring…").to_string(), TEXT_DIM),
+        crate::output::ndi_in::Probe::Failed => (tr("Résolution inconnue (source muette ou absente)", "Resolution unknown (source silent or missing)").to_string(), TEXT_DIM),
+    };
+    ui.label(RichText::new(txt).small().color(col));
     ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
 }
 
