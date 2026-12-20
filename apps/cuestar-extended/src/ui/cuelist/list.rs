@@ -130,7 +130,7 @@ impl Cuelist {
                 } else if is_standby {
                     p.text(pos2(rect.left() + 8.0, rect.center().y), Align2::LEFT_CENTER, "▶", FontId::proportional(11.0), ACCENT);
                 }
-                p.text(pos2(rect.left() + 34.0, rect.center().y), Align2::RIGHT_CENTER, format!("{}", i + 1), FontId::monospace(12.0), TEXT_DIM);
+                p.text(pos2(rect.left() + 34.0, rect.center().y), Align2::RIGHT_CENTER, if c.number.is_empty() { format!("{}", i + 1) } else { c.number.clone() }, FontId::monospace(12.0), TEXT_DIM);
                 let follow_r = Rect::from_center_size(pos2(rect.left() + 47.0, rect.center().y), vec2(18.0, 18.0));
                 let fresp = ui.interact(follow_r, ui.make_persistent_id(("cl-follow", i)), Sense::click());
                 let chained = c.follow == CueFollow::Continue;
@@ -434,5 +434,15 @@ impl Cuelist {
         self.standby = fix(self.standby).min(self.cues.len());
         self.running = self.running.map(fix);
         self.before_go = self.before_go.map(|(k, e)| (fix(k), e));
+    }
+}
+
+impl Cuelist {
+    /// Numéro affiché du cue `i` : celui qu'on lui a donné, sinon sa position.
+    pub(crate) fn cue_number(&self, i: usize) -> String {
+        match self.cues.get(i) {
+            Some(c) if !c.number.is_empty() => c.number.clone(),
+            _ => (i + 1).to_string(),
+        }
     }
 }

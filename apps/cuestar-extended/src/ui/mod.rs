@@ -162,6 +162,8 @@ pub struct CueStarApp {
     ext_view: extended::ExtView,
     /// Panneau latéral « Réglage » (réglages Extended du cue) affiché.
     show_cue_panel: bool,
+    /// Ordre des panneaux latéraux, du bord droit vers le centre.
+    side_order: [Side; 3],
     show_notes: bool,
     // ---- mode Show
     /// « Quitter le mode Show ? » affiché.
@@ -246,6 +248,7 @@ impl CueStarApp {
             ext: Default::default(),
             ext_view: Default::default(),
             show_cue_panel: true,
+            side_order: [Side::Settings, Side::Text, Side::Preview],
             show_notes: true,
             show_exit: false,
             show_file,
@@ -531,7 +534,7 @@ impl CueStarApp {
                     }
                     if !self.show_cue_panel
                         && self.tab == Tab::Cuelist
-                        && tab(ui, tr("◀ Réglage", "◀ Settings"), tr("Afficher les réglages du cue (source NDI, groupe, actions DMX…)", "Show the cue settings (NDI source, group, DMX actions…)"))
+                        && tab(ui, tr("◀ RÉGLAGE", "◀ SETTINGS"), tr("Afficher les réglages du cue (source NDI, groupe, actions DMX…)", "Show the cue settings (NDI source, group, DMX actions…)"))
                     {
                         self.show_cue_panel = true;
                     }
@@ -549,65 +552,25 @@ impl CueStarApp {
                     }
                 });
         }
-        if self.show_cue_panel && self.tab == Tab::Cuelist {
-            egui::Panel::right("cue-reglages")
-                .resizable(true)
-                .default_size(300.0)
-                .min_size(220.0)
-                .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
-                .show(ui, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(tr("Réglage", "Settings")).strong().color(ACCENT));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.small_button("✕").on_hover_text(tr("Masquer (languette « Réglage » à droite pour le réafficher)", "Hide (“Settings” tab on the right to show it again)")).clicked() {
-                                self.show_cue_panel = false;
-                            }
-                        });
-                    });
-                    egui::ScrollArea::vertical().id_salt("cue-reglages-defile").auto_shrink([false, false]).show(ui, |ui| self.cuelist.inspector(ui));
-                });
-        }
-        if self.show_notes {
-            egui::Panel::right("texte")
-                .resizable(true)
-                .default_size(340.0)
-                .min_size(220.0)
-                .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
-                .show(ui, |ui| {
-                    self.notes.current = match self.tab {
-                        Tab::Cuelist => 0,
-                        Tab::Diaporama => 1,
-                        Tab::Presentation => 2,
-                    };
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(tr("TEXTE", "TEXT")).strong().color(ACCENT));
-                        ui.label(RichText::new(notes::tabs()[self.notes.current]).small().color(TEXT_DIM))
-                            .on_hover_text(tr("Chaque onglet (Cuelist, Diaporama, Présentation) a son propre texte, enregistré avec le projet", "Each tab (Cuelist, Slideshow, Presentation) has its own text, saved with the project"));
-                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.small_button("✕").on_hover_text(tr("Masquer le texte (languette « TEXTE » à droite pour le réafficher)", "Hide the text (“TEXT” tab on the right to show it again)")).clicked() {
-                                self.show_notes = false;
-                            }
-                        });
-                    });
-                    let area = ui.available_rect_before_wrap();
-                    self.notes.ui(ui, area);
-                });
-            if std::mem::take(&mut self.notes.import_requested) {
-                self.dialogs.show(&ctx, Pick::NotesImport, Kind::Text);
+        // Les trois panneaux latéraux se rangent dans l'ordre choisi (le premier est contre le bord
+        // droit) ; on les glisse par leur poignée « ⠿ ».
+        let mut moved: Option<(Side, Side)> = None;
+        for side in self.side_order {
+            let shown = match side {
+                Side::Settings => self.show_cue_panel && self.tab == Tab::Cuelist,
+                Side::Text => self.show_notes,
+                Side::Preview => !self.cuelist.hide_preview,
+            };
+            if shown {
+                self.side_panel(ui, side, &mut moved);
             }
         }
-        if !self.cuelist.hide_preview {
-            egui::Panel::right("apercu")
-                .resizable(true)
-                .default_size(380.0)
-                .min_size(160.0)
-                .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
-                .show(ui, |ui| {
-                    egui::ScrollArea::vertical()
-                        .id_salt("apercu-defile")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.side_column(ui))
-                });
+        if let Some((from, to)) = moved {
+            let pf = self.side_order.iter().position(|s| *s == from);
+            let pt = self.side_order.iter().position(|s| *s == to);
+            if let (Some(pf), Some(pt)) = (pf, pt) {
+                self.side_order.swap(pf, pt);
+            }
         }
         missing::set_gaps(&self.prefs, &self.out.state);
         egui::CentralPanel::default()
@@ -650,6 +613,110 @@ impl CueStarApp {
         }
 
         self.update_title(&ctx);
+    }
+}
+
+
+/// Les trois panneaux latéraux.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Side {
+    Preview,
+    Settings,
+    Text,
+}
+
+/// Poignée de déplacement d'un panneau latéral : se glisse sur l'en-tête d'un autre panneau pour
+/// échanger leurs places.
+fn side_grip(ui: &mut egui::Ui, side: Side, moved: &mut Option<(Side, Side)>) {
+    let r = ui
+        .add(egui::Label::new(RichText::new("⠿").color(TEXT_DIM)).sense(egui::Sense::drag()))
+        .on_hover_cursor(egui::CursorIcon::Grab)
+        .on_hover_text(tr("Glisser sur un autre panneau pour changer l'ordre", "Drag onto another panel to change the order"));
+    r.dnd_set_drag_payload(side);
+    if let Some(from) = egui::DragAndDrop::payload::<Side>(ui.ctx()) {
+        if *from != side {
+            // Cible possible : l'en-tête survolé s'entoure.
+            let row = ui.max_rect();
+            if ui.ctx().pointer_latest_pos().is_some_and(|p| row.contains(p)) {
+                ui.painter().rect_stroke(row, 3.0, egui::Stroke::new(2.0, ACCENT), egui::StrokeKind::Inside);
+                if ui.input(|i| i.pointer.any_released()) {
+                    *moved = Some((*from, side));
+                }
+            }
+        }
+    }
+}
+
+impl CueStarApp {
+    fn side_panel(&mut self, ui: &mut egui::Ui, side: Side, moved: &mut Option<(Side, Side)>) {
+        match side {
+            Side::Settings => {
+            egui::Panel::right("cue-reglages")
+                .resizable(true)
+                .default_size(300.0)
+                .min_size(220.0)
+                .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        side_grip(ui, Side::Settings, moved);
+                        ui.label(RichText::new(tr("RÉGLAGE", "SETTINGS")).strong().color(ACCENT));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui.small_button("✕").on_hover_text(tr("Masquer (languette « RÉGLAGE » à droite pour le réafficher)", "Hide (“SETTINGS” tab on the right to show it again)")).clicked() {
+                                self.show_cue_panel = false;
+                            }
+                        });
+                    });
+                    egui::ScrollArea::vertical().id_salt("cue-reglages-defile").auto_shrink([false, false]).show(ui, |ui| self.cuelist.inspector(ui));
+                });
+            }
+            Side::Text => {
+            egui::Panel::right("texte")
+                .resizable(true)
+                .default_size(340.0)
+                .min_size(220.0)
+                .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
+                .show(ui, |ui| {
+                    self.notes.current = match self.tab {
+                        Tab::Cuelist => 0,
+                        Tab::Diaporama => 1,
+                        Tab::Presentation => 2,
+                    };
+                    ui.horizontal(|ui| {
+                        side_grip(ui, Side::Text, moved);
+                        ui.label(RichText::new(tr("TEXTE", "TEXT")).strong().color(ACCENT));
+                        ui.label(RichText::new(notes::tabs()[self.notes.current]).small().color(TEXT_DIM))
+                            .on_hover_text(tr("Chaque onglet (Cuelist, Diaporama, Présentation) a son propre texte, enregistré avec le projet", "Each tab (Cuelist, Slideshow, Presentation) has its own text, saved with the project"));
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if ui.small_button("✕").on_hover_text(tr("Masquer le texte (languette « TEXTE » à droite pour le réafficher)", "Hide the text (“TEXT” tab on the right to show it again)")).clicked() {
+                                self.show_notes = false;
+                            }
+                        });
+                    });
+                    let area = ui.available_rect_before_wrap();
+                    self.notes.ui(ui, area);
+                });
+            if std::mem::take(&mut self.notes.import_requested) {
+                self.dialogs.show(&ui.ctx().clone(), Pick::NotesImport, Kind::Text);
+            }
+            }
+            Side::Preview => {
+            egui::Panel::right("apercu")
+                .resizable(true)
+                .default_size(380.0)
+                .min_size(160.0)
+                .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
+                .show(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        side_grip(ui, Side::Preview, moved);
+                        ui.label(RichText::new(tr("APERÇU", "PREVIEW")).strong().color(ACCENT));
+                    });
+                    egui::ScrollArea::vertical()
+                        .id_salt("apercu-defile")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.side_column(ui))
+                });
+            }
+        }
     }
 }
 

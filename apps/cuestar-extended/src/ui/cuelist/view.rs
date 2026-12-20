@@ -230,7 +230,7 @@ impl Cuelist {
                         ui.label(RichText::new(format!("{} /", super::timefmt::fmt(t, s.video_fps))).monospace().size(15.0).color(TEXT_DIM)).on_hover_text(tip);
                     });
                 });
-                let name = cur.as_ref().map(|(i, n, _)| format!("{}  {}", i + 1, n)).unwrap_or_else(|| tr("Rien", "Nothing").into());
+                let name = cur.as_ref().map(|(i, n, _)| format!("{}  {}", self.cue_number(*i), n)).unwrap_or_else(|| tr("Rien", "Nothing").into());
                 ui.add(egui::Label::new(RichText::new(name).strong().size(15.0).color(run_col)).truncate());
                 // Barre de lecture : un clic ou un glisser (appliqué au relâché) déplace la lecture.
                 let (hit, bar) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::click_and_drag());
@@ -291,7 +291,7 @@ impl Cuelist {
                             });
                             match self.cues.get(standby) {
                                 Some(c) => {
-                                    ui.add(egui::Label::new(RichText::new(format!("{}  {}", standby + 1, c.name)).strong().size(16.0).color(ACCENT)).truncate());
+                                    ui.add(egui::Label::new(RichText::new(format!("{}  {}", self.cue_number(standby), c.name)).strong().size(16.0).color(ACCENT)).truncate());
                                     let next = match &next_name {
                                         Some((n, name)) if *n == 0 && standby + 1 == len => trf!("Ensuite : retour au début, {}  {}", "Then: back to the start, {}  {}", n + 1, name),
                                         Some((n, name)) => trf!("Ensuite : {}  {}", "Then: {}  {}", n + 1, name),

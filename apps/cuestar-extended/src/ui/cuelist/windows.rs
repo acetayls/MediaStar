@@ -208,6 +208,9 @@ impl Cuelist {
             egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(10)).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("cl-editor-scroll").auto_shrink([false, true]).show(ui, |ui| {
             egui::Grid::new("cl-fields").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
+                ui.label(tr("Numéro", "Number"));
+                ui.add(egui::TextEdit::singleline(&mut c.number).desired_width(80.0).hint_text((i + 1).to_string()));
+                ui.end_row();
                 ui.label(tr("Nom", "Name"));
                 ui.text_edit_singleline(&mut c.name);
                 ui.end_row();
@@ -377,7 +380,11 @@ impl Cuelist {
         let ext = crate::ext::host().rt.project().clone();
         let (on_air, slide) = (self.running == Some(i), self.slide);
         let c = &mut self.cues[i];
-        ui.label(RichText::new(format!("{}. {}", i + 1, c.name)).strong());
+        ui.label(RichText::new(format!("{}. {}", if c.number.is_empty() { (i + 1).to_string() } else { c.number.clone() }, c.name)).strong());
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("Numéro", "Number")).small().color(TEXT_DIM));
+            ui.add(egui::TextEdit::singleline(&mut c.number).desired_width(70.0).hint_text((i + 1).to_string()));
+        });
         if c.path.as_deref().is_some_and(|p| crate::output::ndi_in::source_of(&p.to_string_lossy()).is_some()) {
             ui.label(RichText::new(tr("Source NDI", "NDI source")).small().color(TEXT_DIM));
             ndi_picker(&mut self.ndi_finder, ui, i, c);

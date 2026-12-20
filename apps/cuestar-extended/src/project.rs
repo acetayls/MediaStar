@@ -75,6 +75,9 @@ pub struct CueData {
     /// Cue de contrôle : ne touche pas à l'image à l'écran, ne lance que ses actions.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub control: bool,
+    /// Numéro affiché du cue (« 12 », « 3.5 »…) ; vide : sa position dans la liste.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub number: String,
     /// Cue pptStar : tant qu'il est à l'antenne, le GO fait avancer le diaporama d'une diapo.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub go_slides: bool,
@@ -473,6 +476,7 @@ mod golden {
                         control: false,
                         go_slides: false,
                         slides: 0,
+                        number: String::new(),
                     },
                     CueData {
                         name: "Noir".into(),
@@ -487,6 +491,7 @@ mod golden {
                         control: false,
                         go_slides: false,
                         slides: 0,
+                        number: String::new(),
                     },
                 ],
                 loop_all: false,
