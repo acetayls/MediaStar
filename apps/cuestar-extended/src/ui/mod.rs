@@ -160,7 +160,7 @@ pub struct CueStarApp {
     /// Couches d'habillage et timers du projet (CueStar Extended).
     ext: crate::ext::layers::ExtProject,
     ext_view: extended::ExtView,
-    /// Panneau latéral « CUE » (réglages Extended du cue) affiché.
+    /// Panneau latéral « Réglage » (réglages Extended du cue) affiché.
     show_cue_panel: bool,
     show_notes: bool,
     // ---- mode Show
@@ -531,7 +531,7 @@ impl CueStarApp {
                     }
                     if !self.show_cue_panel
                         && self.tab == Tab::Cuelist
-                        && tab(ui, tr("◀ CUE", "◀ CUE"), tr("Afficher les réglages du cue (source NDI, groupe, actions DMX…)", "Show the cue settings (NDI source, group, DMX actions…)"))
+                        && tab(ui, tr("◀ Réglage", "◀ Settings"), tr("Afficher les réglages du cue (source NDI, groupe, actions DMX…)", "Show the cue settings (NDI source, group, DMX actions…)"))
                     {
                         self.show_cue_panel = true;
                     }
@@ -557,9 +557,9 @@ impl CueStarApp {
                 .frame(egui::Frame::new().fill(PANEL).inner_margin(8))
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new("CUE").strong().color(ACCENT));
+                        ui.label(RichText::new(tr("Réglage", "Settings")).strong().color(ACCENT));
                         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                            if ui.small_button("✕").on_hover_text(tr("Masquer (languette « CUE » à droite pour le réafficher)", "Hide (“CUE” tab on the right to show it again)")).clicked() {
+                            if ui.small_button("✕").on_hover_text(tr("Masquer (languette « Réglage » à droite pour le réafficher)", "Hide (“Settings” tab on the right to show it again)")).clicked() {
                                 self.show_cue_panel = false;
                             }
                         });
