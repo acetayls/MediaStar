@@ -351,6 +351,27 @@ impl OutputView {
                 });
                 ui.end_row();
 
+                ui.label(tr("2ème sortie (écran)", "2nd output (screen)"));
+                {
+                    let id = ui.make_persistent_id("ext-prefs");
+                    let mut p: crate::ext::prefs::Prefs = ui.data_mut(|d| d.get_temp(id)).unwrap_or_else(crate::ext::prefs::load);
+                    let before = p.clone();
+                    let none = tr("Fenêtre libre", "Free window");
+                    let cur = p.second_screen.as_deref().map(crate::display_names::label).unwrap_or_else(|| none.into());
+                    egui::ComboBox::from_id_salt("second-screen").selected_text(cur).width(320.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut p.second_screen, None, none);
+                        for m in &s.monitors {
+                            let txt = format!("{}  {}×{}", crate::display_names::label(&m.name), m.width, m.height);
+                            ui.selectable_value(&mut p.second_screen, Some(m.name.clone()), txt).on_hover_text(&m.name);
+                        }
+                    });
+                    if p != before {
+                        crate::ext::prefs::save(&p);
+                    }
+                    ui.data_mut(|d| d.insert_temp(id, p));
+                }
+                ui.end_row();
+
                 ui.label(tr("FPS de sortie", "Output FPS"));
                 if wayland_session() {
                     // Wayland ne laisse pas une application changer la fréquence de l'écran : le
@@ -1102,6 +1123,9 @@ fn wayland_session() -> bool {
 fn ndi(ui: &mut egui::Ui, prefs: &mut MachinePrefs, out: &mut OutputLink) {
     use crate::output::ndi::NDI_URL;
     use crate::protocol::NdiState;
+    section(ui, "DMX", |ui| {
+        crate::ui::extended::dmx_settings(ui);
+    });
     section(ui, tr("Sortie NDI", "NDI output"), |ui| {
         let mut commit = false;
         egui::Grid::new("ndi").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {

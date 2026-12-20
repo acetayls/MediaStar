@@ -5,6 +5,8 @@
 pub mod action;
 pub mod dmx;
 pub mod layers;
+pub mod prefs;
+pub mod console;
 
 use crate::link::OutputLink;
 use crate::protocol::Command;

@@ -342,6 +342,8 @@ fn describe(m: &MonitorHandle, primary: &Option<MonitorHandle>) -> Monitor {
             .map(|r| r as f64 / 1000.0)
             .unwrap_or(0.0),
         primary: primary.as_ref() == Some(m),
+        x: m.position().x,
+        y: m.position().y,
         modes: refresh::device_id(m)
             .map(|d| refresh::modes(&d))
             .unwrap_or_default(),

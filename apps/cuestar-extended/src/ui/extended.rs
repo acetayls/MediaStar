@@ -26,7 +26,6 @@ pub struct ExtView {
     pub ret_open: bool,
     ret_tex: Option<egui::TextureHandle>,
     ret_size: (u32, u32),
-    dmx: Option<star_dmx::Config>,
     test_universe: u16,
     test_channel: u16,
     test_value: u8,
@@ -44,7 +43,7 @@ fn return_id() -> egui::ViewportId {
 fn dest_label(d: Dest) -> &'static str {
     match d {
         Dest::Public => "Public",
-        Dest::Return => "Retour",
+        Dest::Return => "2ème sortie",
         Dest::Both => "Les deux",
     }
 }
@@ -54,7 +53,14 @@ fn mmss(secs: f32) -> String {
 }
 
 impl CueStarApp {
+    /// Écran (position dans le bureau) choisi pour la 2ème sortie dans les préférences vidéo.
+    fn second_screen_pos(&self) -> Option<(i32, i32)> {
+        let name = crate::ext::prefs::load().second_screen?;
+        self.out.state.monitors.iter().find(|m| m.name == name).map(|m| (m.x, m.y))
+    }
+
     pub(super) fn extended_window(&mut self, ctx: &egui::Context) {
+        console_window(ctx);
         self.return_window(ctx);
         if !self.ext_view.open {
             return;
@@ -75,7 +81,7 @@ impl CueStarApp {
                             (Tab::Layers, tr("Couches", "Layers")),
                             (Tab::Timers, "Timers"),
                             (Tab::Dmx, "DMX"),
-                            (Tab::Return, tr("Retour", "Return")),
+                            (Tab::Return, tr("2ème sortie", "2nd output")),
                         ] {
                             ui.selectable_value(&mut self.ext_view.tab, t, l);
                         }
@@ -289,7 +295,144 @@ impl CueStarApp {
     }
 
     fn dmx_tab(&mut self, ui: &mut egui::Ui) {
-        let cfg = self.ext_view.dmx.get_or_insert_with(crate::ext::dmx::load);
+        dmx_settings(ui);
+        ui.separator();
+        ui.strong(tr("Essai", "Test"));
+        let v = &mut self.ext_view;
+        v.test_universe = v.test_universe.clamp(1, 64);
+        v.test_channel = v.test_channel.clamp(1, 512);
+        let mut send: Option<star_dmx::Look> = None;
+        ui.horizontal(|ui| {
+            ui.label(tr("Univers", "Universe"));
+            ui.add(egui::DragValue::new(&mut v.test_universe).range(1..=64));
+            ui.label(tr("Canal", "Channel"));
+            ui.add(egui::DragValue::new(&mut v.test_channel).range(1..=512));
+            if ui.add(egui::Slider::new(&mut v.test_value, 0..=255)).changed() {
+                send = Some(vec![(v.test_universe, v.test_channel, v.test_value)]);
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(tr("Couleur", "Colour"));
+            let mut c = Color32::from_rgb(v.test_rgb[0], v.test_rgb[1], v.test_rgb[2]);
+            if ui.color_edit_button_srgba(&mut c).changed() {
+                v.test_rgb = [c.r(), c.g(), c.b()];
+                let k = ActionKind::DmxColor { universe: v.test_universe, channel: v.test_channel, mode: ColorMode::Rgb, rgb: v.test_rgb, fade: 0.0 };
+                send = k.dmx_look().map(|l| l.0);
+            }
+            ui.label(tr("(3 canaux à partir du canal ci-dessus)", "(3 channels from the channel above)"));
+        });
+        let h = crate::ext::host();
+        if let Some(d) = &h.dmx {
+            if let Some(l) = send {
+                d.look(l, 0.0);
+            }
+            if ui.button(tr("Noir général", "Blackout")).clicked() {
+                d.blackout(0.0);
+            }
+            let st = d.status();
+            ui.label(format!("{} {}", st.packets, tr("paquets envoyés", "packets sent")));
+            for e in &st.errors {
+                if !e.is_empty() {
+                    ui.colored_label(Color32::LIGHT_RED, e);
+                }
+            }
+        } else {
+            ui.label(tr("Sortie DMX éteinte.", "DMX output is off."));
+        }
+    }
+
+    fn return_tab(&mut self, ui: &mut egui::Ui) {
+        ui.label(tr(
+            "Même liste de cues, deux écrans : le public reçoit l'image et les couches « Public » ; la 2ème sortie montre la même image avec en plus les couches « 2ème sortie » (timer, texte…), invisibles du public.",
+            "One cue list, two screens: the public gets the picture and the Public layers; the 2nd output shows the same picture plus the 2nd-output layers (timer, text…), invisible to the audience.",
+        ));
+        if ui.checkbox(&mut self.ext_view.ret_open, tr("Ouvrir la 2ème sortie", "Open the 2nd output")).changed() {}
+        ui.label(tr(
+            "Glissez la fenêtre de retour sur l'écran voulu, puis cliquez deux fois dedans (ou F11) pour la passer en plein écran.",
+            "Drag the return window to the wanted screen, then double-click it (or F11) for full screen.",
+        ));
+    }
+
+    /// Fenêtre de la 2ème sortie : l'image de la sortie, plus les couches « 2ème sortie ».
+    fn return_window(&mut self, ctx: &egui::Context) {
+        if !self.ext_view.ret_open {
+            return;
+        }
+        // Le retour image de la sortie doit tourner tant que cette fenêtre existe.
+        self.monitor.inline_frame = true;
+        let vp = egui::ViewportBuilder::default()
+            .with_title("CueStar Extended — 2ème sortie")
+            .with_inner_size([640.0, 360.0]);
+        let vp = star_ui::floating::placed(ctx, "extended-retour", vp);
+        // Écran choisi dans les préférences vidéo : la fenêtre s'y ouvre, en plein écran.
+        let vp = match self.second_screen_pos() {
+            Some((x, y)) => {
+                let k = ctx.pixels_per_point().max(0.5);
+                vp.with_position([x as f32 / k + 40.0, y as f32 / k + 40.0]).with_fullscreen(true)
+            }
+            None => vp,
+        };
+        let mut close = false;
+        let size = super::monitor_view::MonitorView::screen_px(&self.out);
+        let (pw, ph) = (size.x as u32, size.y as u32);
+        // Les couches « 2ème sortie » sont rendues à la taille de l'écran de sortie (bornée) puis
+        // posées sur l'image.
+        let scale = (960.0 / size.x).min(1.0);
+        let (rw, rh) = (((size.x * scale) as u32).max(1), ((size.y * scale) as u32).max(1));
+        let _ = (pw, ph);
+        let composed = crate::ext::host().rt.compose(Dest::Return, rw, rh, Instant::now());
+        match composed {
+            Some(Some((w, h, bgra))) => {
+                // BGRA prémultiplié → RGBA prémultiplié pour egui.
+                let mut px = Vec::with_capacity(bgra.len() / 4);
+                for p in bgra.chunks_exact(4) {
+                    px.push(Color32::from_rgba_premultiplied(p[2], p[1], p[0], p[3]));
+                }
+                let img = egui::ColorImage { size: [w as usize, h as usize], source_size: vec2(w as f32, h as f32), pixels: px };
+                match &mut self.ext_view.ret_tex {
+                    Some(t) => t.set(img, egui::TextureOptions::LINEAR),
+                    None => self.ext_view.ret_tex = Some(ctx.load_texture("retour", img, egui::TextureOptions::LINEAR)),
+                }
+                self.ext_view.ret_size = (w, h);
+            }
+            Some(None) => self.ext_view.ret_tex = None,
+            None => {}
+        }
+        ctx.show_viewport_immediate(return_id(), vp, |ui, _| {
+            star_ui::floating::track(ui.ctx(), "extended-retour");
+            close = ui.ctx().input(|i| i.viewport().close_requested());
+            egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::BLACK)).show(ui, |ui| {
+                let avail = ui.available_rect_before_wrap();
+                let ratio = size.y / size.x;
+                let w = avail.width().min(avail.height() / ratio);
+                let frame = Rect::from_center_size(avail.center(), vec2(w, w * ratio));
+                self.monitor.paint(ui, frame, &self.out);
+                if let Some(t) = &self.ext_view.ret_tex {
+                    ui.painter().image(t.id(), frame, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
+                }
+                let r = ui.interact(avail, ui.make_persistent_id("retour-plein-ecran"), egui::Sense::click());
+                let fs = ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
+                if r.double_clicked() || ui.ctx().input(|i| i.key_pressed(egui::Key::F11)) {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(!fs));
+                }
+            });
+        });
+        // Un fondu ou un timer qui tourne : l'écran de retour se redessine.
+        if crate::ext::host().rt.animating(Instant::now()) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        }
+        if close {
+            self.ext_view.ret_open = false;
+        }
+    }
+}
+
+/// Réglages de la sortie DMX (Art-Net, sACN, USB) : dans les préférences et dans la fenêtre Extended.
+pub fn dmx_settings(ui: &mut egui::Ui) {
+    static CACHE: std::sync::Mutex<Option<star_dmx::Config>> = std::sync::Mutex::new(None);
+    let cached = CACHE.lock().ok().and_then(|g| g.clone());
+    let mut cfg_val: star_dmx::Config = cached.unwrap_or_else(crate::ext::dmx::load);
+    let cfg = &mut cfg_val;
         let mut changed = false;
         ui.label(tr(
             "Valeurs de canaux envoyées en Art-Net, sACN (E1.31) ou par un boîtier USB (Enttec DMX USB Pro). Réglage propre à cet ordinateur.",
@@ -352,132 +495,14 @@ impl CueStarApp {
             cfg.outputs.push(star_dmx::Output { universe: next.min(64), wire_universe: next - 1, ..Default::default() });
             changed = true;
         }
-        let cfg = cfg.clone();
+        let saved = cfg.clone();
+        if let Ok(mut g) = CACHE.lock() {
+            *g = Some(saved.clone());
+        }
         if changed {
-            crate::ext::dmx::save(&cfg);
-            crate::ext::apply_dmx(&cfg);
+            crate::ext::dmx::save(&saved);
+            crate::ext::apply_dmx(&saved);
         }
-        ui.separator();
-        ui.strong(tr("Essai", "Test"));
-        let v = &mut self.ext_view;
-        v.test_universe = v.test_universe.clamp(1, 64);
-        v.test_channel = v.test_channel.clamp(1, 512);
-        let mut send: Option<star_dmx::Look> = None;
-        ui.horizontal(|ui| {
-            ui.label(tr("Univers", "Universe"));
-            ui.add(egui::DragValue::new(&mut v.test_universe).range(1..=64));
-            ui.label(tr("Canal", "Channel"));
-            ui.add(egui::DragValue::new(&mut v.test_channel).range(1..=512));
-            if ui.add(egui::Slider::new(&mut v.test_value, 0..=255)).changed() {
-                send = Some(vec![(v.test_universe, v.test_channel, v.test_value)]);
-            }
-        });
-        ui.horizontal(|ui| {
-            ui.label(tr("Couleur", "Colour"));
-            let mut c = Color32::from_rgb(v.test_rgb[0], v.test_rgb[1], v.test_rgb[2]);
-            if ui.color_edit_button_srgba(&mut c).changed() {
-                v.test_rgb = [c.r(), c.g(), c.b()];
-                let k = ActionKind::DmxColor { universe: v.test_universe, channel: v.test_channel, mode: ColorMode::Rgb, rgb: v.test_rgb, fade: 0.0 };
-                send = k.dmx_look().map(|l| l.0);
-            }
-            ui.label(tr("(3 canaux à partir du canal ci-dessus)", "(3 channels from the channel above)"));
-        });
-        let h = crate::ext::host();
-        if let Some(d) = &h.dmx {
-            if let Some(l) = send {
-                d.look(l, 0.0);
-            }
-            if ui.button(tr("Noir général", "Blackout")).clicked() {
-                d.blackout(0.0);
-            }
-            let st = d.status();
-            ui.label(format!("{} {}", st.packets, tr("paquets envoyés", "packets sent")));
-            for e in &st.errors {
-                if !e.is_empty() {
-                    ui.colored_label(Color32::LIGHT_RED, e);
-                }
-            }
-        } else {
-            ui.label(tr("Sortie DMX éteinte.", "DMX output is off."));
-        }
-    }
-
-    fn return_tab(&mut self, ui: &mut egui::Ui) {
-        ui.label(tr(
-            "Même liste de cues, deux écrans : le public reçoit l'image et les couches « Public » ; l'écran de retour montre la même image avec en plus les couches « Retour » (timer, texte…), invisibles du public.",
-            "One cue list, two screens: the public gets the picture and the Public layers; the return screen shows the same picture plus the Return layers (timer, text…), invisible to the audience.",
-        ));
-        if ui.checkbox(&mut self.ext_view.ret_open, tr("Ouvrir l'écran de retour", "Open the return screen")).changed() {}
-        ui.label(tr(
-            "Glissez la fenêtre de retour sur l'écran voulu, puis cliquez deux fois dedans (ou F11) pour la passer en plein écran.",
-            "Drag the return window to the wanted screen, then double-click it (or F11) for full screen.",
-        ));
-    }
-
-    /// Fenêtre de l'écran de retour : l'image de la sortie, plus les couches « Retour ».
-    fn return_window(&mut self, ctx: &egui::Context) {
-        if !self.ext_view.ret_open {
-            return;
-        }
-        // Le retour image de la sortie doit tourner tant que cette fenêtre existe.
-        self.monitor.inline_frame = true;
-        let vp = egui::ViewportBuilder::default()
-            .with_title("CueStar Extended — Retour")
-            .with_inner_size([640.0, 360.0]);
-        let vp = star_ui::floating::placed(ctx, "extended-retour", vp);
-        let mut close = false;
-        let size = super::monitor_view::MonitorView::screen_px(&self.out);
-        let (pw, ph) = (size.x as u32, size.y as u32);
-        // Les couches « Retour » sont rendues à la taille de l'écran de sortie (bornée) puis
-        // posées sur l'image.
-        let scale = (960.0 / size.x).min(1.0);
-        let (rw, rh) = (((size.x * scale) as u32).max(1), ((size.y * scale) as u32).max(1));
-        let _ = (pw, ph);
-        let composed = crate::ext::host().rt.compose(Dest::Return, rw, rh, Instant::now());
-        match composed {
-            Some(Some((w, h, bgra))) => {
-                // BGRA prémultiplié → RGBA prémultiplié pour egui.
-                let mut px = Vec::with_capacity(bgra.len() / 4);
-                for p in bgra.chunks_exact(4) {
-                    px.push(Color32::from_rgba_premultiplied(p[2], p[1], p[0], p[3]));
-                }
-                let img = egui::ColorImage { size: [w as usize, h as usize], source_size: vec2(w as f32, h as f32), pixels: px };
-                match &mut self.ext_view.ret_tex {
-                    Some(t) => t.set(img, egui::TextureOptions::LINEAR),
-                    None => self.ext_view.ret_tex = Some(ctx.load_texture("retour", img, egui::TextureOptions::LINEAR)),
-                }
-                self.ext_view.ret_size = (w, h);
-            }
-            Some(None) => self.ext_view.ret_tex = None,
-            None => {}
-        }
-        ctx.show_viewport_immediate(return_id(), vp, |ui, _| {
-            star_ui::floating::track(ui.ctx(), "extended-retour");
-            close = ui.ctx().input(|i| i.viewport().close_requested());
-            egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::BLACK)).show(ui, |ui| {
-                let avail = ui.available_rect_before_wrap();
-                let ratio = size.y / size.x;
-                let w = avail.width().min(avail.height() / ratio);
-                let frame = Rect::from_center_size(avail.center(), vec2(w, w * ratio));
-                self.monitor.paint(ui, frame, &self.out);
-                if let Some(t) = &self.ext_view.ret_tex {
-                    ui.painter().image(t.id(), frame, Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0)), Color32::WHITE);
-                }
-                let r = ui.interact(avail, ui.make_persistent_id("retour-plein-ecran"), egui::Sense::click());
-                let fs = ui.ctx().input(|i| i.viewport().fullscreen.unwrap_or(false));
-                if r.double_clicked() || ui.ctx().input(|i| i.key_pressed(egui::Key::F11)) {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Fullscreen(!fs));
-                }
-            });
-        });
-        // Un fondu ou un timer qui tourne : l'écran de retour se redessine.
-        if crate::ext::host().rt.animating(Instant::now()) {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
-        }
-        if close {
-            self.ext_view.ret_open = false;
-        }
-    }
 }
 
 fn style_row(ui: &mut egui::Ui, s: &mut star_text::TextStyle) {
@@ -551,6 +576,18 @@ pub fn actions_editor(ui: &mut egui::Ui, id: usize, actions: &mut Vec<Action>, e
 fn action_fields(ui: &mut egui::Ui, id: (usize, usize), k: &mut ActionKind, ext: &crate::ext::layers::ExtProject) {
     match k {
         ActionKind::Dmx { look, fade } => {
+            {
+                // Console DMX reliée à cette action : ses faders et la liste restent d'accord.
+                let mut c = crate::ext::console::console();
+                if c.target == Some(id) {
+                    if c.dirty {
+                        *look = c.look();
+                        c.dirty = false;
+                    } else if c.look() != *look {
+                        c.faders = look.iter().map(|k| crate::ext::console::Fader { universe: k.universe, channel: k.channel, value: k.value }).collect();
+                    }
+                }
+            }
             let mut remove = None;
             for (j, c) in look.iter_mut().enumerate() {
                 ui.horizontal(|ui| {
@@ -569,6 +606,9 @@ fn action_fields(ui: &mut egui::Ui, id: (usize, usize), k: &mut ActionKind, ext:
                 look.remove(j);
             }
             ui.horizontal(|ui| {
+                if ui.small_button(tr("🎚 Console", "🎚 Console")).on_hover_text(tr("Ouvre une petite console avec des faders pour régler et envoyer ces valeurs", "Opens a small fader console to set and send these values")).clicked() {
+                    crate::ext::console::console().open_for(id, look);
+                }
                 if ui.small_button(tr("+ canal", "+ channel")).clicked() {
                     let last = look.last().copied().unwrap_or(DmxChan { universe: 1, channel: 0, value: 255 });
                     look.push(DmxChan { channel: (last.channel + 1).min(512), ..last });
@@ -724,4 +764,85 @@ pub fn ppt_remote(ui: &mut egui::Ui, host: &str, port: u16) {
         }
     });
     ui.data_mut(|d| d.insert_temp(id, n));
+}
+
+/// Petite console DMX : des faders qu'on ajoute ou retire, envoyés en direct et repris par l'action du cue.
+fn console_window(ctx: &egui::Context) {
+    let mut c = crate::ext::console::console();
+    if !c.open {
+        return;
+    }
+    let mut open = true;
+    let mut changed: Vec<usize> = Vec::new();
+    let mut remove = None;
+    let mut add = false;
+    let mut black = false;
+    let target = c.target;
+    egui::Window::new(tr("Console DMX", "DMX console")).open(&mut open).resizable(true).default_width(420.0).show(ctx, |ui| {
+        ui.horizontal(|ui| {
+            ui.checkbox(&mut c.live, tr("Envoi en direct", "Send live"));
+            if ui.button(tr("+ Fader", "+ Fader")).clicked() {
+                add = true;
+            }
+            if ui.button(tr("Noir général", "Blackout")).clicked() {
+                black = true;
+            }
+        });
+        match target {
+            Some((cue, _)) => ui.label(egui::RichText::new(trf!("Relié à l'action DMX du cue {}", "Linked to the DMX action of cue {}", cue + 1)).small().weak()),
+            None => ui.label(egui::RichText::new(tr("Non relié à un cue", "Not linked to a cue")).small().weak()),
+        };
+        ui.separator();
+        egui::ScrollArea::horizontal().show(ui, |ui| {
+            ui.horizontal_top(|ui| {
+                for (i, f) in c.faders.iter_mut().enumerate() {
+                    ui.vertical(|ui| {
+                        ui.set_width(64.0);
+                        ui.add(egui::DragValue::new(&mut f.universe).range(1..=64).prefix("U"));
+                        ui.add(egui::DragValue::new(&mut f.channel).range(1..=512).prefix("C"));
+                        if ui.add(egui::Slider::new(&mut f.value, 0..=255).vertical().show_value(false)).changed() {
+                            changed.push(i);
+                        }
+                        let mut v = f.value;
+                        if ui.add(egui::DragValue::new(&mut v).range(0..=255)).changed() {
+                            f.value = v;
+                            changed.push(i);
+                        }
+                        if ui.small_button("✕").on_hover_text(tr("Retirer ce fader", "Remove this fader")).clicked() {
+                            remove = Some(i);
+                        }
+                    });
+                    ui.separator();
+                }
+            });
+        });
+    });
+    if add {
+        let (u, ch) = c.faders.last().map(|f| (f.universe, (f.channel + 1).min(512))).unwrap_or((1, 1));
+        c.faders.push(crate::ext::console::Fader { universe: u, channel: ch, value: 0 });
+        c.dirty = c.target.is_some();
+    }
+    if let Some(i) = remove {
+        c.faders.remove(i);
+        c.dirty = c.target.is_some();
+    }
+    if !changed.is_empty() {
+        c.dirty = c.target.is_some();
+        if c.live {
+            let look = c.look();
+            let mut h = crate::ext::host();
+            h.run(&ActionKind::Dmx { look, fade: 0.0 }, Instant::now());
+        }
+    }
+    if black {
+        for f in &mut c.faders {
+            f.value = 0;
+        }
+        c.dirty = c.target.is_some();
+        let mut h = crate::ext::host();
+        h.run(&ActionKind::DmxBlackout { fade: 0.0 }, Instant::now());
+    }
+    if !open {
+        c.open = false;
+    }
 }

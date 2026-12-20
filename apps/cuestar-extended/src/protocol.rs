@@ -641,6 +641,11 @@ pub struct Monitor {
     pub height: u32,
     pub refresh_hz: f64,
     pub primary: bool,
+    /// Position de l'écran dans le bureau (pixels), pour y placer la 2ème sortie.
+    #[serde(default)]
+    pub x: i32,
+    #[serde(default)]
+    pub y: i32,
     /// Fréquences que l'écran propose à sa définition actuelle (vide : inconnues, Wayland).
     #[serde(default)]
     pub modes: Vec<f64>,
