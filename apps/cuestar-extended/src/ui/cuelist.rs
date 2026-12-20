@@ -4,7 +4,7 @@
 //! La conduite peut boucler en entier ; à droite, l'aperçu du cue en attente.
 
 use crate::link::{OutputLink, Owner};
-use crate::project::{CueData, CueFollow, CuelistData};
+use crate::project::{CueData, CueFollow, CuelistData, GroupMode};
 use crate::protocol::{Command, TransitionKind};
 use egui::{
     pos2, vec2, Align2, Color32, CornerRadius, FontId, Id, Key, Rect, Sense, Stroke, StrokeKind,
@@ -51,6 +51,8 @@ pub struct Cuelist {
     pub ext_toggle: bool,
     /// Diapo où en est le diaporama du cue pptStar à l'antenne (pour le GO).
     pub slide: u32,
+    /// Cues dont le lancement attend leur « attente » : (heure, cue, avec média).
+    delayed: Vec<(std::time::Instant, usize, bool)>,
     pending_play: Option<usize>,
     pending_go: bool,
     /// Aperçu muet de l'éditeur de cue (processus lancé à la première ouverture).
@@ -306,6 +308,32 @@ impl Cuelist {
         self.loop_all
     }
 
+    /// En-tête du groupe qui contient le cue `i` (un en-tête n'est pas membre de lui-même).
+    pub(crate) fn group_of(&self, i: usize) -> Option<usize> {
+        let h = (0..i.min(self.cues.len())).rev().find(|h| self.cues[*h].group.is_some())?;
+        (i <= h + self.cues[h].members as usize).then_some(h)
+    }
+
+    /// Suite du cue `i`, groupes compris : l'en-tête part avec son premier membre ; dans un
+    /// groupe « ensemble » chaque membre part avec le suivant, dans un groupe « séquence » chacun
+    /// enchaîne sur le suivant. Le dernier membre garde son propre réglage.
+    pub(crate) fn follow_of(&self, i: usize) -> CueFollow {
+        let Some(c) = self.cues.get(i) else { return CueFollow::Stop };
+        if c.group.is_some() {
+            return if c.members > 0 { CueFollow::WithNext } else { c.follow };
+        }
+        if let Some(h) = self.group_of(i) {
+            let last = h + self.cues[h].members as usize;
+            if i < last {
+                return match self.cues[h].group.unwrap_or_default() {
+                    GroupMode::Simultaneous => CueFollow::WithNext,
+                    GroupMode::Sequence => CueFollow::Continue,
+                };
+            }
+        }
+        c.follow
+    }
+
     /// Cue qui suit `i` (None : fin de la conduite).
     fn next_index(&self, i: usize) -> Option<usize> {
         let n = self.cues.len();
@@ -352,6 +380,13 @@ impl Cuelist {
             }
         }
         let at = at.unwrap_or(self.cues.len()).min(self.cues.len());
+        // Posés à l'intérieur d'un groupe, les nouveaux cues en deviennent membres.
+        let count = new.len() as u32;
+        if let Some(h) = (0..at).rev().find(|h| self.cues[*h].group.is_some()) {
+            if at <= h + self.cues[h].members as usize && at > h {
+                self.cues[h].members += count;
+            }
+        }
         self.cues.splice(at..at, new);
     }
 
@@ -381,6 +416,21 @@ impl Cuelist {
     /// Lance le cue `i`. `media` faux : le cue fait partie d'un groupe dont un cue suivant porte
     /// le média à l'antenne ; seules ses actions partent.
     fn play_with(&mut self, i: usize, out: &mut OutputLink, media: bool) {
+        self.play_after(i, out, media, 0.0);
+    }
+
+    /// Comme `play_with`, après `extra` secondes de plus que l'attente du cue (suite d'un groupe).
+    fn play_after(&mut self, i: usize, out: &mut OutputLink, media: bool, extra: f32) {
+        let wait = self.cues.get(i).map(|c| c.prewait).unwrap_or(0.0) + extra;
+        if wait > 0.0 {
+            self.delayed.push((std::time::Instant::now() + std::time::Duration::from_secs_f32(wait), i, media));
+            return;
+        }
+        self.play_now(i, out, media);
+    }
+
+    /// Lance le cue `i` tout de suite (média si `media`, actions dans tous les cas).
+    fn play_now(&mut self, i: usize, out: &mut OutputLink, media: bool) {
         // Actions du cue (DMX, couches, timers) : elles partent avec le GO, média ou non.
         if let Some(c) = self.cues.get(i).filter(|c| !c.actions.is_empty()) {
             crate::ext::host().launch(&c.actions, std::time::Instant::now());
@@ -545,9 +595,23 @@ impl Cuelist {
             // Groupe : les cues liés « avec le suivant » partent ensemble ; seul le dernier cue
             // à média met son image à l'écran.
             let mut group = vec![first];
-            while self.cues.get(*group.last().unwrap()).is_some_and(|c| c.follow == CueFollow::WithNext) {
-                match self.next_index(*group.last().unwrap()) {
-                    Some(n) if n > *group.last().unwrap() && !group.contains(&n) => group.push(n),
+            // Départ de chaque cue, en secondes après le GO. Dans une séquence, un cue de
+            // contrôle (sans média, donc sans fin) laisse la main au suivant après son attente.
+            let mut offsets = vec![0.0f32];
+            loop {
+                let l = *group.last().unwrap();
+                let f = self.follow_of(l);
+                let in_seq = self.group_of(l).is_some_and(|h| self.cues[h].group == Some(GroupMode::Sequence));
+                let control = self.cues.get(l).is_some_and(|c| c.control);
+                if !(f == CueFollow::WithNext || (f == CueFollow::Continue && control && in_seq)) {
+                    break;
+                }
+                match self.next_index(l) {
+                    Some(n) if n > l && !group.contains(&n) => {
+                        let off = if f == CueFollow::Continue { offsets[offsets.len() - 1] + self.cues[l].prewait } else { 0.0 };
+                        group.push(n);
+                        offsets.push(off);
+                    }
                     _ => break,
                 }
             }
@@ -556,7 +620,7 @@ impl Cuelist {
                 .rposition(|&g| self.cues.get(g).is_some_and(|c| !c.control))
                 .unwrap_or(group.len() - 1);
             for (k, &g) in group.iter().enumerate() {
-                self.play_with(g, out, k == carrier);
+                self.play_after(g, out, k == carrier, offsets[k]);
             }
             let last = *group.last().unwrap();
             self.standby = self.next_index(last).unwrap_or(self.cues.len());
@@ -591,6 +655,7 @@ impl Cuelist {
         };
         self.go_mark = None;
         crate::ext::host().cancel_pending();
+        self.delayed.clear();
         if self.running.is_some() && out.state.owner == Some(Owner::Cuelist) {
             out.send(Command::FadeStop { secs: GO_BACK_FADE });
             self.back_until = Some(
@@ -644,6 +709,7 @@ impl Cuelist {
 
     /// Arrêter : la Cuelist s'arrête ; la sortie ne passe au noir que si elle passait la Cuelist.
     fn stop(&mut self, out: &mut OutputLink) {
+        self.delayed.clear();
         out.stop_if(Owner::Cuelist);
         crate::ext::host().cancel_pending();
         self.running = None;
@@ -807,6 +873,17 @@ impl Cuelist {
     /// image), sortie coupée ailleurs, boucle changée pendant la lecture, cue suivant préparé.
     /// Appelé quel que soit l'onglet affiché, même fenêtre réduite.
     pub fn tick(&mut self, out: &mut OutputLink) {
+        // Cues dont l'attente est écoulée.
+        if !self.delayed.is_empty() {
+            let now = std::time::Instant::now();
+            let due: Vec<(std::time::Instant, usize, bool)> = self.delayed.iter().filter(|d| d.0 <= now).copied().collect();
+            self.delayed.retain(|d| d.0 > now);
+            for (_, i, media) in due {
+                if i < self.cues.len() {
+                    self.play_now(i, out, media);
+                }
+            }
+        }
         let len = self.cues.len();
         // Conduite en boucle : après le dernier cue, le premier attend.
         if self.loop_all && len > 0 && self.standby >= len {
@@ -836,10 +913,7 @@ impl Cuelist {
         if out.state.ended != self.seen_end {
             self.seen_end = out.state.ended;
             if let Some(i) = self.running.filter(|_| out.state.slide.is_none()) {
-                let chained = self
-                    .cues
-                    .get(i)
-                    .is_some_and(|c| c.follow == CueFollow::Continue);
+                let chained = self.follow_of(i) == CueFollow::Continue;
                 let black = self.cues.get(i).is_some_and(|c| c.end_black);
                 self.at_end = true;
                 if !chained && black {
@@ -1433,26 +1507,72 @@ mod tests {
         assert_eq!(l.standby, 0);
     }
 
-    fn follows(l: &Cuelist) -> Vec<(String, CueFollow)> {
-        l.cues.iter().map(|c| (c.name.clone(), c.follow)).collect()
+    fn names(l: &Cuelist) -> Vec<String> {
+        l.cues.iter().map(|c| c.name.clone()).collect()
+    }
+
+    fn header(name: &str, mode: crate::project::GroupMode, members: u32) -> CueData {
+        let mut c = cue(name, CueFollow::Stop, false);
+        c.control = true;
+        c.group = Some(mode);
+        c.members = members;
+        c
     }
 
     #[test]
-    fn dragging_cues_into_and_out_of_a_group() {
-        use CueFollow::{Stop, WithNext};
-        // En-tête de groupe seul, suivi de deux cues libres.
-        let mut l = list(vec![cue("g", WithNext, true), cue("a", Stop, false), cue("b", Stop, false)], false);
-        // Le groupe « g + a » existe déjà (g est lié au suivant) ; on y ajoute b par le milieu de la ligne de g.
+    fn dragging_cues_into_moving_and_out_of_a_group() {
+        use crate::project::GroupMode::Simultaneous;
+        let mut l = list(vec![header("g", Simultaneous, 0), cue("a", CueFollow::Stop, false), cue("b", CueFollow::Stop, false)], false);
+        // Milieu de la ligne de l'en-tête : le cue est ajouté à la fin du groupe.
+        l.move_cue(1, 3, Some(0));
+        assert_eq!((names(&l), l.cues[0].members), (vec!["g".into(), "a".into(), "b".into()], 1));
         l.move_cue(2, 3, Some(0));
-        assert_eq!(follows(&l), vec![("g".into(), WithNext), ("a".into(), WithNext), ("b".into(), Stop)]);
-        // Un cue posé entre deux membres entre dans le groupe.
-        let mut l = list(vec![cue("g", WithNext, true), cue("a", Stop, false), cue("x", Stop, false)], false);
-        l.move_cue(2, 1, None);
-        assert_eq!(follows(&l), vec![("g".into(), WithNext), ("x".into(), WithNext), ("a".into(), Stop)]);
-        // Sorti du groupe : celui d'avant le ferme.
-        l.move_cue(2, 0, None);
-        assert_eq!(l.cues[0].name, "a");
-        assert_eq!(follows(&l)[1..].to_vec(), vec![("g".into(), WithNext), ("x".into(), Stop)]);
+        assert_eq!(l.cues[0].members, 2);
+        assert_eq!(l.group_of(1), Some(0));
+        assert_eq!(l.group_of(2), Some(0));
+        // Un cue libre posé entre deux membres entre dans le groupe.
+        l.cues.push(cue("x", CueFollow::Stop, false));
+        l.move_cue(3, 2, None);
+        assert_eq!((names(&l), l.cues[0].members), (vec!["g".into(), "a".into(), "x".into(), "b".into()], 3));
+        // Sorti du groupe : le groupe se referme.
+        l.move_cue(2, 4, None);
+        assert_eq!((names(&l), l.cues[0].members), (vec!["g".into(), "a".into(), "b".into(), "x".into()], 2));
+        assert_eq!(l.group_of(3), None);
+        // L'en-tête emmène ses membres.
+        l.move_cue(0, 4, None);
+        assert_eq!(names(&l), vec!["x", "g", "a", "b"]);
+        assert_eq!(l.group_of(3), Some(1));
+    }
+
+    #[test]
+    fn simultaneous_group_waits_for_each_prewait_and_only_the_last_media_shows() {
+        use crate::project::GroupMode::Simultaneous;
+        let mut out = OutputLink::new();
+        let mut b = cue("b", CueFollow::Stop, false);
+        b.prewait = 0.05;
+        let mut l = list(vec![header("g", Simultaneous, 2), cue("a", CueFollow::Stop, false), b, cue("d", CueFollow::Stop, false)], false);
+        l.advance(&mut out);
+        assert!(loads(&out).is_empty(), "le dernier média attend son attente");
+        assert_eq!(l.standby, 3);
+        std::thread::sleep(std::time::Duration::from_millis(80));
+        l.tick(&mut out);
+        assert_eq!(loads(&out), vec!["b".to_string()]);
+    }
+
+    #[test]
+    fn sequence_group_starts_each_cue_when_the_previous_one_ends() {
+        use crate::project::GroupMode::Sequence;
+        let mut out = OutputLink::new();
+        let mut l = list(vec![header("g", Sequence, 2), cue("a", CueFollow::Stop, false), cue("b", CueFollow::Stop, false), cue("z", CueFollow::Stop, false)], false);
+        l.advance(&mut out);
+        assert_eq!(loads(&out), vec!["a".to_string()]);
+        assert_eq!(l.standby, 2);
+        playing(&mut out);
+        end(&mut out);
+        l.tick(&mut out);
+        assert_eq!(loads(&out), vec!["a".to_string(), "b".to_string()]);
+        // Le dernier membre rend la main : le cue d'après attend le GO.
+        assert_eq!(l.standby, 3);
     }
 
     #[test]

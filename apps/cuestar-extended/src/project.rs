@@ -47,6 +47,16 @@ pub enum CueFollow {
     WithNext,
 }
 
+/// Comment un groupe lance ses cues.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum GroupMode {
+    /// Tous partent au même GO (chacun après son attente).
+    #[default]
+    Simultaneous,
+    /// Ils partent l'un après l'autre : chacun à la fin du précédent.
+    Sequence,
+}
+
 /// Un cue de la conduite : un média (ou du noir si `path` est vide).
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -75,6 +85,14 @@ pub struct CueData {
     /// Cue de contrôle : ne touche pas à l'image à l'écran, ne lance que ses actions.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub control: bool,
+    /// En-tête de groupe : les `members` cues qui suivent en font partie.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub group: Option<GroupMode>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub members: u32,
+    /// Attente avant le lancement du cue, en secondes (dans un groupe : après le GO du groupe).
+    #[serde(skip_serializing_if = "is_zero_f")]
+    pub prewait: f32,
     /// Numéro affiché du cue (« 12 », « 3.5 »…) ; vide : sa position dans la liste.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub number: String,
@@ -84,6 +102,10 @@ pub struct CueData {
     /// Nombre de diapos du diaporama (0 : inconnu, le GO ne quitte jamais le cue).
     #[serde(skip_serializing_if = "is_zero")]
     pub slides: u32,
+}
+
+fn is_zero_f(n: &f32) -> bool {
+    *n == 0.0
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -477,6 +499,9 @@ mod golden {
                         go_slides: false,
                         slides: 0,
                         number: String::new(),
+                        group: None,
+                        members: 0,
+                        prewait: 0.0,
                     },
                     CueData {
                         name: "Noir".into(),
@@ -492,6 +517,9 @@ mod golden {
                         go_slides: false,
                         slides: 0,
                         number: String::new(),
+                        group: None,
+                        members: 0,
+                        prewait: 0.0,
                     },
                 ],
                 loop_all: false,

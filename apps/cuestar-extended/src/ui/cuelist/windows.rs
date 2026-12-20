@@ -37,6 +37,11 @@ impl Cuelist {
         if i >= self.cues.len() {
             return;
         }
+        // Un membre qui part allège son groupe ; un en-tête qui part libère ses membres.
+        if let Some(h) = self.group_of(i) {
+            self.cues[h].members = self.cues[h].members.saturating_sub(1);
+        }
+        self.delayed.clear();
         self.cues.remove(i);
         if self.standby > i {
             self.standby -= 1;
@@ -249,7 +254,6 @@ impl Cuelist {
                 ui.horizontal(|ui| {
                     ui.radio_value(&mut c.follow, CueFollow::Stop, tr("Arrêter (attendre le GO)", "Stop (wait for GO)"));
                     ui.radio_value(&mut c.follow, CueFollow::Continue, tr("Enchaîner sur le cue suivant", "Chain to the next cue"));
-                    ui.radio_value(&mut c.follow, CueFollow::WithNext, tr("Groupe : avec le cue suivant", "Group: together with the next cue")).on_hover_text(tr("Le cue suivant part en même temps, au même GO", "The next cue fires at the same time, on the same GO"));
                 });
                 ui.end_row();
                 if c.follow == CueFollow::Stop {
@@ -416,10 +420,21 @@ impl Cuelist {
             }
         }
         ui.add_space(4.0);
+        if let Some(mode) = c.group.as_mut() {
+            ui.label(RichText::new(trf!("Groupe de {} cue(s) placés sous cet en-tête", "Group of {} cue(s) placed under this header", c.members)).small().color(TEXT_DIM));
+            ui.radio_value(mode, crate::project::GroupMode::Simultaneous, tr("Tous en même temps", "All at once")).on_hover_text(tr("Chaque cue part au GO du groupe, après sa propre attente", "Each cue starts on the group's GO, after its own pre-wait"));
+            ui.radio_value(mode, crate::project::GroupMode::Sequence, tr("L'un après l'autre", "One after the other")).on_hover_text(tr("Chaque cue part à la fin du précédent, après sa propre attente", "Each cue starts when the previous one ends, after its own pre-wait"));
+            ui.label(RichText::new(tr("Glissez des cues sous l'en-tête pour les ajouter.", "Drag cues under the header to add them.")).small().color(TEXT_DIM));
+            ui.add_space(4.0);
+        }
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("Attente avant lancement", "Pre-wait")).small().color(TEXT_DIM));
+            ui.add(egui::DragValue::new(&mut c.prewait).range(0.0..=3600.0).speed(0.1).suffix(" s"));
+        });
+        ui.add_space(4.0);
         ui.label(RichText::new(tr("À la fin", "At the end")).small().color(TEXT_DIM));
         ui.radio_value(&mut c.follow, CueFollow::Stop, tr("Arrêter (attendre le GO)", "Stop (wait for GO)"));
         ui.radio_value(&mut c.follow, CueFollow::Continue, tr("Enchaîner sur le cue suivant", "Chain to the next cue"));
-        ui.radio_value(&mut c.follow, CueFollow::WithNext, tr("Groupe : avec le cue suivant", "Group: with the next cue"));
         ui.add_space(4.0);
         ui.checkbox(&mut c.control, tr("Cue de contrôle (l'image ne change pas)", "Control cue (picture unchanged)"));
         ui.separator();

@@ -11,8 +11,13 @@ sa propre identité, pour y ajouter des fonctions sans toucher à CueStar.
   (source NDI, groupe, cue de contrôle, actions) comme Aperçu et Texte ; repères de groupe, de
   contrôle et d'actions dans la liste ; résolution et cadence affichées pour un cue NDI ; cadre
   (fond) et contour réglables sur les textes et les timers.
-- **Groupes** : « Un groupe » dans le menu ; on glisse des cues sous l'en-tête, entre deux membres
-  ou au milieu d'une ligne du groupe (ajout en fin de groupe) ; trait coloré à gauche des membres.
+- **Groupes (à la QLab)** : « Groupe » dans le menu *Ajouter un cue* crée un en-tête ; on glisse des
+  cues dessous (entre deux membres, ou au milieu d'une ligne du groupe pour l'ajouter à la fin) ;
+  l'en-tête emmène ses membres. Deux modes dans RÉGLAGE : **tous en même temps** ou **l'un après
+  l'autre** (chacun à la fin du précédent). Chaque cue a une **attente avant lancement**. Un seul
+  média est à l'écran à la fois (le dernier du groupe en mode « ensemble »).
+- **Menu Ajouter un cue** : fichiers, dossier | vidéo, image | noir, texte | NDI, pptStar | DMX,
+  audio | groupe, contrôle. **Numéro de cue** modifiable. **Panneaux latéraux** déplaçables.
 - **Cue pptStar** : source NDI de pptStar + lancement du diaporama (adresse prise de la source NDI),
   le GO fait avancer les diapos (nombre de diapos réglable, puis le GO passe au cue suivant),
   télécommande ⏮ ◀ ▶ ⏭ ■ dans le panneau, voyants de connexion (pptStar répond sur son port

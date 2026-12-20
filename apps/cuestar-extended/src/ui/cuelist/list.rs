@@ -80,6 +80,9 @@ impl Cuelist {
             })
             .collect();
         let grp: Vec<bool> = (0..len).map(|k| self.in_group(k)).collect();
+        let fol: Vec<CueFollow> = (0..len).map(|k| self.follow_of(k)).collect();
+        let member: Vec<bool> = (0..len).map(|k| self.group_of(k).is_some()).collect();
+        let modes: Vec<Option<(crate::project::GroupMode, u32)>> = self.cues.iter().map(|c| c.group.map(|g| (g, c.members))).collect();
         egui::ScrollArea::vertical().id_salt("cl-list").auto_shrink([false, false]).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 1.0;
             let mut rows: Vec<Rect> = Vec::with_capacity(len);
@@ -133,7 +136,7 @@ impl Cuelist {
                 p.text(pos2(rect.left() + 34.0, rect.center().y), Align2::RIGHT_CENTER, if c.number.is_empty() { format!("{}", i + 1) } else { c.number.clone() }, FontId::monospace(12.0), TEXT_DIM);
                 let follow_r = Rect::from_center_size(pos2(rect.left() + 47.0, rect.center().y), vec2(18.0, 18.0));
                 let fresp = ui.interact(follow_r, ui.make_persistent_id(("cl-follow", i)), Sense::click());
-                let chained = c.follow == CueFollow::Continue;
+                let chained = fol[i] == CueFollow::Continue;
                 follow_icon(&p, follow_r, chained, fresp.hovered());
                 let tip = if chained {
                     tr("Enchaîner : à la fin, le cue suivant part tout seul (clic : arrêter)", "Chain: at the end, the next cue starts by itself (click: stop)")
@@ -164,8 +167,17 @@ impl Cuelist {
                 {
                     use crate::ext::action::ActionKind;
                     let mut tags: Vec<String> = Vec::new();
-                    if c.follow == CueFollow::WithNext {
-                        tags.push("⛓ groupe".into());
+                    if let Some((mode, n)) = modes[i] {
+                        let m = match mode {
+                            crate::project::GroupMode::Simultaneous => "en même temps",
+                            crate::project::GroupMode::Sequence => "en séquence",
+                        };
+                        tags.push(format!("📁 groupe · {m} · {n} cue{}", if n > 1 { "s" } else { "" }));
+                    } else if c.follow == CueFollow::WithNext {
+                        tags.push("⛓ avec le suivant".into());
+                    }
+                    if c.prewait > 0.0 {
+                        tags.push(format!("attente {:.1} s", c.prewait));
                     }
                     if c.control {
                         tags.push("contrôle".into());
@@ -225,7 +237,8 @@ impl Cuelist {
                 }
                 let name_r = Rect::from_min_max(pos2(name_left, rect.top() + 2.0), pos2(right, rect.bottom() - 2.0));
                 // Cue édité (rotation, points, fondus, volume, EQ) : repère après le nom.
-                let name = if c.text.is_some() { format!("Aa  {}", c.name) } else if c.path.is_none() { format!("■ {}", c.name) } else if c.clip.is_plain() { c.name.clone() } else { format!("{}  ✎", c.name) };
+                let indent = if member[i] { "      ↳ " } else { "" };
+                let name = if c.text.is_some() { format!("{indent}Aa  {}", c.name) } else if c.path.is_none() { format!("{indent}■ {}", c.name) } else if c.clip.is_plain() { format!("{indent}{}", c.name) } else { format!("{indent}{}  ✎", c.name) };
                 let mut job = egui::text::LayoutJob::simple_singleline(name, FontId::proportional(13.5), col);
                 // Commentaire après le nom, en plus discret (le texte entier en infobulle).
                 if let Some(first) = c.comment.lines().map(str::trim).find(|l| !l.is_empty()) {
@@ -380,60 +393,74 @@ fn cue_media(c: &crate::project::CueData) -> Option<&std::path::Path> {
 }
 
 impl Cuelist {
-    /// Le cue `k` fait partie d'un groupe (« avec le suivant » lui-même ou son précédent).
+    /// Le cue `k` est un en-tête de groupe ou en est membre.
     pub(crate) fn in_group(&self, k: usize) -> bool {
-        self.cues.get(k).is_some_and(|c| c.follow == CueFollow::WithNext) || (k > 0 && self.cues.get(k - 1).is_some_and(|c| c.follow == CueFollow::WithNext))
+        self.cues.get(k).is_some_and(|c| c.group.is_some()) || self.group_of(k).is_some()
     }
 
-    /// Déplace le cue `from` devant la position `to` (comptée avant le retrait). Posé au milieu
-    /// d'un groupe, ou juste sous son en-tête, il y entre ; `join` : ajouté à la fin du groupe de
-    /// cette ligne. Sorti d'un groupe, il le quitte sans le casser.
+    /// Déplace le cue `from` devant la position `to` (comptée avant le retrait). Un en-tête de
+    /// groupe emmène ses membres. Un cue posé entre l'en-tête et le dernier membre entre dans le
+    /// groupe ; `join` (milieu d'une ligne du groupe) l'ajoute à la fin de ce groupe. Sorti d'un
+    /// groupe, il le quitte.
     pub(crate) fn move_cue(&mut self, from: usize, to: usize, join: Option<usize>) {
-        if from >= self.cues.len() {
+        let n = self.cues.len();
+        if from >= n {
             return;
         }
-        let join = join.filter(|k| *k != from);
-        // Le cue d'avant ferme le groupe si le cue qui part en était le dernier membre.
-        if self.cues[from].follow == CueFollow::Stop && from > 0 && self.cues[from - 1].follow == CueFollow::WithNext {
-            self.cues[from - 1].follow = CueFollow::Stop;
-        }
-        let mut c = self.cues.remove(from);
-        if c.follow == CueFollow::WithNext {
-            c.follow = CueFollow::Stop;
-        }
-        let join = join.map(|k| if k > from { k - 1 } else { k }).filter(|k| self.in_group(*k));
-        let to = if let Some(k) = join {
-            // Fin du groupe de la ligne k : le dernier membre est celui qui n'est plus « avec le suivant ».
-            let mut e = k;
-            while self.cues[e].follow == CueFollow::WithNext && e + 1 < self.cues.len() {
-                e += 1;
+        let is_header = self.cues[from].group.is_some();
+        let size = if is_header { 1 + (self.cues[from].members as usize).min(n - from - 1) } else { 1 };
+        let old_header = if is_header { None } else { self.group_of(from) };
+        let end_of = |l: &Cuelist, h: usize| h + 1 + (l.cues[h].members as usize).min(l.cues.len() - h - 1);
+        let mut target: Option<usize> = None;
+        let mut at = to.min(n);
+        if let Some(k) = join.filter(|k| *k < n && !(from..from + size).contains(k)) {
+            let h = if self.cues[k].group.is_some() { Some(k) } else { self.group_of(k) };
+            if let Some(h) = h {
+                if !is_header {
+                    target = Some(h);
+                }
+                at = end_of(self, h);
             }
-            self.cues[e].follow = CueFollow::WithNext;
-            c.follow = CueFollow::Stop;
-            e + 1
         } else {
-            let to = if to > from { to - 1 } else { to }.min(self.cues.len());
-            if to > 0 && self.cues[to - 1].follow == CueFollow::WithNext {
-                c.follow = if to < self.cues.len() { CueFollow::WithNext } else { CueFollow::Stop };
+            // Lâché à l'intérieur d'un groupe : entre dans le groupe (un en-tête, lui, va après).
+            for h in 0..n {
+                if self.cues[h].group.is_some() && !(from..from + size).contains(&h) {
+                    let end = end_of(self, h);
+                    if h < at && at < end {
+                        if is_header {
+                            at = end;
+                        } else {
+                            target = Some(h);
+                        }
+                    }
+                }
             }
-            to
-        };
-        self.cues.insert(to, c);
-        // Le cue en attente et celui en cours suivent leur cue.
-        let fix = |k: usize| {
-            if k == from {
-                to
-            } else if from < k && k <= to {
-                k - 1
-            } else if to <= k && k < from {
-                k + 1
-            } else {
-                k
-            }
-        };
+        }
+        // Nombre de membres de chaque groupe touché.
+        if let Some(h) = old_header {
+            self.cues[h].members = self.cues[h].members.saturating_sub(1);
+        }
+        if let Some(h) = target {
+            self.cues[h].members += 1;
+        }
+        // Nouvel ordre : le bloc sort, puis revient devant `at`.
+        let block: Vec<usize> = (from..from + size).collect();
+        let before = block.iter().filter(|b| **b < at).count();
+        let mut order: Vec<usize> = (0..n).filter(|k| !block.contains(k)).collect();
+        order.insert(at - before, 0);
+        order.splice(at - before..at - before + 1, block.iter().copied());
+        let mut newpos = vec![0usize; n];
+        for (p, old) in order.iter().enumerate() {
+            newpos[*old] = p;
+        }
+        let mut slots: Vec<Option<crate::project::CueData>> = std::mem::take(&mut self.cues).into_iter().map(Some).collect();
+        self.cues = order.iter().filter_map(|o| slots[*o].take()).collect();
+        let fix = |k: usize| if k < n { newpos[k] } else { k };
         self.standby = fix(self.standby).min(self.cues.len());
         self.running = self.running.map(fix);
         self.before_go = self.before_go.map(|(k, e)| (fix(k), e));
+        self.editor = self.editor.map(fix);
+        self.delayed.clear();
     }
 }
 

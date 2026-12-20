@@ -162,12 +162,12 @@ impl Cuelist {
                         self.dialogs.show(ui.ctx(), FilePick::AddFiles, star_ui::dialogs::Kind::OpenMany(star_ui::dialogs::Filter::new(tr("Sons", "Sounds"), &["mp3", "wav", "flac", "aac", "m4a", "ogg"])));
                     }
                     ui.separator();
-                    if ui.button(tr("Groupe", "Group")).on_hover_text(tr("Glissez des cues sous l'en-tête : ils partent ensemble au même GO", "Drag cues under the header: they all start on the same GO")).clicked() {
+                    if ui.button(tr("Groupe", "Group")).on_hover_text(tr("Glissez des cues sous l'en-tête, réglez en même temps ou en séquence dans RÉGLAGE", "Drag cues under the header, set simultaneous or sequence in SETTINGS")).clicked() {
                         ui.close();
                         let mut c = CueData::default();
                         c.name = tr("Groupe", "Group").into();
                         c.control = true;
-                        c.follow = CueFollow::WithNext;
+                        c.group = Some(crate::project::GroupMode::Simultaneous);
                         self.cues.push(c);
                     }
                     if ui.button(tr("Contrôle", "Control")).on_hover_text(tr("Cue sans image : couches, timers, DMX, PowerPoint", "Cue without picture: layers, timers, DMX, PowerPoint")).clicked() {
@@ -281,7 +281,7 @@ impl Cuelist {
             }
 
             // Cue en attente : ce que le prochain GO va lancer.
-            let chained_from = self.prev_index(standby).filter(|_| standby < len).filter(|p| self.cues[*p].follow == CueFollow::Continue);
+            let chained_from = self.prev_index(standby).filter(|_| standby < len).filter(|p| self.follow_of(*p) == CueFollow::Continue);
             let next_name = self.next_index(standby).filter(|_| standby < len).and_then(|n| self.cues.get(n).map(|c| (n, c.name.clone())));
             // GO à droite du cue en attente : on voit ce qui part et on appuie au même endroit.
             let go_w = (width * 0.28).clamp(110.0, 170.0);
