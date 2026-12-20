@@ -65,6 +65,8 @@ impl CueStarApp {
                     self.prefs.save();
                     self.out.send(self.prefs.ndi.command());
                 }
+            } else if path.starts_with("timer/") || path.starts_with("layer/") || path.starts_with("dmx/") {
+                crate::ext::osc(&path, &m, &mut self.out);
             } else if let Some(cmd) = path
                 .strip_prefix("cuelist/")
                 .or_else(|| path.strip_prefix("lecteur/"))

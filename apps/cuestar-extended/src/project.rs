@@ -30,6 +30,9 @@ pub struct Project {
     /// Panneau Texte de l'onglet Présentation.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub notes_presentation: String,
+    /// Couches d'habillage et timers (CueStar Extended ; absent d'un projet CueStar).
+    #[serde(skip_serializing_if = "crate::ext::layers::ExtProject::is_default")]
+    pub ext: crate::ext::layers::ExtProject,
 }
 
 /// Suite à donner à la fin d'un cue.
@@ -40,6 +43,8 @@ pub enum CueFollow {
     Stop,
     /// Le cue suivant part tout seul à la fin de celui-ci.
     Continue,
+    /// Groupe de cues : le cue suivant part en même temps que celui-ci, au même GO.
+    WithNext,
 }
 
 /// Un cue de la conduite : un média (ou du noir si `path` est vide).
@@ -64,6 +69,12 @@ pub struct CueData {
     /// refait au besoin, voir `ui::text_cue`), jamais un média de l'utilisateur.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<TextCue>,
+    /// Actions déclenchées avec le cue : DMX, couches, timers (CueStar Extended).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub actions: Vec<crate::ext::action::Action>,
+    /// Cue de contrôle : ne touche pas à l'image à l'écran, ne lance que ses actions.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub control: bool,
 }
 
 /// Texte d'un cue Texte, sa mise en forme et son image de fond facultative.
@@ -448,6 +459,8 @@ mod golden {
                         end_black: false,
                         comment: String::new(),
                         text: None,
+                        actions: Vec::new(),
+                        control: false,
                     },
                     CueData {
                         name: "Noir".into(),
@@ -458,6 +471,8 @@ mod golden {
                         end_black: false,
                         comment: String::new(),
                         text: None,
+                        actions: Vec::new(),
+                        control: false,
                     },
                 ],
                 loop_all: false,
@@ -466,7 +481,27 @@ mod golden {
             notes: "**Acte 1**\nTop vidéo".into(),
             notes_diaporama: String::new(),
             notes_presentation: String::new(),
+            ext: Default::default(),
         }
+    }
+
+    #[test]
+    fn extended_fields_are_absent_from_a_plain_project_and_survive_a_round_trip() {
+        use crate::ext::action::{Action, ActionKind};
+        let plain = serde_json::to_value(Project::default()).unwrap();
+        assert!(plain.get("ext").is_none());
+        let mut p = Project::default();
+        let mut c = CueData::new(PathBuf::from("/v/a.mp4"));
+        // Un cue sans extension s'écrit comme dans CueStar.
+        let v = serde_json::to_value(&c).unwrap();
+        assert!(v.get("actions").is_none() && v.get("control").is_none());
+        c.follow = CueFollow::WithNext;
+        c.control = true;
+        c.actions = vec![Action { delay: 2.0, kind: ActionKind::DmxBlackout { fade: 1.0 } }];
+        p.cuelist.cues.push(c);
+        p.ext.timers.push(crate::ext::layers::TimerDef::default());
+        let back: Project = serde_json::from_str(&serde_json::to_string(&p).unwrap()).unwrap();
+        assert_eq!(back, p);
     }
 
     #[test]

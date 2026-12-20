@@ -143,6 +143,10 @@ impl CueStarApp {
                                 self.osc_open = !self.osc_open;
                                 ui.close();
                             }
+                            if ui.selectable_label(self.ext_view.open, tr("Extended : couches, timers, DMX", "Extended: layers, timers, DMX")).clicked() {
+                                self.ext_view.open = !self.ext_view.open;
+                                ui.close();
+                            }
                             if ui.selectable_label(self.help.open, tr("Aide (F1)", "Help (F1)")).clicked() {
                                 self.help.toggle();
                                 ui.close();

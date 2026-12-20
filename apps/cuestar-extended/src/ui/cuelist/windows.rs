@@ -243,6 +243,7 @@ impl Cuelist {
                 ui.horizontal(|ui| {
                     ui.radio_value(&mut c.follow, CueFollow::Stop, tr("Arrêter (attendre le GO)", "Stop (wait for GO)"));
                     ui.radio_value(&mut c.follow, CueFollow::Continue, tr("Enchaîner sur le cue suivant", "Chain to the next cue"));
+                    ui.radio_value(&mut c.follow, CueFollow::WithNext, tr("Groupe : avec le cue suivant", "Group: together with the next cue")).on_hover_text(tr("Le cue suivant part en même temps, au même GO", "The next cue fires at the same time, on the same GO"));
                 });
                 ui.end_row();
                 if c.follow == CueFollow::Stop {
@@ -254,6 +255,15 @@ impl Cuelist {
                     ui.end_row();
                 }
             });
+            // CueStar Extended : cue de contrôle et actions (DMX, couches, timers).
+            ui.add_space(6.0);
+            ui.separator();
+            let ext = crate::ext::host().rt.project().clone();
+            ui.checkbox(&mut c.control, tr("Cue de contrôle (ne change pas l'image)", "Control cue (leaves the picture alone)"));
+            egui::CollapsingHeader::new(format!("{} ({})", tr("Actions : DMX, couches, timers", "Actions: DMX, layers, timers"), c.actions.len()))
+                .id_salt(("cl-actions", i))
+                .default_open(!c.actions.is_empty())
+                .show(ui, |ui| crate::ui::extended::actions_editor(ui, i, &mut c.actions, &ext));
             // Cue Texte : le texte et sa mise en forme.
             if let Some(t) = c.text.as_mut() {
                 ui.add_space(6.0);

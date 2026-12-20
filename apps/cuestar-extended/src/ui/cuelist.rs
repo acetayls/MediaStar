@@ -370,6 +370,21 @@ impl Cuelist {
 
     /// Lance le cue `i` sur la sortie.
     fn play(&mut self, i: usize, out: &mut OutputLink) {
+        self.play_with(i, out, true);
+    }
+
+    /// Lance le cue `i`. `media` faux : le cue fait partie d'un groupe dont un cue suivant porte
+    /// le média à l'antenne ; seules ses actions partent.
+    fn play_with(&mut self, i: usize, out: &mut OutputLink, media: bool) {
+        // Actions du cue (DMX, couches, timers) : elles partent avec le GO, média ou non.
+        if let Some(c) = self.cues.get(i).filter(|c| !c.actions.is_empty()) {
+            crate::ext::host().launch(&c.actions, std::time::Instant::now());
+        }
+        // Cue de contrôle, ou cue de groupe dont le média est laissé au dernier : l'image, la
+        // sortie et le cue en cours ne bougent pas.
+        if !media || self.cues.get(i).is_some_and(|c| c.control) {
+            return;
+        }
         // Cue Texte : son image a pu être effacée du cache (dossier temporaire vidé) ou être en
         // cours de rendu (texte modifié à l'instant) : elle partira dès qu'elle sera prête.
         self.text_go = None;
@@ -450,6 +465,27 @@ impl Cuelist {
         }
     }
 
+    /// Une couche vient d'être supprimée : les actions qui la visaient disparaissent, les
+    /// suivantes gardent leur cible.
+    pub fn shift_layer_refs(&mut self, removed: usize) {
+        use crate::ext::action::ActionKind;
+        for c in &mut self.cues {
+            c.actions.retain(|a| !matches!(a.kind, ActionKind::Layer { layer, .. } if layer == removed));
+            for a in &mut c.actions {
+                if let ActionKind::Layer { layer, .. } = &mut a.kind {
+                    if *layer > removed {
+                        *layer -= 1;
+                    }
+                }
+            }
+        }
+    }
+
+    /// GO déclenché par un timer arrivé à zéro (pas de protection contre le double appui).
+    pub fn go_from_timer(&mut self, out: &mut OutputLink) {
+        self.go_now(out);
+    }
+
     /// GO accepté : le cue lancé est celui que le GO BACK remettra en attente.
     fn go_now(&mut self, out: &mut OutputLink) {
         if let Some(i) = self.advance(out) {
@@ -465,10 +501,26 @@ impl Cuelist {
             return None;
         }
         if self.standby < self.cues.len() {
-            let i = self.standby;
-            self.play(i, out);
-            self.standby = self.next_index(i).unwrap_or(self.cues.len());
-            return Some(i);
+            let first = self.standby;
+            // Groupe : les cues liés « avec le suivant » partent ensemble ; seul le dernier cue
+            // à média met son image à l'écran.
+            let mut group = vec![first];
+            while self.cues.get(*group.last().unwrap()).is_some_and(|c| c.follow == CueFollow::WithNext) {
+                match self.next_index(*group.last().unwrap()) {
+                    Some(n) if n > *group.last().unwrap() && !group.contains(&n) => group.push(n),
+                    _ => break,
+                }
+            }
+            let carrier = group
+                .iter()
+                .rposition(|&g| self.cues.get(g).is_some_and(|c| !c.control))
+                .unwrap_or(group.len() - 1);
+            for (k, &g) in group.iter().enumerate() {
+                self.play_with(g, out, k == carrier);
+            }
+            let last = *group.last().unwrap();
+            self.standby = self.next_index(last).unwrap_or(self.cues.len());
+            return Some(first);
         }
         None
     }
@@ -498,6 +550,7 @@ impl Cuelist {
             return;
         };
         self.go_mark = None;
+        crate::ext::host().cancel_pending();
         if self.running.is_some() && out.state.owner == Some(Owner::Cuelist) {
             out.send(Command::FadeStop { secs: GO_BACK_FADE });
             self.back_until = Some(
@@ -552,6 +605,7 @@ impl Cuelist {
     /// Arrêter : la Cuelist s'arrête ; la sortie ne passe au noir que si elle passait la Cuelist.
     fn stop(&mut self, out: &mut OutputLink) {
         out.stop_if(Owner::Cuelist);
+        crate::ext::host().cancel_pending();
         self.running = None;
         self.at_end = false;
     }
@@ -1011,6 +1065,75 @@ mod tests {
         out.state.current = None;
         l.tick(&mut out);
         assert_eq!(l.running, None);
+    }
+
+    fn loads(out: &OutputLink) -> Vec<String> {
+        out.sent
+            .iter()
+            .filter_map(|c| match c {
+                Command::Load { path, .. } => Some(Path::new(path).file_stem().unwrap().to_string_lossy().into_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn group_fires_together_and_only_the_last_media_reaches_the_screen() {
+        let mut out = OutputLink::new();
+        let mut l = list(
+            vec![
+                cue("a", CueFollow::WithNext, false),
+                cue("b", CueFollow::WithNext, false),
+                cue("c", CueFollow::Stop, false),
+                cue("d", CueFollow::Stop, false),
+            ],
+            false,
+        );
+        let first = l.advance(&mut out);
+        assert_eq!(first, Some(0));
+        // Un seul média chargé : celui du dernier cue du groupe ; le suivant attend le GO.
+        assert_eq!(loads(&out), vec!["c".to_string()]);
+        assert_eq!(l.running, Some(2));
+        assert_eq!(l.standby, 3);
+        l.advance(&mut out);
+        assert_eq!(loads(&out), vec!["c".to_string(), "d".to_string()]);
+    }
+
+    #[test]
+    fn group_runs_the_actions_of_every_cue_at_once() {
+        use crate::ext::action::{Action, ActionKind};
+        use crate::ext::layers::{Cmd, ExtProject, LayerDef};
+        let mut out = OutputLink::new();
+        crate::ext::host().command(
+            Cmd::Setup(ExtProject { layers: vec![LayerDef::default(), LayerDef::default()], timers: vec![] }),
+            std::time::Instant::now(),
+        );
+        let mut a = cue("a", CueFollow::WithNext, false);
+        a.actions = vec![Action { delay: 0.0, kind: ActionKind::Layer { layer: 0, show: true, fade: Some(0.0) } }];
+        let mut b = cue("b", CueFollow::Stop, false);
+        b.actions = vec![Action { delay: 0.0, kind: ActionKind::Layer { layer: 1, show: true, fade: Some(0.0) } }];
+        let mut l = list(vec![a, b], false);
+        l.advance(&mut out);
+        let h = crate::ext::host();
+        assert!(h.rt.layer_shown(0) && h.rt.layer_shown(1));
+    }
+
+    #[test]
+    fn control_cue_leaves_the_picture_alone() {
+        let mut out = OutputLink::new();
+        let mut ctrl = cue("ctrl", CueFollow::Stop, false);
+        ctrl.control = true;
+        let mut l = list(vec![cue("a", CueFollow::Stop, false), ctrl, cue("b", CueFollow::Stop, false)], false);
+        l.advance(&mut out);
+        playing(&mut out);
+        let n = out.sent.len();
+        l.advance(&mut out);
+        // Rien envoyé à la sortie (ni média, ni arrêt) et « a » reste le cue en cours.
+        assert_eq!(out.sent.len(), n);
+        assert_eq!(l.running, Some(0));
+        assert_eq!(l.standby, 2);
+        l.advance(&mut out);
+        assert_eq!(loaded(&out).as_deref(), Some("b"));
     }
 
     #[test]

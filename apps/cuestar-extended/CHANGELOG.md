@@ -24,12 +24,42 @@ sa propre identité, pour y ajouter des fonctions sans toucher à CueStar.
     alors être relancé) ; pas d'aperçu muet ni de vignette pour une source NDI ; la durée affichée
     d'un cue NDI n'a pas de sens (flux en direct) ; latence pas encore mesurée ; essai sur Mac à faire.
 
-### À venir
-
-Couches d'habillage (PNG, vidéo avec transparence) avec destination public ou
-retour, timer, groupes de cues, sortie DMX (Art-Net, sACN, USB), écran de retour.
+- **Couches d'habillage** (menu **Extended : couches, timers, DMX**, onglet Couches) : image
+  (PNG avec transparence, JPEG…), texte ou timer posés par-dessus l'image, chacun avec un cadre,
+  une opacité, un fondu, et une **destination** : écran public, écran de retour, ou les deux. Les
+  couches suivent l'image (mapping) et ne passent pas au noir avec le fondu au noir. Dessinées sur
+  la GPU du moteur (D3D11 sous Windows, OpenGL sur Mac et Linux). Essayé de bout en bout sur
+  Windows avec le vrai moteur (`tools/essai-extended/essai_couches.py`) : couche publique visible,
+  couche « retour » invisible du public.
+  - Pas encore : vidéo avec transparence en couche.
+- **Timers** : compte à rebours, chronomètre ou heure du jour, affichés par une couche « Timer »
+  (rouge sous un seuil réglable). Lancés, arrêtés, remis à zéro ou fixés par un cue ou par OSC.
+  Option **GO à zéro** : le prochain cue part quand le compte à rebours arrive à zéro.
+- **Écran de retour** (onglet Retour) : une fenêtre qui montre l'image envoyée au public plus les
+  couches « Retour » (timer, texte…) que le public ne voit pas. Même liste de cues, deux écrans.
+  Plein écran par double clic ou F11 une fois la fenêtre posée sur le bon écran.
+- **Groupes de cues** : dans l'éditeur d'un cue, « Groupe : avec le cue suivant ». Un GO lance
+  tout le groupe d'un coup ; seul le dernier cue à média met son image à l'écran, les actions de
+  tous les cues partent.
+- **Cue de contrôle** : ne touche pas à l'image ni au cue en cours, ne lance que ses actions.
+- **Actions de cue** (éditeur du cue > Actions), chacune avec un délai après le GO : valeurs de
+  canaux DMX brutes avec fondu, couleur RVB, RVBW ou gradateur, noir général DMX, couche montrée
+  ou masquée, timer lancé, arrêté, remis à zéro ou fixé. GO BACK et Arrêter annulent les actions
+  qui n'étaient pas encore parties.
+- **Sortie DMX** (onglet DMX) : Art-Net, sACN (E1.31) et USB (Enttec DMX USB Pro et compatibles),
+  plusieurs sorties, univers 1 à 64, 30 images par seconde, fondus. Réglages propres à
+  l'ordinateur (`dmx.json`). Essai de sortie (canal, couleur, noir) dans la fenêtre. Pas de
+  bibliothèque de projecteurs : des valeurs de canaux seulement.
+- **OSC** (même préfixe `/cuestar`) : `timer/<n>/start|stop|reset`, `timer/<n>/set <s>`,
+  `layer/<n>/show|hide [s]`, `layer/<n> <0|1>`, `dmx/<univers>/<canal> <valeur> [s]`,
+  `dmx/blackout [s]`.
+- Un projet qui n'utilise rien d'Extended s'enregistre comme un projet CueStar (aucun champ en
+  plus) ; un projet Extended ouvert dans CueStar perd en silence les couches, timers et actions
+  (champs inconnus ignorés) ; **un projet qui utilise des groupes de cues ne s'ouvre pas dans
+  CueStar** (valeur de suite inconnue) : à vérifier avant de passer d'un logiciel à l'autre.
 
 ### Dans le dépôt
 
 - Nouvelle crate `star-ndi` (envoi, recherche et réception NDI), utilisée par pptStar et par
   Extended ; CueStar garde son propre code NDI.
+- Nouvelle crate `star-dmx` (Art-Net, sACN, USB ; fondus ; RVBW).

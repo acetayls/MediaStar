@@ -232,6 +232,7 @@ impl CueStarApp {
             std::sync::Arc::new(move || ctx.request_repaint()),
         );
         self.cuelist.output_restarted(&self.out);
+        crate::ext::output_restarted(&mut self.out);
         self.monitor.sync(&mut self.out);
     }
 }

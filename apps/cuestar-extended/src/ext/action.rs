@@ -23,16 +23,6 @@ pub enum ColorMode {
     Dimmer,
 }
 
-impl ColorMode {
-    pub fn width(self) -> u16 {
-        match self {
-            ColorMode::Rgb => 3,
-            ColorMode::Rgbw => 4,
-            ColorMode::Dimmer => 1,
-        }
-    }
-}
-
 /// Valeur d'un canal DMX : univers (1 à 64), canal (1 à 512), valeur (0 à 255).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DmxChan {
@@ -190,6 +180,7 @@ impl Host {
     }
 
     /// Des actions attendent encore leur heure.
+    #[cfg(test)]
     pub fn has_pending(&self) -> bool {
         !self.pending.is_empty()
     }

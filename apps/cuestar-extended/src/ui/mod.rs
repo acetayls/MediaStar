@@ -11,6 +11,7 @@ pub(crate) mod missing;
 mod monitor_view;
 mod notes;
 mod osc_window;
+mod extended;
 mod output_view;
 mod presentation;
 mod preview;
@@ -156,6 +157,9 @@ pub struct CueStarApp {
     osc_published: std::time::Instant,
     // ---- module Texte, sur le côté
     notes: notes::NotesPanel,
+    /// Couches d'habillage et timers du projet (CueStar Extended).
+    ext: crate::ext::layers::ExtProject,
+    ext_view: extended::ExtView,
     show_notes: bool,
     // ---- mode Show
     /// « Quitter le mode Show ? » affiché.
@@ -174,6 +178,7 @@ impl CueStarApp {
             star_ui::floating::remember_in(p);
         }
         let prefs = MachinePrefs::load();
+        crate::ext::apply_dmx(&crate::ext::dmx::load());
         star_core::i18n::set_lang(prefs.language);
         let (show_file, recovery) = star_core::show::ShowFile::open(project::APP);
         timefmt::set_timecode(prefs.timecode);
@@ -236,6 +241,8 @@ impl CueStarApp {
             osc_last: None,
             osc_published: std::time::Instant::now(),
             notes: Default::default(),
+            ext: Default::default(),
+            ext_view: Default::default(),
             show_notes: true,
             show_exit: false,
             show_file,
@@ -362,6 +369,12 @@ impl CueStarApp {
         self.presentation.tick(ctx, &mut self.out);
         text_cue::attach(ctx);
         self.cuelist.tick(&mut self.out);
+        for t in crate::ext::frame(&self.ext, &mut self.out) {
+            // Compte à rebours arrivé à zéro : le GO part si le timer est réglé ainsi.
+            if self.ext.timers.get(t).is_some_and(|d| d.go_at_zero) {
+                self.cuelist.go_from_timer(&mut self.out);
+            }
+        }
         self.track_changes();
         self.update_keep_awake();
     }
@@ -584,6 +597,7 @@ impl CueStarApp {
         self.monitor.show(&ctx, &mut self.out, warp);
         self.help.show(&ctx);
         self.osc_window(&ctx);
+        self.extended_window(&ctx);
         if let output_view::Action::Restart = self.output_view.show(
             &ctx,
             &mut self.prefs,

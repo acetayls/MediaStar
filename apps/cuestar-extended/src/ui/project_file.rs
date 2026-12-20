@@ -27,11 +27,13 @@ impl CueStarApp {
             notes: self.notes.texts[0].clone(),
             notes_diaporama: self.notes.texts[1].clone(),
             notes_presentation: self.notes.texts[2].clone(),
+            ext: self.ext.clone(),
         }
     }
 
     pub(super) fn apply_project(&mut self, p: &Project) {
         self.project_name = p.name.clone();
+        self.ext = p.ext.clone();
         self.diaporama.load_data(&p.diaporama);
         self.cuelist.load_data(&p.cuelist);
         self.presentation.load_data(&p.presentation);

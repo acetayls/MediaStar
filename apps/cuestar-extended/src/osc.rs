@@ -256,6 +256,16 @@ pub fn tree(prefix: &str, snap: &Snapshot) -> Value {
         "noir",
         trigger_leaf("Calque noir : bascule ; 1 le met, 0 fait revenir l'image"),
     );
+    add("dmx/blackout", trigger_leaf("Tous les canaux DMX à zéro ; argument facultatif : fondu (s)"));
+    for n in 1..=8 {
+        add(&format!("layer/{n}/show"), trigger_leaf("Montre la couche ; argument facultatif : fondu (s)"));
+        add(&format!("layer/{n}/hide"), trigger_leaf("Masque la couche ; argument facultatif : fondu (s)"));
+    }
+    for n in 1..=4 {
+        for op in ["start", "stop", "reset"] {
+            add(&format!("timer/{n}/{op}"), trigger_leaf("Commande du timer"));
+        }
+    }
     add(
         "output/drops/reset",
         trigger_leaf("Remet à zéro le compteur d'images perdues et retardées"),
@@ -652,6 +662,12 @@ pub const HELP: &[(&str, &str)] = &[
     ("cuelist/loop <0|1>", "boucler la conduite"),
     ("cuelist/transition <cut|black|fade|dip|push|cover|uncover|wipe|iris|zoom> [s]", "transition du cue en attente et durée"),
     ("cuelist/text <i> <texte>", "remplace le texte du cue Texte n° i (à l'écran tout de suite s'il est à l'antenne)"),
+    ("timer/<n>/start | stop | reset", "timer n° n (1 = premier) : lancer, arrêter, remettre à zéro"),
+    ("timer/<n>/set <s>", "fixe la valeur du timer en secondes"),
+    ("layer/<n>/show | hide [s]", "montre ou masque la couche n° n, avec un fondu de s secondes (sinon celui de la couche)"),
+    ("layer/<n> <0|1>", "masque (0) ou montre (1) la couche n° n"),
+    ("dmx/<univers>/<canal> <valeur> [s]", "canal DMX à la valeur 0 à 255, avec un fondu de s secondes"),
+    ("dmx/blackout [s]", "tous les canaux DMX à zéro, avec un fondu de s secondes"),
     ("diaporama/play | pause | toggle | stop", "transport du Diaporama"),
     ("diaporama/next | prev", "média suivant / précédent"),
     ("diaporama/goto <i>", "média n° i (1 = premier)"),
