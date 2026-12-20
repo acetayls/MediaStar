@@ -625,16 +625,14 @@ enum Side {
     Text,
 }
 
-/// Poignée de déplacement d'un panneau latéral : toute la ligne d'en-tête se saisit et se glisse
-/// sur un autre panneau pour échanger leurs places.
+/// Poignée de déplacement d'un panneau latéral (le symbole « ⠿ ») : se glisse sur un autre
+/// panneau pour échanger leurs places.
 fn side_grip(ui: &mut egui::Ui, side: Side) {
-    let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), 22.0));
     let r = ui
-        .interact(rect, ui.make_persistent_id(("poignee", side as u8)), egui::Sense::drag())
+        .add(egui::Label::new(RichText::new("⠿").color(TEXT_DIM)).sense(egui::Sense::drag()))
         .on_hover_cursor(egui::CursorIcon::Grab)
         .on_hover_text(tr("Glisser sur un autre panneau pour changer l'ordre", "Drag onto another panel to change the order"));
     r.dnd_set_drag_payload(side);
-    ui.label(RichText::new("⠿").color(TEXT_DIM));
 }
 
 /// Pendant un glissement, le panneau survolé s'entoure ; au relâchement les deux échangent leurs places.
