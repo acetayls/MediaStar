@@ -39,45 +39,36 @@ impl Cuelist {
                 let add = add_button(ui, tr("Ajouter un cue", "Add a cue"), !star_core::show::is_on());
                 egui::Popup::menu(&add).show(|ui| {
                     let free = self.dialogs.open.is_none();
-                    if ui.add_enabled(free, egui::Button::new(tr("Des fichiers…", "Files…"))).clicked() {
+                    if ui.add_enabled(free, egui::Button::new(tr("Fichiers…", "Files…"))).clicked() {
                         ui.close();
                         self.dialogs.show(ui.ctx(), FilePick::AddFiles, star_ui::dialogs::Kind::OpenMany(media_filter()));
                     }
-                    if ui.add_enabled(free, egui::Button::new(tr("Un dossier…", "A folder…"))).clicked() {
+                    if ui.add_enabled(free, egui::Button::new(tr("Dossier…", "Folder…"))).clicked() {
                         ui.close();
                         self.dialogs.show(ui.ctx(), FilePick::AddFolder, star_ui::dialogs::Kind::Folder);
                     }
                     ui.separator();
-                    if ui.button(tr("Un cue DMX", "A DMX cue")).clicked() {
+                    if ui.add_enabled(free, egui::Button::new(tr("Vidéo…", "Video…"))).clicked() {
                         ui.close();
-                        let mut c = CueData::default();
-                        c.name = "DMX".into();
-                        c.control = true;
-                        c.actions = vec![crate::ext::action::Action {
-                            delay: 0.0,
-                            kind: crate::ext::action::ActionKind::Dmx {
-                                look: vec![crate::ext::action::DmxChan { universe: crate::ext::prefs::dmx_universe(), channel: 1, value: 255 }],
-                                fade: 1.0,
-                            },
-                        }];
-                        self.cues.push(c);
+                        self.dialogs.show(ui.ctx(), FilePick::AddFiles, star_ui::dialogs::Kind::OpenMany(star_ui::dialogs::Filter::new(tr("Vidéos", "Videos"), &["mp4", "mov", "mkv", "avi", "webm", "m4v", "mxf", "mpg", "mpeg", "ts", "wmv"])));
                     }
-                    if ui.button(tr("Un groupe", "A group")).on_hover_text(tr("Glissez des cues sous l'en-tête : ils partent ensemble au même GO", "Drag cues under the header: they all start on the same GO")).clicked() {
+                    if ui.add_enabled(free, egui::Button::new(tr("Image…", "Image…"))).clicked() {
                         ui.close();
-                        let mut c = CueData::default();
-                        c.name = tr("Groupe", "Group").into();
-                        c.control = true;
-                        c.follow = CueFollow::WithNext;
-                        self.cues.push(c);
+                        self.dialogs.show(ui.ctx(), FilePick::AddFiles, star_ui::dialogs::Kind::OpenMany(star_ui::dialogs::Filter::new(tr("Images", "Images"), &["jpg", "jpeg", "png", "bmp", "gif", "tif", "tiff", "webp"])));
                     }
-                    if ui.button(tr("Un cue de contrôle (couches, timers)", "A control cue (layers, timers)")).clicked() {
+                    ui.separator();
+                    if ui.button(tr("Noir", "Black")).on_hover_text(tr("Coupe l'image (avec la transition du cue)", "Cuts the picture (with the cue's transition)")).clicked() {
                         ui.close();
-                        let mut c = CueData::default();
-                        c.name = tr("Contrôle", "Control").into();
-                        c.control = true;
-                        self.cues.push(c);
+                        self.cues.push(CueData::black());
                     }
-                    ui.menu_button(tr("Une source NDI", "An NDI source"), |ui| {
+                    if ui.button(tr("Texte", "Text")).on_hover_text(tr("Un texte mis en forme sur un fond (titre, nom d'un intervenant…), réglé dans « Réglages… »", "Formatted text on a background (title, speaker's name…), set up in \"Settings…\"")).clicked() {
+                        ui.close();
+                        self.cues.push(super::text_cue::new_cue());
+                        self.editor = Some(self.cues.len() - 1);
+                        self.raise_editor = true;
+                    }
+                    ui.separator();
+                    ui.menu_button(tr("NDI", "NDI"), |ui| {
                         if self.ndi_finder.is_none() {
                             self.ndi_finder = star_ndi::Finder::new(true).ok();
                         }
@@ -107,7 +98,7 @@ impl Cuelist {
                         // La liste se met à jour toute seule pendant que le menu est ouvert.
                         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
                     });
-                    ui.menu_button(tr("Un cue pptStar", "A pptStar cue"), |ui| {
+                    ui.menu_button(tr("pptStar", "pptStar"), |ui| {
                         if self.ndi_finder.is_none() {
                             self.ndi_finder = star_ndi::Finder::new(true).ok();
                         }
@@ -137,29 +128,54 @@ impl Cuelist {
                             }];
                             self.cues.push(c);
                         }
+                        ui.separator();
+                        if ui.button(tr("Commande : diapo suivante", "Command: next slide")).on_hover_text(tr("Cue de contrôle : diapo suivante, précédente, aller à… (sans changer l'image)", "Control cue: next, previous, go to… (picture unchanged)")).clicked() {
+                            ui.close();
+                            let mut c = CueData::default();
+                            c.name = tr("Diapo suivante", "Next slide").into();
+                            c.control = true;
+                            c.actions = vec![crate::ext::action::Action {
+                                delay: 0.0,
+                                kind: crate::ext::action::ActionKind::Ppt { op: crate::ext::action::PptOp::Next, host: "127.0.0.1".into(), port: crate::ext::action::PPT_PORT },
+                            }];
+                            self.cues.push(c);
+                        }
                         ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
                     });
-                    if ui.button(tr("Un cue de commande pptStar", "A pptStar command cue")).on_hover_text(tr("Cue de contrôle : diapo suivante, précédente, aller à… (sans changer l'image)", "Control cue: next, previous, go to… (picture unchanged)")).clicked() {
+                    ui.separator();
+                    if ui.button(tr("DMX", "DMX")).clicked() {
                         ui.close();
                         let mut c = CueData::default();
-                        c.name = tr("Diapo suivante", "Next slide").into();
+                        c.name = "DMX".into();
                         c.control = true;
                         c.actions = vec![crate::ext::action::Action {
                             delay: 0.0,
-                            kind: crate::ext::action::ActionKind::Ppt { op: crate::ext::action::PptOp::Next, host: "127.0.0.1".into(), port: crate::ext::action::PPT_PORT },
+                            kind: crate::ext::action::ActionKind::Dmx {
+                                look: vec![crate::ext::action::DmxChan { universe: crate::ext::prefs::dmx_universe(), channel: 1, value: 255 }],
+                                fade: 1.0,
+                            },
                         }];
                         self.cues.push(c);
                     }
-                    ui.separator();
-                    if ui.button(tr("Un cue Noir", "A Black cue")).on_hover_text(tr("Coupe l'image (avec la transition du cue)", "Cuts the picture (with the cue's transition)")).clicked() {
+                    if ui.add_enabled(free, egui::Button::new(tr("Audio…", "Audio…"))).clicked() {
                         ui.close();
-                        self.cues.push(CueData::black());
+                        self.dialogs.show(ui.ctx(), FilePick::AddFiles, star_ui::dialogs::Kind::OpenMany(star_ui::dialogs::Filter::new(tr("Sons", "Sounds"), &["mp3", "wav", "flac", "aac", "m4a", "ogg"])));
                     }
-                    if ui.button(tr("Un cue Texte", "A Text cue")).on_hover_text(tr("Un texte mis en forme sur un fond (titre, nom d'un intervenant…), réglé dans « Réglages… »", "Formatted text on a background (title, speaker's name…), set up in \"Settings…\"")).clicked() {
+                    ui.separator();
+                    if ui.button(tr("Groupe", "Group")).on_hover_text(tr("Glissez des cues sous l'en-tête : ils partent ensemble au même GO", "Drag cues under the header: they all start on the same GO")).clicked() {
                         ui.close();
-                        self.cues.push(super::text_cue::new_cue());
-                        self.editor = Some(self.cues.len() - 1);
-                        self.raise_editor = true;
+                        let mut c = CueData::default();
+                        c.name = tr("Groupe", "Group").into();
+                        c.control = true;
+                        c.follow = CueFollow::WithNext;
+                        self.cues.push(c);
+                    }
+                    if ui.button(tr("Contrôle", "Control")).on_hover_text(tr("Cue sans image : couches, timers, DMX, PowerPoint", "Cue without picture: layers, timers, DMX, PowerPoint")).clicked() {
+                        ui.close();
+                        let mut c = CueData::default();
+                        c.name = tr("Contrôle", "Control").into();
+                        c.control = true;
+                        self.cues.push(c);
                     }
                 });
                 if ui
