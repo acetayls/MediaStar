@@ -222,7 +222,29 @@ impl Cuelist {
                 ui.horizontal(|ui| {
                     let txt = c.path.as_ref().map(|p| p.display().to_string()).unwrap_or_else(|| tr("Noir (pas de média)", "Black (no media)").into());
                     ui.label(RichText::new(txt).color(TEXT_DIM).small());
-                    if ui.add_enabled(self.dialogs.open.is_none(), egui::Button::new(tr("Changer…", "Change…"))).clicked() {
+                    let ndi_now: Option<String> = c.path.as_deref().and_then(|p| crate::output::ndi_in::source_of(&p.to_string_lossy()).map(str::to_string));
+                    if let Some(current) = ndi_now {
+                        // Cue NDI : on change de source parmi celles vues sur le réseau.
+                        if self.ndi_finder.is_none() {
+                            self.ndi_finder = star_ndi::Finder::new(true).ok();
+                        }
+                        let sources: Vec<String> = self.ndi_finder.as_ref().map(|f| f.sources().into_iter().map(|s| s.name).collect()).unwrap_or_default();
+                        egui::ComboBox::from_id_salt(("cl-ndi", i)).selected_text(tr("Changer de source NDI", "Change NDI source")).show_ui(ui, |ui| {
+                            if sources.is_empty() {
+                                ui.label(tr("Aucune source NDI vue sur le réseau", "No NDI source on the network"));
+                            }
+                            for s in &sources {
+                                if ui.selectable_label(*s == current, s).clicked() {
+                                    // Le nom du cue suit la source tant qu'il portait son nom.
+                                    if c.name == current || c.name.is_empty() {
+                                        c.name = s.clone();
+                                    }
+                                    c.path = Some(std::path::PathBuf::from(crate::output::ndi_in::path_for(s)));
+                                }
+                            }
+                        });
+                        ui.ctx().request_repaint_after(std::time::Duration::from_secs(1));
+                    } else if ui.add_enabled(self.dialogs.open.is_none(), egui::Button::new(tr("Changer…", "Change…"))).clicked() {
                         self.dialogs.show(ui.ctx(), FilePick::Change(i), star_ui::dialogs::Kind::Open(media_filter()));
                     }
                 });
