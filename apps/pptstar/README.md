@@ -1,5 +1,7 @@
 # pptStar
 
+Fenêtre de pilotage (état, commandes, écran et aperçu, écran virtuel) ; sans elle : `--sans-fenetre`.
+
 Agent qui pilote PowerPoint en OSC et envoie l'image du diaporama en NDI (source « pptStar »).
 Indépendant de MediaStar pour l'instant : aucune autre appli de la suite n'en dépend.
 
@@ -7,6 +9,8 @@ Indépendant de MediaStar pour l'instant : aucune autre appli de la suite n'en d
 pptstar --list-monitors          # numérote les écrans
 pptstar --monitor 1 --fps 30     # diaporama placé sur l'écran 1, envoyé en NDI
 pptstar --local                  # OSC accepté depuis ce PC seulement
+pptstar --virtuel                # macOS : crée un écran virtuel et y place le diaporama
+pptstar --sans-fenetre           # sans fenêtre, dans le terminal
 ```
 
 Options : `--port` (OSC, 9100 ; OSCQuery sur port + 1), `--name` (nom NDI et OSC), `--monitor`,

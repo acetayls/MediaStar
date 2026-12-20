@@ -2,7 +2,7 @@
 //! « diapo suivante » joue l'étape d'animation suivante avant de changer de diapo.
 
 use super::com::{init_thread, to_i32, to_string, Disp};
-use super::{Cmd, Shared, State};
+use super::{Cmd, Place, Shared, State};
 use crossbeam_channel::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 use windows::Win32::Foundation::{HWND, RECT};
@@ -15,19 +15,20 @@ const PROGID: &str = "PowerPoint.Application";
 /// ppShowTypeSpeaker : plein écran, piloté par l'intervenant.
 const SHOW_SPEAKER: i32 = 1;
 
-pub fn spawn(rx: Receiver<Cmd>, state: Shared, rect: Option<(i32, i32, i32, i32)>) {
+pub fn spawn(rx: Receiver<Cmd>, state: Shared, rect: Place) {
     std::thread::Builder::new()
         .name("powerpoint".into())
         .spawn(move || run(rx, state, rect))
         .expect("fil PowerPoint");
 }
 
-fn run(rx: Receiver<Cmd>, state: Shared, rect: Option<(i32, i32, i32, i32)>) {
+fn run(rx: Receiver<Cmd>, state: Shared, place: Place) {
     init_thread();
     let mut app: Option<Disp> = None;
     loop {
         match rx.recv_timeout(Duration::from_millis(250)) {
             Ok(cmd) => {
+                let rect = place.lock().ok().and_then(|g| *g);
                 let r = connect(&mut app).and_then(|a| apply(a, &cmd, rect));
                 if let Err(e) = r {
                     // Connexion perdue (PowerPoint fermé) : on se reconnectera à la commande suivante.

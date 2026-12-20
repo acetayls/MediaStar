@@ -45,9 +45,13 @@ pub struct State {
 
 pub type Shared = Arc<Mutex<State>>;
 
+/// Rectangle (x, y, largeur, hauteur) où placer le diaporama ; modifiable à chaud (choix de
+/// l'écran dans la fenêtre). `None` : PowerPoint choisit.
+pub type Place = Arc<Mutex<Option<(i32, i32, i32, i32)>>>;
+
 /// Démarre le fil de pilotage ; `monitor` : rectangle (x, y, largeur, hauteur) où placer le
 /// diaporama, ou `None` pour laisser PowerPoint choisir.
-pub fn spawn(rx: Receiver<Cmd>, state: Shared, rect: Option<(i32, i32, i32, i32)>) {
+pub fn spawn(rx: Receiver<Cmd>, state: Shared, rect: Place) {
     #[cfg(windows)]
     win::spawn(rx, state, rect);
     #[cfg(target_os = "macos")]
@@ -69,4 +73,21 @@ pub fn probe() -> Result<State, String> {
     return mac::probe();
     #[cfg(not(any(windows, target_os = "macos")))]
     Err("PowerPoint n'existe pas sur ce système".into())
+}
+
+/// Fenêtres de PowerPoint avant un changement d'écrans (macOS ; ailleurs : rien).
+pub type WindowSnapshot = Vec<(String, i32, i32)>;
+
+pub fn snapshot_windows() -> WindowSnapshot {
+    #[cfg(target_os = "macos")]
+    return mac::snapshot_windows();
+    #[cfg(not(target_os = "macos"))]
+    Vec::new()
+}
+
+pub fn restore_windows(snap: &WindowSnapshot) {
+    #[cfg(target_os = "macos")]
+    mac::restore_windows(snap);
+    #[cfg(not(target_os = "macos"))]
+    let _ = snap;
 }

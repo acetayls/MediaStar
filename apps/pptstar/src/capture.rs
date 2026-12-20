@@ -97,6 +97,11 @@ mod imp {
             }
         }
 
+        /// Taille en pixels de l'image de `buf`.
+        pub fn size(&self) -> (usize, usize) {
+            (self.m.w.max(0) as usize, self.m.h.max(0) as usize)
+        }
+
         /// Copie l'écran dans `buf` (BGRA, lignes jointives, de haut en bas).
         pub fn grab(&mut self) -> Result<(), String> {
             unsafe {
@@ -155,6 +160,9 @@ impl Grabber {
     pub fn new(_: &Monitor) -> Result<Self, String> {
         Err("capture d'écran pas disponible sur ce système".into())
     }
+    pub fn size(&self) -> (usize, usize) {
+        (0, 0)
+    }
     pub fn grab(&mut self) -> Result<(), String> {
         Err("capture d'écran pas disponible sur ce système".into())
     }
@@ -202,6 +210,18 @@ mod mac {
         fn CGImageGetDataProvider(img: *mut c_void) -> *mut c_void;
         fn CGDataProviderCopyData(p: *mut c_void) -> *const c_void;
         fn CGImageRelease(img: *mut c_void);
+        fn CGDisplayIsActive(id: u32) -> u32;
+        fn CGDisplayIsOnline(id: u32) -> u32;
+        fn CGDisplayIsAsleep(id: u32) -> u32;
+        fn CGDisplayIsInMirrorSet(id: u32) -> u32;
+        fn CGPreflightScreenCaptureAccess() -> bool;
+    }
+
+    /// État CoreGraphics d'un écran, pour le journal.
+    pub fn diag(id: u32) -> String {
+        unsafe {
+            format!("écran {id} : actif {}, en ligne {}, en veille {}, recopie {}, autorisation capture {}", CGDisplayIsActive(id), CGDisplayIsOnline(id), CGDisplayIsAsleep(id), CGDisplayIsInMirrorSet(id), CGPreflightScreenCaptureAccess())
+        }
     }
     #[link(name = "CoreFoundation", kind = "framework")]
     extern "C" {
@@ -244,25 +264,52 @@ mod mac {
         id: u32,
         w: usize,
         h: usize,
+        /// ScreenCaptureKit, quand CGDisplayCreateImage ne rend rien (écran virtuel).
+        sck: Option<crate::sck::Sck>,
         pub buf: Vec<u8>,
     }
 
     impl Grabber {
         pub fn new(m: &Monitor) -> Result<Self, String> {
             let (w, h) = (m.w.max(0) as usize, m.h.max(0) as usize);
-            Ok(Self { id: m.id, w, h, buf: vec![0; w * h * 4] })
+            Ok(Self { id: m.id, w, h, sck: None, buf: vec![0; w * h * 4] })
+        }
+
+        fn grab_sck(&mut self) -> Result<(), String> {
+            if self.sck.is_none() {
+                self.sck = Some(crate::sck::Sck::new(self.id)?);
+            }
+            let (w, h) = (self.w, self.h);
+            self.sck.as_ref().expect("sck").grab(&mut self.buf, w, h)
+        }
+
+        /// Taille en pixels de l'image de `buf` (celle de la dernière capture).
+        pub fn size(&self) -> (usize, usize) {
+            (self.w, self.h)
         }
 
         /// Copie l'écran dans `buf` (BGRA, lignes jointives, de haut en bas).
         pub fn grab(&mut self) -> Result<(), String> {
+            if self.sck.is_some() {
+                return self.grab_sck();
+            }
             unsafe {
                 let img = CGDisplayCreateImage(self.id);
                 if img.is_null() {
-                    return Err("capture : écran inaccessible (autorisation « Enregistrement de l'écran » ?)".into());
+                    // L'écran virtuel (diaporama plein écran) ne se laisse pas lire ainsi.
+                    return self.grab_sck().map_err(|e| format!("capture : écran inaccessible ({e})"));
                 }
                 let result = (|| {
-                    if CGImageGetWidth(img) != self.w || CGImageGetHeight(img) != self.h {
-                        return Err("capture : la taille de l'écran a changé, relancer pptStar".to_string());
+                    // Écran Retina : l'image est en pixels réels, deux fois la taille en points
+                    // annoncée par CGDisplayPixelsWide. On suit la taille de l'image.
+                    let (iw, ih) = (CGImageGetWidth(img), CGImageGetHeight(img));
+                    if iw == 0 || ih == 0 {
+                        return Err("capture : image vide".to_string());
+                    }
+                    if iw != self.w || ih != self.h {
+                        self.w = iw;
+                        self.h = ih;
+                        self.buf = vec![0; iw * ih * 4];
                     }
                     if CGImageGetBitsPerPixel(img) != 32 {
                         return Err("capture : format de pixels inattendu".to_string());
@@ -294,7 +341,7 @@ mod mac {
 }
 
 #[cfg(target_os = "macos")]
-pub use mac::{dpi_aware, monitors, Grabber};
+pub use mac::{diag, dpi_aware, monitors, Grabber};
 
 #[cfg(all(test, windows))]
 mod tests {

@@ -10,6 +10,9 @@ license.workspace = true
 star-ndi.workspace = true
 star-remote.workspace = true
 star-core.workspace = true
+star-ui.workspace = true
+eframe.workspace = true
+egui.workspace = true
 rosc = "0.11"
 serde_json = "1"
 crossbeam-channel = "0.5"
@@ -25,3 +28,16 @@ windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_HiDpi",
 ] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Écran virtuel (API privée CGVirtualDisplay, appelée par son nom à l'exécution).
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSString", "NSObject", "NSError"] }
+# Capture d'un écran par ScreenCaptureKit (écran virtuel : CGDisplayCreateImage n'y voit rien).
+block2 = "0.6"
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFBase", "CFCGTypes"] }
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGImage", "CGColorSpace", "CGContext", "CGBitmapContext", "CGGeometry", "objc2", "libc"] }
+objc2-screen-capture-kit = { version = "0.3", default-features = false, features = ["std", "block2", "dispatch2", "objc2-core-graphics", "SCShareableContent", "SCScreenshotManager", "SCStream", "objc2-core-media"] }
+# Son de PowerPoint : flux ScreenCaptureKit (audio seul), reçu par une classe Objective-C.
+dispatch2 = "0.3"
+objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer"] }

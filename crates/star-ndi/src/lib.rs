@@ -96,11 +96,13 @@ const TIMECODE_SYNTHESIZE: i64 = i64::MAX;
 const COLOR_BGRX_BGRA: c_int = 0;
 const BANDWIDTH_HIGHEST: c_int = 100;
 const FRAME_VIDEO: c_int = 1;
+const FRAME_AUDIO: c_int = 2;
 
 struct Lib {
     send_create: unsafe extern "C" fn(*const SendCreate) -> Instance,
     send_destroy: unsafe extern "C" fn(Instance),
     send_video: unsafe extern "C" fn(Instance, *const VideoFrameV2),
+    send_audio: unsafe extern "C" fn(Instance, *const AudioFrameV2),
     send_connections: unsafe extern "C" fn(Instance, u32) -> c_int,
     find_create: unsafe extern "C" fn(*const FindCreate) -> Instance,
     find_destroy: unsafe extern "C" fn(Instance),
@@ -116,6 +118,7 @@ struct Lib {
         u32,
     ) -> c_int,
     recv_free_video: unsafe extern "C" fn(Instance, *const VideoFrameV2),
+    recv_free_audio: unsafe extern "C" fn(Instance, *const AudioFrameV2),
     recv_connections: unsafe extern "C" fn(Instance) -> c_int,
     version: String,
     _lib: Library,
@@ -199,6 +202,7 @@ unsafe fn open(l: Library, p: &std::path::Path) -> Result<Lib, String> {
         send_create: sym!("NDIlib_send_create"),
         send_destroy: sym!("NDIlib_send_destroy"),
         send_video: sym!("NDIlib_send_send_video_v2"),
+        send_audio: sym!("NDIlib_send_send_audio_v2"),
         send_connections: sym!("NDIlib_send_get_no_connections"),
         find_create: sym!("NDIlib_find_create_v2"),
         find_destroy: sym!("NDIlib_find_destroy"),
@@ -208,6 +212,7 @@ unsafe fn open(l: Library, p: &std::path::Path) -> Result<Lib, String> {
         recv_destroy: sym!("NDIlib_recv_destroy"),
         recv_capture: sym!("NDIlib_recv_capture_v2"),
         recv_free_video: sym!("NDIlib_recv_free_video_v2"),
+        recv_free_audio: sym!("NDIlib_recv_free_audio_v2"),
         recv_connections: sym!("NDIlib_recv_get_no_connections"),
         version: String::new(),
         _lib: l,
@@ -265,6 +270,8 @@ pub struct Sender {
 }
 
 unsafe impl Send for Sender {}
+// Le SDK NDI permet d'envoyer l'image et le son depuis deux fils sur la même source.
+unsafe impl Sync for Sender {}
 
 impl Sender {
     pub fn new(name: &str) -> Result<Self, String> {
@@ -308,6 +315,25 @@ impl Sender {
             timestamp: 0,
         };
         unsafe { (self.lib.send_video)(self.inst, &frame) };
+    }
+
+    /// Envoie du son : `planar` contient les canaux l'un après l'autre (`samples` échantillons
+    /// flottants par canal). Peut être appelé depuis un autre fil que l'envoi d'images.
+    pub fn send_audio(&self, sample_rate: i32, channels: i32, samples: i32, planar: &[f32]) {
+        if channels <= 0 || samples <= 0 || planar.len() < (channels * samples) as usize {
+            return;
+        }
+        let frame = AudioFrameV2 {
+            sample_rate,
+            no_channels: channels,
+            no_samples: samples,
+            timecode: TIMECODE_SYNTHESIZE,
+            data: planar.as_ptr(),
+            channel_stride: samples * 4,
+            metadata: std::ptr::null(),
+            timestamp: 0,
+        };
+        unsafe { (self.lib.send_audio)(self.inst, &frame) };
     }
 
     /// Récepteurs connectés (0 : personne ne regarde, on peut ne rien capturer).
@@ -415,6 +441,16 @@ pub struct Receiver {
 
 unsafe impl Send for Receiver {}
 
+/// Résumé d'un paquet de son reçu.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AudioInfo {
+    pub sample_rate: i32,
+    pub channels: usize,
+    pub samples: usize,
+    /// Plus forte valeur absolue du paquet (0 : silence).
+    pub peak: f32,
+}
+
 impl Receiver {
     /// Se connecte à la source `source` (nom complet vu par [`Finder`]).
     pub fn connect(source: &str, recv_name: &str) -> Result<Self, String> {
@@ -478,6 +514,28 @@ impl Receiver {
         };
         unsafe { (self.lib.recv_free_video)(self.inst, &v) };
         frame
+    }
+
+    /// Attend jusqu'à `ms` millisecondes un paquet de son ; `None` si rien n'est venu. Les images
+    /// vidéo reçues entre-temps sont jetées.
+    pub fn capture_audio(&self, ms: u32) -> Option<AudioInfo> {
+        let mut a = unsafe { std::mem::zeroed::<AudioFrameV2>() };
+        let kind = unsafe { (self.lib.recv_capture)(self.inst, std::ptr::null_mut(), &mut a, std::ptr::null_mut(), ms) };
+        if kind != FRAME_AUDIO {
+            return None;
+        }
+        let (ch, n) = (a.no_channels.max(0) as usize, a.no_samples.max(0) as usize);
+        let stride = (a.channel_stride.max(0) as usize) / 4;
+        let mut peak = 0f32;
+        if !a.data.is_null() && stride >= n {
+            for c in 0..ch {
+                let s = unsafe { std::slice::from_raw_parts(a.data.add(c * stride), n) };
+                peak = s.iter().fold(peak, |m, v| m.max(v.abs()));
+            }
+        }
+        let info = AudioInfo { sample_rate: a.sample_rate, channels: ch, samples: n, peak };
+        unsafe { (self.lib.recv_free_audio)(self.inst, &a) };
+        Some(info)
     }
 
     /// Émetteurs connectés (0 : la source est perdue).
