@@ -46,6 +46,9 @@ pub struct Cuelist {
     editor: Option<usize>,
     /// « Réglages… » demandé alors que l'éditeur est déjà ouvert : le ramener au premier plan.
     raise_editor: bool,
+    /// Extended : état de la fenêtre (copié par l'application) et clic sur le bouton « Extended ».
+    pub ext_open: bool,
+    pub ext_toggle: bool,
     pending_play: Option<usize>,
     pending_go: bool,
     /// Aperçu muet de l'éditeur de cue (processus lancé à la première ouverture).

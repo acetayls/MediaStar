@@ -169,13 +169,6 @@ impl CueStarApp {
                         self.osc_open = !self.osc_open;
                     }
                     if ui
-                        .add(app_bar::text_button("Extended", self.ext_view.open))
-                        .on_hover_text(tr("Couches d'habillage, timers, sortie DMX, écran de retour", "Layers, timers, DMX output, return screen"))
-                        .clicked()
-                    {
-                        self.ext_view.open = !self.ext_view.open;
-                    }
-                    if ui
                         .add(app_bar::text_button("Monitoring", self.monitor.open))
                         .on_hover_text(tr("Fenêtre flottante : retour de l'image envoyée sur la sortie", "Floating window: return of the picture sent to the output"))
                         .clicked()

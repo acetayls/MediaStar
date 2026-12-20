@@ -36,7 +36,7 @@ impl Cuelist {
             ui.set_width(width);
             ui.set_min_height(area.height() - 16.0);
             ui.horizontal(|ui| {
-                let add = add_button(ui, tr("Ajouter des médias", "Add media"), !star_core::show::is_on());
+                let add = add_button(ui, tr("Ajouter un cue", "Add a cue"), !star_core::show::is_on());
                 egui::Popup::menu(&add).show(|ui| {
                     let free = self.dialogs.open.is_none();
                     if ui.add_enabled(free, egui::Button::new(tr("Des fichiers…", "Files…"))).clicked() {
@@ -56,6 +56,14 @@ impl Cuelist {
                             delay: 0.0,
                             kind: crate::ext::action::ActionKind::DmxColor { universe: 1, channel: 1, mode: crate::ext::action::ColorMode::Rgb, rgb: [255, 255, 255], fade: 1.0 },
                         }];
+                        self.cues.push(c);
+                    }
+                    if ui.button(tr("Un groupe", "A group")).on_hover_text(tr("Glissez des cues sous l'en-tête : ils partent ensemble au même GO", "Drag cues under the header: they all start on the same GO")).clicked() {
+                        ui.close();
+                        let mut c = CueData::default();
+                        c.name = tr("Groupe", "Group").into();
+                        c.control = true;
+                        c.follow = CueFollow::WithNext;
                         self.cues.push(c);
                     }
                     if ui.button(tr("Un cue de contrôle (couches, timers)", "A control cue (layers, timers)")).clicked() {
@@ -107,6 +115,13 @@ impl Cuelist {
                         self.raise_editor = true;
                     }
                 });
+                if ui
+                    .selectable_label(self.ext_open, "Extended")
+                    .on_hover_text(tr("Couches d'habillage, timers, sortie DMX, écran de retour", "Layers, timers, DMX output, return screen"))
+                    .clicked()
+                {
+                    self.ext_toggle = true;
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.selectable_label(!self.hide_preview, tr("Aperçu", "Preview")).on_hover_text(tr("Afficher ou masquer l'aperçu (CURRENT, NEXT)", "Show or hide the preview (CURRENT, NEXT)")).clicked() {
                         self.hide_preview = !self.hide_preview;
@@ -214,10 +229,10 @@ impl Cuelist {
                     .fill(idle_fill)
                     .stroke(Stroke::new(1.0, if standby < len { ACCENT.gamma_multiply(0.7) } else { BORDER }))
                     .corner_radius(4)
-                    .inner_margin(8)
+                    .inner_margin(6)
                     .show(ui, |ui| {
-                        ui.set_width(width - 18.0 - go_w - ui.spacing().item_spacing.x);
-                        ui.set_min_height(96.0 - 18.0);
+                        ui.set_width(width - 14.0 - go_w - ui.spacing().item_spacing.x);
+                        ui.set_min_height(58.0 - 12.0);
                         // La rangée est horizontale : la carte, elle, s'empile de haut en bas.
                         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
                             let title = if chained_from.is_some() { tr("ENCHAÎNÉ", "CHAINED") } else { tr("SUIVANT", "NEXT") };
@@ -229,7 +244,7 @@ impl Cuelist {
                             });
                             match self.cues.get(standby) {
                                 Some(c) => {
-                                    ui.add(egui::Label::new(RichText::new(format!("{}  {}", standby + 1, c.name)).strong().size(18.0).color(ACCENT)).truncate());
+                                    ui.add(egui::Label::new(RichText::new(format!("{}  {}", standby + 1, c.name)).strong().size(16.0).color(ACCENT)).truncate());
                                     let next = match &next_name {
                                         Some((n, name)) if *n == 0 && standby + 1 == len => trf!("Ensuite : retour au début, {}  {}", "Then: back to the start, {}  {}", n + 1, name),
                                         Some((n, name)) => trf!("Ensuite : {}  {}", "Then: {}  {}", n + 1, name),
@@ -238,7 +253,7 @@ impl Cuelist {
                                     ui.add(egui::Label::new(RichText::new(next).small().color(TEXT_DIM)).truncate());
                                 }
                                 None => {
-                                    let txt = if len == 0 { tr("Ajoutez des médias à la conduite", "Add media to the cuelist") } else { tr("Fin de la conduite", "End of the cuelist") };
+                                    let txt = if len == 0 { tr("Ajoutez un cue à la conduite", "Add a cue to the cuelist") } else { tr("Fin de la conduite", "End of the cuelist") };
                                     ui.label(RichText::new(txt).size(18.0).color(TEXT_DIM));
                                     ui.label(RichText::new(tr("Cliquez sur un cue pour le mettre en attente", "Click a cue to put it on standby")).small().color(TEXT_DIM));
                                 }

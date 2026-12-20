@@ -615,7 +615,13 @@ impl CueStarApp {
             .show(ui, |ui| match self.tab {
                 Tab::Diaporama => self.diaporama.ui(ui, &mut self.out, typing),
                 Tab::Presentation => self.presentation.ui(ui, &mut self.out, typing),
-                Tab::Cuelist => self.cuelist.ui(ui, &mut self.out, typing),
+                Tab::Cuelist => {
+                    self.cuelist.ext_open = self.ext_view.open;
+                    self.cuelist.ui(ui, &mut self.out, typing);
+                    if std::mem::take(&mut self.cuelist.ext_toggle) {
+                        self.ext_view.open = !self.ext_view.open;
+                    }
+                }
             });
 
         self.confirm_windowed_dialog(&ctx);

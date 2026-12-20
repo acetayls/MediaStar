@@ -324,8 +324,21 @@ impl Cuelist {
         });
         if let Some((from, to)) = moved.filter(|_| !locked) {
             if from < self.cues.len() {
-                let c = self.cues.remove(from);
+                // Sorti d'un groupe : le cue le quitte, et le cue d'avant ferme le groupe s'il en était le dernier.
+                let was_last = self.cues[from].follow == CueFollow::Stop && from > 0 && self.cues[from - 1].follow == CueFollow::WithNext;
+                if was_last {
+                    self.cues[from - 1].follow = CueFollow::Stop;
+                }
+                let mut c = self.cues.remove(from);
+                if c.follow == CueFollow::WithNext {
+                    c.follow = CueFollow::Stop;
+                }
                 let to = if to > from { to - 1 } else { to }.min(self.cues.len());
+                // Posé juste après un cue « avec le suivant » : il entre dans le groupe (dernier membre : il le ferme).
+                let joins = to > 0 && self.cues[to - 1].follow == CueFollow::WithNext;
+                if joins {
+                    c.follow = if to < self.cues.len() { CueFollow::WithNext } else { CueFollow::Stop };
+                }
                 self.cues.insert(to, c);
                 // Le cue en attente et celui en cours suivent leur cue.
                 let fix = |k: usize| {
