@@ -490,6 +490,28 @@ fn style_row(ui: &mut egui::Ui, s: &mut star_text::TextStyle) {
         }
         ui.checkbox(&mut s.bold, tr("Gras", "Bold"));
     });
+    ui.horizontal(|ui| {
+        ui.label(tr("Cadre (fond)", "Frame (background)"));
+        let mut b = Color32::from_rgba_unmultiplied(s.background[0], s.background[1], s.background[2], s.background[3]);
+        if ui.color_edit_button_srgba(&mut b).changed() {
+            s.background = b.to_srgba_unmultiplied();
+        }
+        if ui.small_button(tr("Noir", "Black")).on_hover_text(tr("Cadre noir opaque derrière le texte", "Opaque black frame behind the text")).clicked() {
+            s.background = [0, 0, 0, 255];
+        }
+        if ui.small_button(tr("Aucun", "None")).clicked() {
+            s.background = [0, 0, 0, 0];
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.label(tr("Contour (% du texte)", "Outline (% of text)"));
+        ui.add(egui::DragValue::new(&mut s.outline).range(0.0..=30.0).speed(0.1));
+        let mut o = Color32::from_rgba_unmultiplied(s.outline_color[0], s.outline_color[1], s.outline_color[2], s.outline_color[3]);
+        if ui.color_edit_button_srgba(&mut o).changed() {
+            s.outline_color = o.to_srgba_unmultiplied();
+        }
+        ui.add(egui::DragValue::new(&mut s.margin).range(0.0..=40.0).speed(0.1).prefix(tr("marge ", "margin ")));
+    });
 }
 
 // ------------------------------------------------------------------ actions d'un cue
