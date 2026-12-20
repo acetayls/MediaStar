@@ -6,6 +6,8 @@ use star_core::i18n::tr;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Command {
+    /// Couches d'habillage et timers du public (CueStar Extended).
+    Layers(crate::ext::layers::Cmd),
     /// Charge un média (vidéo, image, son) et le lance, ou le met en attente sur sa première image.
     /// `looping` : en boucle ; `hold` : garde la dernière image à la fin (sinon fin = Ended).
     Load {

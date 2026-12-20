@@ -222,6 +222,8 @@ struct OutputApp {
     ctrl_alt: bool,
     /// Ponts NDI en service, un par lecteur qui joue une source NDI (voir `ndi_in`).
     ndi_in: std::sync::Mutex<std::collections::HashMap<usize, ndi_in::NdiBridge>>,
+    /// Couches d'habillage du public et timers (CueStar Extended).
+    layers: crate::ext::layers::Runtime,
     /// Sources NDI en cours de connexion, avant que leur lecteur ne démarre.
     ndi_wait: std::sync::Mutex<Vec<NdiWait>>,
     // Ordre des champs = ordre de destruction : l'affichage (et ses mpv) avant les réveils
@@ -355,7 +357,16 @@ fn shader_cache() -> Option<String> {
     Some(d.to_string_lossy().into_owned())
 }
 
-impl OutputApp {}
+impl OutputApp {
+    /// Rend les couches du public (si quelque chose a changé) et les pose sur la composition.
+    fn update_overlay(&mut self) {
+        let Some(Out::Composite(s)) = &self.out else { return };
+        let (w, h) = s.size();
+        if let Some(r) = self.layers.compose(crate::ext::layers::Dest::Public, w, h, Instant::now()) {
+            s.set_overlay(r.map(|(w, h, bgra)| screen::OverlayImage { w, h, bgra }));
+        }
+    }
+}
 
 impl OutputApp {
     /// L'écran retrouve sa fréquence d'origine (une seule fois).
@@ -437,6 +448,7 @@ impl ApplicationHandler<UserEv> for OutputApp {
         }
         let fading = self.step_anims();
         let ndi_pending = self.out.is_some() && self.poll_ndi();
+        self.update_overlay();
         let now = Instant::now();
         if let Some(d) = self.show.as_ref().and_then(|s| s.deadline) {
             if d <= now {
@@ -466,7 +478,8 @@ impl ApplicationHandler<UserEv> for OutputApp {
         // vignette ou signe de vie.
         let fade_tick = fading
             .then(|| now + Duration::from_millis(8))
-            .or_else(|| ndi_pending.then(|| now + Duration::from_millis(50)));
+            .or_else(|| ndi_pending.then(|| now + Duration::from_millis(50)))
+            .or_else(|| self.layers.animating(now).then(|| now + Duration::from_millis(100)));
         let next = [
             self.show.as_ref().and_then(|s| s.deadline),
             self.monitor_every.map(|_| self.monitor_next),
@@ -641,6 +654,7 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
         ctrl_alt: false,
         ndi_in: Default::default(),
         ndi_wait: Default::default(),
+        layers: Default::default(),
         prefs,
         out: None,
         wakes: Vec::new(),

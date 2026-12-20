@@ -56,6 +56,7 @@ fn shader_src() -> String {
 const SHADER_HEAD: &str = r#"
 Texture2D tex0 : register(t0);
 Texture2D tex1 : register(t1);
+Texture2D tex2 : register(t2);
 SamplerState smp : register(s0);
 cbuffer Params : register(b0) {
     float4 h0;      // homographie écran -> image, ligne 1
@@ -65,6 +66,7 @@ cbuffer Params : register(b0) {
     float4 wx[13];  // grille 3 × 3, bord adouci et repères du réglage (voir warp::params)
     float4 fx;      // transition : forme, sens du mouvement (yz), lecteur qui arrive (w = 1 : lecteur 1)
     float4 fxc;     // couleur traversée
+    float4 ov;      // x = 1 : couche d'habillage posée (tex2, alpha prémultiplié)
 };
 "#;
 
@@ -100,6 +102,10 @@ float4 ps(VsOut i) : SV_Target {
     float3 c1 = samp(tex1, u1, dx1, dy1) * misc.w;
     float3 mixed = in1 ? tcombine(t, pr, q, c0, c1) : tcombine(t, pr, q, c1, c0);
     float3 col = cov > 0.0 ? mixed * misc.y * cov : float3(0.0, 0.0, 0.0);
+    if (ov.x > 0.5 && cov > 0.0) {
+        float4 o = tex2.Sample(smp, clamp(t, 0.0, 1.0));
+        col = col * (1.0 - o.a) + o.rgb * cov;
+    }
     float4 gd = wguides(p, t, cov);
     return float4(lerp(col, gd.rgb, gd.a), 1.0);
 }
@@ -222,6 +228,8 @@ struct D3d {
     slot: usize,
     /// Image pleine taille de la sortie NDI (None : pas de sortie NDI).
     ndi: Option<Grab>,
+    /// Couche d'habillage posée par-dessus l'image (texture gardée en vie par sa vue).
+    overlay: Option<ID3D11ShaderResourceView>,
 }
 
 /// Composition mise de côté pour être lue par le processeur : cible de rendu et copies en
@@ -469,6 +477,7 @@ unsafe fn setup(
             staging: Vec::new(),
             slot: 0,
             ndi: None,
+            overlay: None,
         };
         g.make_targets(decks.len())?;
         Ok((g, decks))
@@ -577,11 +586,12 @@ impl D3d {
             c.PSSetShader(&self.ps, None);
             c.PSSetConstantBuffers(0, Some(&[Some(self.cb.clone())]));
             c.PSSetSamplers(0, Some(&[Some(self.sampler.clone())]));
-            let srvs: Vec<Option<ID3D11ShaderResourceView>> =
+            let mut srvs: Vec<Option<ID3D11ShaderResourceView>> =
                 self.targets.iter().map(|t| Some(t.srv.clone())).collect();
+            srvs.push(self.overlay.clone());
             c.PSSetShaderResources(0, Some(&srvs));
             c.Draw(3, 0);
-            c.PSSetShaderResources(0, Some(&[None, None]));
+            c.PSSetShaderResources(0, Some(&[None, None, None]));
             c.OMSetRenderTargets(None, None);
         }
     }
@@ -678,6 +688,30 @@ impl Backend for D3d {
 
     fn pace_after_present(&self) -> bool {
         self.output.is_some()
+    }
+
+    fn set_overlay(&mut self, img: Option<&super::screen::OverlayImage>) {
+        self.overlay = None;
+        let Some(img) = img.filter(|i| i.w > 0 && i.h > 0 && i.bgra.len() >= (i.w * i.h * 4) as usize) else {
+            return;
+        };
+        unsafe {
+            let desc = tex_desc(img.w, img.h, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE.0 as u32, 0);
+            let data = D3D11_SUBRESOURCE_DATA {
+                pSysMem: img.bgra.as_ptr() as *const c_void,
+                SysMemPitch: img.w * 4,
+                SysMemSlicePitch: 0,
+            };
+            let mut tex = None;
+            if self.dev.CreateTexture2D(&desc, Some(&data), Some(&mut tex)).is_err() {
+                return;
+            }
+            let Some(tex) = tex else { return };
+            let mut srv = None;
+            if self.dev.CreateShaderResourceView(&tex, None, Some(&mut srv)).is_ok() {
+                self.overlay = srv;
+            }
+        }
     }
 
     fn compose(&mut self, p: &Params) {

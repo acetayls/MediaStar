@@ -26,6 +26,14 @@ pub const DECKS: usize = 2;
 /// Largeur des vignettes de monitoring.
 pub const THUMB_W: u32 = 640;
 
+/// Image de couche posée par-dessus la composition : BGRA, alpha prémultiplié, lignes jointives.
+/// Elle suit l'image (mapping compris) et n'est pas touchée par le fondu au noir.
+pub struct OverlayImage {
+    pub w: u32,
+    pub h: u32,
+    pub bgra: Vec<u8>,
+}
+
 /// Réglages partagés entre le moteur (fil principal) et le fil d'affichage.
 pub(super) struct State {
     /// Niveau de l'image : 1 normal, 0 noir.
@@ -53,6 +61,10 @@ pub(super) struct State {
     /// Nouveau réglage de la sortie NDI (source, hauteur maximale de l'image, 0 : celle de
     /// l'écran) : None = arrêt.
     ndi: Option<Option<(NdiOut, NdiFormat)>>,
+    /// Nouvelle image de couche à prendre en compte : None = rien de neuf, Some(None) = retirer.
+    overlay: Option<Option<OverlayImage>>,
+    /// Une couche est posée (Params::ov).
+    overlay_on: bool,
     /// Réglage changé : il faut recomposer l'image.
     dirty: bool,
     /// Un lecteur a signalé du nouveau.
@@ -89,6 +101,8 @@ pub(super) struct Params {
     pub fx: [f32; 4],
     /// Couleur traversée (rgb, 0 à 1).
     pub fxc: [f32; 4],
+    /// x = 1 : une couche est posée par-dessus l'image.
+    pub ov: [f32; 4],
 }
 
 /// Contexte de rendu mpv d'un lecteur, tel que le voit le fil d'affichage.
@@ -130,6 +144,8 @@ pub(super) trait Backend {
     fn wait_ready(&mut self) {}
     /// Le lecteur `i` dessine son image courante dans sa texture.
     fn draw_deck(&mut self, i: usize, d: &DeckRc);
+    /// Pose (ou retire) la couche d'habillage par-dessus l'image.
+    fn set_overlay(&mut self, _img: Option<&OverlayImage>) {}
     fn compose(&mut self, p: &Params);
     /// Les images que mpv annonce répétées peuvent être sautées (ni dessin, ni composition, ni
     /// affichage) : l'écran garde l'image précédente. Faux par défaut.
@@ -218,6 +234,8 @@ impl Screen {
                 announce: [false; DECKS],
                 monitor: None,
                 ndi: None,
+                overlay: None,
+                overlay_on: false,
                 dirty: true,
                 wake: false,
                 stop: false,
@@ -268,6 +286,11 @@ impl Screen {
         &self.decks[i]
     }
 
+    /// Taille de l'image composée (pixels).
+    pub fn size(&self) -> (u32, u32) {
+        self.shared.st.lock().map(|s| s.size).unwrap_or((1, 1))
+    }
+
     pub fn deck_count(&self) -> usize {
         self.decks.len()
     }
@@ -278,6 +301,14 @@ impl Screen {
             g.dirty = true;
         }
         self.shared.cv.notify_one();
+    }
+
+    /// Pose la couche d'habillage (None : la retire). Rendue avec l'image, le retour image et la sortie NDI.
+    pub fn set_overlay(&self, img: Option<OverlayImage>) {
+        self.with(|s| {
+            s.overlay_on = img.is_some();
+            s.overlay = Some(img);
+        });
     }
 
     pub fn set_level(&self, v: f64) {
@@ -386,6 +417,7 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
 
     loop {
         // Réglages du moment.
+        let new_overlay: Option<Option<OverlayImage>>;
         let ((mut params, new_size, reveal, stop, mon, dirty, vsync_us), new_ndi) = {
             let Ok(mut s) = shared.st.lock() else { break };
             let w = s.warp;
@@ -409,6 +441,7 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 },
                 fx: s.fx,
                 fxc: s.fxc,
+                ov: [s.overlay_on as u8 as f32, 0.0, 0.0, 0.0],
             };
             let r = (
                 p,
@@ -420,6 +453,7 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
                 s.vsync_us,
             );
             let n = s.ndi.take();
+            new_overlay = s.overlay.take();
             s.dirty = false;
             s.wake = false;
             (r, n)
@@ -428,6 +462,10 @@ fn run<B: Backend>(shared: Arc<Shared>, mut g: B, mut decks: Vec<DeckRc>) {
             break;
         }
         let mut dirty = dirty;
+        if let Some(o) = new_overlay {
+            g.set_overlay(o.as_ref());
+            dirty = true;
+        }
         if let Some(m) = mon {
             monitor = m;
             next_thumb = Instant::now();

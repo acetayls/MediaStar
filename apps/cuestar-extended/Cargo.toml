@@ -8,6 +8,7 @@ license.workspace = true
 
 [dependencies]
 star-ndi.workspace = true
+star-dmx.workspace = true
 star-core = { workspace = true, features = ["keep-awake"] }
 star-ui.workspace = true
 star-remote = { workspace = true, features = ["ui"] }

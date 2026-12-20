@@ -13,6 +13,7 @@ macro_rules! trf {
 }
 
 mod display_names;
+mod ext;
 mod link;
 mod media_info;
 mod mires;

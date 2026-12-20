@@ -20,6 +20,11 @@ impl OutputApp {
             self.set_monitor(on);
             return;
         }
+        if let Command::Layers(c) = cmd {
+            self.layers.apply(&c, Instant::now());
+            self.update_overlay();
+            return;
+        }
         if let Command::Ndi { on, name, format } = cmd {
             let req = on.then_some((name, format));
             if req != self.ndi_req {
@@ -500,6 +505,7 @@ impl OutputApp {
             | Command::Fullscreen { .. }
             | Command::Blackout { .. }
             | Command::Ndi { .. }
+            | Command::Layers(_)
             | Command::Quit => Ok(()),
         };
         self.finish(res);

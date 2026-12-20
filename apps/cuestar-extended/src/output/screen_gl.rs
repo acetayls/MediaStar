@@ -233,6 +233,7 @@ in vec2 uv;
 out vec4 color;
 uniform sampler2D tex0;
 uniform sampler2D tex1;
+uniform sampler2D tex2;
 uniform vec4 h0;
 uniform vec4 h1;
 uniform vec4 h2;
@@ -240,6 +241,7 @@ uniform vec4 misc;
 uniform vec4 wx[13];
 uniform vec4 fx;
 uniform vec4 fxc;
+uniform vec4 ov;
 ";
 
 const FRAG_MAIN: &str = "
@@ -266,6 +268,10 @@ void main() {
     vec3 c1 = samp(tex1, u1, dx1, dy1) * misc.w;
     vec3 mixed = in1 ? tcombine(t, pr, q, c0, c1) : tcombine(t, pr, q, c1, c0);
     vec3 col = cov > 0.0 ? mixed * misc.y * cov : vec3(0.0, 0.0, 0.0);
+    if (ov.x > 0.5 && cov > 0.0) {
+        vec4 o = texture(tex2, clamp(t, 0.0, 1.0));
+        col = col * (1.0 - o.a) + o.rgb * cov;
+    }
     vec4 gd = wguides(p, t, cov);
     color = vec4(mix(col, gd.rgb, gd.a), 1.0);
 }
@@ -352,7 +358,9 @@ struct Gl {
     targets: Vec<Fb>,
     program: u32,
     vao: u32,
-    loc: [i32; 10],
+    loc: [i32; 12],
+    /// Couche d'habillage (texture, posée ou non).
+    overlay: u32,
     thumb: (Fb, u32, u32),
     /// Lectures de vignettes en cours : (tampon, attente GPU).
     pbos: Vec<(u32, Option<gl::types::GLsync>)>,
@@ -528,7 +536,7 @@ unsafe fn setup(
             return Err("programme OpenGL : édition de liens impossible".into());
         }
         let loc = [
-            "tex0", "tex1", "h0", "h1", "h2", "misc", "wx", "fx", "fxc", "vflip",
+            "tex0", "tex1", "h0", "h1", "h2", "misc", "wx", "fx", "fxc", "vflip", "tex2", "ov",
         ]
         .map(|n| {
             let c = CString::new(n).unwrap();
@@ -586,6 +594,7 @@ unsafe fn setup(
             pbos: Vec::new(),
             slot: 0,
             ndi: None,
+            overlay: 0,
             #[cfg(target_os = "macos")]
             layer,
         };
@@ -667,6 +676,11 @@ impl Gl {
             gl::Uniform4fv(self.loc[7], 1, p.fx.as_ptr());
             gl::Uniform4fv(self.loc[8], 1, p.fxc.as_ptr());
             gl::Uniform1f(self.loc[9], if flip { -1.0 } else { 1.0 });
+            // Couche d'habillage : texture 2.
+            gl::ActiveTexture(gl::TEXTURE0 + 2);
+            gl::BindTexture(gl::TEXTURE_2D, self.overlay);
+            gl::Uniform1i(self.loc[10], 2);
+            gl::Uniform4fv(self.loc[11], 1, p.ov.as_ptr());
             gl::DrawArrays(gl::TRIANGLES, 0, 3);
             gl::BindVertexArray(0);
             gl::ActiveTexture(gl::TEXTURE0);
@@ -700,6 +714,38 @@ impl Backend for Gl {
         let n = self.targets.len();
         unsafe { self.make_targets(n) };
         Ok(())
+    }
+
+    fn set_overlay(&mut self, img: Option<&super::screen::OverlayImage>) {
+        unsafe {
+            if self.overlay != 0 {
+                gl::DeleteTextures(1, &self.overlay);
+                self.overlay = 0;
+            }
+            let Some(img) = img.filter(|i| i.w > 0 && i.h > 0 && i.bgra.len() >= (i.w * i.h * 4) as usize) else {
+                return;
+            };
+            gl::GenTextures(1, &mut self.overlay);
+            gl::ActiveTexture(gl::TEXTURE0 + 2);
+            gl::BindTexture(gl::TEXTURE_2D, self.overlay);
+            gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_MIN_FILTER, gl::LINEAR as i32);
+            gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_MAG_FILTER, gl::LINEAR as i32);
+            gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_WRAP_S, gl::CLAMP_TO_EDGE as i32);
+            gl::TexParameteri(gl::TEXTURE_2D, gl::TEXTURE_WRAP_T, gl::CLAMP_TO_EDGE as i32);
+            gl::PixelStorei(gl::UNPACK_ALIGNMENT, 4);
+            gl::TexImage2D(
+                gl::TEXTURE_2D,
+                0,
+                gl::RGBA8 as i32,
+                img.w as i32,
+                img.h as i32,
+                0,
+                gl::BGRA,
+                gl::UNSIGNED_BYTE,
+                img.bgra.as_ptr() as *const c_void,
+            );
+            gl::ActiveTexture(gl::TEXTURE0);
+        }
     }
 
     fn draw_deck(&mut self, i: usize, d: &DeckRc) {
