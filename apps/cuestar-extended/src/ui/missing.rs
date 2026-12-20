@@ -66,7 +66,8 @@ impl Presence {
                 let _ = tx.send(
                     list.into_iter()
                         .map(|p| {
-                            let here = p.exists();
+                            // Une source NDI n'est pas un fichier : jamais « introuvable » ici.
+                            let here = p.to_str().is_some_and(|s| s.starts_with(crate::output::ndi_in::SCHEME)) || p.exists();
                             (p, here)
                         })
                         .collect(),

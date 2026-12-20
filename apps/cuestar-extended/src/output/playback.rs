@@ -14,11 +14,94 @@ impl OutputApp {
     /// `loadfile` sur le lecteur `deck` : le numéro de l'entrée est retenu, pour ne plus écouter
     /// que les événements de ce fichier (ceux du fichier remplacé arrivent encore un moment).
     pub(super) fn load_on(&self, deck: usize, args: &[&str]) -> Result<(), String> {
+        // Source NDI : le pont reçoit les images et les sert à mpv en vidéo brute (voir `ndi_in`).
+        // La connexion à la source prend de une à quelques secondes : elle se fait en tâche de
+        // fond, le lecteur garde son image en attendant, et `poll_ndi` lance la lecture dès que
+        // la première image est là.
+        if let Some(src) = args.first().and_then(|a| super::ndi_in::source_of(a)) {
+            let src = src.to_string();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::Builder::new()
+                .name("connexion-ndi".into())
+                .spawn(move || {
+                    let _ = tx.send(super::ndi_in::NdiBridge::start(&src));
+                })
+                .map_err(|e| format!("NDI : {e}"))?;
+            if let Ok(mut w) = self.ndi_wait.lock() {
+                w.retain(|x| x.deck != deck);
+                w.push(super::NdiWait {
+                    deck,
+                    mode: args.get(1).copied().unwrap_or("replace").to_string(),
+                    opts: args.get(3).map(|s| s.to_string()).filter(|s| !s.is_empty()),
+                    rx,
+                });
+            }
+            return Ok(());
+        }
+        if let Ok(mut w) = self.ndi_wait.lock() {
+            w.retain(|x| x.deck != deck);
+        }
+        if let Ok(mut m) = self.ndi_in.lock() {
+            m.remove(&deck);
+        }
         let id = self.out().deck(deck).loadfile(args)?;
         if let Some(e) = self.entry.get(deck) {
             e.set(id);
         }
         Ok(())
+    }
+
+    /// Sources NDI dont la connexion est finie : la lecture démarre sur leur lecteur. Rend vrai
+    /// s'il reste des connexions en cours (le moteur se réveille alors régulièrement).
+    pub(super) fn poll_ndi(&self) -> bool {
+        let ready: Vec<(super::NdiWait, Result<super::ndi_in::NdiBridge, String>)> = {
+            let Ok(mut w) = self.ndi_wait.lock() else {
+                return false;
+            };
+            let mut ready = Vec::new();
+            let mut i = 0;
+            while i < w.len() {
+                match w[i].rx.try_recv() {
+                    Ok(r) => ready.push((w.remove(i), r)),
+                    Err(std::sync::mpsc::TryRecvError::Empty) => i += 1,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        w.remove(i);
+                    }
+                }
+            }
+            ready
+        };
+        for (wait, result) in ready {
+            match result {
+                Ok(bridge) => {
+                    let (url, opts) = (bridge.mpv_url(), bridge.loadfile_options());
+                    let all = match &wait.opts {
+                        Some(o) => format!("{o},{opts}"),
+                        None => opts,
+                    };
+                    // Depuis mpv 0.38 (API 2.3), `loadfile` prend un rang avant les options.
+                    let d = self.out().deck(wait.deck);
+                    let id = if d.api_at_least(2, 3) {
+                        d.loadfile(&[&url, &wait.mode, "-1", &all])
+                    } else {
+                        d.loadfile(&[&url, &wait.mode, &all])
+                    };
+                    match id {
+                        Ok(id) => {
+                            if let Some(e) = self.entry.get(wait.deck) {
+                                e.set(id);
+                            }
+                            if let Ok(mut m) = self.ndi_in.lock() {
+                                m.insert(wait.deck, bridge);
+                            }
+                        }
+                        Err(e) => super::emit(&crate::protocol::Event::Error { message: e }),
+                    }
+                }
+                Err(e) => super::emit(&crate::protocol::Event::Error { message: e }),
+            }
+        }
+        self.ndi_wait.lock().map(|w| !w.is_empty()).unwrap_or(false)
     }
 
     /// Un vrai média remplace le préchauffage (dont les événements sont reconnus à leur numéro).

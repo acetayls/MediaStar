@@ -85,6 +85,8 @@ pub struct Cuelist {
     /// GO BACK : fin du fondu au noir ; le cue en attente n'est pas préparé avant (la sortie
     /// s'arrête au bout du fondu).
     back_until: Option<std::time::Instant>,
+    /// Recherche des sources NDI du réseau, lancée à la première ouverture du menu NDI.
+    ndi_finder: Option<star_ndi::Finder>,
 }
 
 /// Durée du fondu au noir du GO BACK.

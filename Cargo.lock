@@ -1099,6 +1099,7 @@ dependencies = [
  "softbuffer",
  "star-build",
  "star-core",
+ "star-ndi",
  "star-pdf",
  "star-remote",
  "star-text",

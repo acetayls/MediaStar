@@ -19,6 +19,7 @@ mod mac_layer;
 mod monitor;
 pub mod mpv;
 pub mod ndi;
+pub mod ndi_in;
 mod on_top;
 mod pattern;
 mod playback;
@@ -200,6 +201,15 @@ struct Prepared {
     ready: bool,
 }
 
+/// Source NDI qui se connecte pour le lecteur `deck` (voir `OutputApp::poll_ndi`).
+struct NdiWait {
+    deck: usize,
+    /// Mode de `loadfile` demandé (« replace »…) et options déjà données par l'appelant.
+    mode: String,
+    opts: Option<String>,
+    rx: std::sync::mpsc::Receiver<Result<ndi_in::NdiBridge, String>>,
+}
+
 struct OutputApp {
     prefs: MachinePrefs,
     /// Maj enfoncée (Maj+F5 de la télécommande).
@@ -210,6 +220,10 @@ struct OutputApp {
     leave_asked: Option<Instant>,
     /// Ctrl, Alt ou Windows enfoncée : F n'est alors pas la bascule plein écran.
     ctrl_alt: bool,
+    /// Ponts NDI en service, un par lecteur qui joue une source NDI (voir `ndi_in`).
+    ndi_in: std::sync::Mutex<std::collections::HashMap<usize, ndi_in::NdiBridge>>,
+    /// Sources NDI en cours de connexion, avant que leur lecteur ne démarre.
+    ndi_wait: std::sync::Mutex<Vec<NdiWait>>,
     // Ordre des champs = ordre de destruction : l'affichage (et ses mpv) avant les réveils
     // qu'ils référencent, et avant la fenêtre.
     out: Option<Out>,
@@ -422,6 +436,7 @@ impl ApplicationHandler<UserEv> for OutputApp {
             }
         }
         let fading = self.step_anims();
+        let ndi_pending = self.out.is_some() && self.poll_ndi();
         let now = Instant::now();
         if let Some(d) = self.show.as_ref().and_then(|s| s.deadline) {
             if d <= now {
@@ -449,7 +464,9 @@ impl ApplicationHandler<UserEv> for OutputApp {
         }
         // Pendant un fondu, on se réveille à chaque image (~120 Hz) ; sinon fin de photo, prochaine
         // vignette ou signe de vie.
-        let fade_tick = fading.then(|| now + Duration::from_millis(8));
+        let fade_tick = fading
+            .then(|| now + Duration::from_millis(8))
+            .or_else(|| ndi_pending.then(|| now + Duration::from_millis(50)));
         let next = [
             self.show.as_ref().and_then(|s| s.deadline),
             self.monitor_every.map(|_| self.monitor_next),
@@ -622,6 +639,8 @@ pub fn run(prefs: MachinePrefs, monitor_port: Option<u16>) {
         shift: false,
         leave_asked: None,
         ctrl_alt: false,
+        ndi_in: Default::default(),
+        ndi_wait: Default::default(),
         prefs,
         out: None,
         wakes: Vec::new(),

@@ -878,6 +878,10 @@ impl Preview {
 
     /// Ouvre `path` dans l'aperçu (sans effet s'il y est déjà).
     pub fn open(&mut self, ctx: &egui::Context, path: &Path, at: f64) {
+        // Source NDI : pas d'aperçu muet (la source n'est pas un fichier).
+        if path.to_str().is_some_and(|s| s.starts_with(crate::output::ndi_in::SCHEME)) {
+            return;
+        }
         if self.state.path.as_deref() == Some(path) {
             return;
         }

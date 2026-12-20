@@ -228,6 +228,10 @@ impl Thumbs {
             };
             self.slots.insert(p, slot);
         }
+        // Une source NDI n'est pas un fichier : pas de vignette à en tirer.
+        if media.to_str().is_some_and(|s| s.starts_with(crate::output::ndi_in::SCHEME)) {
+            return None;
+        }
         if !self.slots.contains_key(media) {
             self.slots.insert(media.to_path_buf(), Slot::Pending);
             self.queue.push(media.to_path_buf());

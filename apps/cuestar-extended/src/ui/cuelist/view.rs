@@ -47,6 +47,36 @@ impl Cuelist {
                         ui.close();
                         self.dialogs.show(ui.ctx(), FilePick::AddFolder, star_ui::dialogs::Kind::Folder);
                     }
+                    ui.menu_button(tr("Une source NDI", "An NDI source"), |ui| {
+                        if self.ndi_finder.is_none() {
+                            self.ndi_finder = star_ndi::Finder::new(true).ok();
+                        }
+                        match &self.ndi_finder {
+                            None => {
+                                ui.label(tr("NDI introuvable : installer NDI Tools (ndi.video)", "NDI not found: install NDI Tools (ndi.video)"));
+                            }
+                            Some(f) => {
+                                let sources = f.sources();
+                                if sources.is_empty() {
+                                    ui.label(tr("Aucune source NDI vue sur le réseau", "No NDI source on the network"));
+                                }
+                                let mut chosen = None;
+                                for s in &sources {
+                                    if ui.button(&s.name).clicked() {
+                                        chosen = Some(s.name.clone());
+                                    }
+                                }
+                                if let Some(name) = chosen {
+                                    ui.close();
+                                    let mut c = CueData::new(std::path::PathBuf::from(crate::output::ndi_in::path_for(&name)));
+                                    c.name = name;
+                                    self.cues.push(c);
+                                }
+                            }
+                        }
+                        // La liste se met à jour toute seule pendant que le menu est ouvert.
+                        ui.ctx().request_repaint_after(std::time::Duration::from_millis(500));
+                    });
                     ui.separator();
                     if ui.button(tr("Un cue Noir", "A Black cue")).on_hover_text(tr("Coupe l'image (avec la transition du cue)", "Cuts the picture (with the cue's transition)")).clicked() {
                         ui.close();
