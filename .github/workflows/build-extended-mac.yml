@@ -1,0 +1,30 @@
+name: Build Extended (macOS)
+
+# Essai sur Mac de pptStar et de CueStar Extended : à la demande seulement
+# (onglet Actions → Build Extended (macOS) → Run workflow). Pas de .app ni de release :
+# les exécutables sont livrés en artefact, à lancer depuis un Terminal (voir docs/EXTENDED-MAC.md).
+on:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: libmpv et libmediainfo (Homebrew)
+        run: brew install mpv libmediainfo
+      - name: Tests
+        run: cargo test -p star-ndi -p pptstar -p cuestar-extended
+      - name: Build release
+        run: cargo build --release -p pptstar -p cuestar-extended
+      - name: Archive
+        run: |
+          mkdir -p dist
+          cp target/release/pptstar target/release/cuestar-extended dist/
+          tar -C dist -czf extended-macos-arm64.tar.gz pptstar cuestar-extended
+      - uses: actions/upload-artifact@v7
+        with:
+          name: extended-macos-arm64
+          path: extended-macos-arm64.tar.gz

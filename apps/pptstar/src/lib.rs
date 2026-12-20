@@ -27,10 +27,11 @@ struct Args {
     local: bool,
     ndi: bool,
     list: bool,
+    check: bool,
 }
 
 fn parse_args(a: &[String]) -> Result<Args, String> {
-    let mut r = Args { port: 9100, name: "pptStar".into(), monitor: 0, fps: 30, local: false, ndi: true, list: false };
+    let mut r = Args { port: 9100, name: "pptStar".into(), monitor: 0, fps: 30, local: false, ndi: true, list: false, check: false };
     let mut it = a.iter().skip(1);
     while let Some(k) = it.next() {
         let mut val = |what: &str| it.next().cloned().ok_or(format!("{k} : {what} attendu"));
@@ -42,6 +43,7 @@ fn parse_args(a: &[String]) -> Result<Args, String> {
             "--local" => r.local = true,
             "--no-ndi" => r.ndi = false,
             "--list-monitors" => r.list = true,
+            "--check" => r.check = true,
             "--help" | "-h" => return Err(String::new()),
             other => return Err(format!("option inconnue : {other}")),
         }
@@ -49,7 +51,7 @@ fn parse_args(a: &[String]) -> Result<Args, String> {
     Ok(r)
 }
 
-const USAGE: &str = "pptstar [--port 9100] [--name pptStar] [--monitor N] [--fps 30] [--local] [--no-ndi] [--list-monitors]";
+const USAGE: &str = "pptstar [--port 9100] [--name pptStar] [--monitor N] [--fps 30] [--local] [--no-ndi] [--list-monitors] [--check]";
 
 pub fn run(argv: &[String]) {
     let args = match parse_args(argv) {
@@ -68,6 +70,10 @@ pub fn run(argv: &[String]) {
         for (i, m) in monitors.iter().enumerate() {
             println!("{i} : {}x{} en ({}, {}){} {}", m.w, m.h, m.x, m.y, if m.primary { " principal" } else { "" }, m.name);
         }
+        return;
+    }
+    if args.check {
+        check(&monitors, args.monitor);
         return;
     }
     println!("pptStar {VERSION}");
@@ -183,4 +189,33 @@ fn ndi_loop(name: &str, m: &capture::Monitor, fps: u32, stop: &AtomicBool) {
             next = now;
         }
     }
+}
+
+/// Autodiagnostic (`--check`) : ce qui marche et ce qui manque sur cette machine, sans rien lancer.
+fn check(monitors: &[capture::Monitor], index: usize) {
+    println!("pptStar {VERSION}");
+    println!("1. NDI : {}", match star_ndi::version() {
+        Ok(v) => format!("OK ({v})"),
+        Err(e) => format!("MANQUE : {e}"),
+    });
+    match monitors.get(index) {
+        None => println!("2. Écran {index} : introuvable ({} écran(s))", monitors.len()),
+        Some(m) => {
+            let r = capture::Grabber::new(m).and_then(|mut g| {
+                g.grab()?;
+                let first = [g.buf[0], g.buf[1], g.buf[2], g.buf[3]];
+                Ok(g.buf.chunks(4).any(|p| p != first))
+            });
+            println!("2. Capture de l'écran {index} ({}x{}) : {}", m.w, m.h, match r {
+                Ok(true) => "OK".to_string(),
+                Ok(false) => "image uniforme : sur Mac, autoriser pptStar (ou le Terminal) dans Réglages Système > Confidentialité > Enregistrement de l'écran".to_string(),
+                Err(e) => format!("ÉCHEC : {e}"),
+            });
+        }
+    }
+    println!("3. PowerPoint : {}", match ppt::probe() {
+        Ok(s) if s.total > 0 => format!("OK, {} diapos, {}{}", s.total, s.file, if s.running { format!(", diaporama en cours (diapo {})", s.slide) } else { String::new() }),
+        Ok(_) => "OK, aucune présentation ouverte".to_string(),
+        Err(e) => format!("NON : {e}"),
+    });
 }

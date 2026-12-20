@@ -60,3 +60,13 @@ pub fn spawn(rx: Receiver<Cmd>, state: Shared, rect: Option<(i32, i32, i32, i32)
         }
     }
 }
+
+/// État de PowerPoint sans le lancer, ou la raison pour laquelle on ne peut pas le lire.
+pub fn probe() -> Result<State, String> {
+    #[cfg(windows)]
+    return win::probe();
+    #[cfg(target_os = "macos")]
+    return mac::probe();
+    #[cfg(not(any(windows, target_os = "macos")))]
+    Err("PowerPoint n'existe pas sur ce système".into())
+}

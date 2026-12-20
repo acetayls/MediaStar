@@ -10,6 +10,8 @@ pub struct Monitor {
     pub h: i32,
     pub primary: bool,
     pub name: String,
+    /// Identifiant système de l'écran (macOS : CGDirectDisplayID ; Windows : 0).
+    pub id: u32,
 }
 
 #[cfg(windows)]
@@ -46,6 +48,7 @@ mod imp {
                     h: r.bottom - r.top,
                     primary: info.monitorInfo.dwFlags & 1 != 0,
                     name: String::from_utf16_lossy(&info.szDevice[..len]),
+                    id: 0,
                 });
             }
             BOOL(1)
@@ -133,29 +136,165 @@ mod imp {
 #[cfg(windows)]
 pub use imp::{dpi_aware, monitors, Grabber};
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn dpi_aware() {}
 
-/// Pas encore de capture hors Windows (ScreenCaptureKit sur Mac : à faire).
-#[cfg(not(windows))]
+/// Pas de capture sur ce système (Linux : hors cible).
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn monitors() -> Vec<Monitor> {
     Vec::new()
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub struct Grabber {
     pub buf: Vec<u8>,
 }
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 impl Grabber {
     pub fn new(_: &Monitor) -> Result<Self, String> {
-        Err("capture d'écran pas encore disponible sur ce système".into())
+        Err("capture d'écran pas disponible sur ce système".into())
     }
     pub fn grab(&mut self) -> Result<(), String> {
-        Err("capture d'écran pas encore disponible sur ce système".into())
+        Err("capture d'écran pas disponible sur ce système".into())
     }
 }
+
+/// macOS : CoreGraphics (`CGDisplayCreateImage`). L'appli doit avoir l'autorisation
+/// « Enregistrement de l'écran » (Réglages Système > Confidentialité et sécurité) : sans elle,
+/// macOS renvoie le fond d'écran seul, sans les fenêtres. À essayer sur un Mac.
+#[cfg(target_os = "macos")]
+mod mac {
+    use super::Monitor;
+    use std::ffi::c_void;
+
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CGPoint {
+        x: f64,
+        y: f64,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CGSize {
+        width: f64,
+        height: f64,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct CGRect {
+        origin: CGPoint,
+        size: CGSize,
+    }
+
+    #[link(name = "CoreGraphics", kind = "framework")]
+    extern "C" {
+        fn CGGetActiveDisplayList(max: u32, ids: *mut u32, count: *mut u32) -> i32;
+        fn CGMainDisplayID() -> u32;
+        fn CGDisplayBounds(id: u32) -> CGRect;
+        fn CGDisplayPixelsWide(id: u32) -> usize;
+        fn CGDisplayPixelsHigh(id: u32) -> usize;
+        fn CGDisplayCreateImage(id: u32) -> *mut c_void;
+        fn CGImageGetWidth(img: *mut c_void) -> usize;
+        fn CGImageGetHeight(img: *mut c_void) -> usize;
+        fn CGImageGetBytesPerRow(img: *mut c_void) -> usize;
+        fn CGImageGetBitsPerPixel(img: *mut c_void) -> usize;
+        fn CGImageGetDataProvider(img: *mut c_void) -> *mut c_void;
+        fn CGDataProviderCopyData(p: *mut c_void) -> *const c_void;
+        fn CGImageRelease(img: *mut c_void);
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFDataGetBytePtr(d: *const c_void) -> *const u8;
+        fn CFDataGetLength(d: *const c_void) -> isize;
+        fn CFRelease(o: *const c_void);
+    }
+
+    /// Les pixels sont déjà ceux de l'écran : rien à régler.
+    pub fn dpi_aware() {}
+
+    pub fn monitors() -> Vec<Monitor> {
+        let mut ids = [0u32; 16];
+        let mut n = 0u32;
+        if unsafe { CGGetActiveDisplayList(16, ids.as_mut_ptr(), &mut n) } != 0 {
+            return Vec::new();
+        }
+        let main = unsafe { CGMainDisplayID() };
+        let mut v: Vec<Monitor> = ids[..n as usize]
+            .iter()
+            .map(|&id| {
+                let b = unsafe { CGDisplayBounds(id) };
+                Monitor {
+                    // Position en points (bureau virtuel), taille en pixels réels.
+                    x: b.origin.x as i32,
+                    y: b.origin.y as i32,
+                    w: unsafe { CGDisplayPixelsWide(id) } as i32,
+                    h: unsafe { CGDisplayPixelsHigh(id) } as i32,
+                    primary: id == main,
+                    name: format!("display {id}"),
+                    id,
+                }
+            })
+            .collect();
+        v.sort_by_key(|m| (!m.primary, m.x, m.y));
+        v
+    }
+
+    pub struct Grabber {
+        id: u32,
+        w: usize,
+        h: usize,
+        pub buf: Vec<u8>,
+    }
+
+    impl Grabber {
+        pub fn new(m: &Monitor) -> Result<Self, String> {
+            let (w, h) = (m.w.max(0) as usize, m.h.max(0) as usize);
+            Ok(Self { id: m.id, w, h, buf: vec![0; w * h * 4] })
+        }
+
+        /// Copie l'écran dans `buf` (BGRA, lignes jointives, de haut en bas).
+        pub fn grab(&mut self) -> Result<(), String> {
+            unsafe {
+                let img = CGDisplayCreateImage(self.id);
+                if img.is_null() {
+                    return Err("capture : écran inaccessible (autorisation « Enregistrement de l'écran » ?)".into());
+                }
+                let result = (|| {
+                    if CGImageGetWidth(img) != self.w || CGImageGetHeight(img) != self.h {
+                        return Err("capture : la taille de l'écran a changé, relancer pptStar".to_string());
+                    }
+                    if CGImageGetBitsPerPixel(img) != 32 {
+                        return Err("capture : format de pixels inattendu".to_string());
+                    }
+                    let stride = CGImageGetBytesPerRow(img);
+                    let data = CGDataProviderCopyData(CGImageGetDataProvider(img));
+                    if data.is_null() {
+                        return Err("capture : lecture de l'image impossible".to_string());
+                    }
+                    let len = CFDataGetLength(data).max(0) as usize;
+                    let row = self.w * 4;
+                    let r = if stride < row || len < stride * (self.h - 1) + row {
+                        Err("capture : image incomplète".to_string())
+                    } else {
+                        let src = std::slice::from_raw_parts(CFDataGetBytePtr(data), len);
+                        for y in 0..self.h {
+                            self.buf[y * row..(y + 1) * row].copy_from_slice(&src[y * stride..y * stride + row]);
+                        }
+                        Ok(())
+                    };
+                    CFRelease(data);
+                    r
+                })();
+                CGImageRelease(img);
+                result
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub use mac::{dpi_aware, monitors, Grabber};
 
 #[cfg(all(test, windows))]
 mod tests {

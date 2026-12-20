@@ -1078,6 +1078,38 @@ dependencies = [
 ]
 
 [[package]]
+name = "cuestar-extended"
+version = "0.0.1"
+dependencies = [
+ "anyhow",
+ "crossbeam-channel",
+ "directories",
+ "eframe",
+ "egui",
+ "gl",
+ "glutin",
+ "image",
+ "libloading 0.8.9",
+ "midir",
+ "raw-window-handle",
+ "rfd",
+ "rosc",
+ "serde",
+ "serde_json",
+ "softbuffer",
+ "star-build",
+ "star-core",
+ "star-pdf",
+ "star-remote",
+ "star-text",
+ "star-ui",
+ "sysinfo",
+ "windows",
+ "windows-sys 0.59.0",
+ "winit",
+]
+
+[[package]]
 name = "cursor-icon"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

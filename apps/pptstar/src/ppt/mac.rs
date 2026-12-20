@@ -105,3 +105,13 @@ end if"#,
         error: String::new(),
     })
 }
+
+/// État de PowerPoint s'il est déjà lancé, sans le lancer (commande `--check`).
+pub fn probe() -> Result<State, String> {
+    let s = read()?;
+    if s.connected {
+        Ok(s)
+    } else {
+        Err("PowerPoint n'est pas lancé".into())
+    }
+}

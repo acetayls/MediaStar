@@ -45,6 +45,20 @@ impl Disp {
         }
     }
 
+    /// L'objet déjà lancé de ce ProgID, sans jamais lancer le programme.
+    pub fn attach(progid: &str) -> Result<Self, String> {
+        unsafe {
+            let w = wide(progid);
+            let clsid: GUID = CLSIDFromProgID(PCWSTR(w.as_ptr()))
+                .map_err(|e| format!("{progid} n'est pas installé ({e})"))?;
+            let mut unk = None;
+            GetActiveObject(&clsid, None, &mut unk).map_err(|_| format!("{progid} n'est pas lancé"))?;
+            unk.and_then(|u| u.cast::<IDispatch>().ok())
+                .map(Self)
+                .ok_or_else(|| format!("{progid} : objet inutilisable"))
+        }
+    }
+
     /// Un nouvel objet (jamais celui d'un autre programme déjà lancé) : pour les essais.
     #[cfg(test)]
     pub fn create(progid: &str) -> Result<Self, String> {

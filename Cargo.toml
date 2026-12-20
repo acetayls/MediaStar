@@ -13,6 +13,7 @@ members = [
     "crates/star-ndi",
     "apps/jinglestar",
     "apps/cuestar",
+    "apps/cuestar-extended",
     "apps/pptstar",
     "apps/mediastar",
     "apps/oldstar",
@@ -42,6 +43,9 @@ star-ndi = { path = "crates/star-ndi" }
 # applications, et CueStar lui-même en opt-level 1 (lecture vidéo, vignettes, régie).
 [profile.dev.package."*"]
 opt-level = 3
+
+[profile.dev.package.cuestar-extended]
+opt-level = 1
 
 [profile.dev.package.cuestar]
 opt-level = 1

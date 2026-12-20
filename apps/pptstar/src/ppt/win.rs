@@ -173,3 +173,12 @@ fn read(app: &Disp) -> Result<State, String> {
     }
     Ok(s)
 }
+
+/// État de PowerPoint s'il est déjà lancé, sans le lancer (commande `--check`).
+pub fn probe() -> Result<State, String> {
+    init_thread();
+    let a = Disp::attach(PROGID)?;
+    let mut s = read(&a)?;
+    s.connected = true;
+    Ok(s)
+}
