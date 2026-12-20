@@ -6,6 +6,15 @@ Première version, indépendante de MediaStar (branche `extended`).
 
 ### Nouveautés
 
+- **Windows : écran virtuel** par le pilote d'affichage indirect « Virtual Display Driver »
+  (licence MIT, signé par la SignPath Foundation, version 26.12.3), fourni dans
+  `packaging/windows/idd/` et installé par l'installeur (`pptstar.iss`, tâche cochée par défaut ;
+  retiré à la désinstallation). Dans pptStar : « Utiliser l'écran virtuel » choisit le moniteur du
+  pilote ; sans pilote, « Installer l'écran virtuel… » le met en place (autorisation
+  administrateur). En ligne de commande : `pptstar --idd install|remove|status`. Le moniteur
+  reste présent dans Windows une fois le pilote installé (1920×1080, réglable dans
+  `C:\VirtualDisplayDriver\vdd_settings.xml`). **Jamais essayé sur une machine** : l'installation
+  du pilote, la détection du moniteur et la capture restent à vérifier.
 - **Windows, comme sur Mac** : PowerPoint déjà ouvert est repéré tout de suite (« PowerPoint
   répond » avant toute commande) ; « Lancer » rouvre la dernière présentation ouverte par pptStar
   si PowerPoint n'en a plus ; **le son de PowerPoint part en NDI** avec l'image (capture WASAPI

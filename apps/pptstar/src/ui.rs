@@ -275,7 +275,37 @@ impl PptUi {
                     self.seq = 0;
                 }
             } else {
-                ui.label(RichText::new("Écran virtuel : installer un pilote d'affichage virtuel (Windows)").small().color(theme::TEXT_DIM));
+                #[cfg(windows)]
+                {
+                    let has = monitors.iter().any(|m| m.looks_virtual());
+                    if has {
+                        if ui.button("Utiliser l'écran virtuel").on_hover_text("Envoie le diaporama sur l'écran du pilote d'affichage virtuel : aucun écran physique n'est mobilisé.").clicked() {
+                            let c = self.core.clone();
+                            std::thread::spawn(move || {
+                                if let Err(e) = c.open_virtual(0, 0) {
+                                    c.warn(e);
+                                }
+                            });
+                            self.texture = None;
+                            self.seq = 0;
+                        }
+                    } else if ui.button("Installer l'écran virtuel…").on_hover_text("Installe le pilote d'affichage virtuel fourni avec pptStar (Virtual Display Driver, licence MIT). Windows demande l'autorisation administrateur.").clicked() {
+                        let c = self.core.clone();
+                        std::thread::spawn(move || {
+                            match crate::idd_win::install_elevated() {
+                                Ok(()) => {
+                                    std::thread::sleep(Duration::from_secs(2));
+                                    if let Err(e) = c.open_virtual(0, 0) {
+                                        c.warn(e);
+                                    }
+                                }
+                                Err(e) => c.warn(e),
+                            }
+                        });
+                    }
+                }
+                #[cfg(not(windows))]
+                ui.label(RichText::new("Écran virtuel : pas disponible sur ce système").small().color(theme::TEXT_DIM));
             }
         });
         ui.add_space(4.0);

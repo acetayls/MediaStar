@@ -16,6 +16,8 @@ mod audio;
 #[cfg(windows)]
 #[path = "audio_win.rs"]
 mod audio;
+#[cfg(windows)]
+pub mod idd_win;
 #[cfg(target_os = "macos")]
 mod sck;
 #[cfg(target_os = "macos")]
@@ -84,6 +86,11 @@ fn parse_args(a: &[String]) -> Result<Args, String> {
 const USAGE: &str = "pptstar [--port 9100] [--name pptStar] [--monitor N] [--fps 30] [--local] [--no-ndi] [--list-monitors] [--check] [--sans-fenetre] [--virtuel [LxH]]";
 
 pub fn run(argv: &[String]) {
+    // Installation / retrait du pilote d'écran virtuel (lancé par l'installeur, en administrateur).
+    #[cfg(windows)]
+    if argv.get(1).map(String::as_str) == Some("--idd") {
+        std::process::exit(idd_win::cli(&argv[2..]));
+    }
     let args = match parse_args(argv) {
         Ok(a) => a,
         Err(e) => {
@@ -161,7 +168,7 @@ fn close_virtual_display() {
 #[cfg(not(target_os = "macos"))]
 fn close_virtual_display() {}
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 fn make_virtual(_: u32, _: u32) -> Result<u32, String> {
     Err("--virtuel : écran virtuel seulement sur macOS (sous Windows, installer un pilote d'affichage virtuel)".into())
 }
@@ -283,6 +290,7 @@ impl Core {
     }
 
     /// Taille de l'écran principal, en points.
+    #[cfg(not(windows))]
     pub fn primary_size(&self) -> (u32, u32) {
         self.monitors()
             .iter()
@@ -305,7 +313,30 @@ impl Core {
         }
     }
 
+    /// Windows : choisit l'écran du pilote d'affichage virtuel (installé avec pptStar) et y place
+    /// le diaporama.
+    #[cfg(windows)]
+    pub fn open_virtual(&self, _w: u32, _h: u32) -> Result<(), String> {
+        self.refresh_monitors();
+        let monitors = self.monitors();
+        let Some(i) = monitors.iter().position(|m| m.looks_virtual()) else {
+            let list: Vec<String> = monitors.iter().map(|m| m.desc.clone()).collect();
+            return Err(if idd_win::installed() {
+                format!("pilote installé mais écran virtuel introuvable (écrans vus : {})", list.join(" | "))
+            } else {
+                "pilote d'écran virtuel pas installé (bouton « Installer le pilote »)".into()
+            });
+        };
+        let snap = ppt::snapshot_windows();
+        self.set_monitor(i);
+        std::thread::sleep(Duration::from_millis(300));
+        ppt::restore_windows(&snap);
+        self.say(format!("Écran virtuel {}x{} choisi (écran {i})", monitors[i].w, monitors[i].h));
+        Ok(())
+    }
+
     /// Ouvre l'écran virtuel (macOS), le choisit, et y place le diaporama.
+    #[cfg(not(windows))]
     pub fn open_virtual(&self, w: u32, h: u32) -> Result<(), String> {
         // 0 : même taille que l'écran principal, pour que le diaporama (qui garde la taille
         // de l'écran où il est lancé) remplisse exactement l'écran virtuel.

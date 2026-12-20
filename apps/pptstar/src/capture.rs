@@ -12,6 +12,17 @@ pub struct Monitor {
     pub name: String,
     /// Identifiant système de l'écran (macOS : CGDirectDisplayID ; Windows : 0).
     pub id: u32,
+    /// Description du moniteur donnée par le système (Windows : « Generic PnP Monitor »…, ou le nom
+    /// du pilote d'écran virtuel) ; vide si inconnue.
+    pub desc: String,
+}
+
+impl Monitor {
+    /// Écran fourni par un pilote d'affichage virtuel (Windows).
+    pub fn looks_virtual(&self) -> bool {
+        let d = self.desc.to_lowercase();
+        ["vdd", "virtual", "mtt", "idd"].iter().any(|k| d.contains(k))
+    }
 }
 
 #[cfg(windows)]
@@ -33,6 +44,29 @@ mod imp {
         }
     }
 
+    /// Nom du moniteur et de la carte derrière `\\.\DISPLAYn`.
+    fn description(device: &[u16]) -> String {
+        use windows::Win32::Graphics::Gdi::{EnumDisplayDevicesW, DISPLAY_DEVICEW};
+        let mut d = DISPLAY_DEVICEW { cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+        let txt = |s: &[u16]| String::from_utf16_lossy(&s[..s.iter().position(|c| *c == 0).unwrap_or(s.len())]);
+        let mut out = String::new();
+        unsafe {
+            if EnumDisplayDevicesW(windows::core::PCWSTR(device.as_ptr()), 0, &mut d, 0).as_bool() {
+                out = txt(&d.DeviceString);
+            }
+            let mut a = DISPLAY_DEVICEW { cb: std::mem::size_of::<DISPLAY_DEVICEW>() as u32, ..Default::default() };
+            let mut i = 0;
+            while EnumDisplayDevicesW(windows::core::PCWSTR::null(), i, &mut a, 0).as_bool() {
+                if txt(&a.DeviceName) == txt(device) {
+                    out = format!("{out} / {}", txt(&a.DeviceString));
+                    break;
+                }
+                i += 1;
+            }
+        }
+        out
+    }
+
     pub fn monitors() -> Vec<Monitor> {
         unsafe extern "system" fn cb(h: HMONITOR, _: HDC, _: *mut RECT, data: LPARAM) -> BOOL {
             let out = &mut *(data.0 as *mut Vec<Monitor>);
@@ -49,6 +83,7 @@ mod imp {
                     primary: info.monitorInfo.dwFlags & 1 != 0,
                     name: String::from_utf16_lossy(&info.szDevice[..len]),
                     id: 0,
+                    desc: description(&info.szDevice),
                 });
             }
             BOOL(1)
@@ -253,6 +288,7 @@ mod mac {
                     primary: id == main,
                     name: format!("display {id}"),
                     id,
+                    desc: String::new(),
                 }
             })
             .collect();
