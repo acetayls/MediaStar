@@ -42,7 +42,7 @@ pub struct NdiBridge {
 }
 
 impl NdiBridge {
-    /// Se connecte à `source` (nom complet NDI) et attend sa première image (5 s au plus).
+    /// Se connecte à `source` (nom complet NDI) et attend sa première image (20 s au plus : le diaporama de pptStar peut mettre du temps à démarrer).
     pub fn start(source: &str) -> Result<Self, String> {
         let rx = star_ndi::Receiver::connect(source, "CueStar Extended")?;
         let t0 = Instant::now();
@@ -50,7 +50,7 @@ impl NdiBridge {
             if let Some(f) = rx.capture(200) {
                 break f;
             }
-            if t0.elapsed() > Duration::from_secs(5) {
+            if t0.elapsed() > Duration::from_secs(20) {
                 return Err(format!("NDI : aucune image de « {source} »"));
             }
         };
@@ -261,7 +261,7 @@ pub fn probe(source: &str) -> Probe {
         let result = (|| {
             let rx = star_ndi::Receiver::connect(&name, "CueStar Extended (sonde)").ok()?;
             let t0 = Instant::now();
-            while t0.elapsed() < Duration::from_secs(6) {
+            while t0.elapsed() < Duration::from_secs(10) {
                 if let Some(f) = rx.capture(200) {
                     let fps = f.fps.0 as f64 / f.fps.1.max(1) as f64;
                     return Some(format!("{}×{} · {:.2} i/s{}", f.width, f.height, fps, if f.has_alpha { " · alpha" } else { "" }));
