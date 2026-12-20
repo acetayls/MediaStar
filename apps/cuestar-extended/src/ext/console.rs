@@ -31,9 +31,11 @@ impl Console {
     /// Ouvre la console sur l'action `target` avec ses valeurs.
     pub fn open_for(&mut self, target: (usize, usize), look: &[super::action::DmxChan]) {
         self.target = Some(target);
-        self.faders = look.iter().map(|c| Fader { universe: c.universe, channel: c.channel, value: c.value }).collect();
+        // Les faders n'ont qu'un canal et un niveau : l'univers est celui des préférences.
+        let universe = super::prefs::dmx_universe();
+        self.faders = look.iter().map(|c| Fader { universe, channel: c.channel, value: c.value }).collect();
         if self.faders.is_empty() {
-            self.faders.push(Fader { universe: 1, channel: 1, value: 0 });
+            self.faders.push(Fader { universe, channel: 1, value: 0 });
         }
         self.open = true;
         self.dirty = false;

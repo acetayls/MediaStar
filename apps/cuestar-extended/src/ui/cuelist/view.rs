@@ -56,7 +56,7 @@ impl Cuelist {
                         c.actions = vec![crate::ext::action::Action {
                             delay: 0.0,
                             kind: crate::ext::action::ActionKind::Dmx {
-                                look: vec![crate::ext::action::DmxChan { universe: 1, channel: 1, value: 255 }],
+                                look: vec![crate::ext::action::DmxChan { universe: crate::ext::prefs::dmx_universe(), channel: 1, value: 255 }],
                                 fade: 1.0,
                             },
                         }];

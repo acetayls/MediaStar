@@ -8,6 +8,13 @@ use serde::{Deserialize, Serialize};
 pub struct Prefs {
     /// Nom système de l'écran de la 2ème sortie (vide : une fenêtre libre).
     pub second_screen: Option<String>,
+    /// Univers DMX des faders de la console (1 à 64) ; 0 compte pour 1.
+    pub dmx_universe: u16,
+}
+
+/// Univers des faders, réglé dans les préférences.
+pub fn dmx_universe() -> u16 {
+    load().dmx_universe.clamp(1, 64)
 }
 
 fn path() -> Option<std::path::PathBuf> {

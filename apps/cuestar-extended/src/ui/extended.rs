@@ -438,6 +438,24 @@ pub fn dmx_settings(ui: &mut egui::Ui) {
             "Channel values sent over Art-Net, sACN (E1.31) or a USB interface (Enttec DMX USB Pro). Setting specific to this computer.",
         ));
         changed |= ui.checkbox(&mut cfg.enabled, tr("Sortie DMX active", "DMX output enabled")).changed();
+        ui.horizontal(|ui| {
+            ui.label(tr("Univers des faders et des cues DMX", "Universe of the faders and DMX cues"));
+            let mut p = crate::ext::prefs::load();
+            let mut u = p.dmx_universe.clamp(1, 64);
+            if ui.add(egui::DragValue::new(&mut u).range(1..=64)).changed() {
+                p.dmx_universe = u;
+                crate::ext::prefs::save(&p);
+            }
+        });
+    ui.horizontal(|ui| {
+        ui.label(tr("Univers des faders et des cues DMX", "Universe of the faders and DMX cues"));
+        let mut p = crate::ext::prefs::load();
+        let mut u = p.dmx_universe.clamp(1, 64);
+        if ui.add(egui::DragValue::new(&mut u).range(1..=64)).changed() {
+            p.dmx_universe = u;
+            crate::ext::prefs::save(&p);
+        }
+    });
         let mut remove = None;
         for (i, o) in cfg.outputs.iter_mut().enumerate() {
             ui.group(|ui| {
@@ -583,7 +601,8 @@ fn action_fields(ui: &mut egui::Ui, id: (usize, usize), k: &mut ActionKind, ext:
                         *look = c.look();
                         c.dirty = false;
                     } else if c.look() != *look {
-                        c.faders = look.iter().map(|k| crate::ext::console::Fader { universe: k.universe, channel: k.channel, value: k.value }).collect();
+                        let u = crate::ext::prefs::dmx_universe();
+                        c.faders = look.iter().map(|k| crate::ext::console::Fader { universe: u, channel: k.channel, value: k.value }).collect();
                     }
                 }
             }
@@ -797,7 +816,6 @@ fn console_window(ctx: &egui::Context) {
                 for (i, f) in c.faders.iter_mut().enumerate() {
                     ui.vertical(|ui| {
                         ui.set_width(64.0);
-                        ui.add(egui::DragValue::new(&mut f.universe).range(1..=64).prefix("U"));
                         ui.add(egui::DragValue::new(&mut f.channel).range(1..=512).prefix("C"));
                         if ui.add(egui::Slider::new(&mut f.value, 0..=255).vertical().show_value(false)).changed() {
                             changed.push(i);
@@ -817,8 +835,8 @@ fn console_window(ctx: &egui::Context) {
         });
     });
     if add {
-        let (u, ch) = c.faders.last().map(|f| (f.universe, (f.channel + 1).min(512))).unwrap_or((1, 1));
-        c.faders.push(crate::ext::console::Fader { universe: u, channel: ch, value: 0 });
+        let ch = c.faders.last().map(|f| (f.channel + 1).min(512)).unwrap_or(1);
+        c.faders.push(crate::ext::console::Fader { universe: crate::ext::prefs::dmx_universe(), channel: ch, value: 0 });
         c.dirty = c.target.is_some();
     }
     if let Some(i) = remove {
